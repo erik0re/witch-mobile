@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LocationDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/LocationDefinition.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/levels/crow_roost.tres" id="2_level"]
+
+[resource]
+script = ExtResource("1_script")
+id = "crow_roost"
+display_name = "Crow's Roost"
+map_position = Vector2(250, 260)
+icon_path = "res://assets/map/icon_crow.png"
+challenges = Array[ExtResource("2_level")]([ExtResource("2_level")])
+completion_bonus_gold = 0

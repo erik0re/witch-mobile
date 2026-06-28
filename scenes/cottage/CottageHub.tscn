@@ -1,0 +1,85 @@
+[gd_scene load_steps=3 format=3 uid="uid://cottagehub001"]
+
+[ext_resource type="Script" path="res://scenes/cottage/CottageHub.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/characters/witch_idle.png" id="2_witch"]
+
+[node name="CottageHub" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.16, 0.28, 0.18, 1)
+
+[node name="ForestGrid" type="GridContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_bottom = -120.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 0
+columns = 8
+
+[node name="CottageSprite" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.28
+anchor_top = 0.28
+anchor_right = 0.62
+anchor_bottom = 0.42
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.55, 0.38, 0.28, 1)
+
+[node name="WitchSprite" type="Sprite2D" parent="."]
+position = Vector2(280, 340)
+scale = Vector2(0.23, 0.23)
+texture = ExtResource("2_witch")
+
+[node name="BottomBar" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -120.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 32
+
+[node name="VBoxContainer" type="VBoxContainer" parent="BottomBar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="WelcomeLabel" type="Label" parent="BottomBar/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Welcome home!"
+
+[node name="GoldLabel" type="Label" parent="BottomBar/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Gold: 0"
+
+[node name="AdventureButton" type="Button" parent="BottomBar/VBoxContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+text = "Go on an adventure!"
