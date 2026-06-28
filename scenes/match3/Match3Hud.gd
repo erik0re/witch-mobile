@@ -1,13 +1,10 @@
 class_name Match3Hud
 extends PanelContainer
 
-signal time_expired
 signal restart_pressed
 
-@export var duration_seconds: float = 60.0
-
 var score: int = 0
-var _time_left: float = 0.0
+var _elapsed_seconds: float = 0.0
 var _running := false
 
 @onready var _timer_label: Label = %TimerLabel
@@ -22,18 +19,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _running:
 		return
-	_time_left -= delta
-	if _time_left <= 0.0:
-		_time_left = 0.0
-		_running = false
-		_update_timer_label()
-		time_expired.emit()
-		return
+	_elapsed_seconds += delta
 	_update_timer_label()
 
 
 func start_round() -> void:
-	_time_left = duration_seconds
+	_elapsed_seconds = 0.0
 	score = 0
 	_running = true
 	_update_timer_label()
@@ -42,10 +33,19 @@ func start_round() -> void:
 
 func stop_timer() -> void:
 	_running = false
+	_update_timer_label()
 
 
 func is_running() -> bool:
 	return _running
+
+
+func get_elapsed_seconds() -> float:
+	return _elapsed_seconds
+
+
+func get_elapsed_display() -> String:
+	return _format_elapsed(_elapsed_seconds)
 
 
 func add_score(points: int) -> void:
@@ -60,14 +60,15 @@ func _on_restart_pressed() -> void:
 func _update_timer_label() -> void:
 	if _timer_label == null:
 		return
-	var total_seconds: int = maxi(0, int(ceili(_time_left)))
+	_timer_label.text = _format_elapsed(_elapsed_seconds)
+	_timer_label.modulate = Color.WHITE
+
+
+func _format_elapsed(seconds: float) -> String:
+	var total_seconds: int = maxi(0, int(floor(seconds)))
 	var minutes: int = total_seconds / 60
 	var secs: int = total_seconds % 60
-	_timer_label.text = "%d:%02d" % [minutes, secs]
-	if _time_left <= 10.0 and _running:
-		_timer_label.modulate = Color(1.0, 0.45, 0.35)
-	else:
-		_timer_label.modulate = Color.WHITE
+	return "%d:%02d" % [minutes, secs]
 
 
 func _update_score_label() -> void:

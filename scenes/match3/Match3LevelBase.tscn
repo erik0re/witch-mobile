@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3 uid="uid://match3base001"]
+[gd_scene load_steps=5 format=3 uid="uid://match3base001"]
 
 [ext_resource type="Script" path="res://scenes/match3/Match3LevelBase.gd" id="1_base"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
+[ext_resource type="Script" path="res://scenes/match3/LavaPitController.gd" id="4_pit"]
 
 [node name="Match3LevelBase" type="Control"]
 layout_mode = 3
@@ -21,7 +22,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.1, 0.12, 0.16, 1)
+color = Color(0.08, 0.09, 0.11, 1)
 
 [node name="MarginContainer" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -30,27 +31,27 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
 
 [node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Match3Hud" type="PanelContainer" parent="MarginContainer/MainVBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 script = ExtResource("2_hud")
 
 [node name="HudMargin" type="MarginContainer" parent="MarginContainer/MainVBox/Match3Hud"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 8
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_bottom = 6
 
 [node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox/Match3Hud/HudMargin"]
 layout_mode = 2
@@ -60,46 +61,95 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
-text = "1:00"
+theme_override_font_sizes/font_size = 26
+text = "0:00"
 
 [node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Score: 0"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 40)
+custom_minimum_size = Vector2(88, 36)
 layout_mode = 2
 text = "Restart"
 
 [node name="HintLabel" type="Label" parent="MarginContainer/MainVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.78, 0.82, 1)
-theme_override_font_sizes/font_size = 14
-text = "Swipe a gem to swap, or click one gem then an adjacent neighbor."
+theme_override_font_sizes/font_size = 12
+text = "Match gems to open a drain. Lava fills gaps and rises from the left."
 horizontal_alignment = 1
+autowrap_mode = 2
 
-[node name="PuzzleArea" type="Control" parent="MarginContainer/MainVBox"]
+[node name="LavaPitArea" type="Control" parent="MarginContainer/MainVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 size_flags_horizontal = 3
-mouse_filter = 0
+clip_contents = true
+script = ExtResource("4_pit")
 
-[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/PuzzleArea"]
+[node name="OuterBorder" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_right = 352.0
-offset_bottom = 352.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="BorderTop" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+layout_mode = 0
+offset_right = 360.0
+offset_bottom = 4.0
+mouse_filter = 2
+color = Color(0.22, 0.24, 0.28, 1)
+
+[node name="BorderBottom" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+layout_mode = 0
+offset_top = 556.0
+offset_right = 360.0
+offset_bottom = 560.0
+mouse_filter = 2
+color = Color(0.22, 0.24, 0.28, 1)
+
+[node name="BorderLeft" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+layout_mode = 0
+offset_right = 4.0
+offset_bottom = 560.0
+mouse_filter = 2
+color = Color(0.22, 0.24, 0.28, 1)
+
+[node name="BorderRight" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+layout_mode = 0
+offset_left = 356.0
+offset_right = 360.0
+offset_bottom = 560.0
+mouse_filter = 2
+color = Color(0.22, 0.24, 0.28, 1)
+
+[node name="ChamberLayer" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 0
 script = ExtResource("3_board")
 grid_width = 8
-grid_height = 8
+grid_height = 7
 gem_type_count = 5
+lava_refill_enabled = true
+show_cell_backgrounds = false
+
+[node name="WitchSprite" type="Sprite2D" parent="MarginContainer/MainVBox/LavaPitArea"]
+unique_name_in_owner = true
+z_index = 2
 
 [node name="ResultPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
