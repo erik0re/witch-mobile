@@ -1,0 +1,117 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://djie8qevkik15"]
+
+[ext_resource type="Texture2D" uid="uid://5t37ddkfoxl1" path="res://assets/characters/walk/front_1.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://ckteieyia5233" path="res://assets/characters/walk/front_2.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://ca3bgxgyxghku" path="res://assets/characters/walk/front_3.png" id="3"]
+[ext_resource type="Texture2D" uid="uid://dn31ncqkpeaoe" path="res://assets/characters/walk/back_1.png" id="4"]
+[ext_resource type="Texture2D" uid="uid://dxur01f6llol4" path="res://assets/characters/walk/back_2.png" id="5"]
+[ext_resource type="Texture2D" uid="uid://c2mx04jh3f03t" path="res://assets/characters/walk/back_3.png" id="6"]
+[ext_resource type="Texture2D" uid="uid://daqgjp8x2mhis" path="res://assets/characters/walk/left_1.png" id="7"]
+[ext_resource type="Texture2D" uid="uid://db510f2kaulp0" path="res://assets/characters/walk/left_2.png" id="8"]
+[ext_resource type="Texture2D" uid="uid://bkjfwnoypsnda" path="res://assets/characters/walk/left_3.png" id="9"]
+[ext_resource type="Texture2D" uid="uid://brfen0go6d74" path="res://assets/characters/walk/right_1.png" id="10"]
+[ext_resource type="Texture2D" uid="uid://djdq5wattjgeo" path="res://assets/characters/walk/right_2.png" id="11"]
+[ext_resource type="Texture2D" uid="uid://cewhcylx3p8lo" path="res://assets/characters/walk/right_3.png" id="12"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5")
+}],
+"loop": 1,
+"name": &"idle_backward",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2")
+}],
+"loop": 1,
+"name": &"idle_forward",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("8")
+}],
+"loop": 1,
+"name": &"idle_left",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("11")
+}],
+"loop": 1,
+"name": &"idle_right",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5")
+}],
+"loop": 1,
+"name": &"walk_backward",
+"speed": 7.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2")
+}],
+"loop": 1,
+"name": &"walk_forward",
+"speed": 7.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8")
+}],
+"loop": 1,
+"name": &"walk_left",
+"speed": 7.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("10")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11")
+}],
+"loop": 1,
+"name": &"walk_right",
+"speed": 7.0
+}]

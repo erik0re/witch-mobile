@@ -12,8 +12,8 @@ var lava_level: float = 0.35
 @onready var _lava_fill: ColorRect = %LavaFill
 @onready var _witch_sprite: Sprite2D = %WitchSprite
 
-const _TEX_IDLE: Texture2D = preload("res://assets/characters/witch_idle.png")
-const _TEX_SCARED: Texture2D = preload("res://assets/characters/witch_scared.png")
+const _TEX_IDLE: Texture2D = preload("res://assets/characters/walk/front_2.png")
+const _TEX_LOST: Texture2D = preload("res://assets/characters/walk/back_2.png")
 
 
 func _ready() -> void:
@@ -63,4 +63,4 @@ func _update_visuals() -> void:
 
 func _set_witch_scared(scared: bool) -> void:
 	if _witch_sprite:
-		_witch_sprite.texture = _TEX_SCARED if scared else _TEX_IDLE
+		_witch_sprite.texture = _TEX_LOST if scared else _TEX_IDLE

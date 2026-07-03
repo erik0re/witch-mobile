@@ -14,6 +14,7 @@ var _round_active := false
 func _ready() -> void:
 	_hud.restart_pressed.connect(restart_level)
 	_match3_board.match_resolved.connect(_on_match_resolved)
+	_match3_board.move_committed.connect(_on_move_committed)
 	_lava_pit.resized.connect(_on_pit_resized)
 	_lava_pit.level_won.connect(_on_level_won)
 	_lava_pit.level_lost.connect(_on_level_lost)
@@ -64,6 +65,12 @@ func _reset_board_to_fit() -> void:
 	_match3_board.reset_board(_lava_pit.get_board_fit_size(), _lava_pit.get_cell_size())
 
 
+func _on_move_committed() -> void:
+	if not _round_active:
+		return
+	_hud.add_move()
+
+
 func _on_match_resolved(gem_count: int, combo: int) -> void:
 	if not _round_active:
 		return
@@ -78,7 +85,7 @@ func _on_level_won() -> void:
 	_match3_board.set_input_enabled(false)
 	_hud.stop_timer()
 	_award_gold_on_win()
-	_result_label.text = "You won!\nTime: %s\nScore: %d" % [_hud.get_elapsed_display(), _hud.score]
+	_result_label.text = "You won!\nTime: %s\nMoves: %d\nScore: %d" % [_hud.get_elapsed_display(), _hud.moves, _hud.score]
 	_result_panel.visible = true
 
 
@@ -88,7 +95,7 @@ func _on_level_lost() -> void:
 	_round_active = false
 	_match3_board.set_input_enabled(false)
 	_hud.stop_timer()
-	_result_label.text = "The lava reached the witch!\nTime: %s\nScore: %d" % [_hud.get_elapsed_display(), _hud.score]
+	_result_label.text = "The lava reached the witch!\nTime: %s\nMoves: %d\nScore: %d" % [_hud.get_elapsed_display(), _hud.moves, _hud.score]
 	_result_panel.visible = true
 
 

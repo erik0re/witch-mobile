@@ -4,22 +4,20 @@ extends Control
 signal level_won
 signal level_lost
 
-const PLAY_ROWS := 7
-const GRID_COLS := 8
 const MIN_CHAMBER_ROWS := 6
 
 enum PitState { RUNNING, DRAINING, WON, LOST }
 
-const _TEX_IDLE: Texture2D = preload("res://assets/characters/witch_idle.png")
-const _TEX_SCARED: Texture2D = preload("res://assets/characters/witch_scared.png")
+const _TEX_IDLE: Texture2D = preload("res://assets/characters/walk/front_2.png")
+const _TEX_LOST: Texture2D = preload("res://assets/characters/walk/back_2.png")
 const _LAVA_COLOR := Color(1.0, 0.48, 0.08, 0.95)
 const _WALL_COLOR := Color(0.34, 0.3, 0.28, 1.0)
-const _LAVA_SQUARE_INSET := 0.08
 const _LAVA_MOVE_DURATION := 0.22
 
 const LAVA_MICRO_POUR_BATCH := 3
 
 @export var lava_pour_interval: float = 0.38
+@export var lava_ticks_per_move: int = 10
 @export var gravity_interval: float = 0.28
 @export var drain_interval: float = 0.48
 @export var drain_fall_duration: float = 0.58
@@ -34,9 +32,10 @@ var _physics: LavaPhysicsGrid = LavaPhysicsGrid.new()
 var _lava_views: Array = []
 var _wall_views: Array = []
 var _cell_size := 40
-var _grid_cols := GRID_COLS
-var _grid_rows := 13
-var _chamber_rows := 8
+var _grid_cols := 6
+var _play_rows := 9
+var _grid_rows := 15
+var _chamber_rows := 6
 var _grid_origin := Vector2.ZERO
 var _pour_timer := 0.0
 var _gravity_timer := 0.0
@@ -47,6 +46,8 @@ var _witch_cols: Array[int] = []
 var _win_announced := false
 var _drain_busy := false
 var _pit_generation := 0
+var _active_pour_ticks := 0
+var _queued_pour_ticks := 0
 
 
 func _ready() -> void:
@@ -54,6 +55,9 @@ func _ready() -> void:
 	_match3_board.lava_refill_enabled = true
 	_match3_board.show_cell_backgrounds = false
 	_match3_board.drain_path_opened.connect(_on_drain_path_opened)
+	_match3_board.move_committed.connect(_on_player_move)
+	if _outer_border:
+		_outer_border.visible = false
 	call_deferred("_layout_pit")
 
 
@@ -67,6 +71,8 @@ func reset_pit() -> void:
 	_drain_column = -1
 	_win_announced = false
 	_drain_busy = false
+	_active_pour_ticks = 0
+	_queued_pour_ticks = 0
 	set_process(true)
 	_set_witch_scared(false)
 	_match3_board.cancel_lava_animations()
@@ -85,11 +91,38 @@ func get_cell_size() -> int:
 
 
 func get_board_fit_size() -> Vector2:
-	return Vector2(float(_grid_cols * _cell_size), float(PLAY_ROWS * _cell_size))
+	return Vector2(_axis_span_cols(), _axis_span_rows(_play_rows))
+
+
+func _axis_span_cols() -> float:
+	if _grid_cols <= 0:
+		return 0.0
+	return float(_grid_cols * _cell_size + maxi(0, _grid_cols - 1) * Match3Board.GRID_GAP)
+
+
+func _axis_span_rows(row_count: int) -> float:
+	if row_count <= 0:
+		return 0.0
+	return float(row_count * _cell_size + maxi(0, row_count - 1) * Match3Board.GRID_GAP)
 
 
 func get_board_origin() -> Vector2:
 	return _grid_origin + Vector2(0.0, float(_chamber_rows * _cell_size))
+
+
+func _on_player_move() -> void:
+	if _state != PitState.RUNNING:
+		return
+	_queue_pour_ticks(lava_ticks_per_move)
+
+
+func _queue_pour_ticks(amount: int) -> void:
+	if amount <= 0:
+		return
+	if _active_pour_ticks <= 0:
+		_active_pour_ticks = amount
+	else:
+		_queued_pour_ticks += amount
 
 
 func _process(delta: float) -> void:
@@ -109,14 +142,19 @@ func _process_running(delta: float) -> void:
 		_set_witch_scared(true)
 		level_lost.emit()
 		return
-	var board_busy := _match3_board.is_busy()
-	_pour_timer += delta
-	while _pour_timer >= lava_pour_interval:
-		_pour_timer -= lava_pour_interval
-		_pour_lava_from_left(board_busy)
+	var board_locked := _match3_board.is_busy() or _match3_board.is_lava_animating()
+	if _active_pour_ticks > 0:
+		_pour_timer += delta
+		while _pour_timer >= lava_pour_interval and _active_pour_ticks > 0:
+			_pour_timer -= lava_pour_interval
+			_pour_lava_from_left(board_locked)
+			_active_pour_ticks -= 1
+			if _active_pour_ticks <= 0 and _queued_pour_ticks > 0:
+				_active_pour_ticks = _queued_pour_ticks
+				_queued_pour_ticks = 0
 	_apply_lava_physics()
-	_flow_lava_into_board(board_busy)
-	if not board_busy:
+	_flow_lava_into_board(board_locked)
+	if not board_locked:
 		_apply_board_lava_physics()
 		if _match3_board.has_drain_path():
 			_begin_drain()
@@ -172,7 +210,7 @@ func _drain_chamber_lava_async(cell: Vector2i) -> void:
 	var square := _micro_square_rect(macro.x, macro.y, sub.x, sub.y)
 	if view:
 		view.visible = true
-		var fall := float((_chamber_rows - macro.y + PLAY_ROWS + 2) * _cell_size)
+		var fall := float((_chamber_rows - macro.y + _play_rows + 2) * _cell_size)
 		var duration := drain_fall_duration
 		if gen == _pit_generation and is_instance_valid(view):
 			var tween := create_tween().bind_node(self)
@@ -222,7 +260,7 @@ func _announce_win_when_board_idle() -> void:
 
 func _wait_for_board_idle_then_win() -> void:
 	var gen := _pit_generation
-	while _match3_board.is_busy():
+	while _match3_board.is_busy() or _match3_board.is_lava_animating():
 		if gen != _pit_generation:
 			return
 		await get_tree().process_frame
@@ -233,6 +271,14 @@ func _wait_for_board_idle_then_win() -> void:
 		return
 	_win_announced = true
 	level_won.emit()
+
+
+func _sync_board_dimensions_from_exports() -> void:
+	if _match3_board == null:
+		return
+	_match3_board.clamp_grid_dimensions()
+	_grid_cols = _match3_board.grid_width
+	_play_rows = _match3_board.grid_height
 
 
 func _init_chamber_terrain() -> void:
@@ -352,29 +398,35 @@ func _is_witch_threatened() -> bool:
 func _layout_pit() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var inset := 4.0
+	_sync_board_dimensions_from_exports()
 	if _outer_border:
-		_outer_border.position = Vector2.ZERO
-		_outer_border.size = size
-		_layout_border_frame(size)
-	var avail := size - Vector2(inset * 2.0, inset * 2.0)
-	_grid_cols = GRID_COLS
-	var min_rows := PLAY_ROWS + MIN_CHAMBER_ROWS
-	_cell_size = clampi(mini(
-		int(floor(avail.x / float(_grid_cols))),
-		int(floor(avail.y / float(min_rows)))
-	), 32, 56)
-	_grid_rows = clampi(int(floor(avail.y / float(_cell_size))), min_rows, min_rows + 3)
-	_cell_size = clampi(mini(
-		int(floor(avail.x / float(_grid_cols))),
-		int(floor(avail.y / float(_grid_rows)))
-	), 32, 56)
-	_chamber_rows = _grid_rows - PLAY_ROWS
-	var total_w := float(_grid_cols * _cell_size)
+		_outer_border.visible = false
+	var border := float(Match3Board.GRID_GAP)
+	var avail_w := size.x - border * 2.0
+	var avail_h := size.y
+	var gap := Match3Board.GRID_GAP
+	var gap_total_x := maxi(0, _grid_cols - 1) * gap
+	var min_rows := _play_rows + MIN_CHAMBER_ROWS
+	_cell_size = clampi(
+		int(floor((avail_w - float(gap_total_x)) / float(_grid_cols))),
+		Match3Board.MIN_CELL_SIZE,
+		Match3Board.MAX_CELL_SIZE
+	)
+	_grid_rows = clampi(int(floor(avail_h / float(_cell_size))), min_rows, min_rows + 3)
+	while _grid_rows > min_rows and float(_grid_rows * _cell_size) > avail_h:
+		_grid_rows -= 1
+	if float(_grid_rows * _cell_size) > avail_h:
+		_cell_size = clampi(
+			int(floor(avail_h / float(_grid_rows))),
+			Match3Board.MIN_CELL_SIZE,
+			_cell_size
+		)
+	_chamber_rows = _grid_rows - _play_rows
+	var content_w := _axis_span_cols()
 	var total_h := float(_grid_rows * _cell_size)
 	_grid_origin = Vector2(
-		inset + maxf(0.0, (avail.x - total_w) * 0.5),
-		inset + maxf(0.0, (avail.y - total_h) * 0.5)
+		border + maxf(0.0, (avail_w - content_w) * 0.5),
+		maxf(0.0, (avail_h - total_h) * 0.5)
 	)
 	_witch_row = 1
 	_init_chamber_terrain()
@@ -388,21 +440,27 @@ func _position_board() -> void:
 	if _match3_board == null:
 		return
 	_match3_board.grid_width = _grid_cols
-	_match3_board.grid_height = PLAY_ROWS
+	_match3_board.grid_height = _play_rows
+	_match3_board.cell_size = _cell_size
 	var board_pos := get_board_origin()
-	var board_size := get_board_fit_size()
+	var board_size := _match3_board.get_board_pixel_size()
 	_match3_board.position = board_pos
 	_match3_board.size = board_size
 	_match3_board.custom_minimum_size = board_size
+	_match3_board.scale = Vector2.ONE
+	if _chamber_layer:
+		_chamber_layer.position = _grid_origin
+		_chamber_layer.scale = Vector2.ONE
 
 
 func _position_witch() -> void:
 	if _witch == null:
 		return
 	_witch.texture = _TEX_IDLE
-	var ledge_x := float((_grid_cols - 2) * _cell_size)
+	var stride_x := float(_cell_size + Match3Board.GRID_GAP)
+	var ledge_x := float(_grid_cols - 2) * stride_x
 	var ledge_y := float(_witch_row * _cell_size)
-	var center := _grid_origin + Vector2(ledge_x + _cell_size, ledge_y + _cell_size * 0.35)
+	var center := _grid_origin + Vector2(ledge_x + float(_cell_size), ledge_y + _cell_size * 0.35)
 	_witch.position = center
 	var tex_size := _TEX_IDLE.get_size()
 	if tex_size.y > 0.0:
@@ -410,17 +468,33 @@ func _position_witch() -> void:
 		_witch.scale = Vector2(fit, fit)
 
 
+func _play_column_x(macro_x: int) -> float:
+	return float(macro_x) * float(_cell_size + Match3Board.GRID_GAP)
+
+
+func _content_inset_px() -> float:
+	return float(Match3Board.GRID_GAP)
+
+
+func _content_inset_ratio() -> float:
+	return _content_inset_px() / maxf(1.0, float(_cell_size))
+
+
 func _cell_square_rect(x: int, y: int) -> Rect2:
-	var inset := float(_cell_size) * _LAVA_SQUARE_INSET
+	var inset := _content_inset_px()
 	var size_sq := float(_cell_size) - inset * 2.0
 	return Rect2(
-		Vector2(x * _cell_size + inset, y * _cell_size + inset),
+		Vector2(_play_column_x(x) + inset, float(y * _cell_size) + inset),
 		Vector2(size_sq, size_sq)
 	)
 
 
 func _micro_square_rect(macro_x: int, macro_y: int, sub_x: int, sub_y: int) -> Rect2:
-	return LavaMicro.square_rect(_cell_size, _LAVA_SQUARE_INSET, macro_x, macro_y, sub_x, sub_y)
+	var local := LavaMicro.square_rect(_cell_size, _content_inset_ratio(), 0, 0, sub_x, sub_y)
+	return Rect2(
+		Vector2(_play_column_x(macro_x), float(macro_y * _cell_size)) + local.position,
+		local.size
+	)
 
 
 func _build_chamber_visuals() -> void:
@@ -481,13 +555,12 @@ func _sync_chamber_visuals() -> void:
 							view.position = square.position
 							view.size = square.size
 			if macro_y < _wall_views.size() and macro_x < _wall_views[macro_y].size():
-				var is_wall := _physics.get_terrain(LavaMicro.micro_cell(macro_cell, 0, 0)) == LavaPhysicsGrid.Terrain.WALL
-				_wall_views[macro_y][macro_x].visible = is_wall
+				_wall_views[macro_y][macro_x].visible = false
 
 
 func _set_witch_scared(scared: bool) -> void:
 	if _witch:
-		_witch.texture = _TEX_SCARED if scared else _TEX_IDLE
+		_witch.texture = _TEX_LOST if scared else _TEX_IDLE
 
 
 func _layout_border_frame(pit_size: Vector2) -> void:

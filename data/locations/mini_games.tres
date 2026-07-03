@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LocationDefinition" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://resources/LocationDefinition.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/levels/whispering_woods_01.tres" id="2_lava"]
+[ext_resource type="Resource" path="res://data/levels/forest_wolf_chase.tres" id="3_wolf"]
+[ext_resource type="Resource" path="res://data/levels/broom_flight.tres" id="4_broom"]
+[ext_resource type="Resource" path="res://data/levels/spell_seeker.tres" id="5_spells"]
+
+[resource]
+script = ExtResource("1_script")
+id = "mini_games"
+display_name = "Mini Games"
+map_position = Vector2(180, 420)
+icon_path = ""
+challenges = Array[ExtResource("2_lava")]([ExtResource("2_lava"), ExtResource("3_wolf"), ExtResource("4_broom"), ExtResource("5_spells")])
+completion_bonus_gold = 250

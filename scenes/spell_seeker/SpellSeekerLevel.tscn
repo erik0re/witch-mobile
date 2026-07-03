@@ -1,0 +1,181 @@
+[gd_scene load_steps=4 format=3 uid="uid://spellseeker001"]
+
+[ext_resource type="Script" path="res://scenes/spell_seeker/SpellSeekerLevel.gd" id="1_level"]
+[ext_resource type="Script" path="res://scenes/spell_seeker/SpellSeekerBoard.gd" id="2_board"]
+[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="3_pause"]
+
+[node name="SpellSeekerLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_level")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.12, 0.1, 0.18, 1)
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Spell Seeker — Numbers"
+horizontal_alignment = 1
+
+[node name="ModeLabel" type="Label" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.72, 0.9, 1)
+theme_override_font_sizes/font_size = 13
+text = "Each step goes up or down by 1. Direction can change mid-spell."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ScrollRow" type="HBoxContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ScrollLabel" type="Label" parent="MarginContainer/MainVBox/ScrollRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 0)
+layout_mode = 2
+text = "Goal: 0 / 2000 pts"
+
+[node name="ScrollBar" type="ProgressBar" parent="MarginContainer/MainVBox/ScrollRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2000.0
+show_percentage = false
+
+[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/ScrollRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+text = "+100 per tile"
+horizontal_alignment = 2
+
+[node name="HintBlock" type="VBoxContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 76)
+theme_override_constants/separation = 4
+
+[node name="MentorLabel" type="Label" parent="MarginContainer/MainVBox/HintBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.85, 0.78, 0.45, 1)
+theme_override_font_sizes/font_size = 14
+text = "Link adjacent tiles (including diagonals) in a chain of at least three."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+clip_text = true
+
+[node name="ChainLabel" type="Label" parent="MarginContainer/MainVBox/HintBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="BoardPanel" type="PanelContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BoardMargin" type="MarginContainer" parent="MarginContainer/MainVBox/BoardPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="SpellSeekerBoard" type="Control" parent="MarginContainer/MainVBox/BoardPanel/BoardMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2_board")
+
+[node name="ButtonRow" type="HBoxContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="CastButton" type="Button" parent="MarginContainer/MainVBox/ButtonRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 44)
+layout_mode = 2
+disabled = true
+text = "Cast Spell"
+
+[node name="ShuffleButton" type="Button" parent="MarginContainer/MainVBox/ButtonRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+text = "Shuffle"
+
+[node name="ResultPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Center" type="CenterContainer" parent="ResultPanel"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="ResultPanel/Center"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ResultLabel" type="Label" parent="ResultPanel/Center/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="ResultPanel/Center/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="RetryButton" type="Button" parent="ResultPanel/Center/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Retry"
+
+[node name="ContinueButton" type="Button" parent="ResultPanel/Center/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Map"
+
+[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("3_pause")]

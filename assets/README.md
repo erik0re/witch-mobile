@@ -12,6 +12,7 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 | `match3/` | Gem sprites (`gem_mushroom.png`, etc.) |
 | `adventure/` | Pit backgrounds, lava overlays, hazard props |
 | `map/` | Map background (`map_background.png`), location pins (`icon_frog.png`, `icon_crow.png`) |
+| `home/craftpix/` | Craftpix top-down home pack — forest TileSet (`forest_tileset.tres`), sprites, painting guide in `GODOT_PAINTING.md` |
 | `ui/` | Buttons, panels, gold icon |
 | `fonts/` | Optional `.ttf` font |
 

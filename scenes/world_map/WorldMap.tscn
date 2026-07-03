@@ -23,16 +23,43 @@ texture = ExtResource("2_map_bg")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="LocationContainer" type="Control" parent="."]
-unique_name_in_owner = true
+[node name="ChallengePanel" type="PanelContainer" parent="."]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_bottom = -88.0
-grow_horizontal = 2
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 24.0
+offset_top = -150.0
+offset_right = 320.0
+offset_bottom = 150.0
 grow_vertical = 2
-mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="ChallengePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="ChallengePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="ChallengePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Choose a level"
+
+[node name="ChallengeList" type="VBoxContainer" parent="ChallengePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="BonusLabel" type="Label" parent="ChallengePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+theme_override_font_sizes/font_size = 14
 
 [node name="BackButton" type="Button" parent="."]
 unique_name_in_owner = true

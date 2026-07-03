@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://lpdi2rkparwa"]
+
+[ext_resource type="PackedScene" uid="uid://forestchase001" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.tscn" id="1_base"]
+
+[node name="ForestWolfChase" instance=ExtResource("1_base")]
+
+[node name="Match3Board" parent="MarginContainer/MainVBox/ForestChaseArea" index="1"]
+grid_width = 12
+grid_height = 10
+lava_refill_enabled = false
+gem_refill_enabled = false
+chase_hill_layout_enabled = true
+show_cell_backgrounds = false

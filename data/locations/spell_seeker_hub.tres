@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LocationDefinition" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://resources/LocationDefinition.gd" id="1"]
+[ext_resource type="Resource" path="res://data/levels/spell_seeker_01.tres" id="2"]
+[ext_resource type="Resource" path="res://data/levels/spell_seeker_02.tres" id="3"]
+[ext_resource type="Resource" path="res://data/levels/spell_seeker_03.tres" id="4"]
+[ext_resource type="Resource" path="res://data/levels/spell_seeker_04.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+id = "spell_seeker_hub"
+display_name = "Spell Seeker"
+challenges = Array[ExtResource("2")]([ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5")])

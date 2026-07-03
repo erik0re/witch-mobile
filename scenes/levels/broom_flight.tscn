@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://dt5iwbljfdunf"]
+
+[ext_resource type="PackedScene" uid="uid://broomflight001" path="res://scenes/broom_flight/BroomFlightLevel.tscn" id="1_base"]
+
+[node name="BroomFlight" instance=ExtResource("1_base")]

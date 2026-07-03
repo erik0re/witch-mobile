@@ -23,7 +23,34 @@ func has_save() -> bool:
 
 
 func is_level_completed(level_id: String) -> bool:
+	if level_id == "spell_seeker":
+		return _is_spell_seeker_hub_complete()
+	if level_id == "broom_flight":
+		return _is_broom_flight_hub_complete()
+	if level_id == "forest_wolf_chase":
+		return _is_wolf_chase_hub_complete()
 	return level_id in completed_level_ids
+
+
+func _is_spell_seeker_hub_complete() -> bool:
+	for sub_id in ["spell_seeker_01", "spell_seeker_02", "spell_seeker_03", "spell_seeker_04"]:
+		if sub_id not in completed_level_ids:
+			return false
+	return true
+
+
+func _is_broom_flight_hub_complete() -> bool:
+	for sub_id in ["broom_flight_01", "broom_flight_02", "broom_flight_01f", "broom_flight_02f"]:
+		if sub_id not in completed_level_ids:
+			return false
+	return true
+
+
+func _is_wolf_chase_hub_complete() -> bool:
+	for sub_id in ["forest_wolf_chase_01", "forest_wolf_chase_02"]:
+		if sub_id not in completed_level_ids:
+			return false
+	return true
 
 
 func complete_level(level: LevelDefinition) -> void:
@@ -36,6 +63,14 @@ func complete_level(level: LevelDefinition) -> void:
 
 func add_gold(amount: int) -> void:
 	gold += amount
+	save()
+
+
+func set_player_name(new_name: String) -> void:
+	var trimmed := new_name.strip_edges()
+	if trimmed.is_empty():
+		return
+	player_name = trimmed
 	save()
 
 

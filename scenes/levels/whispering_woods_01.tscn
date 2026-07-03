@@ -5,8 +5,8 @@
 [node name="WhisperingWoods01" instance=ExtResource("1_base")]
 
 [node name="Match3Board" parent="MarginContainer/MainVBox/LavaPitArea" index="1"]
-grid_width = 8
-grid_height = 7
+grid_width = 6
+grid_height = 9
 gem_type_count = 5
 lava_refill_enabled = true
 show_cell_backgrounds = false

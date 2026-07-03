@@ -4,10 +4,12 @@ extends PanelContainer
 signal restart_pressed
 
 var score: int = 0
+var moves: int = 0
 var _elapsed_seconds: float = 0.0
 var _running := false
 
 @onready var _timer_label: Label = %TimerLabel
+@onready var _moves_label: Label = %MovesLabel
 @onready var _score_label: Label = %ScoreLabel
 @onready var _restart_button: Button = %RestartButton
 
@@ -26,9 +28,16 @@ func _process(delta: float) -> void:
 func start_round() -> void:
 	_elapsed_seconds = 0.0
 	score = 0
+	moves = 0
 	_running = true
 	_update_timer_label()
+	_update_moves_label()
 	_update_score_label()
+
+
+func add_move() -> void:
+	moves += 1
+	_update_moves_label()
 
 
 func stop_timer() -> void:
@@ -69,6 +78,12 @@ func _format_elapsed(seconds: float) -> String:
 	var minutes: int = total_seconds / 60
 	var secs: int = total_seconds % 60
 	return "%d:%02d" % [minutes, secs]
+
+
+func _update_moves_label() -> void:
+	if _moves_label == null:
+		return
+	_moves_label.text = "Moves: %d" % moves
 
 
 func _update_score_label() -> void:

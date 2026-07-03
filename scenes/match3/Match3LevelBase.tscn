@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3 uid="uid://match3base001"]
+[gd_scene load_steps=6 format=3 uid="uid://match3base001"]
 
 [ext_resource type="Script" path="res://scenes/match3/Match3LevelBase.gd" id="1_base"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/LavaPitController.gd" id="4_pit"]
+[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
 
 [node name="Match3LevelBase" type="Control"]
 layout_mode = 3
@@ -31,14 +32,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_left = 1
+theme_override_constants/margin_top = 1
+theme_override_constants/margin_right = 1
+theme_override_constants/margin_bottom = 1
 
 [node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 1
 
 [node name="Match3Hud" type="PanelContainer" parent="MarginContainer/MainVBox"]
 unique_name_in_owner = true
@@ -60,9 +61,17 @@ theme_override_constants/separation = 12
 [node name="TimerLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
+custom_minimum_size = Vector2(72, 0)
 theme_override_font_sizes/font_size = 26
 text = "0:00"
+
+[node name="MovesLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Moves: 0"
+horizontal_alignment = 1
 
 [node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
 unique_name_in_owner = true
@@ -82,7 +91,7 @@ text = "Restart"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.78, 0.82, 1)
 theme_override_font_sizes/font_size = 12
-text = "Match gems to open a drain. Lava fills gaps and rises from the left."
+text = "Lava Level — each move pours lava. Match gems to open a drain."
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -91,11 +100,12 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 size_flags_horizontal = 3
-clip_contents = true
+clip_contents = false
 script = ExtResource("4_pit")
 
 [node name="OuterBorder" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -141,8 +151,8 @@ unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 0
 script = ExtResource("3_board")
-grid_width = 8
-grid_height = 7
+grid_width = 6
+grid_height = 9
 gem_type_count = 5
 lava_refill_enabled = true
 show_cell_backgrounds = false
@@ -187,3 +197,5 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
 text = "Back to map"
+
+[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("5_pause")]

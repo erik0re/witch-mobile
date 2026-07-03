@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://bagawq76srkbf"]
+
+[ext_resource type="PackedScene" uid="uid://spellseeker001" path="res://scenes/spell_seeker/SpellSeekerLevel.tscn" id="1_base"]
+
+[node name="SpellSeeker" instance=ExtResource("1_base")]

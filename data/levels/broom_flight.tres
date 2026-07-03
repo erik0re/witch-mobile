@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "broom_flight"
+display_name = "Broom"
+location_id = "mini_games"
+challenge_index = 3
+scene_path = "res://scenes/broom_flight/BroomSelect.tscn"
+gold_reward = 0
+obstacle_goal = 8

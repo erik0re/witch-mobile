@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+[ext_resource type="Script" path="res://resources/BroomConfig.gd" id="2"]
+
+[sub_resource type="Resource" id="config"]
+script = ExtResource("2")
+gravity = 1045.0
+flap_velocity = -343.0
+max_fall_speed = 500.0
+forward_speed = 247.5
+
+[resource]
+script = ExtResource("1")
+id = "broom_flight_01"
+display_name = "Broom 1"
+location_id = "broom_flight_hub"
+challenge_index = 1
+scene_path = "res://scenes/levels/broom_flight.tscn"
+gold_reward = 75
+obstacle_goal = 8
+broom_config = SubResource("config")

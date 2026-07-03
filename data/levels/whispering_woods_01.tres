@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 id = "whispering_woods_01"
-display_name = "Forest Pit"
-location_id = "whispering_woods"
+display_name = "Lava"
+location_id = "mini_games"
 challenge_index = 1
 scene_path = "res://scenes/levels/whispering_woods_01.tscn"
 gold_reward = 50

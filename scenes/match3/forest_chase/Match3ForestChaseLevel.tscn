@@ -1,0 +1,213 @@
+[gd_scene load_steps=8 format=3 uid="uid://forestchase001"]
+
+[ext_resource type="Script" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.gd" id="1_level"]
+[ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="2_hud"]
+[ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
+[ext_resource type="Script" path="res://scenes/match3/forest_chase/ForestChaseController.gd" id="4_chase"]
+[ext_resource type="Script" path="res://scenes/match3/forest_chase/ChaseActor.gd" id="5_actor"]
+[ext_resource type="SpriteFrames" uid="uid://djie8qevkik15" path="res://assets/characters/walk/witch_walk.tres" id="6_walk"]
+[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="7_pause"]
+
+[node name="Match3ForestChaseLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_level")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.1, 0.16, 0.11, 1)
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 1
+theme_override_constants/margin_top = 1
+theme_override_constants/margin_right = 1
+theme_override_constants/margin_bottom = 1
+
+[node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="Match3Hud" type="PanelContainer" parent="MarginContainer/MainVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+script = ExtResource("2_hud")
+
+[node name="HudMargin" type="MarginContainer" parent="MarginContainer/MainVBox/Match3Hud"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
+
+[node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox/Match3Hud/HudMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TimerLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 0)
+theme_override_font_sizes/font_size = 26
+text = "0:00"
+
+[node name="MovesLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Moves: 0"
+horizontal_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Score: 0"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+text = "Restart"
+
+[node name="SkipButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 36)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Skip"
+
+[node name="HintLabel" type="Label" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.82, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "Match signs to march right, or tap Skip to end your turn without matching. The wolf appears on turn 4 and chases from turn 5."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ForestChaseArea" type="Control" parent="MarginContainer/MainVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_horizontal = 3
+clip_contents = true
+script = ExtResource("4_chase")
+
+[node name="WolfCountdownLabel" type="Label" parent="MarginContainer/MainVBox/ForestChaseArea"]
+unique_name_in_owner = true
+z_index = 10
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 8.0
+offset_bottom = 36.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.95, 0.82, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.2, 0.08, 0.08, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "The wolf will enter in 4 turns"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ChaseOverlay" type="Control" parent="MarginContainer/MainVBox/ForestChaseArea"]
+unique_name_in_owner = true
+layout_mode = 0
+anchors_preset = 0
+mouse_filter = 2
+
+[node name="ExitMarker" type="ColorRect" parent="MarginContainer/MainVBox/ForestChaseArea/ChaseOverlay"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+color = Color(0.35, 0.78, 0.42, 0.85)
+
+[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/ForestChaseArea"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 0
+script = ExtResource("3_board")
+grid_width = 12
+grid_height = 10
+gem_type_count = 4
+lava_refill_enabled = false
+gem_refill_enabled = false
+chase_hill_layout_enabled = true
+show_cell_backgrounds = false
+
+[node name="WitchActor" type="Node2D" parent="MarginContainer/MainVBox/ForestChaseArea"]
+unique_name_in_owner = true
+z_index = 3
+script = ExtResource("5_actor")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/ForestChaseArea/WitchActor"]
+sprite_frames = ExtResource("6_walk")
+animation = &"idle_right"
+
+[node name="WolfActor" type="Node2D" parent="MarginContainer/MainVBox/ForestChaseArea"]
+unique_name_in_owner = true
+z_index = 3
+script = ExtResource("5_actor")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/ForestChaseArea/WolfActor"]
+modulate = Color(0.55, 0.18, 0.14, 1)
+sprite_frames = ExtResource("6_walk")
+animation = &"idle_left"
+
+[node name="ResultPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="CenterContainer" type="CenterContainer" parent="ResultPanel"]
+layout_mode = 2
+
+[node name="PanelVBox" type="VBoxContainer" parent="ResultPanel/CenterContainer"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ResultLabel" type="Label" parent="ResultPanel/CenterContainer/PanelVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Result"
+horizontal_alignment = 1
+
+[node name="RetryButton" type="Button" parent="ResultPanel/CenterContainer/PanelVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+text = "Play again"
+
+[node name="ContinueButton" type="Button" parent="ResultPanel/CenterContainer/PanelVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+text = "Back to map"
+
+[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("7_pause")]

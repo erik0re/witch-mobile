@@ -4,13 +4,20 @@ extends Control
 signal match_resolved(gem_count: int, combo: int)
 signal board_busy_changed(is_busy: bool)
 signal drain_path_opened
+signal move_committed
 
 const EMPTY := -1
 const LAVA_GEM := 5
 const MATCH_GEM_TYPES := 5
+const MIN_GRID_WIDTH := 6
+const MAX_GRID_WIDTH := 16
+const MIN_GRID_HEIGHT := 6
+const MAX_GRID_HEIGHT := 20
 const MIN_CELL_SIZE := 32
-const MAX_CELL_SIZE := 56
-const GEM_INSET := 4
+const MAX_CELL_SIZE := 128
+const GRID_GAP := 1
+const GEM_DRAW_SCALE := 1.0
+const GEM_ART_FILL_FALLBACK := 0.78
 const DRAG_AXIS_LOCK := 6.0
 const DRAG_COMMIT_RATIO := 0.25
 const SWAP_ANIM_DURATION := 0.18
@@ -19,6 +26,11 @@ const MATCH_FLASH_DURATION := 0.12
 const MATCH_POP_DURATION := 0.18
 const MATCH_FLASH_BRIGHTNESS := 2.2
 const MATCH_FLASH_SCALE := 1.14
+const BACKING_GRID := 3
+const BACKING_SQUARE_COUNT := 9
+const BACKING_BURST_DURATION := 0.24
+const BACKING_BURST_DISTANCE := 0.28
+const BACKING_BURST_ROTATION := 0.28
 const FALL_ANIM_DURATION_PER_CELL := 0.11
 const FALL_ANIM_MIN := 0.2
 const CASCADE_PAUSE := 0.08
@@ -28,16 +40,20 @@ const SHUFFLE_ANNOUNCE_HOLD := 0.4
 const MAX_BOARD_BUILD_ATTEMPTS := 64
 const MAX_SHUFFLE_ATTEMPTS := 64
 
-@export var grid_width: int = 8
-@export var grid_height: int = 8
+@export var grid_width: int = 6
+@export var grid_height: int = 9
 @export var gem_type_count: int = 5
 @export var cell_size: int = 44
 @export var lava_refill_enabled: bool = false
+@export var gem_refill_enabled: bool = true
 @export var show_cell_backgrounds: bool = false
+@export var chase_hill_layout_enabled: bool = false
 
 var _grid: Array[Array] = []
 var _gem_views: Array[Sprite2D] = []
 var _gem_grid: Array = []
+var _backing_views: Array = []
+var _backing_base_views: Array = []
 var _lava_micro: Array = []
 var _lava_micro_views: Array = []
 var _gem_layer: Node2D = null
@@ -45,12 +61,19 @@ var _busy := false
 var _match_clear_in_progress := false
 var _input_enabled := true
 var _gem_textures: Array[Texture2D] = []
+var _gem_flash_textures: Array[Texture2D] = []
 var _board_generation := 0
 var _fit_area_size := Vector2.ZERO
 var _active_tween: Tween = null
 var _lava_tweens: Array[Tween] = []
 var _lava_settle_animating := false
+var _lava_settle_pending := false
+var _shuffle_in_progress := false
 var _shuffle_label: Label = null
+var _pending_playability_recovery := false
+var _gem_art_fill_ratio := GEM_ART_FILL_FALLBACK
+var _playable_col_min := -1
+var _playable_col_max := -1
 
 var _drag_active := false
 var _drag_from: Vector2i = Vector2i(-1, -1)
@@ -62,19 +85,31 @@ var _drag_pointer_is_touch := false
 var _selected_cell: Vector2i = Vector2i(-1, -1)
 
 const GEM_PATHS: Array[String] = [
-	"res://assets/match3/gem_red.png",
-	"res://assets/match3/gem_blue.png",
-	"res://assets/match3/gem_green.png",
-	"res://assets/match3/gem_yellow.png",
-	"res://assets/match3/gem_purple.png",
+	"res://assets/match3/earth_sign.png",
+	"res://assets/match3/water_sign.png",
+	"res://assets/match3/air_sign.png",
+	"res://assets/match3/spirit_sign.png",
+	"res://assets/match3/fire_sign.png",
+]
+
+const GEM_FLASH_PATHS: Array[String] = [
+	"res://assets/match3/earth_sign_flash.png",
+	"res://assets/match3/water_sign_flash.png",
+	"res://assets/match3/air_sign_flash.png",
+	"res://assets/match3/spirit_sign_flash.png",
+	"res://assets/match3/fire_sign_flash.png",
 ]
 
 const SLOT_COLOR := Color(0.18, 0.2, 0.24, 0.55)
+const BACKING_COLORS: Array[Color] = [
+	Color(0.94, 0.9, 0.82),   # earth
+	Color(0.88, 0.93, 0.97),  # water
+	Color(0.91, 0.92, 0.95),  # air
+	Color(0.93, 0.9, 0.96),   # spirit
+	Color(0.96, 0.9, 0.86),   # fire
+]
 const LAVA_SQUARE_COLOR := Color(1.0, 0.48, 0.08, 0.95)
-const LAVA_SQUARE_INSET := 0.08
 const LAVA_MICRO_POUR_BATCH := 3
-const LAVA_SETTLE_MOVE_DURATION := 0.1
-const LAVA_SETTLE_MOVE_PER_ROW := 0.07
 
 
 func _ready() -> void:
@@ -87,11 +122,43 @@ func _ready() -> void:
 		var texture := load(path) as Texture2D
 		if texture:
 			_gem_textures.append(texture)
+	for path in GEM_FLASH_PATHS:
+		var flash_texture := load(path) as Texture2D
+		if flash_texture:
+			_gem_flash_textures.append(flash_texture)
+	_cache_gem_art_fill_ratio()
+
+
+func _cache_gem_art_fill_ratio() -> void:
+	for tex in _gem_textures:
+		var ratio := _measure_texture_art_fill(tex)
+		if ratio > 0.0:
+			_gem_art_fill_ratio = ratio
+			return
+
+
+func _measure_texture_art_fill(tex: Texture2D) -> float:
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return 0.0
+	var used := img.get_used_rect()
+	if used.size.x <= 0.0 or used.size.y <= 0.0:
+		return 0.0
+	var canvas := maxf(float(img.get_width()), float(img.get_height()))
+	if canvas <= 0.0:
+		return 0.0
+	return maxf(used.size.x, used.size.y) / canvas
+
+
+func clamp_grid_dimensions() -> void:
+	grid_width = clampi(grid_width, MIN_GRID_WIDTH, MAX_GRID_WIDTH)
+	grid_height = clampi(grid_height, MIN_GRID_HEIGHT, MAX_GRID_HEIGHT)
 
 
 func reset_board(area_size: Vector2 = Vector2.ZERO, forced_cell_size: int = -1) -> void:
-	grid_width = maxi(grid_width, 3)
-	grid_height = maxi(grid_height, 3)
+	clamp_grid_dimensions()
+	grid_width = maxi(grid_width, MIN_GRID_WIDTH)
+	grid_height = maxi(grid_height, MIN_GRID_HEIGHT)
 	_fit_area_size = area_size
 	_board_generation += 1
 	_cancel_drag()
@@ -101,6 +168,9 @@ func reset_board(area_size: Vector2 = Vector2.ZERO, forced_cell_size: int = -1) 
 	_busy = false
 	_match_clear_in_progress = false
 	_lava_settle_animating = false
+	_lava_settle_pending = false
+	_shuffle_in_progress = false
+	_pending_playability_recovery = false
 	_set_busy(false)
 	_input_enabled = true
 	_clear_board_nodes()
@@ -111,6 +181,8 @@ func reset_board(area_size: Vector2 = Vector2.ZERO, forced_cell_size: int = -1) 
 	_spawn_views()
 	_update_board_size()
 	_refresh_all_gems()
+	if not _has_possible_moves():
+		call_deferred("_deferred_ensure_playable_board")
 
 
 func refit_to_area(area_size: Vector2, forced_cell_size: int = -1) -> void:
@@ -134,10 +206,10 @@ func refit_layout() -> void:
 
 
 func _update_cell_layouts() -> void:
-	var gem_draw_size := float(cell_size - GEM_INSET * 2)
+	var gem_draw_size := _gem_draw_size()
 	for y in range(grid_height):
 		for x in range(grid_width):
-			var slot_pos := Vector2(x * cell_size, y * cell_size)
+			var slot_pos := _cell_origin(Vector2i(x, y))
 			var center := slot_pos + Vector2(cell_size, cell_size) * 0.5
 			var slot := get_node_or_null("Slot_%d_%d" % [x, y]) as ColorRect
 			if slot:
@@ -153,9 +225,10 @@ func _update_cell_layouts() -> void:
 					var micro_view: ColorRect = micro_views[sub_idx]
 					if micro_view:
 						var sub := LavaMicro.sub_coords(sub_idx)
-						var square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, x, y, sub.x, sub.y)
+						var square := _lava_micro_rect(x, y, sub.x, sub.y)
 						micro_view.position = square.position
 						micro_view.size = square.size
+			_refresh_backing_cell(Vector2i(x, y))
 
 
 func set_input_enabled(enabled: bool) -> void:
@@ -165,8 +238,38 @@ func set_input_enabled(enabled: bool) -> void:
 		_cancel_selection()
 
 
+func set_playable_column_range(min_x: int, max_x: int) -> void:
+	_playable_col_min = min_x
+	_playable_col_max = max_x
+
+
+func clear_playable_column_range() -> void:
+	_playable_col_min = -1
+	_playable_col_max = -1
+
+
+func _playable_range_active() -> bool:
+	return _playable_col_min >= 0 and _playable_col_max >= _playable_col_min
+
+
+func _column_in_playable_range(x: int) -> bool:
+	if not _playable_range_active():
+		return true
+	return x >= _playable_col_min and x <= _playable_col_max
+
+
+func _swap_in_playable_range(a: Vector2i, b: Vector2i) -> bool:
+	if not _playable_range_active():
+		return true
+	return _column_in_playable_range(a.x) and _column_in_playable_range(b.x)
+
+
 func is_busy() -> bool:
-	return _busy or _match_clear_in_progress
+	return _busy or _match_clear_in_progress or _shuffle_in_progress
+
+
+func is_shuffling() -> bool:
+	return _shuffle_in_progress
 
 
 func is_lava_animating() -> bool:
@@ -182,6 +285,57 @@ func is_board_ready() -> bool:
 	return _is_grid_valid() and not _gem_views.is_empty()
 
 
+func has_playable_moves() -> bool:
+	return _has_possible_moves()
+
+
+func uses_skip_instead_of_shuffle() -> bool:
+	return chase_hill_layout_enabled or not gem_refill_enabled
+
+
+func _grid_stride() -> float:
+	return float(cell_size + GRID_GAP)
+
+
+func _cell_gap() -> float:
+	return float(GRID_GAP)
+
+
+static func grid_gap() -> int:
+	return GRID_GAP
+
+
+func _gem_cell_inset() -> float:
+	# Signs carry transparent padding in the PNG; layout gap supplies the rest.
+	return 0.0
+
+
+func _content_inset_ratio() -> float:
+	return float(GRID_GAP) / maxf(1.0, float(cell_size))
+
+
+func _gem_draw_size() -> float:
+	return maxf(1.0, float(cell_size))
+
+
+func _axis_span(cell_count: int) -> float:
+	if cell_count <= 0:
+		return 0.0
+	var gap := _cell_gap()
+	return float(cell_count * cell_size + maxi(0, cell_count - 1) * int(gap))
+
+
+func get_board_pixel_size() -> Vector2:
+	return Vector2(_axis_span(grid_width), _axis_span(grid_height))
+
+
+func _cell_origin(grid_pos: Vector2i) -> Vector2:
+	return Vector2(
+		grid_pos.x * _grid_stride(),
+		grid_pos.y * _grid_stride()
+	)
+
+
 func _apply_cell_size_for_area() -> void:
 	var area := _fit_area_size
 	if area.x <= 0.0 or area.y <= 0.0:
@@ -190,28 +344,106 @@ func _apply_cell_size_for_area() -> void:
 			area = parent.size
 		else:
 			area = Vector2(360, 420)
-	var by_width := int(floor(area.x / float(grid_width)))
-	var by_height := int(floor(area.y / float(grid_height)))
-	cell_size = clampi(mini(by_width, by_height), MIN_CELL_SIZE, MAX_CELL_SIZE)
-	while cell_size > MIN_CELL_SIZE:
-		if grid_width * cell_size <= area.x and grid_height * cell_size <= area.y:
-			break
-		cell_size -= 1
+	var gap_x := maxi(0, grid_width - 1) * int(_cell_gap())
+	var gap_y := maxi(0, grid_height - 1) * int(_cell_gap())
+	var by_width := int(floor((area.x - float(gap_x)) / float(grid_width)))
+	var by_height := int(floor((area.y - float(gap_y)) / float(grid_height)))
+	cell_size = clampi(by_width, MIN_CELL_SIZE, MAX_CELL_SIZE)
+	var board_h := _axis_span(grid_height)
+	if board_h > area.y:
+		cell_size = clampi(mini(by_width, by_height), MIN_CELL_SIZE, MAX_CELL_SIZE)
+		while cell_size > MIN_CELL_SIZE and _axis_span(grid_height) > area.y:
+			cell_size -= 1
 
 
 func _update_board_size() -> void:
-	var board_size := Vector2(grid_width * cell_size, grid_height * cell_size)
+	var board_size := get_board_pixel_size()
 	custom_minimum_size = board_size
 	size = board_size
 	_position_shuffle_label()
 
 
 func _build_grid_data() -> void:
+	if chase_hill_layout_enabled:
+		_build_chase_terrain_grid()
+		for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
+			_assign_chase_gem_types_without_matches()
+			if _find_matches().is_empty() and _has_possible_moves():
+				return
+		_shuffle_until_playable()
+		return
 	for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
 		_fill_grid_without_matches()
 		if _find_matches().is_empty() and _has_possible_moves():
 			return
 	_shuffle_until_playable()
+
+
+func _build_chase_terrain_grid() -> void:
+	_grid.clear()
+	for y in range(grid_height):
+		var row: Array[int] = []
+		for x in range(grid_width):
+			row.append(EMPTY)
+		_grid.append(row)
+	var heights := _chase_column_heights()
+	for x in range(grid_width):
+		var stack_h: int = heights[x] if x < heights.size() else 0
+		stack_h = clampi(stack_h, 0, grid_height)
+		for i in range(stack_h):
+			var y: int = grid_height - stack_h + i
+			_grid[y][x] = EMPTY
+
+
+func _chase_column_heights() -> Array[int]:
+	var heights: Array[int] = []
+	heights.resize(grid_width)
+	for x in range(grid_width):
+		heights[x] = 0
+	if grid_width < 12:
+		return heights
+	heights[0] = 0
+	heights[1] = 2
+	heights[grid_width - 2] = 2
+	heights[grid_width - 1] = 0
+	const HILL_MIN := 3
+	const HILL_MAX := 10
+	var hill_start := 2
+	var hill_end := grid_width - 3
+	var hill_count := hill_end - hill_start + 1
+	var mid := float(hill_count - 1) * 0.5
+	for i in range(hill_count):
+		var edge_t := absf(float(i) - mid) / maxf(mid, 1.0)
+		var h := HILL_MAX - int(round(edge_t * float(HILL_MAX - HILL_MIN)))
+		heights[hill_start + i] = clampi(h, HILL_MIN, HILL_MAX)
+	return heights
+
+
+func _assign_chase_gem_types_without_matches() -> void:
+	var cells := _chase_occupied_cells()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if a.y != b.y:
+			return a.y < b.y
+		return a.x < b.x
+	)
+	for pos: Vector2i in cells:
+		var gem_type := _random_gem_type()
+		var safety := 0
+		while _would_create_match(pos.x, pos.y, gem_type, _grid[pos.y]) and safety < 32:
+			gem_type = _random_gem_type()
+			safety += 1
+		_grid[pos.y][pos.x] = gem_type
+
+
+func _chase_occupied_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var heights := _chase_column_heights()
+	for x in range(grid_width):
+		var stack_h: int = heights[x] if x < heights.size() else 0
+		stack_h = clampi(stack_h, 0, grid_height)
+		for i in range(stack_h):
+			cells.append(Vector2i(x, grid_height - stack_h + i))
+	return cells
 
 
 func _fill_grid_without_matches() -> void:
@@ -234,6 +466,8 @@ func _clear_board_nodes() -> void:
 	_gem_layer = null
 	_gem_views.clear()
 	_gem_grid.clear()
+	_backing_views.clear()
+	_backing_base_views.clear()
 	_lava_micro.clear()
 	_lava_micro_views.clear()
 	_grid.clear()
@@ -243,20 +477,29 @@ func _clear_board_nodes() -> void:
 func _spawn_views() -> void:
 	_gem_layer = Node2D.new()
 	_gem_layer.name = "GemLayer"
+	_gem_layer.z_index = 2
 	add_child(_gem_layer)
 
 	_gem_grid.clear()
+	_backing_views.clear()
+	_backing_base_views.clear()
 	_lava_micro.clear()
 	_lava_micro_views.clear()
 	for y in range(grid_height):
 		var row: Array = []
+		var backing_row: Array = []
+		var backing_base_row: Array = []
 		var micro_row: Array = []
 		var micro_view_row: Array = []
 		for x in range(grid_width):
 			row.append(null)
+			backing_row.append(null)
+			backing_base_row.append(null)
 			micro_row.append(LavaMicro.new_slots())
 			micro_view_row.append(null)
 		_gem_grid.append(row)
+		_backing_views.append(backing_row)
+		_backing_base_views.append(backing_base_row)
 		_lava_micro.append(micro_row)
 		_lava_micro_views.append(micro_view_row)
 
@@ -267,7 +510,7 @@ func _spawn_views() -> void:
 
 func _spawn_cell_views(x: int, y: int) -> void:
 	var grid_pos := Vector2i(x, y)
-	var slot_pos := Vector2(x * cell_size, y * cell_size)
+	var slot_pos := _cell_origin(grid_pos)
 
 	if show_cell_backgrounds:
 		var slot := ColorRect.new()
@@ -279,7 +522,7 @@ func _spawn_cell_views(x: int, y: int) -> void:
 		add_child(slot)
 		move_child(slot, 0)
 
-	var gem_size := float(cell_size - GEM_INSET * 2)
+	var gem_size := _gem_draw_size()
 	var center := slot_pos + Vector2(cell_size, cell_size) * 0.5
 
 	var micro_views: Array = []
@@ -288,7 +531,7 @@ func _spawn_cell_views(x: int, y: int) -> void:
 		for sub_x in range(LavaMicro.STRIDE):
 			var micro_rect := ColorRect.new()
 			micro_rect.name = "LavaMicro_%d_%d_%d_%d" % [x, y, sub_x, sub_y]
-			var square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, x, y, sub_x, sub_y)
+			var square := _lava_micro_rect(x, y, sub_x, sub_y)
 			micro_rect.position = square.position
 			micro_rect.size = square.size
 			micro_rect.color = LAVA_SQUARE_COLOR
@@ -312,8 +555,24 @@ func _spawn_cell_views(x: int, y: int) -> void:
 	_gem_grid[y][x] = gem
 
 
+func _refresh_backing_cell(_pos: Vector2i) -> void:
+	pass
+
+
+func _reset_backing_cell(_pos: Vector2i) -> void:
+	pass
+
+
+func _start_backing_burst(_matches: Array[Vector2i], _generation: int) -> Tween:
+	return null
+
+
+func _finalize_backing_burst(_matches: Array[Vector2i], _generation: int) -> void:
+	pass
+
+
 func _gui_input(event: InputEvent) -> void:
-	if not _input_enabled or _busy or not is_board_ready():
+	if not _input_enabled or is_busy() or not is_board_ready():
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not _drag_active:
@@ -354,9 +613,13 @@ func _try_begin_drag_at(local_pos: Vector2) -> bool:
 	if not _is_local_on_board(local_pos):
 		return false
 	var grid_pos := _local_to_grid(local_pos)
+	if not _is_in_bounds(grid_pos):
+		return false
 	if _gem_at(grid_pos) == null:
 		return false
 	if not _is_match_gem(_get_gem(grid_pos)):
+		return false
+	if not _column_in_playable_range(grid_pos.x):
 		return false
 	_start_drag(grid_pos, local_pos)
 	return true
@@ -367,10 +630,22 @@ func _is_local_on_board(local_pos: Vector2) -> bool:
 
 
 func _local_to_grid(local_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		clampi(int(local_pos.x / float(cell_size)), 0, grid_width - 1),
-		clampi(int(local_pos.y / float(cell_size)), 0, grid_height - 1)
-	)
+	var stride := _grid_stride()
+	var gx := -1
+	var gy := -1
+	for x in range(grid_width):
+		var ox := float(x) * stride
+		if local_pos.x >= ox and local_pos.x < ox + float(cell_size):
+			gx = x
+			break
+	for y in range(grid_height):
+		var oy := float(y) * stride
+		if local_pos.y >= oy and local_pos.y < oy + float(cell_size):
+			gy = y
+			break
+	if gx < 0 or gy < 0:
+		return Vector2i(-1, -1)
+	return Vector2i(gx, gy)
 
 
 func _start_drag(grid_pos: Vector2i, local_pos: Vector2) -> void:
@@ -409,7 +684,7 @@ func _update_drag(local_pos: Vector2) -> void:
 	_drag_offset = projected
 
 	var target := _drag_from + _drag_axis
-	if _is_in_bounds(target):
+	if _is_in_bounds(target) and _swap_in_playable_range(_drag_from, target):
 		_drag_to = target
 	else:
 		_drag_to = _drag_from
@@ -453,6 +728,8 @@ func _finish_drag() -> void:
 func _handle_tap(grid_pos: Vector2i) -> void:
 	if not _is_in_bounds(grid_pos):
 		return
+	if not _column_in_playable_range(grid_pos.x):
+		return
 	if not _is_match_gem(_get_gem(grid_pos)):
 		return
 	if _selected_cell.x < 0:
@@ -491,6 +768,9 @@ func _run_swap(from: Vector2i, to: Vector2i) -> void:
 	if not _is_adjacent(from, to):
 		_reset_gem_positions()
 		return
+	if not _swap_in_playable_range(from, to):
+		_reset_gem_positions()
+		return
 	var generation := _board_generation
 	_set_busy(true)
 	await _animate_gem_positions(from, to, SWAP_ANIM_DURATION)
@@ -504,6 +784,7 @@ func _run_swap(from: Vector2i, to: Vector2i) -> void:
 		_refresh_all_gems()
 		_set_busy(false)
 		return
+	move_committed.emit()
 	await _resolve_board(generation)
 	if not _is_generation_current(generation):
 		return
@@ -585,6 +866,15 @@ func cancel_lava_animations() -> void:
 	_lava_settle_animating = false
 
 
+func _try_run_pending_lava_settle() -> void:
+	if not _lava_settle_pending:
+		return
+	if is_busy() or _shuffle_in_progress or is_lava_animating():
+		return
+	_lava_settle_pending = false
+	call_deferred("settle_all_lava")
+
+
 func _track_lava_tween(tween: Tween) -> Tween:
 	if tween == null:
 		return null
@@ -628,16 +918,20 @@ func _resolve_board(generation: int) -> void:
 
 
 func _cell_center(grid_pos: Vector2i) -> Vector2:
-	var slot_pos := Vector2(grid_pos.x * cell_size, grid_pos.y * cell_size)
-	return slot_pos + Vector2(cell_size, cell_size) * 0.5
+	return _cell_origin(grid_pos) + Vector2(cell_size, cell_size) * 0.5
 
 
 func _fall_duration(cell_distance: int) -> float:
 	return maxf(FALL_ANIM_MIN, float(cell_distance) * FALL_ANIM_DURATION_PER_CELL)
 
 
+func _lava_micro_rect(macro_x: int, macro_y: int, sub_x: int, sub_y: int) -> Rect2:
+	var local := LavaMicro.square_rect(cell_size, _content_inset_ratio(), 0, 0, sub_x, sub_y)
+	return Rect2(_cell_origin(Vector2i(macro_x, macro_y)) + local.position, local.size)
+
+
 func _lava_micro_square_pos(macro_x: int, macro_y: int, sub_x: int, sub_y: int) -> Vector2:
-	return LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, macro_x, macro_y, sub_x, sub_y).position
+	return _lava_micro_rect(macro_x, macro_y, sub_x, sub_y).position
 
 
 func _lava_square_pos(x: int, y: int) -> Vector2:
@@ -661,6 +955,7 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 		flash_targets.append({
 			"gem": gem,
 			"base_scale": base_scale,
+			"gem_type": gem.get_meta("gem_type", 0),
 		})
 	if flash_targets.is_empty():
 		_match_clear_in_progress = false
@@ -668,12 +963,13 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
 	for entry in flash_targets:
 		var gem: Sprite2D = entry.gem
-		var base_scale: Vector2 = entry.base_scale
+		var gem_type: int = entry.gem_type
+		_apply_gem_texture(gem, gem_type, true)
+		gem.modulate = Color.WHITE
+		var flash_scale := gem.scale
+		entry["flash_scale"] = flash_scale
 		_active_tween.tween_property(
-			gem, "modulate", Color(MATCH_FLASH_BRIGHTNESS, MATCH_FLASH_BRIGHTNESS, MATCH_FLASH_BRIGHTNESS, 1.0), MATCH_FLASH_DURATION
-		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		_active_tween.tween_property(
-			gem, "scale", base_scale * MATCH_FLASH_SCALE, MATCH_FLASH_DURATION
+			gem, "scale", flash_scale * MATCH_FLASH_SCALE, MATCH_FLASH_DURATION
 		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	_active_tween = null
@@ -683,9 +979,9 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
 	for entry in flash_targets:
 		var gem: Sprite2D = entry.gem
-		var base_scale: Vector2 = entry.base_scale
+		var flash_scale: Vector2 = entry.get("flash_scale", entry.base_scale)
 		_active_tween.tween_property(gem, "modulate:a", 0.0, MATCH_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		_active_tween.tween_property(gem, "scale", base_scale * 0.5, MATCH_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_active_tween.tween_property(gem, "scale", flash_scale * 0.5, MATCH_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	await _active_tween.finished
 	_active_tween = null
 	if not _is_generation_current(generation):
@@ -723,7 +1019,7 @@ func _compute_gravity_moves_for_column(x: int) -> Array:
 
 func _compute_refill_spawns_for_column(x: int) -> Array:
 	var spawns: Array = []
-	if lava_refill_enabled:
+	if not gem_refill_enabled or lava_refill_enabled:
 		return spawns
 	for y in range(grid_height):
 		if _get_gem(Vector2i(x, y)) != EMPTY:
@@ -768,6 +1064,8 @@ func _animate_gravity_and_refill(generation: int) -> void:
 		return
 	_refresh_all_gems()
 	_reset_gem_positions()
+	if lava_refill_enabled:
+		await _settle_all_lava_internal(generation)
 
 
 func _animate_gravity_moves(moves: Array, generation: int) -> void:
@@ -903,6 +1201,19 @@ func _find_matches() -> Array[Vector2i]:
 	return result
 
 
+func _has_matches_in_playable_range() -> bool:
+	for pos in _find_matches():
+		if _column_in_playable_range(pos.x):
+			return true
+	return false
+
+
+func _board_has_matches_for_shuffle() -> bool:
+	if _playable_range_active():
+		return _has_matches_in_playable_range()
+	return not _find_matches().is_empty()
+
+
 func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
 	if horizontal:
 		for y in range(grid_height):
@@ -954,12 +1265,16 @@ func _has_possible_moves() -> bool:
 		return false
 	for y in range(grid_height):
 		for x in range(grid_width):
+			if not _column_in_playable_range(x):
+				continue
 			var pos := Vector2i(x, y)
 			if not _is_match_gem(_get_gem(pos)):
 				continue
 			for offset in [Vector2i(1, 0), Vector2i(0, 1)]:
 				var neighbor: Vector2i = pos + offset
 				if not _is_in_bounds(neighbor):
+					continue
+				if not _swap_in_playable_range(pos, neighbor):
 					continue
 				if not _is_match_gem(_get_gem(neighbor)):
 					continue
@@ -970,15 +1285,29 @@ func _has_possible_moves() -> bool:
 
 func _swap_would_create_match(a: Vector2i, b: Vector2i) -> bool:
 	_swap_gems(a, b)
-	var matched := not _find_matches().is_empty()
+	var creates_match := _match_counts_as_playable_move()
 	_swap_gems(a, b)
-	return matched
+	return creates_match
+
+
+func _match_counts_as_playable_move() -> bool:
+	var matches := _find_matches()
+	if matches.is_empty():
+		return false
+	if not _playable_range_active():
+		return true
+	for pos in matches:
+		if not _column_in_playable_range(pos.x):
+			return false
+	return true
 
 
 func _collect_gem_types() -> Array[int]:
 	var types: Array[int] = []
 	for y in range(grid_height):
 		for x in range(grid_width):
+			if not _column_in_playable_range(x):
+				continue
 			var gem_type := _get_gem(Vector2i(x, y))
 			if _is_match_gem(gem_type):
 				types.append(gem_type)
@@ -990,6 +1319,8 @@ func _apply_gem_types(types: Array[int]) -> void:
 	for y in range(grid_height):
 		for x in range(grid_width):
 			var pos := Vector2i(x, y)
+			if not _column_in_playable_range(x):
+				continue
 			if not _is_match_gem(_get_gem(pos)):
 				continue
 			_set_gem(pos, types[index])
@@ -1003,9 +1334,40 @@ func _shuffle_until_playable() -> bool:
 	for _attempt in range(MAX_SHUFFLE_ATTEMPTS):
 		types.shuffle()
 		_apply_gem_types(types)
-		if _find_matches().is_empty() and _has_possible_moves():
+		if not _board_has_matches_for_shuffle() and _has_possible_moves():
 			return true
 	return false
+
+
+func _deferred_ensure_playable_board() -> void:
+	if not is_inside_tree() or not is_board_ready():
+		return
+	if _has_possible_moves():
+		return
+	if uses_skip_instead_of_shuffle():
+		call_deferred("_run_immediate_chase_playability_recovery")
+		return
+	await _ensure_playable_board(_board_generation)
+
+
+func _run_immediate_chase_playability_recovery() -> void:
+	if not is_inside_tree() or not is_board_ready():
+		return
+	if _has_possible_moves():
+		return
+	_pending_playability_recovery = false
+	await _animate_board_shuffle(_board_generation)
+
+
+func run_pending_playability_recovery() -> void:
+	if not _pending_playability_recovery:
+		return
+	_pending_playability_recovery = false
+	if not is_board_ready():
+		return
+	if _has_possible_moves():
+		return
+	await _animate_board_shuffle(_board_generation)
 
 
 func _ensure_playable_board(generation: int) -> void:
@@ -1022,7 +1384,20 @@ func _ensure_playable_board(generation: int) -> void:
 		return
 	if _has_possible_moves():
 		return
+	if uses_skip_instead_of_shuffle():
+		_pending_playability_recovery = true
+		return
 	await _animate_board_shuffle(generation)
+
+
+func _try_recover_playability_without_fill(generation: int) -> void:
+	if not _is_generation_current(generation):
+		return
+	if _has_possible_moves():
+		return
+	if _shuffle_until_playable():
+		_refresh_all_gems()
+		_reset_gem_positions()
 
 
 func _wait_for_lava_idle(generation: int) -> void:
@@ -1031,12 +1406,23 @@ func _wait_for_lava_idle(generation: int) -> void:
 
 
 func _animate_board_shuffle(generation: int) -> void:
+	_shuffle_in_progress = true
+	board_busy_changed.emit(is_busy())
 	if not _is_generation_current(generation):
+		_end_board_shuffle()
 		return
 	if has_drain_path():
+		_end_board_shuffle()
 		return
 	await _animate_shuffle_announcement(generation)
 	if not _is_generation_current(generation):
+		_end_board_shuffle()
+		return
+	cancel_lava_animations()
+	_refresh_all_lava_visuals(true)
+	await _wait_for_lava_idle(generation)
+	if not _is_generation_current(generation):
+		_end_board_shuffle()
 		return
 	_kill_tween()
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
@@ -1047,19 +1433,20 @@ func _animate_board_shuffle(generation: int) -> void:
 	await _active_tween.finished
 	_active_tween = null
 	if not _is_generation_current(generation):
-		_set_shuffle_label_visible(false)
+		_end_board_shuffle()
 		return
 	if not _shuffle_until_playable():
-		_fill_grid_without_matches()
-		while not _find_matches().is_empty() or not _has_possible_moves():
-			_fill_grid_without_matches()
-			if not _shuffle_until_playable():
-				break
+		pass
 	_refresh_all_gems()
 	_reset_gem_positions()
 	if not _is_generation_current(generation):
-		_set_shuffle_label_visible(false)
+		_end_board_shuffle()
 		return
+	if lava_refill_enabled:
+		await _settle_all_lava_internal(generation)
+		if not _is_generation_current(generation):
+			_end_board_shuffle()
+			return
 	_kill_tween()
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
 	for gem in _gem_views:
@@ -1068,7 +1455,14 @@ func _animate_board_shuffle(generation: int) -> void:
 		_active_tween.tween_property(gem, "modulate:a", 1.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	_active_tween = null
+	_end_board_shuffle()
+
+
+func _end_board_shuffle() -> void:
+	_shuffle_in_progress = false
 	_set_shuffle_label_visible(false)
+	_try_run_pending_lava_settle()
+	board_busy_changed.emit(is_busy())
 
 
 func _animate_shuffle_announcement(generation: int) -> void:
@@ -1083,9 +1477,9 @@ func _animate_shuffle_announcement(generation: int) -> void:
 	for entry in flash_targets:
 		var gem: Sprite2D = entry.gem
 		var base_scale: Vector2 = entry.base_scale
-		_active_tween.tween_property(
-			gem, "modulate", Color(MATCH_FLASH_BRIGHTNESS, MATCH_FLASH_BRIGHTNESS, MATCH_FLASH_BRIGHTNESS, 1.0), SHUFFLE_ANNOUNCE_FLASH_DURATION
-		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		var gem_type: int = entry.gem_type
+		_apply_gem_texture(gem, gem_type, true)
+		gem.modulate = Color.WHITE
 		_active_tween.tween_property(
 			gem, "scale", base_scale * MATCH_FLASH_SCALE, SHUFFLE_ANNOUNCE_FLASH_DURATION
 		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -1097,6 +1491,8 @@ func _animate_shuffle_announcement(generation: int) -> void:
 	for entry in flash_targets:
 		var gem: Sprite2D = entry.gem
 		var base_scale: Vector2 = entry.base_scale
+		var gem_type: int = entry.get("gem_type", gem.get_meta("gem_type", 0))
+		_apply_gem_texture(gem, gem_type, false)
 		_active_tween.tween_property(gem, "modulate", Color.WHITE, SHUFFLE_ANNOUNCE_FLASH_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_active_tween.tween_property(gem, "scale", base_scale, SHUFFLE_ANNOUNCE_FLASH_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	await _active_tween.finished
@@ -1121,6 +1517,7 @@ func _collect_match_gem_flash_targets() -> Array[Dictionary]:
 			flash_targets.append({
 				"gem": gem,
 				"base_scale": base_scale,
+				"gem_type": gem.get_meta("gem_type", 0),
 			})
 	return flash_targets
 
@@ -1159,12 +1556,53 @@ func _set_shuffle_label_visible(visible: bool) -> void:
 
 
 func _random_gem_type() -> int:
-	var type_count := mini(gem_type_count, _gem_textures.size())
-	if type_count <= 0:
-		type_count = mini(gem_type_count, GEM_PATHS.size())
-	if type_count <= 0:
+	var active := _active_gem_type_indices()
+	if active.is_empty():
 		return 0
-	return randi() % type_count
+	return active[randi() % active.size()]
+
+
+func _active_gem_type_indices() -> Array[int]:
+	var active: Array[int] = []
+	var want := clampi(gem_type_count, 0, GEM_PATHS.size())
+	const SPIRIT_GEM_TYPE := 3
+	for gem_type in range(GEM_PATHS.size()):
+		if gem_type == SPIRIT_GEM_TYPE and want < MATCH_GEM_TYPES:
+			continue
+		active.append(gem_type)
+		if active.size() >= want:
+			break
+	return active
+
+
+func get_cell_top_center(grid_pos: Vector2i) -> Vector2:
+	return position + _cell_origin(grid_pos) + Vector2(float(cell_size) * 0.5, 0.0)
+
+
+func get_gem_at(pos: Vector2i) -> int:
+	return _get_gem(pos)
+
+
+func punch_destroy_at(pos: Vector2i) -> void:
+	if not is_board_ready() or is_busy():
+		return
+	if not _is_in_bounds(pos) or not _is_match_gem(_get_gem(pos)):
+		return
+	var generation := _board_generation
+	_set_busy(true)
+	_set_gem(pos, EMPTY)
+	await _animate_match_clear([pos], generation)
+	if not _is_generation_current(generation):
+		_set_busy(false)
+		return
+	await _animate_gravity_and_refill(generation)
+	if not _is_generation_current(generation):
+		_set_busy(false)
+		return
+	await _resolve_board(generation)
+	if not _is_generation_current(generation):
+		return
+	_set_busy(false)
 
 
 func _get_gem(pos: Vector2i) -> int:
@@ -1180,7 +1618,7 @@ func _set_gem(pos: Vector2i, gem_type: int) -> void:
 
 
 func _is_match_gem(gem_type: int) -> bool:
-	return gem_type >= 0 and gem_type < MATCH_GEM_TYPES
+	return gem_type >= 0 and gem_type < MATCH_GEM_TYPES and gem_type in _active_gem_type_indices()
 
 
 func count_lava_cells() -> int:
@@ -1195,6 +1633,8 @@ func count_lava_cells() -> int:
 
 
 func has_drain_path() -> bool:
+	if not lava_refill_enabled:
+		return false
 	if not is_board_ready():
 		return false
 	return get_drain_column() >= 0
@@ -1219,7 +1659,7 @@ func accept_lava_from_above(x: int) -> bool:
 
 
 func accept_lava_into_column(x: int) -> bool:
-	if not is_board_ready() or is_busy() or x < 0 or x >= grid_width:
+	if not is_board_ready() or is_busy() or is_lava_animating() or x < 0 or x >= grid_width:
 		return false
 	var poured := false
 	for _i in range(LAVA_MICRO_POUR_BATCH):
@@ -1374,12 +1814,18 @@ func _sync_lava_macro_from_micro(cell: Vector2i) -> void:
 
 
 func settle_all_lava() -> void:
-	if not is_board_ready() or is_busy() or _lava_settle_animating:
+	if not is_board_ready():
+		return
+	if is_busy() or _shuffle_in_progress or is_lava_animating():
+		_lava_settle_pending = true
 		return
 	_run_lava_settle_animation(-1)
 
 
 func _settle_all_lava_internal(generation: int) -> void:
+	await _wait_for_lava_idle(generation)
+	if generation >= 0 and not _is_generation_current(generation):
+		return
 	await _run_lava_settle_animation(generation)
 
 
@@ -1397,7 +1843,7 @@ func _refresh_lava_micro_cell(x: int, y: int) -> void:
 		view.visible = filled
 		if filled:
 			var sub := LavaMicro.sub_coords(sub_idx)
-			var square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, x, y, sub.x, sub.y)
+			var square := _lava_micro_rect(x, y, sub.x, sub.y)
 			view.position = square.position
 			view.size = square.size
 			view.modulate = Color(1.0, 1.0, 1.0, 1.0)
@@ -1406,8 +1852,8 @@ func _refresh_lava_micro_cell(x: int, y: int) -> void:
 		_set_gem_visual_type(gem, gem_type)
 
 
-func _refresh_lava_column_visuals(x: int) -> void:
-	if _lava_settle_animating:
+func _refresh_lava_column_visuals(x: int, force: bool = false) -> void:
+	if _lava_settle_animating and not force:
 		return
 	for y in range(grid_height):
 		_refresh_lava_micro_cell(x, y)
@@ -1418,23 +1864,27 @@ func _run_lava_settle_animation(generation: int) -> void:
 		return
 	if generation >= 0 and not _is_generation_current(generation):
 		return
-	if _lava_settle_animating:
-		return
+	while _lava_settle_animating or is_lava_animating():
+		await get_tree().process_frame
+		if generation >= 0 and not _is_generation_current(generation):
+			return
 	_lava_settle_animating = true
 	var all_moves: Array = []
 	for x in range(grid_width):
 		all_moves.append_array(_settle_lava_micro_column(x))
-	if generation >= 0 and not all_moves.is_empty() and _is_generation_current(generation):
+	if not all_moves.is_empty() and _is_lava_settle_generation_valid(generation):
 		await _animate_lava_settle_moves(all_moves, generation)
 	else:
-		_refresh_all_lava_visuals()
+		_refresh_all_lava_visuals(true)
 	_lava_settle_animating = false
+	_try_run_pending_lava_settle()
 
 
 func _animate_lava_settle_moves(moves: Array, generation: int) -> void:
-	if moves.is_empty() or not _is_generation_current(generation):
+	if moves.is_empty() or not _is_lava_settle_generation_valid(generation):
 		return
-	_refresh_all_lava_visuals()
+	# Sync to settled physics first so emptied sources hide before we tween destinations.
+	_refresh_all_lava_visuals(true)
 	var tween := create_tween().bind_node(self).set_parallel(true)
 	for move in moves:
 		var from: Vector2i = move.from
@@ -1446,35 +1896,35 @@ func _animate_lava_settle_moves(moves: Array, generation: int) -> void:
 			continue
 		var from_coords := LavaMicro.sub_coords(from_sub)
 		var to_coords := LavaMicro.sub_coords(to_sub)
-		var start_square := LavaMicro.square_rect(
-			cell_size, LAVA_SQUARE_INSET, from.x, from.y, from_coords.x, from_coords.y
+		var start_square := _lava_micro_rect(
+			from.x, from.y, from_coords.x, from_coords.y
 		)
-		var end_square := LavaMicro.square_rect(
-			cell_size, LAVA_SQUARE_INSET, to.x, to.y, to_coords.x, to_coords.y
+		var end_square := _lava_micro_rect(
+			to.x, to.y, to_coords.x, to_coords.y
 		)
 		view.position = start_square.position
 		view.size = end_square.size
 		view.visible = true
 		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		var row_dist := maxi(1, absi(to.y - from.y))
-		var duration := LAVA_SETTLE_MOVE_DURATION + float(row_dist - 1) * LAVA_SETTLE_MOVE_PER_ROW
+		var duration := _fall_duration(row_dist)
 		tween.tween_property(view, "position", end_square.position, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	var tracked := _track_lava_tween(tween)
 	await tracked.finished
-	if not _is_generation_current(generation):
+	if not _is_lava_settle_generation_valid(generation):
 		return
-	_refresh_all_lava_visuals()
+	_refresh_all_lava_visuals(true)
 
 
 func refresh_lava_visuals() -> void:
 	_refresh_all_lava_visuals()
 
 
-func _refresh_all_lava_visuals() -> void:
+func _refresh_all_lava_visuals(force: bool = false) -> void:
 	if not is_board_ready():
 		return
 	for x in range(grid_width):
-		_refresh_lava_column_visuals(x)
+		_refresh_lava_column_visuals(x, force)
 
 
 func step_lava_gravity() -> Dictionary:
@@ -1599,7 +2049,7 @@ func spill_lava_toward_column(drain_x: int) -> bool:
 			var to_view := _micro_view_at(drain_pos, to_sub)
 			if to_view:
 				var sub := LavaMicro.sub_coords(to_sub)
-				var end_square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, drain_x, y, sub.x, sub.y)
+				var end_square := _lava_micro_rect(drain_x, y, sub.x, sub.y)
 				to_view.position = start_pos
 				to_view.size = end_square.size
 				to_view.visible = true
@@ -1638,13 +2088,13 @@ func animate_lava_fall_out(pos: Vector2i, fall_duration: float = 0.58) -> void:
 	var sub_idx: int = found.sub_idx
 	var view := _micro_view_at(macro, sub_idx)
 	var sub := LavaMicro.sub_coords(sub_idx)
-	var home_square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, macro.x, macro.y, sub.x, sub.y)
+	var home_square := _lava_micro_rect(macro.x, macro.y, sub.x, sub.y)
 	_remove_micro_unit(macro, sub_idx)
 	if view == null:
 		_refresh_lava_micro_cell(macro.x, macro.y)
 		return
 	var fall_cells := (grid_height - macro.y) + 2
-	var fall_pixels := float(fall_cells * cell_size)
+	var fall_pixels := float(fall_cells) * _grid_stride()
 	var target := home_square.position + Vector2(0.0, fall_pixels)
 	view.visible = true
 	view.modulate = Color(1.0, 1.0, 1.0, 1.0)
@@ -1705,6 +2155,11 @@ func _is_generation_current(generation: int) -> bool:
 	return generation == _board_generation and _is_grid_valid()
 
 
+func _is_lava_settle_generation_valid(generation: int) -> bool:
+	# Pit-driven settle passes -1; cascade passes the active board generation.
+	return generation < 0 or _is_generation_current(generation)
+
+
 func _wait_if_current(generation: int, seconds: float) -> void:
 	if not _is_generation_current(generation):
 		return
@@ -1736,6 +2191,8 @@ func _update_gem_visual(gem: Sprite2D) -> void:
 func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 	var gem_size: float = gem.get_meta("gem_size")
 	var pos: Vector2i = gem.get_meta("grid_pos")
+	gem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	gem.set_meta("gem_type", gem_type)
 	if not _lava_settle_animating and _is_in_bounds(pos):
 		var micro_views: Array = _lava_micro_views[pos.y][pos.x]
 		var slots: Array = _lava_micro[pos.y][pos.x]
@@ -1747,7 +2204,7 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 			view.visible = filled
 			if filled:
 				var sub := LavaMicro.sub_coords(sub_idx)
-				var square := LavaMicro.square_rect(cell_size, LAVA_SQUARE_INSET, pos.x, pos.y, sub.x, sub.y)
+				var square := _lava_micro_rect(pos.x, pos.y, sub.x, sub.y)
 				view.position = square.position
 				view.size = square.size
 	if gem_type == EMPTY:
@@ -1760,14 +2217,24 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 		gem.visible = false
 		gem.texture = null
 	else:
-		var texture := _gem_textures[gem_type % _gem_textures.size()]
-		gem.texture = texture
-		var tex_size := texture.get_size()
-		if tex_size.x > 0.0 and tex_size.y > 0.0:
-			var fit := gem_size / maxf(tex_size.x, tex_size.y)
-			gem.scale = Vector2(fit, fit)
+		_apply_gem_texture(gem, gem_type, false)
 		gem.visible = true
 		gem.modulate = Color.WHITE
+
+
+func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
+	var gem_size: float = gem.get_meta("gem_size")
+	var textures := _gem_flash_textures if use_flash else _gem_textures
+	if gem_type < 0 or gem_type >= MATCH_GEM_TYPES or textures.is_empty():
+		gem.texture = null
+		return
+	var texture := textures[gem_type % textures.size()]
+	gem.texture = texture
+	var tex_size := texture.get_size()
+	if tex_size.x > 0.0 and tex_size.y > 0.0:
+		var art_fill := maxf(_gem_art_fill_ratio, 0.5)
+		var fit := gem_size / (maxf(tex_size.x, tex_size.y) * art_fill) * GEM_DRAW_SCALE
+		gem.scale = Vector2(fit, fit)
 
 
 func _set_gem_highlight(pos: Vector2i, enabled: bool) -> void:

@@ -32,9 +32,7 @@ func _refresh() -> void:
 		button.text = "%s — %d gold" % [challenge.display_name, challenge.gold_reward]
 		if completed:
 			button.text += " ✓"
-			button.disabled = true
-		else:
-			button.pressed.connect(_start_challenge.bind(challenge))
+		button.pressed.connect(_start_challenge.bind(challenge))
 		row.add_child(button)
 		_challenge_list.add_child(row)
 

@@ -1,0 +1,133 @@
+[gd_scene format=3 uid="uid://cq2i52pir23vc"]
+
+[ext_resource type="Script" path="res://scenes/ui/PlayerProfileMenu.gd" id="1_script"]
+
+[node name="PlayerProfileMenu" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dimmer" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.45)
+
+[node name="Center" type="CenterContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 320)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TabContainer" type="TabContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Me" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="MeVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Me"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="NameRow" type="HBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NameLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+layout_mode = 2
+text = "Name:"
+
+[node name="NameValue" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = ""
+
+[node name="NameEdit" type="LineEdit" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Enter a name"
+
+[node name="EditButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "Edit name"
+text = "✎"
+
+[node name="SaveButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "Save name"
+theme_override_colors/font_color = Color(0.2, 0.75, 0.35, 1)
+text = "✓"
+
+[node name="CancelButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/NameRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "Cancel"
+theme_override_colors/font_color = Color(0.85, 0.25, 0.25, 1)
+text = "✕"
+
+[node name="GoldRow" type="HBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GoldLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/GoldRow"]
+layout_mode = 2
+text = "Gold:"
+
+[node name="GoldValue" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox/GoldRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0"
+
+[node name="etc etc" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+visible = false
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="PlaceholderLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/etc etc"]
+layout_mode = 2
+text = "etc etc"
+horizontal_alignment = 1
+vertical_alignment = 1
