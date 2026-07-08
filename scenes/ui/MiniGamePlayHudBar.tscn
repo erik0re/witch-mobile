@@ -1,0 +1,69 @@
+[gd_scene format=3 uid="uid://dwb7ahm1qbvdg"]
+
+[ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="1_hud"]
+[ext_resource type="PackedScene" uid="uid://minigamehint01" path="res://scenes/ui/MiniGameHintControl.tscn" id="2_hint"]
+
+[node name="Match3Hud" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="HudRoot" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 44.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="HudPanel" type="PanelContainer" parent="HudRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+clip_contents = true
+
+[node name="HudMargin" type="MarginContainer" parent="HudRoot/HudPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 4
+
+[node name="HudRow" type="HBoxContainer" parent="HudRoot/HudPanel/HudMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatsLabel" type="Label" parent="HudRoot/HudPanel/HudMargin/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 14
+text = "0:00 · 0 moves · 0 pts"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Spacer" type="Control" parent="HudRoot/HudPanel/HudMargin/HudRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="RestartButton" type="Button" parent="HudRoot/HudPanel/HudMargin/HudRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 34)
+layout_mode = 2
+text = "Restart"
+
+[node name="SkipButton" type="Button" parent="HudRoot/HudPanel/HudMargin/HudRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(64, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Skip"
+
+[node name="MiniGameHintControl" parent="HudRoot/HudPanel/HudMargin/HudRow" instance=ExtResource("2_hint")]
+unique_name_in_owner = true
+layout_mode = 2

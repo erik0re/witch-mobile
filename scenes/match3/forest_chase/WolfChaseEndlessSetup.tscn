@@ -1,0 +1,125 @@
+[gd_scene format=3 uid="uid://c4u4fqvtkg6fo"]
+
+[ext_resource type="Script" path="res://scenes/match3/forest_chase/WolfChaseEndlessSetup.gd" id="1_script"]
+
+[node name="WolfChaseEndlessSetup" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.1, 0.16, 0.11, 1)
+
+[node name="OuterMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
+
+[node name="MainPanel" type="PanelContainer" parent="OuterMargin"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 3
+
+[node name="PanelMargin" type="MarginContainer" parent="OuterMargin/MainPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="OuterMargin/MainPanel/PanelMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 0.92, 1)
+theme_override_font_sizes/font_size = 26
+text = "Wolf Chase"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.86, 0.74, 1)
+theme_override_font_sizes/font_size = 14
+text = "Run as far as you can before the wolf catches you. Each tile is 10m — earn 10 points per 10m."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="BestLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.74, 0.42, 1)
+theme_override_font_sizes/font_size = 14
+text = "Best run: none yet"
+horizontal_alignment = 1
+
+[node name="ModifiersLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.94, 0.86, 1)
+theme_override_font_sizes/font_size = 16
+text = "Modifiers"
+
+[node name="MushroomsCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "Mushrooms"
+
+[node name="BramblesCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "Brambles"
+
+[node name="RefillCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "Refilling gems"
+
+[node name="SignsOption" type="OptionButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="WolfOption" type="OptionButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Spacer" type="Control" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="StartButton" type="Button" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Start run"
+
+[node name="BackButton" type="Button" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Back"
+
+[connection signal="pressed" from="OuterMargin/MainPanel/PanelMargin/VBox/StartButton" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="OuterMargin/MainPanel/PanelMargin/VBox/BackButton" to="." method="_on_back_pressed"]

@@ -1,31 +1,33 @@
 extends CanvasLayer
 
-@onready var _pause_button: Button = %PauseButton
+const _UI := preload("res://scripts/ui/MiniGameUi.gd")
+const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
+
+@export var theme_id: String = "map"
+
 @onready var _menu_root: Control = %MenuRoot
 @onready var _resume_button: Button = %ResumeButton
 @onready var _return_button: Button = %ReturnButton
 
 
 func _ready() -> void:
-	_make_pause_friendly(self)
+	_UI.make_process_always(self)
 	_menu_root.visible = false
-	_pause_button.pressed.connect(_open_menu)
-	_resume_button.pressed.connect(_close_menu)
+	_resume_button.pressed.connect(close_menu)
 	_return_button.pressed.connect(_return_to_selection)
+	call_deferred("_apply_theme")
 
 
-func _make_pause_friendly(node: Node) -> void:
-	node.process_mode = Node.PROCESS_MODE_ALWAYS
-	for child in node.get_children():
-		_make_pause_friendly(child)
+func _apply_theme() -> void:
+	_UI.decorate_pause_overlay(self, _THEME.palette_for_id(theme_id))
 
 
-func _open_menu() -> void:
+func open_menu() -> void:
 	_menu_root.visible = true
 	get_tree().paused = true
 
 
-func _close_menu() -> void:
+func close_menu() -> void:
 	_menu_root.visible = false
 	get_tree().paused = false
 

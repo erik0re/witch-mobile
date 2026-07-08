@@ -8,5 +8,5 @@ id = "whispering_woods_01"
 display_name = "Lava"
 location_id = "mini_games"
 challenge_index = 1
-scene_path = "res://scenes/levels/whispering_woods_01.tscn"
+scene_path = "res://scenes/match3/lava/LavaEndlessSetup.tscn"
 gold_reward = 50

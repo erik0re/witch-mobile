@@ -20,15 +20,23 @@ func _ready() -> void:
 	if _profile_button:
 		_profile_button.pressed.connect(_on_profile_button_pressed)
 	if _profile_menu:
-		_profile_menu.profile_updated.connect(_refresh_player_labels)
+		_profile_menu.profile_updated.connect(_on_profile_updated)
 	call_deferred("_update_camera_button_label")
 	resized.connect(_layout_scene)
-	call_deferred("_layout_scene")
+	_layout_scene()
+	if size.x <= 0.0 or size.y <= 0.0:
+		call_deferred("_layout_scene")
 
 
 func _refresh_player_labels() -> void:
 	_welcome_label.text = "Welcome home, %s!" % GameState.player_name
 	_gold_label.text = "Gold: %d" % GameState.gold
+
+
+func _on_profile_updated() -> void:
+	_refresh_player_labels()
+	if _player and _player.has_method("refresh_appearance"):
+		_player.refresh_appearance()
 
 
 func _on_profile_button_pressed() -> void:
@@ -50,4 +58,6 @@ func _update_camera_button_label() -> void:
 
 
 func _layout_scene() -> void:
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
 	_forest_clearing.fit_to_viewport()

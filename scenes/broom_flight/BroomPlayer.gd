@@ -7,7 +7,9 @@ const DEFAULT_GRAVITY := 1100.0
 const DEFAULT_FLAP_VELOCITY := -360.0
 const DEFAULT_MAX_FALL_SPEED := 520.0
 const DEFAULT_FORWARD_SPEED := 247.5
-const SPRITE_HEIGHT_PX := 52.0
+const SPRITE_HEIGHT_PX := 68.0
+const PACKAGE_HEIGHT_PX := 26.0
+const TEX_PACKAGE := preload("res://assets/broom_flight/delivery_package.png")
 
 var _gravity := DEFAULT_GRAVITY
 var _flap_velocity := DEFAULT_FLAP_VELOCITY
@@ -18,14 +20,86 @@ var _alive := true
 var _can_flap := false
 var _flight_started := false
 var _forward_enabled := false
+var _facing_left := false
 
-@onready var _sprite: Sprite2D = $Sprite2D
+@onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
 @onready var _collision: CollisionShape2D = $CollisionShape2D
+
+var _satchel: Sprite2D
+var _package_region := Rect2i()
 
 
 func _ready() -> void:
-	_scale_sprite()
+	_setup_satchel()
+	_setup_character()
 	velocity = Vector2.ZERO
+
+
+func _setup_character() -> void:
+	if _character == null:
+		return
+	_character.setup(GameState.get_character_appearance())
+	_character.set_sprite_height(SPRITE_HEIGHT_PX)
+	_character.set_walking(false)
+	_character.set_ground_shadow_enabled(false)
+	_apply_facing()
+
+
+func refresh_appearance() -> void:
+	if _character == null:
+		return
+	_character.refresh_appearance()
+	_character.set_sprite_height(SPRITE_HEIGHT_PX)
+	_character.set_ground_shadow_enabled(false)
+	_apply_facing()
+
+
+func _setup_satchel() -> void:
+	_package_region = SpriteRegionUtil.opaque_region(TEX_PACKAGE)
+	_satchel = Sprite2D.new()
+	_satchel.name = "Satchel"
+	_satchel.texture = SpriteRegionUtil.make_atlas(TEX_PACKAGE, _package_region)
+	_satchel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_satchel.centered = false
+	var package_scale := PACKAGE_HEIGHT_PX / float(_package_region.size.y)
+	_satchel.scale = Vector2(package_scale, package_scale)
+	_update_satchel_side()
+	_satchel.z_index = 1
+	add_child(_satchel)
+	show_satchel()
+
+
+func show_satchel() -> void:
+	if _satchel:
+		_satchel.visible = true
+
+
+func hide_satchel() -> void:
+	if _satchel:
+		_satchel.visible = false
+
+
+func get_satchel_global_position() -> Vector2:
+	if _satchel == null:
+		return global_position
+	return _satchel.global_position + Vector2(
+		_package_region.size.x * _satchel.scale.x * 0.5,
+		_package_region.size.y * _satchel.scale.y * 0.5,
+	)
+
+
+func detach_satchel_for_transfer(world_parent: Node) -> Sprite2D:
+	if _satchel == null:
+		return null
+	var transfer_sprite := Sprite2D.new()
+	transfer_sprite.texture = _satchel.texture
+	transfer_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	transfer_sprite.centered = false
+	transfer_sprite.scale = _satchel.scale
+	transfer_sprite.global_position = _satchel.global_position
+	world_parent.add_child(transfer_sprite)
+	hide_satchel()
+	return transfer_sprite
 
 
 func apply_config(config: BroomConfig) -> void:
@@ -41,15 +115,39 @@ func apply_config(config: BroomConfig) -> void:
 	_forward_speed = config.forward_speed if config.forward_speed > 0.0 else DEFAULT_FORWARD_SPEED
 
 
-func _scale_sprite() -> void:
-	if _sprite == null or _sprite.texture == null:
+func get_feet_y() -> float:
+	return position.y
+
+
+func face_left() -> void:
+	_facing_left = true
+	_apply_facing()
+	_update_satchel_side()
+
+
+func face_right() -> void:
+	_facing_left = false
+	_apply_facing()
+	_update_satchel_side()
+
+
+func _apply_facing() -> void:
+	if _character == null:
 		return
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var tex_height := float(_sprite.texture.get_height())
-	if tex_height <= 0.0:
+	var facing := CharacterPartCatalog.FACING_LEFT if _facing_left else CharacterPartCatalog.FACING_RIGHT
+	_character.set_render_facing(facing)
+
+
+func _update_satchel_side() -> void:
+	if _satchel == null or _package_region.size == Vector2i.ZERO:
 		return
-	var scale_factor := SPRITE_HEIGHT_PX / tex_height
-	_sprite.scale = Vector2(scale_factor, scale_factor)
+	var package_scale := PACKAGE_HEIGHT_PX / float(_package_region.size.y)
+	var package_width := _package_region.size.x * package_scale
+	var hold_y := -SPRITE_HEIGHT_PX * 0.55
+	if _facing_left:
+		_satchel.position = Vector2(-package_width - 12.0, hold_y)
+	else:
+		_satchel.position = Vector2(10.0, hold_y)
 
 
 func prepare_on_ground() -> void:
@@ -60,6 +158,9 @@ func prepare_on_ground() -> void:
 	velocity = Vector2.ZERO
 	_collision.disabled = false
 	set_physics_process(false)
+	refresh_appearance()
+	show_satchel()
+	face_right()
 
 
 func begin_flight() -> void:
@@ -99,43 +200,29 @@ func glide_and_arc_land(walk_target: Vector2, ground_y: float) -> void:
 	velocity = Vector2.ZERO
 	_collision.disabled = true
 
-	const GLIDE_DISTANCE := 210.0
-	const GLIDE_DURATION := 1.15
-	const ARC_DURATION := 1.05
-	const WALK_DURATION := 0.85
+	const LAND_DURATION := 1.65
+	const ARC_LIFT := 24.0
 
 	var start := position
-	var glide_end := Vector2(start.x + GLIDE_DISTANCE, start.y)
+	var end := Vector2(walk_target.x, ground_y)
+	var control := start.lerp(end, 0.5) + Vector2(0.0, -ARC_LIFT)
 
-	var glide_tween := create_tween()
-	glide_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	glide_tween.tween_property(self, "position", glide_end, GLIDE_DURATION)
-	await glide_tween.finished
-
-	var land_at := Vector2(walk_target.x, ground_y)
-	var arc_control := Vector2(
-		(glide_end.x + land_at.x) * 0.52,
-		minf(glide_end.y, land_at.y) - 85.0
-	)
-	await _tween_quadratic_bezier(glide_end, arc_control, land_at, ARC_DURATION)
-
-	var walk_tween := create_tween()
-	walk_tween.set_trans(Tween.TRANS_LINEAR)
-	walk_tween.tween_property(self, "position", walk_target, WALK_DURATION)
-	await walk_tween.finished
-
-
-func _tween_quadratic_bezier(from: Vector2, control: Vector2, to: Vector2, duration: float) -> void:
 	var tween := create_tween()
 	tween.tween_method(
 		func(t: float) -> void:
 			var inv := 1.0 - t
-			position = inv * inv * from + 2.0 * inv * t * control + t * t * to,
+			position = inv * inv * start + 2.0 * inv * t * control + t * t * end,
 		0.0,
 		1.0,
-		duration
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		LAND_DURATION
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
+
+	if position.distance_to(walk_target) > 1.0:
+		var walk_tween := create_tween()
+		walk_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		walk_tween.tween_property(self, "position", walk_target, 0.35)
+		await walk_tween.finished
 
 
 func _physics_process(delta: float) -> void:

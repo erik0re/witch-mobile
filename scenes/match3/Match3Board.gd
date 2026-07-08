@@ -10,7 +10,8 @@ const EMPTY := -1
 const LAVA_GEM := 5
 const MATCH_GEM_TYPES := 5
 const MIN_GRID_WIDTH := 6
-const MAX_GRID_WIDTH := 16
+const MAX_GRID_WIDTH := 48
+const ENDLESS_MAX_GRID_WIDTH := 200
 const MIN_GRID_HEIGHT := 6
 const MAX_GRID_HEIGHT := 20
 const MIN_CELL_SIZE := 32
@@ -34,55 +35,24 @@ const BACKING_BURST_ROTATION := 0.28
 const FALL_ANIM_DURATION_PER_CELL := 0.11
 const FALL_ANIM_MIN := 0.2
 const CASCADE_PAUSE := 0.08
+const DRAG_LIFT_Z_INDEX := 3
 const SHUFFLE_FADE_DURATION := 0.14
-const SHUFFLE_ANNOUNCE_FLASH_DURATION := 0.12
-const SHUFFLE_ANNOUNCE_HOLD := 0.4
 const MAX_BOARD_BUILD_ATTEMPTS := 64
 const MAX_SHUFFLE_ATTEMPTS := 64
-
-@export var grid_width: int = 6
-@export var grid_height: int = 9
-@export var gem_type_count: int = 5
-@export var cell_size: int = 44
-@export var lava_refill_enabled: bool = false
-@export var gem_refill_enabled: bool = true
-@export var show_cell_backgrounds: bool = false
-@export var chase_hill_layout_enabled: bool = false
-
-var _grid: Array[Array] = []
-var _gem_views: Array[Sprite2D] = []
-var _gem_grid: Array = []
-var _backing_views: Array = []
-var _backing_base_views: Array = []
-var _lava_micro: Array = []
-var _lava_micro_views: Array = []
-var _gem_layer: Node2D = null
-var _busy := false
-var _match_clear_in_progress := false
-var _input_enabled := true
-var _gem_textures: Array[Texture2D] = []
-var _gem_flash_textures: Array[Texture2D] = []
-var _board_generation := 0
-var _fit_area_size := Vector2.ZERO
-var _active_tween: Tween = null
-var _lava_tweens: Array[Tween] = []
-var _lava_settle_animating := false
-var _lava_settle_pending := false
-var _shuffle_in_progress := false
-var _shuffle_label: Label = null
-var _pending_playability_recovery := false
-var _gem_art_fill_ratio := GEM_ART_FILL_FALLBACK
-var _playable_col_min := -1
-var _playable_col_max := -1
-
-var _drag_active := false
-var _drag_from: Vector2i = Vector2i(-1, -1)
-var _drag_to: Vector2i = Vector2i(-1, -1)
-var _drag_pointer_start := Vector2.ZERO
-var _drag_axis := Vector2i.ZERO
-var _drag_offset := Vector2.ZERO
-var _drag_pointer_is_touch := false
-var _selected_cell: Vector2i = Vector2i(-1, -1)
+const BRAMBLE_VARIANT_NONE := 0
+const MUSHROOM_VARIANT_NONE := 0
+const MUSHROOM_GLOW_REST := Color(0.5, 0.9, 0.56, 0.14)
+const MUSHROOM_GLOW_PEAK := Color(0.52, 0.95, 0.6, 0.42)
+const MUSHROOM_GROW_SCALE := 1.24
+const MUSHROOM_FLASH_COLOR := Color(2.4, 2.6, 2.0, 1.0)
+const MUSHROOM_TRANSFORM_GROW_DURATION := 0.24
+const MUSHROOM_MUSHROOM_FLASH_DURATION := 0.14
+const MUSHROOM_GEM_MORPH_DURATION := 0.34
+const MUSHROOM_TRANSFORM_SETTLE_DURATION := 0.12
+const RISING_TILES_RISE_DURATION := 0.34
+const RISING_GRID_ROWS := 8
+const RISING_COL_HEIGHT_MIN := 3
+const RISING_COL_HEIGHT_MAX := 8
 
 const GEM_PATHS: Array[String] = [
 	"res://assets/match3/earth_sign.png",
@@ -110,6 +80,70 @@ const BACKING_COLORS: Array[Color] = [
 ]
 const LAVA_SQUARE_COLOR := Color(1.0, 0.48, 0.08, 0.95)
 const LAVA_MICRO_POUR_BATCH := 3
+
+@export var grid_width: int = 6
+@export var grid_height: int = 9
+@export var gem_type_count: int = 5
+@export var cell_size: int = 44
+@export var lava_refill_enabled: bool = false
+@export var gem_refill_enabled: bool = true
+@export var show_cell_backgrounds: bool = false
+@export var chase_hill_layout_enabled: bool = false
+@export var brambles_enabled: bool = false
+@export var bramble_count: int = 4
+@export var mushrooms_enabled: bool = false
+@export var rising_tiles_enabled: bool = false
+@export var endless_terrain_enabled: bool = false
+
+var _grid: Array[Array] = []
+var _gem_views: Array[Sprite2D] = []
+var _gem_grid: Array = []
+var _backing_views: Array = []
+var _backing_base_views: Array = []
+var _lava_micro: Array = []
+var _lava_micro_views: Array = []
+var _gem_layer: Node2D = null
+var _busy := false
+var _match_clear_in_progress := false
+var _input_enabled := true
+var _gem_textures: Array[Texture2D] = []
+var _gem_flash_textures: Array[Texture2D] = []
+var _board_generation := 0
+var _fit_area_size := Vector2.ZERO
+var _active_tween: Tween = null
+var _lava_tweens: Array[Tween] = []
+var _lava_settle_animating := false
+var _lava_settle_pending := false
+var _shuffle_in_progress := false
+var _shuffle_label: Label = null
+var _pending_playability_recovery := false
+var _starting_playability_ok := false
+var _gem_art_fill_ratio := GEM_ART_FILL_FALLBACK
+var _playable_col_min := -1
+var _playable_col_max := -1
+var _bramble_layer: Node2D = null
+var _bramble_grid: Array = []
+var _bramble_variants: Array = []
+var _bramble_idle_turns: Array = []
+var _bramble_rng := RandomNumberGenerator.new()
+var _mushroom_layer: Node2D = null
+var _mushroom_grid: Array = []
+var _mushroom_highlight_grid: Array = []
+var _mushroom_ring_grid: Array = []
+var _mushroom_variants: Array = []
+var _mushroom_idle_turns: Array = []
+var _chase_column_height_cache: Array[int] = []
+var _mushroom_rng := RandomNumberGenerator.new()
+var _juice: Match3Juice = null
+
+var _drag_active := false
+var _drag_from: Vector2i = Vector2i(-1, -1)
+var _drag_to: Vector2i = Vector2i(-1, -1)
+var _drag_pointer_start := Vector2.ZERO
+var _drag_axis := Vector2i.ZERO
+var _drag_offset := Vector2.ZERO
+var _drag_pointer_is_touch := false
+var _selected_cell: Vector2i = Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -151,7 +185,8 @@ func _measure_texture_art_fill(tex: Texture2D) -> float:
 
 
 func clamp_grid_dimensions() -> void:
-	grid_width = clampi(grid_width, MIN_GRID_WIDTH, MAX_GRID_WIDTH)
+	var max_w := ENDLESS_MAX_GRID_WIDTH if endless_terrain_enabled else MAX_GRID_WIDTH
+	grid_width = clampi(grid_width, MIN_GRID_WIDTH, max_w)
 	grid_height = clampi(grid_height, MIN_GRID_HEIGHT, MAX_GRID_HEIGHT)
 
 
@@ -171,18 +206,25 @@ func reset_board(area_size: Vector2 = Vector2.ZERO, forced_cell_size: int = -1) 
 	_lava_settle_pending = false
 	_shuffle_in_progress = false
 	_pending_playability_recovery = false
+	_starting_playability_ok = false
 	_set_busy(false)
 	_input_enabled = true
+	_chase_column_height_cache.clear()
 	_clear_board_nodes()
 	_apply_cell_size_for_area()
 	if forced_cell_size > 0:
 		cell_size = forced_cell_size
 	_build_grid_data()
+	if brambles_enabled:
+		_spawn_initial_brambles()
+	if mushrooms_enabled:
+		_spawn_initial_mushrooms()
 	_spawn_views()
 	_update_board_size()
 	_refresh_all_gems()
-	if not _has_possible_moves():
-		call_deferred("_deferred_ensure_playable_board")
+	_starting_playability_ok = _find_matches().is_empty() and _has_possible_moves()
+	if not _starting_playability_ok:
+		call_deferred("_deferred_ensure_starting_playability")
 
 
 func refit_to_area(area_size: Vector2, forced_cell_size: int = -1) -> void:
@@ -219,6 +261,16 @@ func _update_cell_layouts() -> void:
 			if gem:
 				gem.set_meta("base_pos", center)
 				gem.set_meta("gem_size", gem_draw_size)
+			var bramble := _bramble_at(Vector2i(x, y))
+			if bramble:
+				_refresh_bramble_at(Vector2i(x, y))
+			var mushroom := _mushroom_at(Vector2i(x, y))
+			if mushroom:
+				_refresh_mushroom_at(Vector2i(x, y))
+			var mushroom_highlight := _mushroom_highlight_at(Vector2i(x, y))
+			if mushroom_highlight:
+				mushroom_highlight.position = slot_pos
+				mushroom_highlight.size = Vector2(cell_size, cell_size)
 			if _lava_micro_views.size() > y and _lava_micro_views[y].size() > x:
 				var micro_views: Array = _lava_micro_views[y][x]
 				for sub_idx in range(LavaMicro.COUNT):
@@ -290,7 +342,7 @@ func has_playable_moves() -> bool:
 
 
 func uses_skip_instead_of_shuffle() -> bool:
-	return chase_hill_layout_enabled or not gem_refill_enabled
+	return chase_hill_layout_enabled or rising_tiles_enabled or not gem_refill_enabled
 
 
 func _grid_stride() -> float:
@@ -364,19 +416,53 @@ func _update_board_size() -> void:
 
 
 func _build_grid_data() -> void:
-	if chase_hill_layout_enabled:
+	_init_bramble_variants()
+	_init_mushroom_variants()
+	if chase_hill_layout_enabled or rising_tiles_enabled:
 		_build_chase_terrain_grid()
 		for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
 			_assign_chase_gem_types_without_matches()
 			if _find_matches().is_empty() and _has_possible_moves():
 				return
+		if _force_playable_start():
+			return
 		_shuffle_until_playable()
 		return
 	for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
 		_fill_grid_without_matches()
 		if _find_matches().is_empty() and _has_possible_moves():
 			return
+	if _force_playable_start():
+		return
 	_shuffle_until_playable()
+
+
+func _init_bramble_variants() -> void:
+	_bramble_variants.clear()
+	_bramble_idle_turns.clear()
+	for _y in range(grid_height):
+		var row: Array[int] = []
+		row.resize(grid_width)
+		row.fill(BRAMBLE_VARIANT_NONE)
+		_bramble_variants.append(row)
+		var idle_row: Array[int] = []
+		idle_row.resize(grid_width)
+		idle_row.fill(0)
+		_bramble_idle_turns.append(idle_row)
+
+
+func _init_mushroom_variants() -> void:
+	_mushroom_variants.clear()
+	_mushroom_idle_turns.clear()
+	for _y in range(grid_height):
+		var row: Array[int] = []
+		row.resize(grid_width)
+		row.fill(MUSHROOM_VARIANT_NONE)
+		_mushroom_variants.append(row)
+		var idle_row: Array[int] = []
+		idle_row.resize(grid_width)
+		idle_row.fill(0)
+		_mushroom_idle_turns.append(idle_row)
 
 
 func _build_chase_terrain_grid() -> void:
@@ -396,27 +482,179 @@ func _build_chase_terrain_grid() -> void:
 
 
 func _chase_column_heights() -> Array[int]:
+	if _chase_column_height_cache.size() == grid_width:
+		return _chase_column_height_cache
 	var heights: Array[int] = []
 	heights.resize(grid_width)
-	for x in range(grid_width):
-		heights[x] = 0
-	if grid_width < 12:
-		return heights
-	heights[0] = 0
-	heights[1] = 2
-	heights[grid_width - 2] = 2
-	heights[grid_width - 1] = 0
+	if rising_tiles_enabled:
+		var min_h := mini(RISING_COL_HEIGHT_MIN, grid_height)
+		var max_h := mini(RISING_COL_HEIGHT_MAX, grid_height)
+		for x in range(grid_width):
+			heights[x] = randi_range(min_h, max_h)
+	else:
+		for x in range(grid_width):
+			if endless_terrain_enabled:
+				heights[x] = _endless_hill_column_height_at(x)
+			else:
+				heights[x] = _hill_column_height_at(x, grid_width)
+	_chase_column_height_cache = heights
+	return heights
+
+
+func _endless_hill_column_height_at(x: int) -> int:
+	if x == 0:
+		return 1
+	if x == 1:
+		return 2
+	const HILL_MIN := 3
+	const HILL_MAX := 10
+	const PERIOD := 16
+	var phase := float((x - 2) % PERIOD)
+	var mid := float(PERIOD - 1) * 0.5
+	var edge_t := absf(phase - mid) / maxf(mid, 1.0)
+	var h := HILL_MAX - int(round(edge_t * float(HILL_MAX - HILL_MIN)))
+	return clampi(h, HILL_MIN, HILL_MAX)
+
+
+func _hill_column_height_at(x: int, total_width: int) -> int:
+	if total_width < 12:
+		return 0
+	if x == 0:
+		return 1
+	if x == 1:
+		return 2
+	if x == total_width - 2:
+		return 2
+	if x == total_width - 1:
+		return 0
 	const HILL_MIN := 3
 	const HILL_MAX := 10
 	var hill_start := 2
-	var hill_end := grid_width - 3
+	var hill_end := total_width - 3
+	if x < hill_start or x > hill_end:
+		return 0
 	var hill_count := hill_end - hill_start + 1
 	var mid := float(hill_count - 1) * 0.5
-	for i in range(hill_count):
-		var edge_t := absf(float(i) - mid) / maxf(mid, 1.0)
-		var h := HILL_MAX - int(round(edge_t * float(HILL_MAX - HILL_MIN)))
-		heights[hill_start + i] = clampi(h, HILL_MIN, HILL_MAX)
-	return heights
+	var edge_t := absf(float(x - hill_start) - mid) / maxf(mid, 1.0)
+	var h := HILL_MAX - int(round(edge_t * float(HILL_MAX - HILL_MIN)))
+	return clampi(h, HILL_MIN, HILL_MAX)
+
+
+func extend_chase_columns(count: int) -> bool:
+	if count <= 0 or is_busy():
+		return false
+	if not chase_hill_layout_enabled and not rising_tiles_enabled:
+		return false
+	if _grid.is_empty() or _gem_grid.is_empty():
+		return false
+	var max_width := ENDLESS_MAX_GRID_WIDTH if chase_hill_layout_enabled else MAX_GRID_WIDTH
+	var old_width := grid_width
+	grid_width = mini(old_width + count, max_width)
+	if grid_width <= old_width:
+		return false
+	_extend_chase_grid_arrays(old_width)
+	_fill_chase_terrain_columns(old_width, grid_width)
+	_spawn_chase_column_views(old_width)
+	_assign_chase_gems_for_columns(old_width, grid_width)
+	_update_board_size()
+	_update_cell_layouts()
+	_reset_gem_positions()
+	_refresh_all_gems()
+	return true
+
+
+func _extend_chase_grid_arrays(old_width: int) -> void:
+	for y in range(grid_height):
+		_grid[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_grid[y][x] = EMPTY
+		_bramble_variants[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_bramble_variants[y][x] = BRAMBLE_VARIANT_NONE
+		_bramble_idle_turns[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_bramble_idle_turns[y][x] = 0
+		_mushroom_variants[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_mushroom_variants[y][x] = MUSHROOM_VARIANT_NONE
+		_mushroom_idle_turns[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_mushroom_idle_turns[y][x] = 0
+		_gem_grid[y].resize(grid_width)
+		_bramble_grid[y].resize(grid_width)
+		_mushroom_grid[y].resize(grid_width)
+		_mushroom_highlight_grid[y].resize(grid_width)
+		_mushroom_ring_grid[y].resize(grid_width)
+		_backing_views[y].resize(grid_width)
+		_backing_base_views[y].resize(grid_width)
+		_lava_micro[y].resize(grid_width)
+		_lava_micro_views[y].resize(grid_width)
+		for x in range(old_width, grid_width):
+			_gem_grid[y][x] = null
+			_bramble_grid[y][x] = null
+			_mushroom_grid[y][x] = null
+			_mushroom_highlight_grid[y][x] = null
+			_mushroom_ring_grid[y][x] = null
+			_backing_views[y][x] = null
+			_backing_base_views[y][x] = null
+			_lava_micro[y][x] = LavaMicro.new_slots()
+			_lava_micro_views[y][x] = null
+	if rising_tiles_enabled:
+		_chase_column_height_cache.resize(grid_width)
+		var min_h := mini(RISING_COL_HEIGHT_MIN, grid_height)
+		var max_h := mini(RISING_COL_HEIGHT_MAX, grid_height)
+		for x in range(old_width, grid_width):
+			_chase_column_height_cache[x] = randi_range(min_h, max_h)
+	elif chase_hill_layout_enabled or endless_terrain_enabled:
+		_chase_column_height_cache.resize(grid_width)
+		for x in range(old_width, grid_width):
+			if endless_terrain_enabled:
+				_chase_column_height_cache[x] = _endless_hill_column_height_at(x)
+			else:
+				_chase_column_height_cache[x] = _hill_column_height_at(x, grid_width)
+
+
+func _fill_chase_terrain_columns(from_x: int, to_x: int) -> void:
+	var heights := _chase_column_heights()
+	for x in range(from_x, to_x):
+		var stack_h: int = heights[x] if x < heights.size() else 0
+		stack_h = clampi(stack_h, 0, grid_height)
+		for i in range(stack_h):
+			var y: int = grid_height - stack_h + i
+			_grid[y][x] = EMPTY
+
+
+func _spawn_chase_column_views(from_x: int) -> void:
+	for y in range(grid_height):
+		for x in range(from_x, grid_width):
+			_spawn_cell_views(x, y)
+
+
+func _assign_chase_gems_for_columns(from_x: int, to_x: int) -> void:
+	var cells := _chase_occupied_cells_in_range(from_x, to_x)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if a.y != b.y:
+			return a.y < b.y
+		return a.x < b.x
+	)
+	for pos: Vector2i in cells:
+		var gem_type := _random_gem_type()
+		var safety := 0
+		while _would_create_match(pos.x, pos.y, gem_type, _grid[pos.y]) and safety < 32:
+			gem_type = _random_gem_type()
+			safety += 1
+		_grid[pos.y][pos.x] = gem_type
+
+
+func _chase_occupied_cells_in_range(from_x: int, to_x: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var heights := _chase_column_heights()
+	for x in range(from_x, to_x):
+		var stack_h: int = heights[x] if x < heights.size() else 0
+		stack_h = clampi(stack_h, 0, grid_height)
+		for i in range(stack_h):
+			cells.append(Vector2i(x, grid_height - stack_h + i))
+	return cells
 
 
 func _assign_chase_gem_types_without_matches() -> void:
@@ -471,6 +709,14 @@ func _clear_board_nodes() -> void:
 	_lava_micro.clear()
 	_lava_micro_views.clear()
 	_grid.clear()
+	_bramble_grid.clear()
+	_bramble_variants.clear()
+	_bramble_idle_turns.clear()
+	_mushroom_grid.clear()
+	_mushroom_highlight_grid.clear()
+	_mushroom_ring_grid.clear()
+	_mushroom_variants.clear()
+	_mushroom_idle_turns.clear()
 	_shuffle_label = null
 
 
@@ -480,6 +726,24 @@ func _spawn_views() -> void:
 	_gem_layer.z_index = 2
 	add_child(_gem_layer)
 
+	_bramble_layer = Node2D.new()
+	_bramble_layer.name = "BrambleLayer"
+	_bramble_layer.z_index = 4
+	add_child(_bramble_layer)
+
+	_mushroom_layer = Node2D.new()
+	_mushroom_layer.name = "MushroomLayer"
+	_mushroom_layer.z_index = 5
+	add_child(_mushroom_layer)
+
+	_juice = Match3Juice.new()
+	_juice.name = "Match3Juice"
+	add_child(_juice)
+
+	_bramble_grid.clear()
+	_mushroom_grid.clear()
+	_mushroom_highlight_grid.clear()
+	_mushroom_ring_grid.clear()
 	_gem_grid.clear()
 	_backing_views.clear()
 	_backing_base_views.clear()
@@ -487,17 +751,29 @@ func _spawn_views() -> void:
 	_lava_micro_views.clear()
 	for y in range(grid_height):
 		var row: Array = []
+		var bramble_row: Array = []
+		var mushroom_row: Array = []
+		var mushroom_highlight_row: Array = []
+		var mushroom_ring_row: Array = []
 		var backing_row: Array = []
 		var backing_base_row: Array = []
 		var micro_row: Array = []
 		var micro_view_row: Array = []
 		for x in range(grid_width):
 			row.append(null)
+			bramble_row.append(null)
+			mushroom_row.append(null)
+			mushroom_highlight_row.append(null)
+			mushroom_ring_row.append(null)
 			backing_row.append(null)
 			backing_base_row.append(null)
 			micro_row.append(LavaMicro.new_slots())
 			micro_view_row.append(null)
 		_gem_grid.append(row)
+		_bramble_grid.append(bramble_row)
+		_mushroom_grid.append(mushroom_row)
+		_mushroom_highlight_grid.append(mushroom_highlight_row)
+		_mushroom_ring_grid.append(mushroom_ring_row)
 		_backing_views.append(backing_row)
 		_backing_base_views.append(backing_base_row)
 		_lava_micro.append(micro_row)
@@ -553,6 +829,50 @@ func _spawn_cell_views(x: int, y: int) -> void:
 	_gem_layer.add_child(gem)
 	_gem_views.append(gem)
 	_gem_grid[y][x] = gem
+
+	var bramble := AnimatedSprite2D.new()
+	bramble.name = "Bramble_%d_%d" % [x, y]
+	bramble.centered = true
+	bramble.position = center
+	bramble.sprite_frames = BrambleArt.sprite_frames()
+	bramble.visible = false
+	bramble.z_index = 1
+	_bramble_layer.add_child(bramble)
+	_bramble_grid[y][x] = bramble
+	_refresh_bramble_at(grid_pos)
+
+	var mushroom_highlight := ColorRect.new()
+	mushroom_highlight.name = "MushroomHighlight_%d_%d" % [x, y]
+	mushroom_highlight.position = slot_pos
+	mushroom_highlight.size = Vector2(cell_size, cell_size)
+	mushroom_highlight.color = MUSHROOM_GLOW_REST
+	mushroom_highlight.visible = false
+	mushroom_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mushroom_highlight.z_index = 3
+	add_child(mushroom_highlight)
+	_mushroom_highlight_grid[y][x] = mushroom_highlight
+
+	var mushroom_ring := MushroomPulseRing.new()
+	mushroom_ring.name = "MushroomRing_%d_%d" % [x, y]
+	mushroom_ring.position = slot_pos
+	mushroom_ring.size = Vector2(cell_size, cell_size)
+	mushroom_ring.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	mushroom_ring.visible = false
+	mushroom_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mushroom_ring.z_index = 4
+	add_child(mushroom_ring)
+	_mushroom_ring_grid[y][x] = mushroom_ring
+
+	var mushroom := Sprite2D.new()
+	mushroom.name = "Mushroom_%d_%d" % [x, y]
+	mushroom.centered = true
+	mushroom.position = center
+	mushroom.set_meta("base_pos", center)
+	mushroom.visible = false
+	mushroom.z_index = 1
+	_mushroom_layer.add_child(mushroom)
+	_mushroom_grid[y][x] = mushroom
+	_refresh_mushroom_at(grid_pos)
 
 
 func _refresh_backing_cell(_pos: Vector2i) -> void:
@@ -618,6 +938,8 @@ func _try_begin_drag_at(local_pos: Vector2) -> bool:
 	if _gem_at(grid_pos) == null:
 		return false
 	if not _is_match_gem(_get_gem(grid_pos)):
+		return false
+	if _has_bramble(grid_pos):
 		return false
 	if not _column_in_playable_range(grid_pos.x):
 		return false
@@ -695,15 +1017,30 @@ func _update_drag(local_pos: Vector2) -> void:
 func _apply_drag_visuals() -> void:
 	var offset := _drag_offset
 	_reset_gem_positions(false)
+	_reset_mushroom_positions(false)
 	var from_gem := _gem_at(_drag_from)
 	if from_gem:
 		from_gem.position = from_gem.get_meta("base_pos") + offset
-		from_gem.z_index = 2
-		from_gem.modulate = Color(1.2, 1.2, 1.2, 1.0)
+		from_gem.z_index = DRAG_LIFT_Z_INDEX
+		from_gem.modulate = Color(1.22, 1.22, 1.18, 1.0)
+		if _juice:
+			_juice.apply_drag_lift(from_gem, true)
+	var from_mushroom := _mushroom_at(_drag_from)
+	if from_mushroom and from_mushroom.visible:
+		from_mushroom.position = from_mushroom.get_meta("base_pos") + offset
+		from_mushroom.z_index = DRAG_LIFT_Z_INDEX
 	if _drag_to != _drag_from:
 		var to_gem := _gem_at(_drag_to)
 		if to_gem:
 			to_gem.position = to_gem.get_meta("base_pos") - offset
+			to_gem.z_index = DRAG_LIFT_Z_INDEX
+			to_gem.modulate = Color(1.12, 1.12, 1.08, 1.0)
+			if _juice:
+				_juice.apply_drag_lift(to_gem, true)
+		var to_mushroom := _mushroom_at(_drag_to)
+		if to_mushroom and to_mushroom.visible:
+			to_mushroom.position = to_mushroom.get_meta("base_pos") - offset
+			to_mushroom.z_index = DRAG_LIFT_Z_INDEX
 
 
 func _finish_drag() -> void:
@@ -729,6 +1066,8 @@ func _handle_tap(grid_pos: Vector2i) -> void:
 	if not _is_in_bounds(grid_pos):
 		return
 	if not _column_in_playable_range(grid_pos.x):
+		return
+	if _has_bramble(grid_pos):
 		return
 	if not _is_match_gem(_get_gem(grid_pos)):
 		return
@@ -771,17 +1110,26 @@ func _run_swap(from: Vector2i, to: Vector2i) -> void:
 	if not _swap_in_playable_range(from, to):
 		_reset_gem_positions()
 		return
+	if _has_bramble(from) or _has_bramble(to):
+		_reset_gem_positions()
+		return
 	var generation := _board_generation
 	_set_busy(true)
 	await _animate_gem_positions(from, to, SWAP_ANIM_DURATION)
 	_swap_gems(from, to)
+	_swap_mushroom_variants(from, to)
 	_reset_gem_positions()
 	_refresh_all_gems()
 	if _find_matches().is_empty():
 		await _animate_gem_positions(from, to, SWAP_ANIM_DURATION)
 		_swap_gems(from, to)
+		_swap_mushroom_variants(from, to)
 		_reset_gem_positions()
 		_refresh_all_gems()
+		if _juice:
+			await _juice.play_invalid_swap(_gem_at(from), _gem_at(to))
+		else:
+			_reset_gem_positions()
 		_set_busy(false)
 		return
 	move_committed.emit()
@@ -806,6 +1154,13 @@ func _animate_gem_positions(from: Vector2i, to: Vector2i, duration: float) -> vo
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_active_tween.tween_property(from_gem, "position", from_target, duration)
 	_active_tween.tween_property(to_gem, "position", to_target, duration)
+	if mushrooms_enabled:
+		var from_mushroom := _mushroom_at(from)
+		if from_mushroom and from_mushroom.visible:
+			_active_tween.tween_property(from_mushroom, "position", from_target, duration)
+		var to_mushroom := _mushroom_at(to)
+		if to_mushroom and to_mushroom.visible:
+			_active_tween.tween_property(to_mushroom, "position", to_target, duration)
 	await _active_tween.finished
 	_active_tween = null
 
@@ -821,6 +1176,14 @@ func _animate_gems_to_bases(from: Vector2i, to: Vector2i, duration: float) -> vo
 		_active_tween.tween_property(from_gem, "position", from_gem.get_meta("base_pos"), duration)
 	if to_gem and to != from:
 		_active_tween.tween_property(to_gem, "position", to_gem.get_meta("base_pos"), duration)
+	if mushrooms_enabled:
+		var from_mushroom := _mushroom_at(from)
+		if from_mushroom and from_mushroom.visible:
+			_active_tween.tween_property(from_mushroom, "position", from_mushroom.get_meta("base_pos"), duration)
+		if to != from:
+			var to_mushroom := _mushroom_at(to)
+			if to_mushroom and to_mushroom.visible:
+				_active_tween.tween_property(to_mushroom, "position", to_mushroom.get_meta("base_pos"), duration)
 	await _active_tween.finished
 	_active_tween = null
 
@@ -829,13 +1192,34 @@ func _reset_gem_positions(clear_drag_offset: bool = true) -> void:
 	for gem in _gem_views:
 		gem.position = gem.get_meta("base_pos")
 		gem.z_index = 1
+		if gem.has_meta("base_scale"):
+			gem.scale = gem.get_meta("base_scale")
 		if not _drag_active:
 			gem.modulate = Color.WHITE
 			var pos: Vector2i = gem.get_meta("grid_pos")
 			if _is_in_bounds(pos):
 				gem.visible = _get_gem(pos) != EMPTY
+	_reset_mushroom_positions(clear_drag_offset)
 	if clear_drag_offset:
 		_drag_offset = Vector2.ZERO
+
+
+func _reset_mushroom_positions(clear_drag_offset: bool = true) -> void:
+	if not mushrooms_enabled:
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			var mushroom := _mushroom_at(pos)
+			if mushroom == null:
+				continue
+			var center := _cell_center(pos)
+			mushroom.set_meta("base_pos", center)
+			if not _drag_active or clear_drag_offset:
+				mushroom.position = center
+				mushroom.z_index = 1
+				if not _drag_active:
+					mushroom.modulate = Color.WHITE
 
 
 func _cancel_drag() -> void:
@@ -891,6 +1275,22 @@ func _swap_gems(a: Vector2i, b: Vector2i) -> void:
 	_set_gem(b, temp)
 
 
+func _swap_mushroom_variants(a: Vector2i, b: Vector2i) -> void:
+	if not mushrooms_enabled or not _is_in_bounds(a) or not _is_in_bounds(b):
+		return
+	if _mushroom_variants.size() != grid_height:
+		return
+	var temp: int = int(_mushroom_variants[a.y][a.x])
+	_mushroom_variants[a.y][a.x] = _mushroom_variants[b.y][b.x]
+	_mushroom_variants[b.y][b.x] = temp
+	if _mushroom_idle_turns.size() == grid_height:
+		var idle_temp: int = int(_mushroom_idle_turns[a.y][a.x])
+		_mushroom_idle_turns[a.y][a.x] = _mushroom_idle_turns[b.y][b.x]
+		_mushroom_idle_turns[b.y][b.x] = idle_temp
+	_refresh_mushroom_at(a)
+	_refresh_mushroom_at(b)
+
+
 func _resolve_board(generation: int) -> void:
 	var combo := 0
 	while _is_generation_current(generation):
@@ -898,15 +1298,42 @@ func _resolve_board(generation: int) -> void:
 		if matches.is_empty():
 			break
 		combo += 1
-		var cleared := 0
+		var bramble_match_cells: Array[Vector2i] = []
+		var mushrooms_on_matches: Array[Vector2i] = []
+		var gem_clear_matches: Array[Vector2i] = []
 		for pos in matches:
+			if _has_mushroom(pos):
+				mushrooms_on_matches.append(pos)
+			if _has_bramble(pos):
+				bramble_match_cells.append(pos)
+			else:
+				gem_clear_matches.append(pos)
+		if not bramble_match_cells.is_empty():
+			await _animate_bramble_clear(bramble_match_cells, generation)
+			if not _is_generation_current(generation):
+				return
+		if not mushrooms_on_matches.is_empty():
+			await _animate_mushroom_clear(mushrooms_on_matches, generation)
+			if not _is_generation_current(generation):
+				return
+		await _play_match_anticipation(matches, generation)
+		if not _is_generation_current(generation):
+			return
+		var cleared := 0
+		for pos in gem_clear_matches:
 			if _get_gem(pos) != EMPTY:
 				_set_gem(pos, EMPTY)
 				cleared += 1
-		await _animate_match_clear(matches, generation)
+		await _animate_match_clear(gem_clear_matches, generation)
 		if not _is_generation_current(generation):
 			return
-		await _wait_if_current(generation, CASCADE_PAUSE)
+		if _juice and combo >= 2:
+			var combo_center := _juice.match_cluster_center(matches, Callable(self, "_cell_center"))
+			_juice.show_combo_callout(combo, combo_center)
+		var cascade_pause := CASCADE_PAUSE
+		if _juice:
+			cascade_pause = _juice.cascade_pause_for_combo(combo)
+		await _wait_if_current(generation, cascade_pause)
 		if not _is_generation_current(generation):
 			return
 		match_resolved.emit(cleared, combo)
@@ -999,9 +1426,19 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 func _compute_gravity_moves_for_column(x: int) -> Array:
 	var gems: Array = []
 	for y in range(grid_height):
-		var gem_type := _get_gem(Vector2i(x, y))
+		var pos := Vector2i(x, y)
+		var gem_type := _get_gem(pos)
 		if _is_match_gem(gem_type):
-			gems.append({"from_y": y, "type": gem_type})
+			var entry := {
+				"from_y": y,
+				"type": gem_type,
+			}
+			if mushrooms_enabled:
+				entry["mushroom"] = _get_mushroom_variant(pos)
+				entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
+			if brambles_enabled:
+				entry["bramble"] = _get_bramble_variant(pos)
+			gems.append(entry)
 	var slots: Array[int] = []
 	for y in range(grid_height - 1, -1, -1):
 		if _get_gem(Vector2i(x, y)) != LAVA_GEM:
@@ -1013,7 +1450,17 @@ func _compute_gravity_moves_for_column(x: int) -> Array:
 		var from_y: int = gem_entry.from_y
 		var to_y: int = slots[i]
 		if from_y != to_y:
-			moves.append({"from_y": from_y, "to_y": to_y, "type": gem_entry.type})
+			var move := {
+				"from_y": from_y,
+				"to_y": to_y,
+				"type": gem_entry.type,
+			}
+			if mushrooms_enabled:
+				move["mushroom"] = gem_entry.get("mushroom", MUSHROOM_VARIANT_NONE)
+				move["mushroom_idle"] = int(gem_entry.get("mushroom_idle", 0))
+			if brambles_enabled:
+				move["bramble"] = gem_entry.get("bramble", BRAMBLE_VARIANT_NONE)
+			moves.append(move)
 	return moves
 
 
@@ -1040,13 +1487,23 @@ func _animate_gravity_and_refill(generation: int) -> void:
 	for x in range(grid_width):
 		var column_moves := _compute_gravity_moves_for_column(x)
 		for move in column_moves:
-			gravity_moves.append({"x": x, "from_y": move.from_y, "to_y": move.to_y, "type": move.type})
+			gravity_moves.append({
+				"x": x,
+				"from_y": move.from_y,
+				"to_y": move.to_y,
+				"type": move.type,
+				"mushroom": move.get("mushroom", MUSHROOM_VARIANT_NONE),
+				"bramble": move.get("bramble", BRAMBLE_VARIANT_NONE),
+			})
 		_apply_gravity_column(x)
 	if not gravity_moves.is_empty():
 		await _animate_gravity_moves(gravity_moves, generation)
 		if not _is_generation_current(generation):
 			return
 		_sync_gems_after_gravity(gravity_moves)
+	_refresh_all_mushrooms()
+	if brambles_enabled:
+		_refresh_all_brambles()
 	var refill_spawns: Array = []
 	for x in range(grid_width):
 		var column_spawns := _compute_refill_spawns_for_column(x)
@@ -1091,6 +1548,20 @@ func _animate_gravity_moves(moves: Array, generation: int) -> void:
 		var distance := absi(to_y - from_y)
 		var duration := _fall_duration(distance)
 		_active_tween.tween_property(gem, "position", target, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if mushrooms_enabled and int(move.get("mushroom", MUSHROOM_VARIANT_NONE)) != MUSHROOM_VARIANT_NONE:
+			var mushroom := _mushroom_at(Vector2i(x, from_y))
+			if mushroom:
+				mushroom.visible = true
+				mushroom.modulate = Color.WHITE
+				mushroom.position = _cell_center(Vector2i(x, from_y))
+				_active_tween.tween_property(mushroom, "position", target, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if brambles_enabled and int(move.get("bramble", BRAMBLE_VARIANT_NONE)) != BRAMBLE_VARIANT_NONE:
+			var bramble := _bramble_at(Vector2i(x, from_y))
+			if bramble:
+				bramble.visible = true
+				bramble.modulate = Color.WHITE
+				bramble.position = _cell_center(Vector2i(x, from_y))
+				_active_tween.tween_property(bramble, "position", target, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		if to_y != from_y:
 			var dest_key := Vector2i(x, to_y)
 			if fall_sources.has(dest_key):
@@ -1174,18 +1645,44 @@ func _animate_lava_refill_spawns(spawns: Array, generation: int) -> void:
 func _apply_gravity_column(x: int) -> void:
 	var gems: Array = []
 	for y in range(grid_height):
-		var gem_type := _get_gem(Vector2i(x, y))
+		var pos := Vector2i(x, y)
+		var gem_type := _get_gem(pos)
 		if _is_match_gem(gem_type):
-			gems.append({"from_y": y, "type": gem_type})
+			var entry := {
+				"from_y": y,
+				"type": gem_type,
+			}
+			if mushrooms_enabled:
+				entry["mushroom"] = _get_mushroom_variant(pos)
+				entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
+			if brambles_enabled:
+				entry["bramble"] = _get_bramble_variant(pos)
+			gems.append(entry)
 	for entry in gems:
-		_set_gem(Vector2i(x, entry.from_y), EMPTY)
+		var from_pos := Vector2i(x, entry.from_y)
+		_set_gem(from_pos, EMPTY)
+		if mushrooms_enabled:
+			_mushroom_variants[from_pos.y][from_pos.x] = MUSHROOM_VARIANT_NONE
+			if _mushroom_idle_turns.size() == grid_height:
+				_mushroom_idle_turns[from_pos.y][from_pos.x] = 0
+		if brambles_enabled:
+			_bramble_variants[from_pos.y][from_pos.x] = BRAMBLE_VARIANT_NONE
+			if _bramble_idle_turns.size() == grid_height:
+				_bramble_idle_turns[from_pos.y][from_pos.x] = 0
 	var slots: Array[int] = []
 	for y in range(grid_height - 1, -1, -1):
 		if _get_gem(Vector2i(x, y)) != LAVA_GEM:
 			slots.append(y)
 	for i in range(mini(gems.size(), slots.size())):
 		var gem_entry: Dictionary = gems[gems.size() - 1 - i]
-		_set_gem(Vector2i(x, slots[i]), gem_entry.type)
+		var dest_pos := Vector2i(x, slots[i])
+		_set_gem(dest_pos, gem_entry.type)
+		if mushrooms_enabled:
+			_mushroom_variants[dest_pos.y][dest_pos.x] = gem_entry.get("mushroom", MUSHROOM_VARIANT_NONE)
+			if _mushroom_idle_turns.size() == grid_height:
+				_mushroom_idle_turns[dest_pos.y][dest_pos.x] = int(gem_entry.get("mushroom_idle", 0))
+		if brambles_enabled:
+			_bramble_variants[dest_pos.y][dest_pos.x] = gem_entry.get("bramble", BRAMBLE_VARIANT_NONE)
 
 
 func _find_matches() -> Array[Vector2i]:
@@ -1218,9 +1715,9 @@ func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
 	if horizontal:
 		for y in range(grid_height):
 			var run_start := 0
-			var run_type := _get_gem(Vector2i(0, y))
+			var run_type := _gem_type_for_matching(Vector2i(0, y))
 			for x in range(1, grid_width + 1):
-				var curr_type := _get_gem(Vector2i(x, y)) if x < grid_width else EMPTY - 1
+				var curr_type := _gem_type_for_matching(Vector2i(x, y)) if x < grid_width else EMPTY - 1
 				if x < grid_width and curr_type == run_type and _is_match_gem(run_type):
 					continue
 				if x - run_start >= 3 and _is_match_gem(run_type):
@@ -1232,9 +1729,9 @@ func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
 	else:
 		for x in range(grid_width):
 			var run_start := 0
-			var run_type := _get_gem(Vector2i(x, 0))
+			var run_type := _gem_type_for_matching(Vector2i(x, 0))
 			for y in range(1, grid_height + 1):
-				var curr_type := _get_gem(Vector2i(x, y)) if y < grid_height else EMPTY - 1
+				var curr_type := _gem_type_for_matching(Vector2i(x, y)) if y < grid_height else EMPTY - 1
 				if y < grid_height and curr_type == run_type and _is_match_gem(run_type):
 					continue
 				if y - run_start >= 3 and _is_match_gem(run_type):
@@ -1270,6 +1767,8 @@ func _has_possible_moves() -> bool:
 			var pos := Vector2i(x, y)
 			if not _is_match_gem(_get_gem(pos)):
 				continue
+			if _has_bramble(pos):
+				continue
 			for offset in [Vector2i(1, 0), Vector2i(0, 1)]:
 				var neighbor: Vector2i = pos + offset
 				if not _is_in_bounds(neighbor):
@@ -1277,6 +1776,8 @@ func _has_possible_moves() -> bool:
 				if not _swap_in_playable_range(pos, neighbor):
 					continue
 				if not _is_match_gem(_get_gem(neighbor)):
+					continue
+				if _has_bramble(neighbor):
 					continue
 				if _swap_would_create_match(pos, neighbor):
 					return true
@@ -1321,10 +1822,82 @@ func _apply_gem_types(types: Array[int]) -> void:
 			var pos := Vector2i(x, y)
 			if not _column_in_playable_range(x):
 				continue
+			if _has_bramble(pos):
+				continue
 			if not _is_match_gem(_get_gem(pos)):
 				continue
 			_set_gem(pos, types[index])
 			index += 1
+
+
+func _force_playable_start() -> bool:
+	for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
+		_fill_grid_without_matches()
+		if not _find_matches().is_empty():
+			continue
+		if _has_possible_moves():
+			return true
+		var pairs := _collect_playable_swap_pairs()
+		pairs.shuffle()
+		for entry in pairs:
+			if _try_create_swap_move(entry[0], entry[1], entry[2]):
+				if _find_matches().is_empty() and _has_possible_moves():
+					return true
+	return _shuffle_until_playable()
+
+
+func _collect_playable_swap_pairs() -> Array:
+	var pairs: Array = []
+	if not _playable_range_active():
+		for y in range(grid_height):
+			for x in range(grid_width):
+				_append_swap_pair_candidates(pairs, Vector2i(x, y))
+		return pairs
+	for y in range(grid_height):
+		for x in range(_playable_col_min, _playable_col_max + 1):
+			_append_swap_pair_candidates(pairs, Vector2i(x, y))
+	return pairs
+
+
+func _append_swap_pair_candidates(pairs: Array, a: Vector2i) -> void:
+	if not _is_match_gem(_get_gem(a)):
+		return
+	for offset: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+		var b: Vector2i = a + offset
+		if not _is_in_bounds(b):
+			continue
+		if _playable_range_active() and not _swap_in_playable_range(a, b):
+			continue
+		if not _is_match_gem(_get_gem(b)):
+			continue
+		var before: Vector2i = a - offset
+		if not _is_in_bounds(before):
+			continue
+		if _playable_range_active() and not _column_in_playable_range(before.x):
+			continue
+		pairs.append([a, b, offset])
+
+
+func _try_create_swap_move(a: Vector2i, b: Vector2i, offset: Vector2i) -> bool:
+	var types := _active_gem_type_indices()
+	if types.size() < 2:
+		return false
+	var before: Vector2i = a - offset
+	var match_type: int = types[randi() % types.size()]
+	var other_type: int = types[0]
+	for gem_type in types:
+		if gem_type != match_type:
+			other_type = gem_type
+			break
+	_set_gem(before, match_type)
+	_set_gem(a, other_type)
+	_set_gem(b, match_type)
+	if not _find_matches().is_empty():
+		return false
+	_swap_gems(a, b)
+	var creates_match := _match_counts_as_playable_move()
+	_swap_gems(a, b)
+	return creates_match and _has_possible_moves()
 
 
 func _shuffle_until_playable() -> bool:
@@ -1339,13 +1912,40 @@ func _shuffle_until_playable() -> bool:
 	return false
 
 
+func ensure_starting_playability_silent() -> bool:
+	if not is_board_ready():
+		return false
+	if _starting_playability_ok:
+		return true
+	if _find_matches().is_empty() and _has_possible_moves():
+		_starting_playability_ok = true
+		return true
+	if _shuffle_until_playable():
+		_refresh_all_gems()
+		_reset_gem_positions()
+		_starting_playability_ok = true
+		return true
+	if _force_playable_start():
+		_refresh_all_gems()
+		_reset_gem_positions()
+		_starting_playability_ok = true
+		return true
+	return false
+
+
+func _deferred_ensure_starting_playability() -> void:
+	if not is_inside_tree() or not is_board_ready():
+		return
+	ensure_starting_playability_silent()
+
+
 func _deferred_ensure_playable_board() -> void:
 	if not is_inside_tree() or not is_board_ready():
 		return
 	if _has_possible_moves():
 		return
 	if uses_skip_instead_of_shuffle():
-		call_deferred("_run_immediate_chase_playability_recovery")
+		ensure_starting_playability_silent()
 		return
 	await _ensure_playable_board(_board_generation)
 
@@ -1424,14 +2024,7 @@ func _animate_board_shuffle(generation: int) -> void:
 	if not _is_generation_current(generation):
 		_end_board_shuffle()
 		return
-	_kill_tween()
-	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for gem in _gem_views:
-		if not gem.visible:
-			continue
-		_active_tween.tween_property(gem, "modulate:a", 0.25, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	await _active_tween.finished
-	_active_tween = null
+	await _animate_shuffle_hide_spin_drop(generation)
 	if not _is_generation_current(generation):
 		_end_board_shuffle()
 		return
@@ -1447,14 +2040,8 @@ func _animate_board_shuffle(generation: int) -> void:
 		if not _is_generation_current(generation):
 			_end_board_shuffle()
 			return
-	_kill_tween()
-	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for gem in _gem_views:
-		if not gem.visible:
-			continue
-		_active_tween.tween_property(gem, "modulate:a", 1.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await _active_tween.finished
-	_active_tween = null
+	_prepare_shuffle_reveal_gems()
+	await _animate_shuffle_reveal_spin_drop(generation)
 	_end_board_shuffle()
 
 
@@ -1468,58 +2055,7 @@ func _end_board_shuffle() -> void:
 func _animate_shuffle_announcement(generation: int) -> void:
 	_ensure_shuffle_label()
 	_set_shuffle_label_visible(true)
-	var flash_targets := _collect_match_gem_flash_targets()
-	if flash_targets.is_empty():
-		await _wait_if_current(generation, SHUFFLE_ANNOUNCE_HOLD)
-		return
-	_kill_tween()
-	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for entry in flash_targets:
-		var gem: Sprite2D = entry.gem
-		var base_scale: Vector2 = entry.base_scale
-		var gem_type: int = entry.gem_type
-		_apply_gem_texture(gem, gem_type, true)
-		gem.modulate = Color.WHITE
-		_active_tween.tween_property(
-			gem, "scale", base_scale * MATCH_FLASH_SCALE, SHUFFLE_ANNOUNCE_FLASH_DURATION
-		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	await _active_tween.finished
-	_active_tween = null
-	if not _is_generation_current(generation):
-		return
-	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for entry in flash_targets:
-		var gem: Sprite2D = entry.gem
-		var base_scale: Vector2 = entry.base_scale
-		var gem_type: int = entry.get("gem_type", gem.get_meta("gem_type", 0))
-		_apply_gem_texture(gem, gem_type, false)
-		_active_tween.tween_property(gem, "modulate", Color.WHITE, SHUFFLE_ANNOUNCE_FLASH_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		_active_tween.tween_property(gem, "scale", base_scale, SHUFFLE_ANNOUNCE_FLASH_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	await _active_tween.finished
-	_active_tween = null
-	if not _is_generation_current(generation):
-		return
-	await _wait_if_current(generation, SHUFFLE_ANNOUNCE_HOLD)
-
-
-func _collect_match_gem_flash_targets() -> Array[Dictionary]:
-	var flash_targets: Array[Dictionary] = []
-	for y in range(grid_height):
-		for x in range(grid_width):
-			if not _is_match_gem(_get_gem(Vector2i(x, y))):
-				continue
-			var gem := _gem_at(Vector2i(x, y))
-			if gem == null or not gem.visible:
-				continue
-			var base_scale := gem.scale
-			gem.modulate = Color.WHITE
-			gem.scale = base_scale
-			flash_targets.append({
-				"gem": gem,
-				"base_scale": base_scale,
-				"gem_type": gem.get_meta("gem_type", 0),
-			})
-	return flash_targets
+	await _wait_if_current(generation, 0.22)
 
 
 func _ensure_shuffle_label() -> void:
@@ -1546,7 +2082,6 @@ func _position_shuffle_label() -> void:
 		return
 	_shuffle_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shuffle_label.set_offsets_preset(Control.PRESET_FULL_RECT)
-	_shuffle_label.size = size
 
 
 func _set_shuffle_label_visible(visible: bool) -> void:
@@ -1579,6 +2114,21 @@ func get_cell_top_center(grid_pos: Vector2i) -> Vector2:
 	return position + _cell_origin(grid_pos) + Vector2(float(cell_size) * 0.5, 0.0)
 
 
+func get_cell_foot_center(grid_pos: Vector2i) -> Vector2:
+	return position + _cell_origin(grid_pos) + Vector2(float(cell_size) * 0.5, float(cell_size))
+
+
+## Walkable floor row for chase actors when a column has no gems.
+## Empty columns are elevation 0 — always the bottom grid row (not cached hill height).
+func get_chase_walk_row(x: int) -> int:
+	return maxi(0, grid_height - 1)
+
+
+func _chase_height_to_walk_row(h: int) -> int:
+	h = clampi(h, 0, grid_height)
+	return maxi(0, grid_height - maxi(1, h))
+
+
 func get_gem_at(pos: Vector2i) -> int:
 	return _get_gem(pos)
 
@@ -1590,6 +2140,15 @@ func punch_destroy_at(pos: Vector2i) -> void:
 		return
 	var generation := _board_generation
 	_set_busy(true)
+	if _has_bramble(pos):
+		await _animate_bramble_clear([pos], generation)
+		if not _is_generation_current(generation):
+			_set_busy(false)
+			return
+		_set_busy(false)
+		return
+	if _has_mushroom(pos):
+		_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
 	_set_gem(pos, EMPTY)
 	await _animate_match_clear([pos], generation)
 	if not _is_generation_current(generation):
@@ -1652,6 +2211,78 @@ func get_drain_column() -> int:
 		if column_open:
 			return x
 	return -1
+
+
+func clear_match_signs_for_transition() -> void:
+	if not is_board_ready():
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if _is_match_gem(_get_gem(pos)):
+				_set_gem(pos, EMPTY)
+	_refresh_all_gems()
+
+
+func animate_clear_all_tiles(fall_duration: float = 0.26, row_stagger: float = 0.01) -> void:
+	if not is_board_ready():
+		return
+	var generation := _board_generation
+	var specs: Array = []
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			var gem_type := _get_gem(pos)
+			if gem_type == EMPTY or gem_type == LAVA_GEM:
+				continue
+			var gem := _gem_at(pos)
+			if gem == null or not gem.visible:
+				continue
+			specs.append({
+				"gem": gem,
+				"home": gem.position,
+				"y": y,
+			})
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if _get_gem(pos) != EMPTY:
+				_set_gem(pos, EMPTY)
+			_lava_micro[y][x] = LavaMicro.new_slots()
+	if specs.is_empty():
+		_refresh_all_gems()
+		return
+	var max_finish := 0.0
+	var fall_stride := _grid_stride()
+	for spec in specs:
+		var gem: Sprite2D = spec.gem
+		if not is_instance_valid(gem):
+			continue
+		var delay := float(spec.y) * row_stagger
+		var duration := fall_duration
+		max_finish = maxf(max_finish, delay + duration)
+		var home: Vector2 = spec.home
+		var fall_cells := (grid_height - int(spec.y)) + 1
+		var target := home + Vector2(0.0, float(fall_cells) * fall_stride)
+		gem.visible = true
+		gem.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		var tween := create_tween().bind_node(self)
+		tween.set_parallel(true)
+		tween.tween_property(gem, "position", target, duration)\
+			.set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(gem, "modulate:a", 0.0, duration).set_delay(delay)
+	if max_finish > 0.0:
+		await get_tree().create_timer(max_finish).timeout
+	if generation != _board_generation:
+		return
+	for spec in specs:
+		var gem: Sprite2D = spec.gem
+		if not is_instance_valid(gem):
+			continue
+		gem.visible = false
+		gem.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		gem.position = spec.home
+	_refresh_all_gems()
 
 
 func accept_lava_from_above(x: int) -> bool:
@@ -1736,6 +2367,10 @@ func _settle_lava_micro_column(x: int) -> Array:
 
 
 func _try_gap_fill_move(x: int) -> Dictionary:
+	return _try_gap_fill_up_move(x)
+
+
+func _try_gap_fill_up_move(x: int) -> Dictionary:
 	for y in range(grid_height - 1):
 		var gap := Vector2i(x, y)
 		if _get_gem(gap) != EMPTY:
@@ -2112,6 +2747,92 @@ func animate_lava_fall_out(pos: Vector2i, fall_duration: float = 0.58) -> void:
 	_refresh_lava_micro_cell(macro.x, macro.y)
 
 
+func has_board_lava() -> bool:
+	if not is_board_ready():
+		return false
+	for y in range(grid_height):
+		for x in range(grid_width):
+			if _get_gem(Vector2i(x, y)) != LAVA_GEM:
+				continue
+			if LavaMicro.filled_count(_lava_micro[y][x]) > 0:
+				return true
+	return false
+
+
+func gather_flush_lava_specs() -> Array:
+	var specs: Array = []
+	if not is_board_ready():
+		return specs
+	for y in range(grid_height):
+		for x in range(grid_width):
+			if _get_gem(Vector2i(x, y)) != LAVA_GEM:
+				continue
+			var slots: Array = _lava_micro[y][x]
+			for sub_idx in range(LavaMicro.COUNT):
+				if not slots[sub_idx]:
+					continue
+				var macro := Vector2i(x, y)
+				var view := _micro_view_at(macro, sub_idx)
+				if view == null:
+					continue
+				var sub := LavaMicro.sub_coords(sub_idx)
+				var home_square := _lava_micro_rect(x, y, sub.x, sub.y)
+				var fall_cells := (grid_height - y) + 2
+				var fall_pixels := float(fall_cells) * _grid_stride()
+				specs.append({
+					"view": view,
+					"home": home_square,
+					"fall": fall_pixels,
+					"y": y,
+				})
+	return specs
+
+
+func start_flush_lava_tweens(specs: Array, fall_duration: float, row_stagger: float) -> float:
+	var max_finish := 0.0
+	for spec in specs:
+		var view: ColorRect = spec.view
+		if not is_instance_valid(view):
+			continue
+		view.visible = true
+		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		var delay := float(spec.y) * row_stagger
+		var duration := fall_duration
+		max_finish = maxf(max_finish, delay + duration)
+		var home: Rect2 = spec.home
+		var target := home.position + Vector2(0.0, spec.fall)
+		var tween := create_tween().bind_node(self)
+		tween.set_parallel(true)
+		tween.tween_property(view, "position", target, duration)\
+			.set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(view, "modulate:a", 0.0, duration).set_delay(delay)
+		_track_lava_tween(tween)
+	return max_finish
+
+
+func finish_flush_lava_specs(specs: Array) -> void:
+	for spec in specs:
+		var view: ColorRect = spec.view
+		if not is_instance_valid(view):
+			continue
+		var home: Rect2 = spec.home
+		view.visible = false
+		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		view.position = home.position
+		view.size = home.size
+	refresh_lava_visuals()
+
+
+func clear_all_board_lava_data() -> void:
+	if not is_board_ready():
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			if _get_gem(Vector2i(x, y)) == LAVA_GEM:
+				_set_gem(Vector2i(x, y), EMPTY)
+			_lava_micro[y][x] = LavaMicro.new_slots()
+
+
 func settle_lava_in_column(x: int) -> void:
 	if not is_board_ready() or x < 0 or x >= grid_width:
 		return
@@ -2223,7 +2944,7 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 
 
 func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
-	var gem_size: float = gem.get_meta("gem_size")
+	var gem_size: float = float(gem.get_meta("gem_size", _gem_draw_size()))
 	var textures := _gem_flash_textures if use_flash else _gem_textures
 	if gem_type < 0 or gem_type >= MATCH_GEM_TYPES or textures.is_empty():
 		gem.texture = null
@@ -2235,6 +2956,18 @@ func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
 		var art_fill := maxf(_gem_art_fill_ratio, 0.5)
 		var fit := gem_size / (maxf(tex_size.x, tex_size.y) * art_fill) * GEM_DRAW_SCALE
 		gem.scale = Vector2(fit, fit)
+		gem.set_meta("base_scale", gem.scale)
+
+
+func _play_match_anticipation(matches: Array[Vector2i], generation: int) -> void:
+	if not _is_generation_current(generation) or _juice == null:
+		return
+	var gems: Array[Sprite2D] = []
+	for pos in matches:
+		var gem := _gem_at(pos)
+		if gem != null:
+			gems.append(gem)
+	await _juice.play_match_anticipation(gems)
 
 
 func _set_gem_highlight(pos: Vector2i, enabled: bool) -> void:
@@ -2260,3 +2993,716 @@ func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 func _set_busy(value: bool) -> void:
 	_busy = value
 	board_busy_changed.emit(value)
+
+
+func _bramble_at(pos: Vector2i) -> AnimatedSprite2D:
+	if not _is_in_bounds(pos):
+		return null
+	if _bramble_grid.size() != grid_height:
+		return null
+	if _bramble_grid[pos.y].size() != grid_width:
+		return null
+	return _bramble_grid[pos.y][pos.x] as AnimatedSprite2D
+
+
+func _get_bramble_variant(pos: Vector2i) -> int:
+	if not _is_in_bounds(pos) or _bramble_variants.size() != grid_height:
+		return BRAMBLE_VARIANT_NONE
+	return int(_bramble_variants[pos.y][pos.x])
+
+
+func _set_bramble_variant(pos: Vector2i, variant: int) -> void:
+	if not _is_in_bounds(pos) or _bramble_variants.size() != grid_height:
+		return
+	_bramble_variants[pos.y][pos.x] = variant
+	if _bramble_idle_turns.size() == grid_height:
+		_bramble_idle_turns[pos.y][pos.x] = 0
+	_refresh_bramble_at(pos)
+
+
+func _has_bramble(pos: Vector2i) -> bool:
+	return _get_bramble_variant(pos) != BRAMBLE_VARIANT_NONE
+
+
+func _gem_type_for_matching(pos: Vector2i) -> int:
+	return _get_gem(pos)
+
+
+func _fit_texture_to_cell(texture: Texture2D, padding_ratio: float = 0.92) -> float:
+	if texture == null:
+		return 1.0
+	var tex_size := texture.get_size()
+	var max_dim := maxf(tex_size.x, tex_size.y)
+	if max_dim <= 0.0:
+		return 1.0
+	return float(cell_size) / max_dim * padding_ratio
+
+
+func _bramble_draw_scale(bramble: AnimatedSprite2D) -> float:
+	if bramble == null or bramble.sprite_frames == null:
+		return 1.0
+	var anim := bramble.animation
+	if anim.is_empty() or not bramble.sprite_frames.has_animation(anim):
+		return 1.0
+	var frame_tex := bramble.sprite_frames.get_frame_texture(anim, 0)
+	return _fit_texture_to_cell(frame_tex)
+
+
+func _refresh_bramble_at(pos: Vector2i) -> void:
+	var bramble := _bramble_at(pos)
+	if bramble == null:
+		return
+	var variant := _get_bramble_variant(pos)
+	if variant == BRAMBLE_VARIANT_NONE:
+		bramble.visible = false
+		bramble.stop()
+		return
+	bramble.visible = true
+	bramble.sprite_frames = BrambleArt.sprite_frames()
+	bramble.animation = BrambleArt.animation_name(variant)
+	if not bramble.is_playing():
+		bramble.play()
+	var center := _cell_origin(pos) + Vector2(cell_size, cell_size) * 0.5
+	bramble.position = center
+	var draw_scale := _bramble_draw_scale(bramble)
+	bramble.scale = Vector2(draw_scale, draw_scale)
+	bramble.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bramble.modulate = Color.WHITE
+
+
+func _refresh_all_brambles() -> void:
+	if not brambles_enabled:
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			_refresh_bramble_at(Vector2i(x, y))
+
+
+func _spawn_initial_brambles() -> void:
+	if not brambles_enabled:
+		return
+	var candidates := _bramble_spawn_candidates()
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	var variant: int = BrambleArt.VARIANT_A if _bramble_rng.randi() % 2 == 0 else BrambleArt.VARIANT_B
+	_set_bramble_variant(candidates[0], variant)
+
+
+func _bramble_spawn_candidates() -> Array[Vector2i]:
+	var candidates: Array[Vector2i] = []
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if _can_host_bramble(pos):
+				candidates.append(pos)
+	return candidates
+
+
+func _can_host_bramble(pos: Vector2i) -> bool:
+	if not _is_in_bounds(pos):
+		return false
+	if not _column_in_playable_range(pos.x):
+		return false
+	if not _is_match_gem(_get_gem(pos)):
+		return false
+	if _has_bramble(pos) or _has_mushroom(pos):
+		return false
+	return true
+
+
+func _animate_bramble_clear(cells: Array[Vector2i], generation: int) -> void:
+	if cells.is_empty() or not _is_generation_current(generation):
+		return
+	_kill_tween()
+	var targets: Array = []
+	for pos in cells:
+		var bramble := _bramble_at(pos)
+		if bramble == null or not _has_bramble(pos):
+			continue
+		targets.append({"pos": pos, "sprite": bramble})
+	if targets.is_empty():
+		return
+	_active_tween = create_tween().bind_node(_bramble_layer).set_parallel(true)
+	for entry in targets:
+		var bramble: AnimatedSprite2D = entry.sprite
+		_active_tween.tween_property(bramble, "modulate:a", 0.0, MATCH_POP_DURATION)
+		_active_tween.tween_property(bramble, "scale", bramble.scale * 0.5, MATCH_POP_DURATION)
+	await _active_tween.finished
+	_active_tween = null
+	if not _is_generation_current(generation):
+		return
+	for entry in targets:
+		var pos: Vector2i = entry.pos
+		var bramble: AnimatedSprite2D = entry.sprite
+		_set_bramble_variant(pos, BRAMBLE_VARIANT_NONE)
+		bramble.visible = false
+		bramble.modulate = Color.WHITE
+		bramble.stop()
+
+
+func process_bramble_turn() -> void:
+	if not brambles_enabled:
+		return
+	if _bramble_rng.randi_range(0, 1) == 0:
+		return
+	var candidates := _bramble_spawn_candidates()
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	var variant: int = BrambleArt.VARIANT_A if _bramble_rng.randi() % 2 == 0 else BrambleArt.VARIANT_B
+	_set_bramble_variant(candidates[0], variant)
+
+
+func _animate_mushroom_clear(cells: Array[Vector2i], generation: int) -> void:
+	if cells.is_empty() or not _is_generation_current(generation):
+		return
+	_kill_tween()
+	var targets: Array = []
+	for pos in cells:
+		var mushroom := _mushroom_at(pos)
+		if mushroom == null or not _has_mushroom(pos):
+			continue
+		targets.append({"pos": pos, "sprite": mushroom})
+	if targets.is_empty():
+		return
+	_active_tween = create_tween().bind_node(_mushroom_layer).set_parallel(true)
+	for entry in targets:
+		var mushroom: Sprite2D = entry.sprite
+		_active_tween.tween_property(mushroom, "modulate:a", 0.0, MATCH_POP_DURATION)
+		_active_tween.tween_property(mushroom, "scale", mushroom.scale * 0.5, MATCH_POP_DURATION)
+	await _active_tween.finished
+	_active_tween = null
+	if not _is_generation_current(generation):
+		return
+	for entry in targets:
+		var pos: Vector2i = entry.pos
+		var mushroom: Sprite2D = entry.sprite
+		_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
+		mushroom.visible = false
+		mushroom.modulate = Color.WHITE
+
+
+func process_rising_tiles_turn() -> void:
+	if not rising_tiles_enabled:
+		return
+	var generation := _board_generation
+	_set_busy(true)
+	await _animate_rising_tiles(generation)
+	if _is_generation_current(generation) and not _find_matches().is_empty():
+		await _resolve_board(generation)
+	_set_busy(false)
+
+
+func _snapshot_gem_grid() -> Array:
+	var snapshot: Array = []
+	for y in range(grid_height):
+		var row: Array = []
+		for x in range(grid_width):
+			row.append(_get_gem(Vector2i(x, y)))
+		snapshot.append(row)
+	return snapshot
+
+
+func _apply_rising_tiles_shift(snapshot: Array, new_bottom: Array[int]) -> void:
+	for x in range(grid_width):
+		for y in range(grid_height - 1):
+			_grid[y][x] = snapshot[y + 1][x]
+			if mushrooms_enabled and _mushroom_variants.size() == grid_height:
+				_mushroom_variants[y][x] = _mushroom_variants[y + 1][x]
+				if _mushroom_idle_turns.size() == grid_height:
+					_mushroom_idle_turns[y][x] = _mushroom_idle_turns[y + 1][x]
+			if brambles_enabled and _bramble_variants.size() == grid_height:
+				_bramble_variants[y][x] = _bramble_variants[y + 1][x]
+				_bramble_idle_turns[y][x] = _bramble_idle_turns[y + 1][x]
+		_grid[grid_height - 1][x] = new_bottom[x]
+
+
+func _compute_rising_bottom_row() -> Array[int]:
+	var new_bottom: Array[int] = []
+	for x in range(grid_width):
+		var gem_type := _random_gem_type()
+		var safety := 0
+		while _would_create_match(x, grid_height - 1, gem_type) and safety < 32:
+			gem_type = _random_gem_type()
+			safety += 1
+		new_bottom.append(gem_type)
+	return new_bottom
+
+
+func _animate_rising_tiles(generation: int) -> void:
+	if not _is_generation_current(generation):
+		return
+	var snapshot := _snapshot_gem_grid()
+	var new_bottom := _compute_rising_bottom_row()
+	var stride := _grid_stride()
+	var layer_base_y := _gem_layer.position.y
+	clip_contents = true
+	for x in range(grid_width):
+		var bottom_gem := _gem_at(Vector2i(x, grid_height - 1))
+		if bottom_gem == null:
+			continue
+		var new_type: int = new_bottom[x]
+		if new_type == EMPTY:
+			bottom_gem.visible = false
+			continue
+		_set_gem_visual_type(bottom_gem, new_type)
+		bottom_gem.position = _cell_center(Vector2i(x, grid_height))
+		bottom_gem.visible = true
+		bottom_gem.modulate = Color.WHITE
+	_kill_tween()
+	_active_tween = create_tween().bind_node(self).set_parallel(true)
+	_active_tween.tween_property(
+		_gem_layer, "position:y", layer_base_y - stride, RISING_TILES_RISE_DURATION
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for x in range(grid_width):
+		var top_gem := _gem_at(Vector2i(x, 0))
+		if top_gem == null or not top_gem.visible:
+			continue
+		_active_tween.tween_property(
+			top_gem, "modulate:a", 0.0, RISING_TILES_RISE_DURATION * 0.8
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await _active_tween.finished
+	_active_tween = null
+	_gem_layer.position.y = layer_base_y
+	if not _is_generation_current(generation):
+		clip_contents = false
+		return
+	_apply_rising_tiles_shift(snapshot, new_bottom)
+	_reset_gem_positions()
+	_refresh_all_gems()
+	if mushrooms_enabled:
+		_refresh_all_mushrooms()
+	if brambles_enabled:
+		_refresh_all_brambles()
+	clip_contents = false
+
+
+func process_mushroom_turn() -> void:
+	if not mushrooms_enabled:
+		return
+	var generation := _board_generation
+	_set_busy(true)
+	_increment_mushroom_idle_turns()
+	_try_spawn_mushroom_turn()
+	var all_cells := _mushroom_occupied_cells()
+	var transformed_cells: Array[Vector2i] = []
+	var visible_cells := _filter_visible_mushroom_cells(all_cells)
+	var offscreen_cells := _filter_offscreen_mushroom_cells(all_cells)
+	if not offscreen_cells.is_empty():
+		_apply_mushroom_transforms_silent(offscreen_cells)
+		transformed_cells.append_array(offscreen_cells)
+	if not visible_cells.is_empty():
+		if _juice:
+			var callout_center := _juice.match_cluster_center(visible_cells, Callable(self, "_cell_center"))
+			_juice.show_mushroom_callout("Spores stir...", callout_center)
+		await _animate_mushroom_transforms(visible_cells, generation)
+		if _juice:
+			_juice.hide_mushroom_callout()
+		transformed_cells.append_array(visible_cells)
+	if _is_generation_current(generation) and not _find_matches().is_empty():
+		await _resolve_board(generation)
+	if _is_generation_current(generation):
+		_spread_mushrooms_from_unmatched(transformed_cells)
+	_set_busy(false)
+
+
+func _mushroom_at(pos: Vector2i) -> Sprite2D:
+	if not _is_in_bounds(pos):
+		return null
+	if _mushroom_grid.size() != grid_height:
+		return null
+	if _mushroom_grid[pos.y].size() != grid_width:
+		return null
+	return _mushroom_grid[pos.y][pos.x] as Sprite2D
+
+
+func _mushroom_highlight_at(pos: Vector2i) -> ColorRect:
+	if not _is_in_bounds(pos):
+		return null
+	if _mushroom_highlight_grid.size() != grid_height:
+		return null
+	if _mushroom_highlight_grid[pos.y].size() != grid_width:
+		return null
+	return _mushroom_highlight_grid[pos.y][pos.x] as ColorRect
+
+
+func _mushroom_ring_at(pos: Vector2i) -> Control:
+	if not _is_in_bounds(pos):
+		return null
+	if _mushroom_ring_grid.size() != grid_height:
+		return null
+	if _mushroom_ring_grid[pos.y].size() != grid_width:
+		return null
+	return _mushroom_ring_grid[pos.y][pos.x] as Control
+
+
+func _get_mushroom_variant(pos: Vector2i) -> int:
+	if not _is_in_bounds(pos) or _mushroom_variants.size() != grid_height:
+		return MUSHROOM_VARIANT_NONE
+	return int(_mushroom_variants[pos.y][pos.x])
+
+
+func _get_mushroom_idle_turns(pos: Vector2i) -> int:
+	if not _is_in_bounds(pos) or _mushroom_idle_turns.size() != grid_height:
+		return 0
+	return int(_mushroom_idle_turns[pos.y][pos.x])
+
+
+func _set_mushroom_variant(pos: Vector2i, variant: int) -> void:
+	if not _is_in_bounds(pos) or _mushroom_variants.size() != grid_height:
+		return
+	_mushroom_variants[pos.y][pos.x] = variant
+	if _mushroom_idle_turns.size() == grid_height:
+		_mushroom_idle_turns[pos.y][pos.x] = 0
+	_refresh_mushroom_at(pos)
+
+
+func _increment_mushroom_idle_turns() -> void:
+	if _mushroom_idle_turns.size() != grid_height:
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			if _has_mushroom(Vector2i(x, y)):
+				_mushroom_idle_turns[y][x] += 1
+
+
+func _has_mushroom(pos: Vector2i) -> bool:
+	return _get_mushroom_variant(pos) != MUSHROOM_VARIANT_NONE
+
+
+func _mushroom_draw_scale(texture: Texture2D) -> float:
+	return _fit_texture_to_cell(texture)
+
+
+func _refresh_mushroom_at(pos: Vector2i) -> void:
+	var mushroom := _mushroom_at(pos)
+	if mushroom == null:
+		return
+	var variant := _get_mushroom_variant(pos)
+	if variant == MUSHROOM_VARIANT_NONE:
+		mushroom.visible = false
+		return
+	var texture := MushroomArt.texture(variant)
+	if texture == null:
+		mushroom.visible = false
+		return
+	mushroom.visible = true
+	mushroom.texture = texture
+	var center := _cell_center(pos)
+	mushroom.position = center
+	mushroom.set_meta("base_pos", center)
+	var draw_scale := _mushroom_draw_scale(texture)
+	mushroom.scale = Vector2(draw_scale, draw_scale)
+	mushroom.set_meta("base_scale", mushroom.scale)
+	mushroom.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mushroom.modulate = Color.WHITE
+
+
+func _refresh_all_mushrooms() -> void:
+	if not mushrooms_enabled:
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			_refresh_mushroom_at(Vector2i(x, y))
+
+
+func _spawn_initial_mushrooms() -> void:
+	if not mushrooms_enabled:
+		return
+	var candidates := _mushroom_spawn_candidates()
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	_set_mushroom_variant(candidates[0], _random_mushroom_variant())
+
+
+func _try_spawn_mushroom_turn() -> void:
+	if _mushroom_rng.randi_range(0, 1) == 0:
+		return
+	var candidates := _mushroom_spawn_candidates()
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	_set_mushroom_variant(candidates[0], _random_mushroom_variant())
+
+
+func _random_mushroom_variant() -> int:
+	var variants := MushroomArt.all_variants()
+	if variants.is_empty():
+		return MUSHROOM_VARIANT_NONE
+	return variants[_mushroom_rng.randi_range(0, variants.size() - 1)]
+
+
+func _can_host_mushroom(pos: Vector2i) -> bool:
+	return _can_host_bramble(pos)
+
+
+func _mushroom_spawn_candidates() -> Array[Vector2i]:
+	var candidates: Array[Vector2i] = []
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if _can_host_mushroom(pos):
+				candidates.append(pos)
+	return candidates
+
+
+func _adjacent_mushroom_spawn_candidates(source: Vector2i) -> Array[Vector2i]:
+	var candidates: Array[Vector2i] = []
+	var offsets: Array[Vector2i] = [
+		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	]
+	for offset in offsets:
+		var pos: Vector2i = source + offset
+		if _can_host_mushroom(pos):
+			candidates.append(pos)
+	return candidates
+
+
+func _spread_mushrooms_from_unmatched(transformed_cells: Array[Vector2i]) -> void:
+	if transformed_cells.is_empty():
+		return
+	var claimed: Dictionary = {}
+	for source in transformed_cells:
+		if not _has_mushroom(source):
+			continue
+		if _get_mushroom_idle_turns(source) < 1:
+			continue
+		var adjacent := _adjacent_mushroom_spawn_candidates(source)
+		if adjacent.is_empty():
+			continue
+		adjacent.shuffle()
+		for pos in adjacent:
+			var key := "%d,%d" % [pos.x, pos.y]
+			if claimed.has(key):
+				continue
+			_set_mushroom_variant(pos, _random_mushroom_variant())
+			claimed[key] = true
+			break
+
+
+func _mushroom_occupied_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if _has_mushroom(pos):
+				cells.append(pos)
+	return cells
+
+
+func _is_mushroom_cell_visible(pos: Vector2i) -> bool:
+	return _column_in_playable_range(pos.x)
+
+
+func _filter_visible_mushroom_cells(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var visible: Array[Vector2i] = []
+	for pos in cells:
+		if _is_mushroom_cell_visible(pos):
+			visible.append(pos)
+	return visible
+
+
+func _filter_offscreen_mushroom_cells(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var offscreen: Array[Vector2i] = []
+	for pos in cells:
+		if not _is_mushroom_cell_visible(pos):
+			offscreen.append(pos)
+	return offscreen
+
+
+func _apply_mushroom_transforms_silent(cells: Array[Vector2i]) -> void:
+	for pos in cells:
+		if not _has_mushroom(pos) or not _is_match_gem(_get_gem(pos)):
+			continue
+		_set_gem(pos, _random_different_gem_type(_get_gem(pos)))
+		var gem := _gem_at(pos)
+		if gem:
+			_update_gem_visual(gem)
+			gem.modulate = Color.WHITE
+			gem.rotation = 0.0
+		_reset_mushroom_transform_fx(pos)
+
+
+func _reset_mushroom_transform_fx(pos: Vector2i) -> void:
+	var highlight := _mushroom_highlight_at(pos)
+	if highlight:
+		highlight.visible = false
+		highlight.color = MUSHROOM_GLOW_REST
+	var ring := _mushroom_ring_at(pos)
+	if ring:
+		ring.visible = false
+		ring.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		ring.scale = Vector2.ONE
+	var gem := _gem_at(pos)
+	if gem:
+		gem.modulate = Color.WHITE
+		gem.rotation = 0.0
+		_update_gem_visual(gem)
+	var mushroom := _mushroom_at(pos)
+	if mushroom and mushroom.visible:
+		mushroom.modulate = Color.WHITE
+		var base_scale: Vector2 = mushroom.get_meta("base_scale", mushroom.scale)
+		mushroom.scale = base_scale
+
+
+func _spawn_gem_morph_overlay(pos: Vector2i, gem_type: int) -> Sprite2D:
+	var source := _gem_at(pos)
+	if source == null:
+		return null
+	var overlay := Sprite2D.new()
+	overlay.name = "MorphOverlay_%d_%d" % [pos.x, pos.y]
+	overlay.centered = true
+	overlay.position = source.position
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	overlay.z_index = source.z_index + 1
+	overlay.set_meta("gem_size", source.get_meta("gem_size", _gem_draw_size()))
+	_apply_gem_texture(overlay, gem_type, false)
+	var base_scale: Vector2 = overlay.get_meta("base_scale", overlay.scale)
+	overlay.scale = base_scale * 0.62
+	overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	overlay.rotation = -0.12
+	_gem_layer.add_child(overlay)
+	return overlay
+
+
+func _animate_mushroom_transforms(cells: Array[Vector2i], generation: int) -> void:
+	await _animate_mushroom_transform_spiral_morph(cells, generation)
+
+
+func _collect_mushroom_transform_entries(cells: Array[Vector2i]) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for pos in cells:
+		if not _has_mushroom(pos) or not _is_match_gem(_get_gem(pos)):
+			continue
+		var gem := _gem_at(pos)
+		if gem == null:
+			continue
+		var current_type := _get_gem(pos)
+		entries.append({
+			"pos": pos,
+			"new_type": _random_different_gem_type(current_type),
+			"current_type": current_type,
+			"gem": gem,
+			"mushroom": _mushroom_at(pos),
+			"highlight": _mushroom_highlight_at(pos),
+			"base_scale": gem.get_meta("base_scale", gem.scale),
+		})
+	return entries
+
+
+func _visible_shuffle_gems() -> Array[Sprite2D]:
+	var gems: Array[Sprite2D] = []
+	for gem in _gem_views:
+		if gem != null and is_instance_valid(gem) and gem.visible:
+			gems.append(gem)
+	return gems
+
+
+func _prepare_shuffle_reveal_gems() -> void:
+	for gem in _visible_shuffle_gems():
+		gem.rotation = 0.0
+		if gem.has_meta("base_scale"):
+			gem.scale = gem.get_meta("base_scale")
+
+
+func _animate_shuffle_hide_spin_drop(generation: int) -> void:
+	_kill_tween()
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	for gem in _visible_shuffle_gems():
+		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
+		_active_tween.tween_property(gem, "rotation", PI * 0.75, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_active_tween.tween_property(gem, "scale", base_scale * 0.35, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_active_tween.tween_property(gem, "modulate:a", 0.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	await _active_tween.finished
+	_active_tween = null
+
+
+func _animate_shuffle_reveal_spin_drop(generation: int) -> void:
+	if not _is_generation_current(generation):
+		return
+	_kill_tween()
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	for gem in _visible_shuffle_gems():
+		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
+		gem.rotation = -PI * 0.5
+		gem.scale = base_scale * 0.35
+		gem.modulate.a = 0.0
+		_active_tween.tween_property(gem, "rotation", 0.0, SHUFFLE_FADE_DURATION * 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "scale", base_scale, SHUFFLE_FADE_DURATION * 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "modulate:a", 1.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await _active_tween.finished
+	_active_tween = null
+
+
+func _animate_mushroom_transform_spiral_morph(cells: Array[Vector2i], generation: int) -> void:
+	if cells.is_empty() or not _is_generation_current(generation):
+		return
+	var entries := _collect_mushroom_transform_entries(cells)
+	if entries.is_empty():
+		return
+	if _juice:
+		_juice.play_mushroom_warn_pulse(0)
+	for entry in entries:
+		entry["overlay"] = _spawn_gem_morph_overlay(entry.pos, entry.new_type)
+	_kill_tween()
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	for entry in entries:
+		var gem: Sprite2D = entry.gem
+		var overlay: Sprite2D = entry.get("overlay")
+		var base_scale: Vector2 = entry.base_scale
+		if overlay == null:
+			continue
+		var overlay_base: Vector2 = overlay.get_meta("base_scale", overlay.scale)
+		overlay.rotation = -TAU
+		overlay.modulate.a = 0.0
+		_active_tween.tween_property(gem, "modulate:a", 0.0, MUSHROOM_GEM_MORPH_DURATION)
+		_active_tween.tween_property(gem, "rotation", TAU * 0.35, MUSHROOM_GEM_MORPH_DURATION)
+		_active_tween.tween_property(overlay, "modulate:a", 1.0, MUSHROOM_GEM_MORPH_DURATION)
+		_active_tween.tween_property(overlay, "rotation", 0.0, MUSHROOM_GEM_MORPH_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(overlay, "scale", overlay_base, MUSHROOM_GEM_MORPH_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "scale", base_scale * 0.75, MUSHROOM_GEM_MORPH_DURATION)
+	await _active_tween.finished
+	_active_tween = null
+	if not _is_generation_current(generation):
+		for entry in entries:
+			var overlay: Sprite2D = entry.get("overlay")
+			if overlay:
+				overlay.queue_free()
+		return
+	if _juice:
+		_juice.play_mushroom_transform()
+	for entry in entries:
+		var gem: Sprite2D = entry.gem
+		var base_scale: Vector2 = entry.base_scale
+		_set_gem(entry.pos, entry.new_type)
+		_update_gem_visual(gem)
+		gem.modulate = Color.WHITE
+		gem.rotation = 0.0
+		gem.scale = base_scale * 1.12
+		var overlay: Sprite2D = entry.get("overlay")
+		if overlay:
+			overlay.queue_free()
+	_kill_tween()
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	for entry in entries:
+		var gem: Sprite2D = entry.gem
+		var base_scale: Vector2 = entry.base_scale
+		_active_tween.tween_property(gem, "scale", base_scale, MUSHROOM_TRANSFORM_SETTLE_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await _active_tween.finished
+	_active_tween = null
+	if not _is_generation_current(generation):
+		return
+	for entry in entries:
+		_reset_mushroom_transform_fx(entry.pos)
+
+
+func _random_different_gem_type(current: int) -> int:
+	var options: Array[int] = []
+	for gem_type in _active_gem_type_indices():
+		if gem_type != current:
+			options.append(gem_type)
+	if options.is_empty():
+		return current
+	return options[_mushroom_rng.randi_range(0, options.size() - 1)]

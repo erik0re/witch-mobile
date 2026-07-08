@@ -4,7 +4,7 @@
 
 [node name="WhisperingWoods03" instance=ExtResource("1_base")]
 
-[node name="Match3Board" parent="MarginContainer/MainVBox/LavaPitArea" index="1"]
+[node name="Match3Board" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 grid_width = 6
 grid_height = 9
 gem_type_count = 5

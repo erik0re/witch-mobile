@@ -13,3 +13,4 @@ extends Resource
 @export var spell_seeker_config: SpellSeekerConfig
 @export var broom_config: BroomConfig
 @export var wolf_chase_config: WolfChaseConfig
+@export var lava_config: LavaConfig

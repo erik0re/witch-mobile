@@ -1,7 +1,0 @@
-[gd_scene load_steps=3 format=3 uid="uid://bgeb4nm3y7m53"]
-
-[ext_resource type="PackedScene" uid="uid://minigamelevelselect01" path="res://scenes/ui/MiniGameLevelSelect.tscn" id="1_base"]
-[ext_resource type="Script" path="res://scenes/broom_flight/BroomSelect.gd" id="2_script"]
-
-[node name="MiniGameLevelSelect" instance=ExtResource("1_base")]
-script = ExtResource("2_script")

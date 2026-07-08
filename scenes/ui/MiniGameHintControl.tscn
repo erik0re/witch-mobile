@@ -1,0 +1,74 @@
+[gd_scene load_steps=2 format=3 uid="uid://minigamehint01"]
+
+[ext_resource type="Script" path="res://scenes/ui/MiniGameHintControl.gd" id="1_script"]
+
+[node name="MiniGameHintControl" type="Control"]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+script = ExtResource("1_script")
+
+[node name="HintButton" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "Show hints"
+text = "?"
+
+[node name="HintOverlayLayer" type="CanvasLayer" parent="."]
+unique_name_in_owner = true
+layer = 50
+
+[node name="OverlayRoot" type="Control" parent="HintOverlayLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dimmer" type="ColorRect" parent="HintOverlayLayer/OverlayRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.5)
+
+[node name="Center" type="CenterContainer" parent="HintOverlayLayer/OverlayRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HintPanel" type="PanelContainer" parent="HintOverlayLayer/OverlayRoot/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="HintOverlayLayer/OverlayRoot/Center/HintPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="HintLabel" type="Label" parent="HintOverlayLayer/OverlayRoot/Center/HintPanel/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3

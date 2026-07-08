@@ -11,6 +11,12 @@ signal profile_updated
 @onready var _cancel_button: Button = %CancelButton
 @onready var _gold_value: Label = %GoldValue
 @onready var _panel: PanelContainer = %Panel
+@onready var _tab_container: TabContainer = %TabContainer
+@onready var _bag_grid: PlayerBagGrid = %BagGrid
+@onready var _item_tooltip: PanelContainer = %ItemTooltip
+@onready var _tooltip_label: Label = %TooltipLabel
+@onready var _character_editor: PlayerCharacterEditor = %CharacterEditor
+@onready var _dimmer: ColorRect = $Root/Dimmer
 
 var _editing_name := false
 var _name_before_edit := ""
@@ -18,10 +24,15 @@ var _name_before_edit := ""
 
 func _ready() -> void:
 	_root.visible = false
+	_item_tooltip.visible = false
 	_edit_button.pressed.connect(_start_name_edit)
 	_save_button.pressed.connect(_save_name_edit)
 	_cancel_button.pressed.connect(_cancel_name_edit)
 	_name_edit.text_submitted.connect(func(_text: String) -> void: _save_name_edit())
+	_tab_container.tab_changed.connect(_on_tab_changed)
+	_bag_grid.slot_pressed.connect(_on_bag_slot_pressed)
+	_dimmer.gui_input.connect(_on_dimmer_input)
+	_character_editor.appearance_saved.connect(_on_appearance_saved)
 	get_viewport().size_changed.connect(_update_panel_size)
 	call_deferred("_update_panel_size")
 
@@ -39,6 +50,8 @@ func toggle() -> void:
 
 func open_menu() -> void:
 	_cancel_name_edit()
+	_hide_item_tooltip()
+	_character_editor.load_saved()
 	_refresh()
 	_root.visible = true
 
@@ -46,17 +59,58 @@ func open_menu() -> void:
 func close_menu() -> void:
 	if _editing_name:
 		_cancel_name_edit()
+	_character_editor.discard_unsaved()
+	_hide_item_tooltip()
 	_root.visible = false
 
 
 func _refresh() -> void:
 	_name_value.text = GameState.player_name
 	_gold_value.text = str(GameState.gold)
+	_bag_grid.refresh()
 
 
 func _update_panel_size() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size = viewport_size * 0.5
+	_panel.custom_minimum_size = Vector2(
+		minf(viewport_size.x - 20.0, 360.0),
+		minf(viewport_size.y - 48.0, 600.0)
+	)
+
+
+func _on_tab_changed(_tab_index: int) -> void:
+	_hide_item_tooltip()
+	if _tab_container.current_tab == 1:
+		_bag_grid.refresh()
+
+
+func _on_bag_slot_pressed(
+	_slot_index: int,
+	_item_id: String,
+	display_name: String,
+	anchor_global_pos: Vector2,
+) -> void:
+	_tooltip_label.text = display_name
+	_item_tooltip.visible = true
+	_item_tooltip.size = Vector2.ZERO
+	await get_tree().process_frame
+	var tooltip_size := _item_tooltip.get_minimum_size()
+	_item_tooltip.custom_minimum_size = tooltip_size
+	_item_tooltip.size = tooltip_size
+	var viewport_size := get_viewport().get_visible_rect().size
+	_item_tooltip.global_position = Vector2(
+		clampf(anchor_global_pos.x - tooltip_size.x, 4.0, viewport_size.x - tooltip_size.x - 4.0),
+		clampf(anchor_global_pos.y - tooltip_size.y, 4.0, viewport_size.y - tooltip_size.y - 4.0)
+	)
+
+
+func _hide_item_tooltip() -> void:
+	_item_tooltip.visible = false
+
+
+func _on_dimmer_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_hide_item_tooltip()
 
 
 func _start_name_edit() -> void:
@@ -91,6 +145,10 @@ func _cancel_name_edit() -> void:
 	_name_edit.text = _name_before_edit
 	_end_name_edit()
 	_refresh()
+
+
+func _on_appearance_saved() -> void:
+	profile_updated.emit()
 
 
 func _end_name_edit() -> void:

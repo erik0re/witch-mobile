@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3 uid="uid://cq2i52pir23vc"]
+[gd_scene load_steps=6 format=3 uid="uid://cq2i52pir23vc"]
 
 [ext_resource type="Script" path="res://scenes/ui/PlayerProfileMenu.gd" id="1_script"]
-[ext_resource type="Script" path="res://scenes/ui/MiscColorPaletteView.gd" id="2_misc_palette"]
+[ext_resource type="Script" path="res://scenes/ui/PlayerBagGrid.gd" id="2_bag_grid"]
+[ext_resource type="PackedScene" uid="uid://playerchareditor" path="res://scenes/ui/PlayerCharacterEditor.tscn" id="3_character_editor"]
+[ext_resource type="Script" path="res://scenes/ui/MiscColorPaletteView.gd" id="4_misc_palette"]
 
 [node name="PlayerProfileMenu" type="CanvasLayer"]
 layer = 20
@@ -38,7 +40,7 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 320)
+custom_minimum_size = Vector2(360, 600)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
@@ -46,11 +48,13 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="TabContainer" type="TabContainer" parent="Root/Center/Panel/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
 [node name="Me" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
 layout_mode = 2
+size_flags_vertical = 3
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 12
@@ -58,7 +62,7 @@ theme_override_constants/margin_bottom = 12
 
 [node name="MeVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Me"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="NameRow" type="HBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox"]
 layout_mode = 2
@@ -119,6 +123,32 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "0"
 
+[node name="CharacterEditor" parent="Root/Center/Panel/VBox/TabContainer/Me/MeVBox" instance=ExtResource("3_character_editor")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="My Bag" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="BagScroll" type="ScrollContainer" parent="Root/Center/Panel/VBox/TabContainer/My Bag"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BagGrid" type="GridContainer" parent="Root/Center/Panel/VBox/TabContainer/My Bag/BagScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 6
+script = ExtResource("2_bag_grid")
+
 [node name="Misc" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -136,4 +166,25 @@ horizontal_scroll_mode = 0
 [node name="MiscColorPaletteView" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Misc/MiscScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-script = ExtResource("2_misc_palette")
+script = ExtResource("4_misc_palette")
+
+[node name="ItemTooltip" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+visible = false
+z_index = 10
+mouse_filter = 2
+
+[node name="TooltipMargin" type="MarginContainer" parent="Root/ItemTooltip"]
+layout_mode = 2
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 2
+
+[node name="TooltipLabel" type="Label" parent="Root/ItemTooltip/TooltipMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.12, 0.12, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 0
+vertical_alignment = 1

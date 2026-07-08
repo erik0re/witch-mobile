@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+[ext_resource type="Script" path="res://resources/WolfChaseConfig.gd" id="2"]
+
+[sub_resource type="Resource" id="config"]
+script = ExtResource("2")
+gem_type_count = 5
+brambles_enabled = true
+bramble_count = 4
+
+[resource]
+script = ExtResource("1")
+id = "forest_wolf_chase_bramble_02"
+display_name = "Bramble Trail 2"
+location_id = "wolf_chase_hub"
+challenge_index = 4
+scene_path = "res://scenes/levels/forest_wolf_chase.tscn"
+gold_reward = 100
+wolf_chase_config = SubResource("config")

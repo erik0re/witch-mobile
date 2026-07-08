@@ -1,5 +1,8 @@
 extends Control
 
+const _UI := preload("res://scripts/ui/MiniGameUi.gd")
+const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
+
 @onready var _hud: Match3Hud = %Match3Hud
 @onready var _match3_board: Match3Board = %Match3Board
 @onready var _chase: ForestChaseController = %ForestChaseArea
@@ -7,12 +10,19 @@ extends Control
 @onready var _result_label: Label = %ResultLabel
 @onready var _continue_button: Button = %ContinueButton
 @onready var _retry_button: Button = %RetryButton
-@onready var _skip_button: Button = %SkipButton
+@onready var _skip_button: Button = _hud.get_skip_button()
+@onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 
 var _round_active := false
+var _endless_mode := false
+var _loading: MiniGameLoadingOverlay
+var _result_dimmer: ColorRect
 
 
 func _ready() -> void:
+	_apply_ui_theme()
+	_loading = _UI.attach_loading_overlay(self, _THEME.wolf_palette())
+	_result_dimmer = _UI.elevate_result_panel(self, _result_panel)
 	_hud.restart_pressed.connect(restart_level)
 	_match3_board.move_committed.connect(_on_move_committed)
 	_match3_board.match_resolved.connect(_on_match_resolved)
@@ -20,11 +30,13 @@ func _ready() -> void:
 	_chase.level_won.connect(_on_level_won)
 	_chase.level_lost.connect(_on_level_lost)
 	_chase.chase_action_state_changed.connect(_on_chase_action_state_changed)
+	_chase.distance_updated.connect(_on_distance_updated)
+	_chase.distance_score_awarded.connect(_on_distance_score_awarded)
 	_match3_board.board_busy_changed.connect(_on_board_busy_for_skip)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	_retry_button.pressed.connect(restart_level)
-	_result_panel.visible = false
+	_UI.set_result_panel_visible(_result_panel, _result_dimmer, false)
 	if _skip_button:
 		_skip_button.pressed.connect(_on_skip_pressed)
 	call_deferred("start_level")
@@ -43,31 +55,32 @@ func _fit_board_to_chase() -> void:
 		return
 	if _chase.is_intro_playing() or _chase.is_chase_busy():
 		return
-	var area := _chase.get_board_refit_size()
-	if area.x <= 0.0 or area.y <= 0.0:
-		return
 	if _match3_board.is_busy():
 		return
-	_match3_board.refit_to_area(area, _chase.get_cell_size())
 	_chase.sync_layout_from_board_refit()
 
 
 func start_level() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	_loading.begin_loading("Preparing the forest...")
 	_apply_level_config()
+	_endless_mode = true
 	_round_active = true
-	_result_panel.visible = false
+	_UI.set_result_panel_visible(_result_panel, _result_dimmer, false)
 	_match3_board.set_input_enabled(false)
 	_chase.set_round_active(true)
 	_chase.reset_chase()
 	_reset_board_to_fit()
 	await get_tree().process_frame
-	_chase.setup_start()
+	await _chase.setup_start()
+	await _loading.finish_loading()
+	_match3_board.ensure_starting_playability_silent()
 	if not _round_active:
 		return
 	_match3_board.set_input_enabled(true)
-	_hud.start_round()
+	_hud.start_round(true)
+	_update_hint_text()
 	_update_skip_button()
 	_update_board_input()
 
@@ -97,6 +110,19 @@ func _update_board_input() -> void:
 	_match3_board.set_input_enabled(not locked)
 
 
+func _update_hint_text() -> void:
+	if _hint_control == null:
+		return
+	var wolf_turns := 4
+	var level := GameState.current_level
+	if level != null and level.wolf_chase_config != null:
+		wolf_turns = level.wolf_chase_config.wolf_spawn_turn
+	_hint_control.set_hint_text(
+		"Match signs to march right, or tap Skip to end your turn without matching. "
+		+ "The wolf enters after %d turns. Run until you're caught." % wolf_turns
+	)
+
+
 func _update_skip_button() -> void:
 	if _skip_button == null:
 		return
@@ -111,8 +137,11 @@ func restart_level() -> void:
 
 
 func _reset_board_to_fit() -> void:
+	_chase.prepare_board_reset()
 	_chase.sync_board_play_window()
 	_match3_board.reset_board(_chase.get_board_refit_size(), _chase.get_cell_size())
+	_chase.sync_board_play_window()
+	_chase.sync_startup_layout(true)
 
 
 func _on_move_committed() -> void:
@@ -128,6 +157,18 @@ func _on_match_resolved(gem_count: int, combo: int) -> void:
 	_hud.add_score(points)
 
 
+func _on_distance_updated(meters: int) -> void:
+	if not _round_active:
+		return
+	_hud.set_distance_meters(meters)
+
+
+func _on_distance_score_awarded(points: int) -> void:
+	if not _round_active:
+		return
+	_hud.add_score(points)
+
+
 func _on_level_won() -> void:
 	if not _round_active:
 		return
@@ -137,7 +178,7 @@ func _on_level_won() -> void:
 	_hud.stop_timer()
 	_award_gold_on_win()
 	_result_label.text = "You escaped the wolves!\nTime: %s\nMoves: %d\nScore: %d" % [_hud.get_elapsed_display(), _hud.moves, _hud.score]
-	_result_panel.visible = true
+	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
 	_update_skip_button()
 
 
@@ -148,8 +189,25 @@ func _on_level_lost() -> void:
 	_chase.set_round_active(false)
 	_match3_board.set_input_enabled(false)
 	_hud.stop_timer()
-	_result_label.text = "The wolf caught you!\nTime: %s\nMoves: %d\nScore: %d" % [_hud.get_elapsed_display(), _hud.moves, _hud.score]
-	_result_panel.visible = true
+	var meters := _chase.get_distance_meters()
+	var new_high_score := GameState.record_wolf_chase_endless_run(meters, _hud.score)
+	var best_line := ""
+	if GameState.wolf_chase_endless_best_distance > 0:
+		best_line = "\nBest: %dm · %d pts" % [
+			GameState.wolf_chase_endless_best_distance,
+			GameState.wolf_chase_endless_best_score,
+		]
+	_result_label.text = _UI.with_high_score_headline(
+		"The wolf caught you!\nDistance: %dm\nTime: %s\nMoves: %d\nScore: %d%s" % [
+			meters,
+			_hud.get_elapsed_display(),
+			_hud.moves,
+			_hud.score,
+			best_line,
+		],
+		new_high_score
+	)
+	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
 	_update_skip_button()
 
 
@@ -163,15 +221,45 @@ func _award_gold_on_win() -> void:
 
 
 func _apply_level_config() -> void:
+	_match3_board.brambles_enabled = false
+	_match3_board.bramble_count = 4
+	_match3_board.mushrooms_enabled = false
+	_match3_board.rising_tiles_enabled = false
+	_match3_board.endless_terrain_enabled = true
+	_match3_board.chase_hill_layout_enabled = true
+	_match3_board.gem_refill_enabled = false
+	_match3_board.grid_height = 10
+	_match3_board.grid_width = 24
+	_chase.configure_chase(null)
 	var level := GameState.current_level
 	if level == null or level.wolf_chase_config == null:
+		var fallback := WolfChaseConfig.new()
+		fallback.endless_mode = true
+		_chase.configure_chase(fallback)
 		return
-	_match3_board.gem_type_count = level.wolf_chase_config.gem_type_count
+	var config := level.wolf_chase_config
+	config.endless_mode = true
+	_chase.configure_chase(config)
+	_match3_board.gem_type_count = config.gem_type_count
+	_match3_board.brambles_enabled = config.brambles_enabled
+	_match3_board.bramble_count = config.bramble_count
+	_match3_board.mushrooms_enabled = config.mushrooms_enabled
+	_match3_board.gem_refill_enabled = config.gem_refill_enabled
+	_match3_board.grid_width = maxi(config.endless_initial_width, Match3Board.MIN_GRID_WIDTH)
 
 
 func _on_continue_pressed() -> void:
-	var level := GameState.current_level
-	if level != null and level.location_id == "wolf_chase_hub":
-		SceneManager.go_to_wolf_chase_select()
-		return
-	SceneManager.go_to_world_map()
+	SceneManager.go_to_wolf_chase_setup()
+
+
+func _apply_ui_theme() -> void:
+	var palette := _THEME.wolf_palette()
+	_UI.decorate_play_screen(self, palette)
+	_UI.decorate_result_panel(_result_panel, palette)
+	if _skip_button != null:
+		_skip_button.text = "Skip"
+		_skip_button.custom_minimum_size = Vector2(64, 34)
+	if _hint_control != null:
+		_hint_control.apply_palette(palette)
+		_hint_control.close_hint()
+	_UI.configure_play_chrome(self, "wolf", palette)

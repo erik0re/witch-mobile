@@ -1,12 +1,15 @@
-[gd_scene load_steps=8 format=3 uid="uid://forestchase001"]
+[gd_scene load_steps=10 format=3 uid="uid://forestchase001"]
 
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.gd" id="1_level"]
-[ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/ForestChaseController.gd" id="4_chase"]
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/ChaseActor.gd" id="5_actor"]
 [ext_resource type="SpriteFrames" uid="uid://djie8qevkik15" path="res://assets/characters/walk/witch_walk.tres" id="6_walk"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="7_pause"]
+[ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="8_layered"]
+[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="10_header"]
+[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="11_encyclopedia"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="12_hud"]
 
 [node name="Match3ForestChaseLevel" type="Control"]
 layout_mode = 3
@@ -34,77 +37,28 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 1
-theme_override_constants/margin_top = 1
-theme_override_constants/margin_right = 1
-theme_override_constants/margin_bottom = 1
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
 [node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 8
 
-[node name="Match3Hud" type="PanelContainer" parent="MarginContainer/MainVBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+[node name="PlayFrame" type="PanelContainer" parent="MarginContainer/MainVBox"]
 layout_mode = 2
-script = ExtResource("2_hud")
-
-[node name="HudMargin" type="MarginContainer" parent="MarginContainer/MainVBox/Match3Hud"]
-layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
-
-[node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox/Match3Hud/HudMargin"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="TimerLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(72, 0)
-theme_override_font_sizes/font_size = 26
-text = "0:00"
-
-[node name="MovesLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
+size_flags_vertical = 3
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Moves: 0"
-horizontal_alignment = 1
 
-[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
+[node name="PlayMargin" type="MarginContainer" parent="MarginContainer/MainVBox/PlayFrame"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Score: 0"
-horizontal_alignment = 1
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
 
-[node name="RestartButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 36)
-layout_mode = 2
-text = "Restart"
-
-[node name="SkipButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 36)
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Skip"
-
-[node name="HintLabel" type="Label" parent="MarginContainer/MainVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.82, 0.7, 1)
-theme_override_font_sizes/font_size = 12
-text = "Match signs to march right, or tap Skip to end your turn without matching. The wolf appears on turn 4 and chases from turn 5."
-horizontal_alignment = 1
-autowrap_mode = 2
-
-[node name="ForestChaseArea" type="Control" parent="MarginContainer/MainVBox"]
+[node name="ForestChaseArea" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
@@ -112,7 +66,7 @@ size_flags_horizontal = 3
 clip_contents = true
 script = ExtResource("4_chase")
 
-[node name="WolfCountdownLabel" type="Label" parent="MarginContainer/MainVBox/ForestChaseArea"]
+[node name="WolfCountdownLabel" type="Label" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 z_index = 10
 layout_mode = 1
@@ -129,19 +83,19 @@ text = "The wolf will enter in 4 turns"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="ChaseOverlay" type="Control" parent="MarginContainer/MainVBox/ForestChaseArea"]
+[node name="ChaseOverlay" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 layout_mode = 0
 anchors_preset = 0
 mouse_filter = 2
 
-[node name="ExitMarker" type="ColorRect" parent="MarginContainer/MainVBox/ForestChaseArea/ChaseOverlay"]
+[node name="ExitMarker" type="ColorRect" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/ChaseOverlay"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
 color = Color(0.35, 0.78, 0.42, 0.85)
 
-[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/ForestChaseArea"]
+[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 0
@@ -153,22 +107,24 @@ lava_refill_enabled = false
 gem_refill_enabled = false
 chase_hill_layout_enabled = true
 show_cell_backgrounds = false
+brambles_enabled = false
+bramble_count = 4
+mushrooms_enabled = false
 
-[node name="WitchActor" type="Node2D" parent="MarginContainer/MainVBox/ForestChaseArea"]
+[node name="WitchActor" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 z_index = 3
 script = ExtResource("5_actor")
 
-[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/ForestChaseArea/WitchActor"]
-sprite_frames = ExtResource("6_walk")
-animation = &"idle_right"
+[node name="LayeredCharacterSprite" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/WitchActor"]
+script = ExtResource("8_layered")
 
-[node name="WolfActor" type="Node2D" parent="MarginContainer/MainVBox/ForestChaseArea"]
+[node name="WolfActor" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 z_index = 3
 script = ExtResource("5_actor")
 
-[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/ForestChaseArea/WolfActor"]
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/WolfActor"]
 modulate = Color(0.55, 0.18, 0.14, 1)
 sprite_frames = ExtResource("6_walk")
 animation = &"idle_left"
@@ -208,6 +164,13 @@ text = "Play again"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
-text = "Back to map"
+text = "Change modifiers"
+
+[node name="MiniGamePlayHeader" parent="." instance=ExtResource("10_header")]
+
+[node name="Match3Hud" parent="." instance=ExtResource("12_hud")]
+unique_name_in_owner = true
+
+[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("11_encyclopedia")]
 
 [node name="MiniGamePauseOverlay" parent="." instance=ExtResource("7_pause")]

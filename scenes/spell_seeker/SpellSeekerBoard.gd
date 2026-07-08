@@ -7,7 +7,6 @@ signal curse_defeat_triggered()
 
 const MIN_CHAIN_LENGTH := 3
 const POINTS_PER_TILE := 100
-const DOUBLE_CLICK_MS := 400
 const CELL_GAP := 4
 const MATCH_FLASH_DURATION := 0.12
 const MATCH_POP_DURATION := 0.18
@@ -30,6 +29,8 @@ const CURSED_TILE_LIGHT := Color(0.5, 0.26, 0.58, 1.0)
 const CURSED_TILE_DARK := Color(0.42, 0.2, 0.48, 1.0)
 const CURSED_BORDER := Color(0.78, 0.42, 0.88, 1.0)
 const CURSED_FONT := Color(0.98, 0.88, 1.0, 1.0)
+const CURSED_INFECTION_FLASH := Color(1.2, 0.72, 1.35, 1.0)
+const CURSED_INFECTION_DURATION := 0.22
 const GOLD_TILE_LIGHT := Color(0.98, 0.88, 0.38, 1.0)
 const GOLD_TILE_DARK := Color(0.9, 0.74, 0.22, 1.0)
 const GOLD_BORDER := Color(1.0, 0.92, 0.45, 1.0)
@@ -53,6 +54,12 @@ var _curses_enabled := true
 var _gold_tiles_enabled := false
 var _gold_spawn_roll_max := 3
 var _tile_mode: SpellSeekerConfig.TileMode = SpellSeekerConfig.TileMode.NUMBERS
+var _step_mode: SpellSeekerConfig.StepMode = SpellSeekerConfig.StepMode.INTEGER_STEP
+var _tile_values: Array[int] = []
+var _sequence_values: Array[int] = []
+var _tile_symbols: Array[String] = []
+var _sequence_symbols: Array[String] = []
+var _sequence_label := ""
 var _grid: Array[int] = []
 var _cursed: Array[bool] = []
 var _gold: Array[bool] = []
@@ -63,12 +70,12 @@ var _line_overlay: Control
 var _cell_size := 48
 var _input_enabled := true
 var _busy := false
-var _last_click_time := 0
-var _last_click_cell := Vector2i(-1, -1)
 var _invalid_flash_cell := Vector2i(-999, -999)
 var _invalid_flash_tween: Tween
 var _rng := RandomNumberGenerator.new()
 var _active_tween: Tween
+var _turn_count := 1
+var _cursed_spawned_this_reset: Array[Vector2i] = []
 
 
 func _ready() -> void:
@@ -101,6 +108,12 @@ func apply_config(config: SpellSeekerConfig) -> void:
 	if config == null:
 		return
 	_tile_mode = config.tile_mode
+	_step_mode = config.step_mode
+	_tile_values = config.tile_values.duplicate()
+	_sequence_values = config.sequence_values.duplicate()
+	_tile_symbols = config.tile_symbols.duplicate()
+	_sequence_symbols = config.sequence_symbols.duplicate()
+	_sequence_label = config.sequence_label
 	grid_cols = config.grid_cols
 	grid_rows = config.grid_rows
 	number_min = config.number_min
@@ -115,6 +128,39 @@ func apply_config(config: SpellSeekerConfig) -> void:
 
 func get_points_per_tile() -> int:
 	return _points_per_tile
+
+
+func uses_sequence_step() -> bool:
+	return _step_mode == SpellSeekerConfig.StepMode.SEQUENCE_STEP
+
+
+func get_tile_values() -> Array[int]:
+	return _get_tile_values()
+
+
+func uses_symbol_tiles() -> bool:
+	return not _tile_symbols.is_empty()
+
+
+func get_step_hint() -> String:
+	if uses_sequence_step():
+		var chain := _format_sequence_chain()
+		if chain.is_empty():
+			return "Each step moves to the next or previous value in the sequence."
+		if _sequence_label.is_empty():
+			return "Step through the sequence: %s." % chain
+		return "Step through %s: %s." % [_sequence_label, chain]
+	return "Each step goes up or down by 1. Direction can change mid-spell."
+
+
+func format_selection_chain(values: Array[int]) -> String:
+	return " -> ".join(values.map(func(v: int) -> String: return _value_label(v)))
+
+
+func get_invalid_step_hint() -> String:
+	if uses_sequence_step():
+		return "Each step must move to the next or previous value in the sequence."
+	return "Each step must go up or down by 1."
 
 
 func get_selection_gold_count() -> int:
@@ -132,10 +178,13 @@ func gold_score_multiplier_for_count(gold_count: int) -> int:
 func reset_board() -> void:
 	_kill_tween()
 	_busy = false
+	_turn_count = 1
+	_cursed_spawned_this_reset.clear()
 	_selected.clear()
 	_build_grid_data()
 	_rebuild_buttons()
 	_ensure_playable_board()
+	_cursed_spawned_this_reset.clear()
 	_reset_all_tile_positions()
 	_refresh_visuals()
 	selection_changed.emit()
@@ -149,8 +198,8 @@ func shuffle_board() -> void:
 		for x in grid_cols:
 			if not _is_cursed(x, y):
 				_set_cell(x, y, _random_value())
-	if _curses_enabled:
-		_add_shuffle_curses()
+	if _curses_enabled or _gold_tiles_enabled:
+		_spawn_special_tiles_after_reset()
 	_ensure_playable_board()
 	_reset_all_tile_positions()
 	_refresh_all_button_text()
@@ -213,8 +262,9 @@ func _resolve_chain_async(
 		_set_cursed(spawn.x, spawn.to_y, false)
 		_set_gold(spawn.x, spawn.to_y, false)
 	await _animate_refill_spawns(refill_spawns)
-	if _gold_tiles_enabled:
-		_maybe_spawn_gold_after_cast()
+	if _curses_enabled or _gold_tiles_enabled:
+		_spawn_special_tiles_after_reset()
+	_turn_count += 1
 	var curse_defeat := false
 	if _curses_enabled:
 		await _advance_cursed_tiles()
@@ -240,8 +290,8 @@ func _build_grid_data() -> void:
 		_grid[i] = _random_value()
 		_cursed[i] = false
 		_gold[i] = false
-	if _curses_enabled:
-		_spawn_initial_curses()
+	if _curses_enabled or _gold_tiles_enabled:
+		_spawn_special_tiles_after_reset()
 
 
 func _rebuild_buttons() -> void:
@@ -282,13 +332,12 @@ func _reset_all_tile_positions() -> void:
 func _on_tile_pressed(cell: Vector2i) -> void:
 	if not _input_enabled or _busy:
 		return
-	var now := Time.get_ticks_msec()
-	var is_double := cell == _last_click_cell and now - _last_click_time <= DOUBLE_CLICK_MS
-	_last_click_time = now
-	_last_click_cell = cell
 
-	if not _selected.is_empty() and cell == _selected[0] and is_double:
-		_selected.clear()
+	if not _selected.is_empty() and cell == _selected[0]:
+		if _selected.size() == 1:
+			_selected.clear()
+		else:
+			_truncate_selection_to(cell)
 		_dismiss_invalid_flash()
 		_refresh_visuals()
 		selection_changed.emit()
@@ -363,16 +412,117 @@ func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 
 
 func _is_valid_step(from_cell: Vector2i, to_cell: Vector2i) -> bool:
-	return absi(_get_cell(to_cell.x, to_cell.y) - _get_cell(from_cell.x, from_cell.y)) == 1
+	var chain := get_selection_values()
+	chain.append(_get_cell(to_cell.x, to_cell.y))
+	return _follows_step_rules(chain)
 
 
 func _is_valid_numbers_chain(values: Array[int]) -> bool:
 	if values.size() < MIN_CHAIN_LENGTH:
 		return false
-	for i in range(1, values.size()):
-		if absi(values[i] - values[i - 1]) != 1:
-			return false
-	return true
+	return _follows_step_rules(values)
+
+
+func _get_tile_values() -> Array[int]:
+	if uses_symbol_tiles():
+		var values: Array[int] = []
+		for i in _tile_symbols.size():
+			values.append(i)
+		return values
+	if not _tile_values.is_empty():
+		return _tile_values
+	var values: Array[int] = []
+	for n in range(number_min, number_max + 1):
+		values.append(n)
+	return values
+
+
+func _get_sequence_values() -> Array[int]:
+	if uses_symbol_tiles():
+		return _sequence_indices_from_symbols()
+	if not _sequence_values.is_empty():
+		return _sequence_values
+	return _get_tile_values()
+
+
+func _get_sequence_symbols() -> Array[String]:
+	if not _sequence_symbols.is_empty():
+		return _sequence_symbols
+	return _tile_symbols.duplicate()
+
+
+func _sequence_indices_from_symbols() -> Array[int]:
+	var indices: Array[int] = []
+	for symbol in _get_sequence_symbols():
+		var index := _tile_symbols.find(symbol)
+		if index < 0:
+			return []
+		indices.append(index)
+	return indices
+
+
+func _format_sequence_chain() -> String:
+	if uses_symbol_tiles():
+		return " → ".join(_get_sequence_symbols())
+	var values := _get_sequence_values()
+	if values.is_empty():
+		return ""
+	return " → ".join(values.map(func(v: int) -> String: return str(v)))
+
+
+func _value_label(value: int) -> String:
+	if value < 0:
+		return ""
+	if uses_symbol_tiles() and value < _tile_symbols.size():
+		return _tile_symbols[value]
+	return str(value)
+
+
+func _follows_step_rules(values: Array[int]) -> bool:
+	if values.is_empty():
+		return false
+	match _step_mode:
+		SpellSeekerConfig.StepMode.SEQUENCE_STEP:
+			return _has_sequence_index_path(values)
+		_:
+			for i in range(1, values.size()):
+				if absi(values[i] - values[i - 1]) != 1:
+					return false
+			return true
+
+
+func _has_sequence_index_path(values: Array[int]) -> bool:
+	var sequence := _get_sequence_values()
+	if sequence.is_empty():
+		return false
+	for start_index in _sequence_indices_for_value(sequence, values[0]):
+		if _sequence_path_from(sequence, values, 1, start_index):
+			return true
+	return false
+
+
+func _sequence_indices_for_value(sequence: Array[int], value: int) -> Array[int]:
+	var indices: Array[int] = []
+	for i in sequence.size():
+		if sequence[i] == value:
+			indices.append(i)
+	return indices
+
+
+func _sequence_path_from(
+	sequence: Array[int], values: Array[int], step: int, index: int
+) -> bool:
+	if step >= values.size():
+		return true
+	var target := values[step]
+	for next_index in [index - 1, index + 1]:
+		if next_index < 0 or next_index >= sequence.size():
+			continue
+		if sequence[next_index] != target:
+			continue
+		if _sequence_path_from(sequence, values, step + 1, next_index):
+			return true
+	return false
 
 
 func _clear_cells(cells: Array[Vector2i]) -> void:
@@ -732,7 +882,12 @@ func _button_at(x: int, y: int) -> Button:
 
 
 func _random_value() -> int:
-	return _rng.randi_range(number_min, number_max)
+	if uses_symbol_tiles():
+		return _rng.randi_range(0, _tile_symbols.size() - 1)
+	var values := _get_tile_values()
+	if values.is_empty():
+		return _rng.randi_range(number_min, number_max)
+	return values[_rng.randi_range(0, values.size() - 1)]
 
 
 func _kill_tween() -> void:
@@ -767,15 +922,14 @@ func _can_form_chain_from(start: Vector2i) -> bool:
 func _dfs_chain(cell: Vector2i, values: Array[int], visited: Array[Vector2i]) -> bool:
 	if values.size() >= MIN_CHAIN_LENGTH:
 		return true
-	var current_value := values[-1]
 	for next_cell in _neighbor_cells(cell):
 		if next_cell in visited:
 			continue
 		var next_value := _get_cell(next_cell.x, next_cell.y)
-		if absi(next_value - current_value) != 1:
-			continue
 		var next_values := values.duplicate()
 		next_values.append(next_value)
+		if not _follows_step_rules(next_values):
+			continue
 		var next_visited := visited.duplicate()
 		next_visited.append(next_cell)
 		if _dfs_chain(next_cell, next_values, next_visited):
@@ -815,57 +969,60 @@ func _tile_display_text(x: int, y: int, selected: bool) -> String:
 	var value := _get_cell(x, y)
 	if value < 0:
 		return ""
+	var label := _value_label(value)
 	if selected:
-		return str(value)
+		return label
 	if _is_cursed(x, y):
-		return "%d*" % value
-	return str(value)
+		return "%s*" % label
+	return label
+
+
+func _format_tile_text(value: int, cursed: bool, _gold: bool = false) -> String:
+	if value < 0:
+		return ""
+	var label := _value_label(value)
+	if cursed:
+		return "%s*" % label
+	return label
 
 
 func _tile_label(x: int, y: int) -> String:
 	return _tile_display_text(x, y, false)
 
 
-func _format_tile_text(value: int, cursed: bool, _gold: bool = false) -> String:
-	if value < 0:
-		return ""
-	if cursed:
-		return "%d*" % value
-	return str(value)
+func _tile_option_count() -> int:
+	return _get_tile_values().size()
 
 
-func _spawn_initial_curses() -> void:
-	for _i in initial_cursed_count:
-		for _attempt in 24:
-			var x := _rng.randi_range(0, grid_cols - 1)
-			var y := _rng.randi_range(0, grid_rows - 1)
-			if _get_cell(x, y) < 0 or _is_gold(x, y) or _is_cursed(x, y):
-				continue
-			_set_cursed(x, y, true)
-			break
+func _spawn_cap_for_turn() -> int:
+	var period := 1 + _tile_option_count()
+	return (_turn_count - 1) / period + 1
 
 
-func _add_shuffle_curses() -> void:
-	var count := _rng.randi_range(0, shuffle_max_new_cursed)
+func _spawn_special_tiles_after_reset() -> void:
+	var cap := _spawn_cap_for_turn()
+	if _curses_enabled:
+		_spawn_tiles_on_top_row(_rng.randi_range(0, cap), true)
+	if _gold_tiles_enabled:
+		_spawn_tiles_on_top_row(_rng.randi_range(0, cap), false)
+
+
+func _spawn_tiles_on_top_row(count: int, as_cursed: bool) -> void:
 	for _i in count:
-		var x := _rng.randi_range(0, grid_cols - 1)
-		if _get_cell(x, 0) < 0 or _is_gold(x, 0):
-			continue
-		_set_cursed(x, 0, true)
-
-
-func _maybe_spawn_gold_after_cast() -> void:
-	if _count_gold_on_board() >= MAX_GOLD_TILES_ON_BOARD:
-		return
-	var roll := _rng.randi_range(0, _gold_spawn_roll_max)
-	if roll == 0:
-		return
-	for _attempt in grid_cols * 2:
-		var x := _rng.randi_range(0, grid_cols - 1)
-		if _get_cell(x, 0) < 0 or _is_cursed(x, 0) or _is_gold(x, 0):
-			continue
-		_set_gold(x, 0, true)
-		return
+		for _attempt in grid_cols * 3:
+			var x := _rng.randi_range(0, grid_cols - 1)
+			if _get_cell(x, 0) < 0:
+				continue
+			if _is_cursed(x, 0) or _is_gold(x, 0):
+				continue
+			if as_cursed:
+				_set_cursed(x, 0, true)
+				_cursed_spawned_this_reset.append(Vector2i(x, 0))
+			else:
+				if _count_gold_on_board() >= MAX_GOLD_TILES_ON_BOARD:
+					return
+				_set_gold(x, 0, true)
+			break
 
 
 func _count_gold_on_board() -> int:
@@ -901,82 +1058,81 @@ func _has_cursed_on_bottom_row() -> bool:
 
 
 func _advance_cursed_tiles() -> void:
-	var swaps := _compute_cursed_descent_swaps()
-	if swaps.is_empty():
+	var infections := _compute_cursed_infections()
+	if infections.is_empty():
+		_cursed_spawned_this_reset.clear()
 		return
-	await _animate_cursed_swaps(swaps)
-	_apply_cursed_descent_swaps(swaps)
+	await _animate_cursed_infections(infections)
+	_apply_cursed_infections(infections)
+	_cursed_spawned_this_reset.clear()
 	_sync_board_state()
 
 
-func _compute_cursed_descent_swaps() -> Array:
-	var swaps: Array = []
+func _compute_cursed_infections() -> Array:
+	var infections: Array = []
+	var cursed_snapshot: Dictionary = {}
+	for y in grid_rows:
+		for x in grid_cols:
+			if _is_cursed(x, y):
+				cursed_snapshot[Vector2i(x, y)] = true
 	for x in grid_cols:
-		for y in range(grid_rows - 2, -1, -1):
-			if _get_cell(x, y) < 0:
+		for y in range(grid_rows - 1):
+			var cell := Vector2i(x, y)
+			if not cursed_snapshot.has(cell):
 				continue
-			if not _is_cursed(x, y):
+			if cell in _cursed_spawned_this_reset:
 				continue
-			swaps.append({"x": x, "from_y": y, "to_y": y + 1})
-	return swaps
+			var below := Vector2i(x, y + 1)
+			if _get_cell(below.x, below.y) < 0:
+				continue
+			if cursed_snapshot.has(below):
+				continue
+			infections.append({"x": x, "from_y": y, "to_y": y + 1})
+	return infections
 
 
-func _apply_cursed_descent_swaps(swaps: Array) -> void:
-	for swap in swaps:
-		_swap_tiles(swap.x, swap.from_y, swap.x, swap.to_y)
+func _apply_cursed_infections(infections: Array) -> void:
+	for infection in infections:
+		_set_cursed(infection.x, infection.to_y, true)
 
 
-func _swap_tiles(x1: int, y1: int, x2: int, y2: int) -> void:
-	var value_a := _get_cell(x1, y1)
-	var value_b := _get_cell(x2, y2)
-	var cursed_a := _is_cursed(x1, y1)
-	var cursed_b := _is_cursed(x2, y2)
-	var gold_a := _is_gold(x1, y1)
-	var gold_b := _is_gold(x2, y2)
-	_set_cell(x1, y1, value_b)
-	_set_cell(x2, y2, value_a)
-	_set_cursed(x1, y1, cursed_b)
-	_set_cursed(x2, y2, cursed_a)
-	_set_gold(x1, y1, gold_b)
-	_set_gold(x2, y2, gold_a)
-
-
-func _animate_cursed_swaps(swaps: Array) -> void:
-	if swaps.is_empty():
+func _animate_cursed_infections(infections: Array) -> void:
+	if infections.is_empty():
 		return
 	_kill_tween()
 	_active_tween = create_tween().set_parallel(true)
-	for swap in swaps:
-		var x: int = swap.x
-		var from_y: int = swap.from_y
-		var to_y: int = swap.to_y
-		var top_button := _button_at(x, from_y)
-		var bottom_button := _button_at(x, to_y)
-		top_button.text = _tile_label(x, from_y)
-		bottom_button.text = _tile_label(x, to_y)
-		top_button.visible = true
-		bottom_button.visible = true
-		top_button.modulate = Color.WHITE
-		bottom_button.modulate = Color.WHITE
-		top_button.scale = Vector2.ONE
-		bottom_button.scale = Vector2.ONE
-		top_button.pivot_offset = Vector2.ZERO
-		bottom_button.pivot_offset = Vector2.ZERO
-		top_button.z_index = 2
-		bottom_button.z_index = 2
-		top_button.position = _cell_origin(x, from_y)
-		bottom_button.position = _cell_origin(x, to_y)
-		_apply_tile_style(top_button, Vector2i(x, from_y), false)
-		_apply_tile_style(bottom_button, Vector2i(x, to_y), false)
-		var duration := maxf(FALL_ANIM_MIN, FALL_ANIM_DURATION_PER_CELL)
+	for infection in infections:
+		var x: int = infection.x
+		var from_y: int = infection.from_y
+		var to_y: int = infection.to_y
+		var source := _button_at(x, from_y)
+		var target := _button_at(x, to_y)
+		source.visible = true
+		target.visible = true
+		source.modulate = Color.WHITE
+		target.modulate = Color.WHITE
+		source.scale = Vector2.ONE
+		target.scale = Vector2.ONE
+		source.pivot_offset = Vector2.ZERO
+		target.pivot_offset = Vector2.ZERO
+		source.z_index = 2
+		target.z_index = 2
+		_apply_tile_style(source, Vector2i(x, from_y), false)
+		_apply_tile_style(target, Vector2i(x, to_y), false)
 		_active_tween.tween_property(
-			top_button, "position", _cell_origin(x, to_y), duration
-		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			target, "modulate", CURSED_INFECTION_FLASH, CURSED_INFECTION_DURATION * 0.45
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		_active_tween.tween_property(
-			bottom_button, "position", _cell_origin(x, from_y), duration
-		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			target, "scale", Vector2(1.1, 1.1), CURSED_INFECTION_DURATION * 0.45
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	_active_tween = null
+	for infection in infections:
+		var x: int = infection.x
+		var to_y: int = infection.to_y
+		var target := _button_at(x, to_y)
+		target.scale = Vector2.ONE
+		target.modulate = Color.WHITE
 
 
 func _neighbor_cells(cell: Vector2i) -> Array[Vector2i]:

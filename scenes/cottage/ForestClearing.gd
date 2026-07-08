@@ -13,11 +13,16 @@ extends Node2D
 
 func _ready() -> void:
 	_ensure_tileset()
-	_fit_to_parent()
-	queue_redraw()
-	var parent := get_parent() as Control
-	if parent and not parent.resized.is_connected(_fit_to_parent):
-		parent.resized.connect(_fit_to_parent)
+	if Engine.is_editor_hint():
+		_fit_to_parent()
+		queue_redraw()
+		var parent := get_parent() as Control
+		if parent and not parent.resized.is_connected(_fit_to_parent):
+			parent.resized.connect(_fit_to_parent)
+		return
+	var hub := get_parent() as Control
+	if hub and not hub.resized.is_connected(_fit_to_parent):
+		hub.resized.connect(_fit_to_parent)
 
 
 func _process(_delta: float) -> void:

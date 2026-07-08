@@ -8,5 +8,5 @@ id = "forest_wolf_chase"
 display_name = "Wolf"
 location_id = "mini_games"
 challenge_index = 2
-scene_path = "res://scenes/match3/forest_chase/WolfChaseSelect.tscn"
+scene_path = "res://scenes/match3/forest_chase/WolfChaseEndlessSetup.tscn"
 gold_reward = 100

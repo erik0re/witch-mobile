@@ -1,0 +1,190 @@
+class_name CharacterColorPicker
+extends VBoxContainer
+
+signal part_selected(part_key: String)
+signal color_selected(color_index: int)
+
+const PART_SPECS := [
+	{"key": "skin_color", "title": "Skin"},
+	{"key": "hair_color", "title": "Hair"},
+	{"key": "eye_color", "title": "Eyes"},
+	{"key": "shoes_color", "title": "Shoes"},
+	{"key": "top_color", "title": "Top"},
+	{"key": "bottoms_color", "title": "Bottoms"},
+]
+
+const SWATCH_COLUMNS := CharacterColorPalettes.PALETTE_COLUMNS
+const SWATCH_MIN_SIZE := 20
+const SWATCH_MAX_SIZE := 30
+const PREVIEW_BORDER_WIDTH := 3
+const SAVED_BORDER_WIDTH := 2
+
+const PREVIEW_BORDER_COLOR := Color(0.55, 0.85, 1.0, 1.0)
+const SAVED_BORDER_COLOR := Color(0.95, 0.78, 0.35, 1.0)
+const IDLE_BORDER_COLOR := Color(0.18, 0.20, 0.24, 1.0)
+const PART_ACTIVE_COLOR := Color(0.55, 0.85, 1.0, 1.0)
+const PART_IDLE_COLOR := Color(1.0, 1.0, 1.0, 1.0)
+
+var _part_buttons: Dictionary[String, Button] = {}
+var _swatch_buttons: Array[Button] = []
+var _swatch_scroll: ScrollContainer
+var _swatch_grid: GridContainer
+var _active_part := "skin_color"
+var _preview_index := 0
+var _saved_index := 0
+var _swatch_size := SWATCH_MIN_SIZE
+
+
+func _ready() -> void:
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_ui()
+	resized.connect(_update_swatch_layout)
+
+
+func set_active_part(part_key: String) -> void:
+	_active_part = part_key
+	_refresh_part_buttons()
+
+
+func set_color_state(preview_index: int, saved_index: int) -> void:
+	_preview_index = preview_index
+	_saved_index = saved_index
+	_refresh_swatches()
+
+
+func get_active_part() -> String:
+	return _active_part
+
+
+func _build_ui() -> void:
+	var parts_label := Label.new()
+	parts_label.text = "Recolor"
+	parts_label.add_theme_font_size_override("font_size", 12)
+	add_child(parts_label)
+
+	var parts_grid := GridContainer.new()
+	parts_grid.columns = 6
+	parts_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parts_grid.add_theme_constant_override("h_separation", 4)
+	parts_grid.add_theme_constant_override("v_separation", 4)
+	add_child(parts_grid)
+
+	for spec in PART_SPECS:
+		var key: String = spec["key"]
+		var button := Button.new()
+		button.text = spec["title"]
+		button.custom_minimum_size = Vector2(0, 26)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void: _on_part_pressed(key))
+		parts_grid.add_child(button)
+		_part_buttons[key] = button
+
+	var colors_label := Label.new()
+	colors_label.text = "Colors"
+	colors_label.add_theme_font_size_override("font_size", 12)
+	add_child(colors_label)
+
+	_swatch_scroll = ScrollContainer.new()
+	_swatch_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_swatch_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_swatch_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_swatch_scroll)
+
+	_swatch_grid = GridContainer.new()
+	_swatch_grid.columns = SWATCH_COLUMNS
+	_swatch_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_swatch_grid.add_theme_constant_override("h_separation", 3)
+	_swatch_grid.add_theme_constant_override("v_separation", 3)
+	_swatch_scroll.add_child(_swatch_grid)
+
+	for color_index in CharacterColorPalettes.COLOR_COUNT:
+		var swatch := _make_swatch_button(color_index)
+		_swatch_grid.add_child(swatch)
+		_swatch_buttons.append(swatch)
+
+	_refresh_part_buttons()
+	_refresh_swatches()
+	call_deferred("_update_swatch_layout")
+
+
+func _update_swatch_layout() -> void:
+	if _swatch_scroll == null:
+		return
+	var available_width: float = _swatch_scroll.size.x
+	if available_width <= 0.0:
+		available_width = size.x
+	if available_width <= 0.0:
+		return
+
+	var gap := 3.0
+	var next_size := int(
+		floor((available_width - gap * float(SWATCH_COLUMNS - 1)) / float(SWATCH_COLUMNS))
+	)
+	next_size = clampi(next_size, SWATCH_MIN_SIZE, SWATCH_MAX_SIZE)
+	if next_size == _swatch_size:
+		return
+
+	_swatch_size = next_size
+	for button: Button in _swatch_buttons:
+		button.custom_minimum_size = Vector2(_swatch_size, _swatch_size)
+
+
+func _make_swatch_button(color_index: int) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(_swatch_size, _swatch_size)
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(func() -> void: color_selected.emit(color_index))
+	_apply_swatch_style(button, color_index, false, false)
+	return button
+
+
+func _on_part_pressed(part_key: String) -> void:
+	if part_key == _active_part:
+		return
+	_active_part = part_key
+	_refresh_part_buttons()
+	part_selected.emit(part_key)
+
+
+func _refresh_part_buttons() -> void:
+	for key: String in _part_buttons:
+		var button: Button = _part_buttons[key]
+		var is_active: bool = key == _active_part
+		button.modulate = PART_ACTIVE_COLOR if is_active else PART_IDLE_COLOR
+
+
+func _refresh_swatches() -> void:
+	var show_saved_marker: bool = _preview_index != _saved_index
+	for color_index in _swatch_buttons.size():
+		var button: Button = _swatch_buttons[color_index]
+		var is_preview: bool = color_index == _preview_index
+		var is_saved: bool = show_saved_marker and color_index == _saved_index
+		_apply_swatch_style(button, color_index, is_preview, is_saved)
+
+
+func _apply_swatch_style(
+	button: Button,
+	color_index: int,
+	is_preview: bool,
+	is_saved: bool,
+) -> void:
+	var fill_color := CharacterColorPalettes.palette_color(color_index)
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill_color
+	style.set_corner_radius_all(2)
+
+	if is_preview:
+		style.set_border_width_all(PREVIEW_BORDER_WIDTH)
+		style.border_color = PREVIEW_BORDER_COLOR
+	elif is_saved:
+		style.set_border_width_all(SAVED_BORDER_WIDTH)
+		style.border_color = SAVED_BORDER_COLOR
+	else:
+		style.set_border_width_all(1)
+		style.border_color = IDLE_BORDER_COLOR
+
+	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_stylebox_override("hover", style)
+	button.add_theme_stylebox_override("pressed", style)
+	button.add_theme_stylebox_override("focus", style)

@@ -5,8 +5,9 @@ const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
 const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
 const LOCATION_DETAIL := "res://scenes/location_detail/LocationDetail.tscn"
 const SPELL_SEEKER_SELECT := "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
-const BROOM_SELECT := "res://scenes/broom_flight/BroomSelect.tscn"
-const WOLF_CHASE_SELECT := "res://scenes/match3/forest_chase/WolfChaseSelect.tscn"
+const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
+const WOLF_CHASE_SETUP := "res://scenes/match3/forest_chase/WolfChaseEndlessSetup.tscn"
+const LAVA_SETUP := "res://scenes/match3/lava/LavaEndlessSetup.tscn"
 
 
 func go_to(path: String) -> void:
@@ -34,12 +35,28 @@ func go_to_spell_seeker_select() -> void:
 	go_to(SPELL_SEEKER_SELECT)
 
 
+func go_to_broom_setup() -> void:
+	go_to(BROOM_SETUP)
+
+
 func go_to_broom_select() -> void:
-	go_to(BROOM_SELECT)
+	go_to_broom_setup()
+
+
+func go_to_wolf_chase_setup() -> void:
+	go_to(WOLF_CHASE_SETUP)
 
 
 func go_to_wolf_chase_select() -> void:
-	go_to(WOLF_CHASE_SELECT)
+	go_to_wolf_chase_setup()
+
+
+func go_to_wolf_chase_endless_setup() -> void:
+	go_to_wolf_chase_setup()
+
+
+func go_to_lava_setup() -> void:
+	go_to(LAVA_SETUP)
 
 
 func go_to_level_selection() -> void:
@@ -48,9 +65,16 @@ func go_to_level_selection() -> void:
 	if level != null and level.location_id == "spell_seeker_hub":
 		go_to_spell_seeker_select()
 	elif level != null and level.location_id == "broom_flight_hub":
-		go_to_broom_select()
-	elif level != null and level.location_id == "wolf_chase_hub":
-		go_to_wolf_chase_select()
+		go_to_broom_setup()
+	elif level != null and level.id == "broom_flight_endless":
+		go_to_broom_setup()
+	elif level != null and (
+		level.location_id == "wolf_chase_hub"
+		or level.id == "forest_wolf_chase_endless"
+	):
+		go_to_wolf_chase_setup()
+	elif level != null and level.id == "lava_endless":
+		go_to_lava_setup()
 	else:
 		go_to_world_map()
 

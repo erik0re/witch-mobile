@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+[ext_resource type="Script" path="res://resources/SpellSeekerConfig.gd" id="2"]
+
+[sub_resource type="Resource" id="config"]
+script = ExtResource("2")
+tile_mode = 0
+number_min = 1
+number_max = 4
+points_per_tile = 100
+score_goal = 0
+endless_mode = true
+curses_enabled = true
+initial_cursed_count = 1
+shuffle_max_new_cursed = 3
+gold_tiles_enabled = true
+gold_spawn_roll_max = 3
+
+[resource]
+script = ExtResource("1")
+id = "spell_seeker_1234"
+display_name = "1-2-3-4"
+location_id = "spell_seeker_hub"
+challenge_index = 1
+scene_path = "res://scenes/levels/spell_seeker.tscn"
+gold_reward = 80
+spell_seeker_config = SubResource("config")

@@ -1,10 +1,13 @@
-[gd_scene load_steps=6 format=3 uid="uid://match3base001"]
+[gd_scene load_steps=9 format=3 uid="uid://match3base001"]
 
 [ext_resource type="Script" path="res://scenes/match3/Match3LevelBase.gd" id="1_base"]
-[ext_resource type="Script" path="res://scenes/match3/Match3Hud.gd" id="2_hud"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/LavaPitController.gd" id="4_pit"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
+[ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="6_layered"]
+[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="8_header"]
+[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="9_encyclopedia"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="10_hud"]
 
 [node name="Match3LevelBase" type="Control"]
 layout_mode = 3
@@ -23,7 +26,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.08, 0.09, 0.11, 1)
+color = Color(0.3, 0.26, 0.22, 1)
 
 [node name="MarginContainer" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -32,78 +35,36 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 1
-theme_override_constants/margin_top = 1
-theme_override_constants/margin_right = 1
-theme_override_constants/margin_bottom = 1
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
 [node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 8
 
-[node name="Match3Hud" type="PanelContainer" parent="MarginContainer/MainVBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+[node name="PlayFrame" type="PanelContainer" parent="MarginContainer/MainVBox"]
 layout_mode = 2
-script = ExtResource("2_hud")
-
-[node name="HudMargin" type="MarginContainer" parent="MarginContainer/MainVBox/Match3Hud"]
-layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
-
-[node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox/Match3Hud/HudMargin"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="TimerLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(72, 0)
-theme_override_font_sizes/font_size = 26
-text = "0:00"
-
-[node name="MovesLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
+size_flags_vertical = 3
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Moves: 0"
-horizontal_alignment = 1
 
-[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
+[node name="PlayMargin" type="MarginContainer" parent="MarginContainer/MainVBox/PlayFrame"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Score: 0"
-horizontal_alignment = 1
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
 
-[node name="RestartButton" type="Button" parent="MarginContainer/MainVBox/Match3Hud/HudMargin/HudRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 36)
-layout_mode = 2
-text = "Restart"
-
-[node name="HintLabel" type="Label" parent="MarginContainer/MainVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.78, 0.82, 1)
-theme_override_font_sizes/font_size = 12
-text = "Lava Level — each move pours lava. Match gems to open a drain."
-horizontal_alignment = 1
-autowrap_mode = 2
-
-[node name="LavaPitArea" type="Control" parent="MarginContainer/MainVBox"]
+[node name="LavaPitArea" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 size_flags_horizontal = 3
-clip_contents = false
+clip_contents = true
 script = ExtResource("4_pit")
 
-[node name="OuterBorder" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
+[node name="OuterBorder" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 0
@@ -111,14 +72,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="BorderTop" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+[node name="BorderTop" type="ColorRect" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea/OuterBorder"]
 layout_mode = 0
 offset_right = 360.0
 offset_bottom = 4.0
 mouse_filter = 2
 color = Color(0.22, 0.24, 0.28, 1)
 
-[node name="BorderBottom" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+[node name="BorderBottom" type="ColorRect" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea/OuterBorder"]
 layout_mode = 0
 offset_top = 556.0
 offset_right = 360.0
@@ -126,14 +87,14 @@ offset_bottom = 560.0
 mouse_filter = 2
 color = Color(0.22, 0.24, 0.28, 1)
 
-[node name="BorderLeft" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+[node name="BorderLeft" type="ColorRect" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea/OuterBorder"]
 layout_mode = 0
 offset_right = 4.0
 offset_bottom = 560.0
 mouse_filter = 2
 color = Color(0.22, 0.24, 0.28, 1)
 
-[node name="BorderRight" type="ColorRect" parent="MarginContainer/MainVBox/LavaPitArea/OuterBorder"]
+[node name="BorderRight" type="ColorRect" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea/OuterBorder"]
 layout_mode = 0
 offset_left = 356.0
 offset_right = 360.0
@@ -141,12 +102,12 @@ offset_bottom = 560.0
 mouse_filter = 2
 color = Color(0.22, 0.24, 0.28, 1)
 
-[node name="ChamberLayer" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
+[node name="ChamberLayer" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
 
-[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/LavaPitArea"]
+[node name="Match3Board" type="Control" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 0
@@ -156,10 +117,13 @@ grid_height = 9
 gem_type_count = 5
 lava_refill_enabled = true
 show_cell_backgrounds = false
+brambles_enabled = false
+bramble_count = 4
 
-[node name="WitchSprite" type="Sprite2D" parent="MarginContainer/MainVBox/LavaPitArea"]
+[node name="WitchSprite" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 unique_name_in_owner = true
 z_index = 2
+script = ExtResource("6_layered")
 
 [node name="ResultPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -197,5 +161,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
 text = "Back to map"
+
+[node name="MiniGamePlayHeader" parent="." instance=ExtResource("8_header")]
+
+[node name="Match3Hud" parent="." instance=ExtResource("10_hud")]
+unique_name_in_owner = true
+
+[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("9_encyclopedia")]
 
 [node name="MiniGamePauseOverlay" parent="." instance=ExtResource("5_pause")]

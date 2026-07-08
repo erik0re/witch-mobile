@@ -1,23 +1,29 @@
 extends Node2D
 
 const TILE_SIZE := 16
+const SHADOW_SEGMENTS := 20
 
 const CAMERA_ZOOM_LEVELS: Array[float] = [1.75, 1.35, 1.0]
 const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Mid", "Far"]
+const FACING_SWITCH_BIAS := 1.35
+const WALK_STOP_GRACE := 0.07
 
 enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 
-@export var move_speed: float = 90.0
+@export var move_speed: float = 112.0
 @export_range(1.5, 3.0, 0.25) var sprite_height_tiles: float = 2.0
 @export_range(1.0, 2.5, 0.25) var camera_zoom: float = 1.0
 
-@onready var _sprite: AnimatedSprite2D = $AnimatedSprite2D
+@onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
 @onready var _camera: Camera2D = $Camera2D
+@onready var _feet_shadow: Polygon2D = $FeetShadow
 
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
 var _facing: Facing = Facing.FORWARD
 var _sprite_height_px: float = 36.0
 var _camera_zoom_index := 2
+var _idle_time := 0.0
+var _is_moving := false
 
 
 func _ready() -> void:
@@ -27,10 +33,60 @@ func _ready() -> void:
 	elif "map_size_tiles" in clearing:
 		_map_size_tiles = clearing.map_size_tiles
 	_sprite_height_px = sprite_height_tiles * float(TILE_SIZE)
-	_scale_sprite()
+	_character.setup(GameState.get_character_appearance())
+	_character.set_sprite_height(_sprite_height_px)
+	_character.set_walk_speed_scale(1.0)
+	_character.set_ground_shadow_enabled(false)
 	_sync_camera_zoom_index_from_export()
 	_setup_camera()
-	_play_idle()
+	_apply_render_facing()
+	_character.set_walking(false)
+	_setup_feet_shadow()
+	_update_feet_shadow()
+
+
+func refresh_appearance() -> void:
+	if _character:
+		_character.refresh_appearance()
+
+
+func _setup_feet_shadow() -> void:
+	if _feet_shadow == null:
+		return
+	var stale_sprite_shadow := get_node_or_null("ground_shadow")
+	if stale_sprite_shadow != null:
+		stale_sprite_shadow.queue_free()
+	var stale_map_shadow := get_parent().get_node_or_null("PlayerGroundShadow")
+	if stale_map_shadow != null:
+		stale_map_shadow.queue_free()
+	_feet_shadow.z_index = -1
+	_feet_shadow.antialiased = true
+	_feet_shadow.visible = true
+
+
+func _shadow_polygon(radius_x: float, radius_y: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	points.resize(SHADOW_SEGMENTS)
+	for i in SHADOW_SEGMENTS:
+		var angle := TAU * float(i) / float(SHADOW_SEGMENTS)
+		points[i] = Vector2(cos(angle) * radius_x, sin(angle) * radius_y)
+	return points
+
+
+func _update_feet_shadow() -> void:
+	if _feet_shadow == null:
+		return
+	var radius_x := _sprite_height_px * 0.157
+	var radius_y := _sprite_height_px * 0.04
+	if _character.is_walking():
+		var frame := _character.get_walk_frame()
+		var step_weight := 1.0 if frame == 1 or frame == 3 else 0.35
+		radius_x *= 1.0 + step_weight * 0.06
+		radius_y *= 1.0 - step_weight * 0.04
+	_feet_shadow.position = Vector2.ZERO
+	_feet_shadow.polygon = _shadow_polygon(radius_x, radius_y)
+	var alpha := 0.48 if _character.is_walking() else 0.42
+	_feet_shadow.color = Color(0.0, 0.0, 0.0, alpha)
 
 
 func get_camera_zoom_index() -> int:
@@ -62,34 +118,41 @@ func _sync_camera_zoom_index_from_export() -> void:
 	_camera_zoom_index = best_idx
 
 
-func _scale_sprite() -> void:
-	var frames := _sprite.sprite_frames
-	if frames == null:
-		return
-	var tex := frames.get_frame_texture("idle_forward", 0)
-	if tex == null:
-		return
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var tex_height := float(tex.get_height())
-	if tex_height <= 0.0:
-		return
-	var scale_factor := _sprite_height_px / tex_height
-	_sprite.scale = Vector2(scale_factor, scale_factor)
-	_sprite.offset = Vector2(0.0, -tex_height * 0.5 * scale_factor)
-
-
 func _setup_camera() -> void:
 	_camera.enabled = true
 	_apply_camera_zoom()
+	_camera.reset_smoothing()
 
 
 func _apply_camera_zoom() -> void:
 	var zoom_level := CAMERA_ZOOM_LEVELS[_camera_zoom_index]
 	camera_zoom = zoom_level
 	_camera.zoom = Vector2(zoom_level, zoom_level)
+	_camera.reset_smoothing()
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	var direction := _read_move_direction()
+	if direction != Vector2.ZERO:
+		_idle_time = 0.0
+		direction = direction.normalized()
+		position += direction * move_speed * delta
+		position = Vector2(roundf(position.x), roundf(position.y))
+		_update_facing(direction)
+		if not _is_moving:
+			_is_moving = true
+			_character.set_walking(true)
+	elif _is_moving:
+		_idle_time += delta
+		if _idle_time >= WALK_STOP_GRACE:
+			_is_moving = false
+			_character.set_walking(false)
+
+	_clamp_to_map()
+	_update_feet_shadow()
+
+
+func _read_move_direction() -> Vector2:
 	var direction := Vector2.ZERO
 	if Input.is_action_pressed("ui_right"):
 		direction.x += 1.0
@@ -99,49 +162,33 @@ func _process(delta: float) -> void:
 		direction.y += 1.0
 	if Input.is_action_pressed("ui_up"):
 		direction.y -= 1.0
-
-	if direction != Vector2.ZERO:
-		direction = direction.normalized()
-		position += direction * move_speed * delta
-		_update_facing(direction)
-		_play_walk()
-	else:
-		_play_idle()
-
-	_clamp_to_map()
+	return direction
 
 
 func _update_facing(direction: Vector2) -> void:
-	if absf(direction.y) >= absf(direction.x):
-		_facing = Facing.BACKWARD if direction.y < 0.0 else Facing.FORWARD
-	else:
-		_facing = Facing.LEFT if direction.x < 0.0 else Facing.RIGHT
-	_sprite.flip_h = false
+	var abs_x := absf(direction.x)
+	var abs_y := absf(direction.y)
+	var next := _facing
+	if abs_x > abs_y * FACING_SWITCH_BIAS:
+		next = Facing.RIGHT if direction.x > 0.0 else Facing.LEFT
+	elif abs_y > abs_x * FACING_SWITCH_BIAS:
+		next = Facing.FORWARD if direction.y > 0.0 else Facing.BACKWARD
+	if next == _facing:
+		return
+	_facing = next
+	_apply_render_facing()
 
 
-func _facing_suffix() -> String:
+func _apply_render_facing() -> void:
+	var catalog_facing := CharacterPartCatalog.FACING_FRONT
 	match _facing:
 		Facing.BACKWARD:
-			return "backward"
+			catalog_facing = CharacterPartCatalog.FACING_BACK
 		Facing.LEFT:
-			return "left"
+			catalog_facing = CharacterPartCatalog.FACING_LEFT
 		Facing.RIGHT:
-			return "right"
-		_:
-			return "forward"
-
-
-func _play_walk() -> void:
-	var anim := "walk_%s" % _facing_suffix()
-	if _sprite.animation != anim or not _sprite.is_playing():
-		_sprite.play(anim)
-
-
-func _play_idle() -> void:
-	var anim := "idle_%s" % _facing_suffix()
-	if _sprite.animation != anim:
-		_sprite.play(anim)
-	_sprite.pause()
+			catalog_facing = CharacterPartCatalog.FACING_RIGHT
+	_character.set_render_facing(catalog_facing)
 
 
 func _clamp_to_map() -> void:

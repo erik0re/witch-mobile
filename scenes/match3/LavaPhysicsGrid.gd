@@ -66,6 +66,10 @@ func blob_count() -> int:
 	return _blobs.size()
 
 
+func clear_blobs() -> void:
+	_blobs.clear()
+
+
 func remove_bottom_blob_in_column(x: int) -> LavaBlob:
 	for y in range(grid_height - 1, -1, -1):
 		var cell := Vector2i(x, y)

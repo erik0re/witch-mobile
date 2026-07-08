@@ -13,41 +13,35 @@ var _swatch_buttons: Array[Button] = []
 func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 8)
 	_build_ui()
 	resized.connect(_update_swatch_layout)
 
 
 func _build_ui() -> void:
 	var intro := Label.new()
-	intro.text = "Misc palette"
+	intro.text = "Howl's Moving Castle palette (%d colors)" % MiscColorCatalog.color_count()
 	intro.add_theme_font_size_override("font_size", 12)
 	add_child(intro)
 
-	for section: Dictionary in MiscColorCatalog.SECTIONS:
-		var title := Label.new()
-		title.text = str(section.get("title", ""))
-		title.add_theme_font_size_override("font_size", 11)
-		title.add_theme_color_override("font_color", Color(0.78, 0.82, 0.88, 1.0))
-		add_child(title)
-
-		var grid := GridContainer.new()
-		grid.columns = SWATCH_COLUMNS
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_theme_constant_override("h_separation", 3)
-		grid.add_theme_constant_override("v_separation", 3)
-		add_child(grid)
-
-		var colors: Array = section.get("colors", [])
-		for entry_variant in colors:
-			if entry_variant is not Dictionary:
-				continue
-			var entry: Dictionary = entry_variant
-			var swatch := _make_swatch_button(entry)
-			grid.add_child(swatch)
-			_swatch_buttons.append(swatch)
+	_add_palette_grid(MiscColorCatalog.bright_colors())
+	_add_palette_grid(MiscColorCatalog.muted_colors())
 
 	call_deferred("_update_swatch_layout")
+
+
+func _add_palette_grid(colors: Array[Dictionary]) -> void:
+	var grid := GridContainer.new()
+	grid.columns = SWATCH_COLUMNS
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	add_child(grid)
+
+	for entry: Dictionary in colors:
+		var swatch := _make_swatch_button(entry)
+		grid.add_child(swatch)
+		_swatch_buttons.append(swatch)
 
 
 func _update_swatch_layout() -> void:

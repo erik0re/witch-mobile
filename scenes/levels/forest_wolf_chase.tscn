@@ -4,7 +4,7 @@
 
 [node name="ForestWolfChase" instance=ExtResource("1_base")]
 
-[node name="Match3Board" parent="MarginContainer/MainVBox/ForestChaseArea" index="1"]
+[node name="Match3Board" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 grid_width = 12
 grid_height = 10
 lava_refill_enabled = false

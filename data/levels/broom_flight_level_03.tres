@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "broom_flight_level_03"
+display_name = "Level 3"
+location_id = "broom_flight_hub"
+challenge_index = 3
+scene_path = "res://scenes/levels/broom_flight.tscn"
+gold_reward = 105
+obstacle_goal = 30

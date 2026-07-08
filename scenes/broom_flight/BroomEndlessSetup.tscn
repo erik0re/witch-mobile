@@ -1,0 +1,129 @@
+[gd_scene format=3 uid="uid://cbwr5q0s83x60"]
+
+[ext_resource type="Script" path="res://scenes/broom_flight/BroomEndlessSetup.gd" id="1_script"]
+
+[node name="BroomEndlessSetup" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.32, 0.48, 0.62, 1)
+
+[node name="OuterMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
+
+[node name="MainPanel" type="PanelContainer" parent="OuterMargin"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 3
+
+[node name="PanelMargin" type="MarginContainer" parent="OuterMargin/MainPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="OuterMargin/MainPanel/PanelMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.1, 0.2, 0.32, 1)
+theme_override_font_sizes/font_size = 26
+text = "Broom Flight"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.34, 0.48, 1)
+theme_override_font_sizes/font_size = 14
+text = "Flap through the sky and dodge obstacles. Fly as far as you can — 10 points per obstacle cleared."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="BestLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.3, 0.08, 1)
+theme_override_font_sizes/font_size = 14
+text = "Best run: none yet"
+horizontal_alignment = 1
+
+[node name="BroomLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.14, 0.28, 0.42, 1)
+theme_override_font_sizes/font_size = 16
+text = "Broom"
+
+[node name="BroomRow" type="HBoxContainer" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="ModifiersLabel" type="Label" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.14, 0.28, 0.42, 1)
+theme_override_font_sizes/font_size = 16
+text = "Modifiers"
+
+[node name="GapCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.24, 0.36, 1)
+text = "Gap obstacles"
+
+[node name="CeilingCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.24, 0.36, 1)
+text = "Ceiling obstacles"
+
+[node name="TallCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.24, 0.36, 1)
+text = "Tall obstacles"
+
+[node name="Spacer" type="Control" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="StartButton" type="Button" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Start run"
+
+[node name="BackButton" type="Button" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Back"
+
+[connection signal="pressed" from="OuterMargin/MainPanel/PanelMargin/VBox/StartButton" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="OuterMargin/MainPanel/PanelMargin/VBox/BackButton" to="." method="_on_back_pressed"]

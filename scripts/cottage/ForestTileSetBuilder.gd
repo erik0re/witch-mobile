@@ -44,8 +44,8 @@ static func _create_tiles_from_texture(atlas: TileSetAtlasSource, texture: Textu
 		return
 	if image.is_compressed():
 		image.decompress()
-	var cols := image.get_width() / TILE_SIZE.x
-	var rows := image.get_height() / TILE_SIZE.y
+	var cols := int(image.get_width() / TILE_SIZE.x)
+	var rows := int(image.get_height() / TILE_SIZE.y)
 	for cell_y in range(rows):
 		for cell_x in range(cols):
 			if not _region_has_pixel(image, cell_x, cell_y):
