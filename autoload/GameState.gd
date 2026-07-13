@@ -10,6 +10,8 @@ var player_name: String = ""
 var player_appearance: String = "default"
 var character_customization: Dictionary = {}
 var gold: int = 0
+## Empty = no pet. Values: "toad", "crow", "cat".
+var pet_id: String = ""
 var completed_level_ids: Array[String] = []
 var bonus_claimed_location_ids: Array[String] = []
 var bag_slots: Array[Dictionary] = []
@@ -21,9 +23,14 @@ var wolf_chase_endless_best_score: int = 0
 var broom_endless_best_obstacles: int = 0
 var broom_endless_best_distance: int = 0
 var broom_endless_best_score: int = 0
+var witchy_wings_endless_best_distance: int = 0
 var lava_endless_best_floor: int = 0
 var lava_endless_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
+var pending_spawn_tile: Vector2i = Vector2i(-1, -1)
+var pending_spawn_facing: int = -1
+## Cottage exploration camera: 0=Near, 1=Wide, 2=Wider. Persists across forest scenes.
+var cottage_camera_zoom_index: int = 1
 
 var _loaded := false
 
@@ -32,6 +39,26 @@ func _ready() -> void:
 	load_save()
 	ensure_bag_initialized()
 	_preload_character_textures()
+
+
+func set_pending_spawn(tile: Vector2i) -> void:
+	pending_spawn_tile = tile
+
+
+func consume_pending_spawn() -> Vector2i:
+	var tile := pending_spawn_tile
+	pending_spawn_tile = Vector2i(-1, -1)
+	return tile
+
+
+func set_pending_facing(facing: int) -> void:
+	pending_spawn_facing = facing
+
+
+func consume_pending_facing() -> int:
+	var facing := pending_spawn_facing
+	pending_spawn_facing = -1
+	return facing
 
 
 func ensure_bag_initialized() -> void:
@@ -241,6 +268,21 @@ func record_broom_endless_run(obstacles: int, distance_m: int, run_score: int) -
 	return new_high_score
 
 
+func record_witchy_wings_endless_run(distance_m: int) -> bool:
+	var new_best := distance_m > witchy_wings_endless_best_distance
+	var changed := false
+	if new_best:
+		witchy_wings_endless_best_distance = distance_m
+		changed = true
+	if "witchy_wings" not in completed_level_ids:
+		completed_level_ids.append("witchy_wings")
+		add_gold(50)
+		return new_best
+	if changed:
+		save()
+	return new_best
+
+
 func record_wolf_chase_endless_run(distance_m: int, run_score: int) -> bool:
 	var new_high_score := run_score > wolf_chase_endless_best_score
 	var changed := false
@@ -275,6 +317,15 @@ func record_spell_seeker_run(level_id: String, run_score: int) -> bool:
 func add_gold(amount: int) -> void:
 	gold += amount
 	save()
+
+
+func set_pet_id(id: String) -> void:
+	pet_id = id.strip_edges()
+	save()
+
+
+func has_pet() -> bool:
+	return not pet_id.is_empty()
 
 
 func set_player_name(new_name: String) -> void:
@@ -334,6 +385,7 @@ func save() -> void:
 		"player_appearance": player_appearance,
 		"character_customization": character_customization,
 		"gold": gold,
+		"pet_id": pet_id,
 		"completed_level_ids": completed_level_ids,
 		"bonus_claimed_location_ids": bonus_claimed_location_ids,
 		"bag_slots": _serialize_bag_slots(),
@@ -342,6 +394,7 @@ func save() -> void:
 		"broom_endless_best_obstacles": broom_endless_best_obstacles,
 		"broom_endless_best_distance": broom_endless_best_distance,
 		"broom_endless_best_score": broom_endless_best_score,
+		"witchy_wings_endless_best_distance": witchy_wings_endless_best_distance,
 		"lava_endless_best_floor": lava_endless_best_floor,
 		"lava_endless_best_score": lava_endless_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
@@ -374,6 +427,7 @@ func load_save() -> void:
 		data.get("character_customization", {})
 	).to_dict()
 	gold = int(data.get("gold", 0))
+	pet_id = str(data.get("pet_id", ""))
 	completed_level_ids.assign(data.get("completed_level_ids", []))
 	bonus_claimed_location_ids.assign(data.get("bonus_claimed_location_ids", []))
 	wolf_chase_endless_best_distance = int(data.get("wolf_chase_endless_best_distance", 0))
@@ -381,6 +435,7 @@ func load_save() -> void:
 	broom_endless_best_obstacles = int(data.get("broom_endless_best_obstacles", 0))
 	broom_endless_best_distance = int(data.get("broom_endless_best_distance", 0))
 	broom_endless_best_score = int(data.get("broom_endless_best_score", 0))
+	witchy_wings_endless_best_distance = int(data.get("witchy_wings_endless_best_distance", 0))
 	lava_endless_best_floor = int(data.get("lava_endless_best_floor", 0))
 	lava_endless_best_score = int(data.get("lava_endless_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})

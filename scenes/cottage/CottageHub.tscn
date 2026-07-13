@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://cottagehub001"]
 
 [ext_resource type="Script" path="res://scenes/cottage/CottageHub.gd" id="1_script"]
-[ext_resource type="PackedScene" uid="uid://dyi6sglm6qtei" path="res://scenes/cottage/ForestClearing.tscn" id="3_clearing"]
+[ext_resource type="PackedScene" uid="uid://foresthome001" path="res://scenes/cottage/ForestHome.tscn" id="3_clearing"]
 [ext_resource type="PackedScene" uid="uid://playerprofilemenu01" path="res://scenes/ui/PlayerProfileMenu.tscn" id="4_profile"]
 
 [node name="CottageHub" type="Control"]
@@ -13,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="ForestClearing" parent="." instance=ExtResource("3_clearing")]
+[node name="ForestHome" parent="." instance=ExtResource("3_clearing")]
 
 [node name="BackgroundCanvas" type="CanvasLayer" parent="."]
 layer = -1
@@ -54,14 +54,14 @@ alignment = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
-tooltip_text = "Profile"
+tooltip_text = "Grimoire"
 text = "👤"
 
 [node name="CameraButton" type="Button" parent="TopControlsCanvas/TopBar/TopBarRow"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(120, 40)
-text = "Camera: Far"
+text = "Camera: Wide"
 
 [node name="PlayerProfileMenu" parent="UICanvas" instance=ExtResource("4_profile")]
 unique_name_in_owner = true

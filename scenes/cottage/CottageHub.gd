@@ -6,7 +6,7 @@ extends Control
 @onready var _camera_button: Button = %CameraButton
 @onready var _profile_button: Button = %ProfileButton
 @onready var _profile_menu: PlayerProfileMenu = %PlayerProfileMenu
-@onready var _forest_clearing: Node2D = $ForestClearing
+@onready var _forest_clearing: Node2D = $ForestHome
 
 var _player: Node2D = null
 

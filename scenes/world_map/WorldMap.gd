@@ -57,6 +57,9 @@ func _start_challenge(challenge: LevelDefinition) -> void:
 	if challenge.id == "broom_flight":
 		SceneManager.go_to_broom_setup()
 		return
+	if challenge.id == "witchy_wings":
+		SceneManager.go_to_witchy_wings_setup()
+		return
 	if challenge.id == "forest_wolf_chase":
 		SceneManager.go_to_wolf_chase_setup()
 		return

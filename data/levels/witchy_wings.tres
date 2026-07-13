@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "witchy_wings"
+display_name = "Witchy Wings"
+location_id = "mini_games"
+challenge_index = 5
+scene_path = "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
+gold_reward = 0

@@ -6,6 +6,7 @@ const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
 const LOCATION_DETAIL := "res://scenes/location_detail/LocationDetail.tscn"
 const SPELL_SEEKER_SELECT := "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
 const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
+const WITCHY_WINGS_SETUP := "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
 const WOLF_CHASE_SETUP := "res://scenes/match3/forest_chase/WolfChaseEndlessSetup.tscn"
 const LAVA_SETUP := "res://scenes/match3/lava/LavaEndlessSetup.tscn"
 
@@ -43,6 +44,10 @@ func go_to_broom_select() -> void:
 	go_to_broom_setup()
 
 
+func go_to_witchy_wings_setup() -> void:
+	go_to(WITCHY_WINGS_SETUP)
+
+
 func go_to_wolf_chase_setup() -> void:
 	go_to(WOLF_CHASE_SETUP)
 
@@ -68,6 +73,8 @@ func go_to_level_selection() -> void:
 		go_to_broom_setup()
 	elif level != null and level.id == "broom_flight_endless":
 		go_to_broom_setup()
+	elif level != null and level.id == "witchy_wings_endless":
+		go_to_witchy_wings_setup()
 	elif level != null and (
 		level.location_id == "wolf_chase_hub"
 		or level.id == "forest_wolf_chase_endless"

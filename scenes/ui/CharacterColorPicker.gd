@@ -19,10 +19,10 @@ const SWATCH_MAX_SIZE := 30
 const PREVIEW_BORDER_WIDTH := 3
 const SAVED_BORDER_WIDTH := 2
 
-const PREVIEW_BORDER_COLOR := Color(0.55, 0.85, 1.0, 1.0)
-const SAVED_BORDER_COLOR := Color(0.95, 0.78, 0.35, 1.0)
-const IDLE_BORDER_COLOR := Color(0.18, 0.20, 0.24, 1.0)
-const PART_ACTIVE_COLOR := Color(0.55, 0.85, 1.0, 1.0)
+const PREVIEW_BORDER_COLOR := Color(0.82, 0.62, 0.16, 1.0)
+const SAVED_BORDER_COLOR := Color(0.42, 0.58, 0.38, 1.0)
+const IDLE_BORDER_COLOR := Color(0.22, 0.18, 0.28, 1.0)
+const PART_ACTIVE_COLOR := Color(0.52, 0.38, 0.62, 1.0)
 const PART_IDLE_COLOR := Color(1.0, 1.0, 1.0, 1.0)
 
 var _part_buttons: Dictionary[String, Button] = {}

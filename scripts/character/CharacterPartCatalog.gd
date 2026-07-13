@@ -20,6 +20,7 @@ const OPTION_LABELS := {
 # Front/back pack folders are ordered: 1=tunic, 2=long sleeve, 3=t-shirt, 4=crop.
 const TOP_SIDE_ASSET_STYLES := [1, 2, 3, 4]
 const TOP_FRONT_BACK_ASSET_STYLES := [1, 4, 3, 2]
+const SIDE_CLOTHING_ALIGN_PX := 20.5
 
 const COLOR_OPTION_KEYS := {
 	"hair_color": true,
@@ -51,13 +52,13 @@ const BACK_LAYER_SPECS := [
 	{"id": "base_hair_fill", "tint": "hair", "kind": "hair_fixed", "file": "base_hair_fill.png"},
 	{"id": "body_outline", "tint": "", "kind": "base_frame", "file": "body_outline.png"},
 	{"id": "shoes_fill", "tint": "shoes", "kind": "base_frame", "file": "shoes_fill.png"},
-	{"id": "hair_bottom_fill", "tint": "hair", "kind": "hair_bottom_fill"},
 	{"id": "bottoms_fill", "tint": "bottoms", "kind": "bottoms_fill"},
 	{"id": "bottoms_outline", "tint": "", "kind": "bottoms_outline"},
 	{"id": "top_fill", "tint": "top", "kind": "top_fill"},
 	{"id": "top_outline", "tint": "", "kind": "top_outline"},
-	{"id": "hair_top_fill", "tint": "hair", "kind": "hair_top_fill"},
+	{"id": "hair_bottom_fill", "tint": "hair", "kind": "hair_bottom_fill"},
 	{"id": "hair_bottom_outline", "tint": "", "kind": "hair_bottom_outline"},
+	{"id": "hair_top_fill", "tint": "hair", "kind": "hair_top_fill"},
 	{"id": "hair_top_outline", "tint": "", "kind": "hair_top_outline"},
 ]
 
@@ -147,6 +148,21 @@ static func is_frame_dependent_kind(kind: String) -> bool:
 
 static func is_side_facing(facing: String) -> bool:
 	return facing == FACING_LEFT or facing == FACING_RIGHT
+
+
+static func side_clothing_layer_offset(facing: String, frame: int, layer_id: String) -> Vector2:
+	if not is_side_facing(facing):
+		return Vector2.ZERO
+	match layer_id:
+		"top_fill", "top_outline", "bottoms_fill", "bottoms_outline":
+			pass
+		_:
+			return Vector2.ZERO
+	# Frame 3 bottoms already follow the stepped body pose; only tops keep the extra bias.
+	if frame == 3 and (layer_id == "bottoms_fill" or layer_id == "bottoms_outline"):
+		return Vector2.ZERO
+	var x := SIDE_CLOTHING_ALIGN_PX if facing == FACING_LEFT else -SIDE_CLOTHING_ALIGN_PX
+	return Vector2(x, 0.0)
 
 
 static func normalize_facing(facing: String) -> String:

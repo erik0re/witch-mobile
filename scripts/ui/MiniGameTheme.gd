@@ -103,6 +103,23 @@ static func wolf_palette() -> Palette:
 	return p
 
 
+static func witchy_wings_palette() -> Palette:
+	var p := Palette.new()
+	p.id = "witchy_wings"
+	p.background = Color(0.38, 0.56, 0.78)
+	p.panel_fill = Color(0.92, 0.96, 1.0)
+	p.panel_border = Color(0.24, 0.44, 0.66)
+	p.title = Color(0.1, 0.22, 0.36)
+	p.subtitle = Color(0.22, 0.38, 0.52)
+	p.text = Color(0.12, 0.24, 0.38)
+	p.muted = Color(0.36, 0.48, 0.6)
+	p.accent = Color(0.72, 0.58, 0.92)
+	p.gold = Color(0.86, 0.68, 0.2)
+	p.hud_fill = Color(0.94, 0.97, 1.0)
+	p.play_frame_fill = Color(0.88, 0.94, 0.99)
+	return p
+
+
 static func palette_for_id(id: String) -> Palette:
 	match id:
 		"spell", "spell_seeker":
@@ -111,6 +128,8 @@ static func palette_for_id(id: String) -> Palette:
 			return lava_palette()
 		"broom", "broom_flight":
 			return broom_palette()
+		"witchy_wings":
+			return witchy_wings_palette()
 		"wolf", "forest_wolf_chase":
 			return wolf_palette()
 		"map", "mini_games":

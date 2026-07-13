@@ -73,7 +73,7 @@ modulate = Color(1, 1, 1, 0)
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.9, 0.75, 0.35, 1)
 theme_override_font_sizes/font_size = 11
-text = "Unsaved changes"
+text = "Unsaved glamours"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -82,4 +82,4 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 disabled = true
-text = "Save appearance"
+text = "Seal appearance"

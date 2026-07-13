@@ -41,6 +41,12 @@ const MAX_BOARD_BUILD_ATTEMPTS := 64
 const MAX_SHUFFLE_ATTEMPTS := 64
 const BRAMBLE_VARIANT_NONE := 0
 const MUSHROOM_VARIANT_NONE := 0
+## Match-4 specials: same gem kind, tinted; red clears column, green clears row.
+const SPECIAL_NONE := 0
+const SPECIAL_RED := 1
+const SPECIAL_GREEN := 2
+const SPECIAL_RED_TINT := Color(1.45, 0.52, 0.52, 1.0)
+const SPECIAL_GREEN_TINT := Color(0.52, 1.35, 0.55, 1.0)
 const MUSHROOM_GLOW_REST := Color(0.5, 0.9, 0.56, 0.14)
 const MUSHROOM_GLOW_PEAK := Color(0.52, 0.95, 0.6, 0.42)
 const MUSHROOM_GROW_SCALE := 1.24
@@ -132,6 +138,9 @@ var _mushroom_highlight_grid: Array = []
 var _mushroom_ring_grid: Array = []
 var _mushroom_variants: Array = []
 var _mushroom_idle_turns: Array = []
+## Parallel to gems: SPECIAL_NONE / SPECIAL_RED / SPECIAL_GREEN.
+var _special_flags: Array = []
+var _last_swap_to: Vector2i = Vector2i(-1, -1)
 var _chase_column_height_cache: Array[int] = []
 var _mushroom_rng := RandomNumberGenerator.new()
 var _juice: Match3Juice = null
@@ -418,6 +427,7 @@ func _update_board_size() -> void:
 func _build_grid_data() -> void:
 	_init_bramble_variants()
 	_init_mushroom_variants()
+	_init_special_flags()
 	if chase_hill_layout_enabled or rising_tiles_enabled:
 		_build_chase_terrain_grid()
 		for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
@@ -463,6 +473,15 @@ func _init_mushroom_variants() -> void:
 		idle_row.resize(grid_width)
 		idle_row.fill(0)
 		_mushroom_idle_turns.append(idle_row)
+
+
+func _init_special_flags() -> void:
+	_special_flags.clear()
+	for _y in range(grid_height):
+		var row: Array[int] = []
+		row.resize(grid_width)
+		row.fill(SPECIAL_NONE)
+		_special_flags.append(row)
 
 
 func _build_chase_terrain_grid() -> void:
@@ -580,6 +599,10 @@ func _extend_chase_grid_arrays(old_width: int) -> void:
 		_mushroom_idle_turns[y].resize(grid_width)
 		for x in range(old_width, grid_width):
 			_mushroom_idle_turns[y][x] = 0
+		if _special_flags.size() == grid_height:
+			_special_flags[y].resize(grid_width)
+			for x in range(old_width, grid_width):
+				_special_flags[y][x] = SPECIAL_NONE
 		_gem_grid[y].resize(grid_width)
 		_bramble_grid[y].resize(grid_width)
 		_mushroom_grid[y].resize(grid_width)
@@ -1115,15 +1138,18 @@ func _run_swap(from: Vector2i, to: Vector2i) -> void:
 		return
 	var generation := _board_generation
 	_set_busy(true)
+	_last_swap_to = to
 	await _animate_gem_positions(from, to, SWAP_ANIM_DURATION)
 	_swap_gems(from, to)
 	_swap_mushroom_variants(from, to)
+	_swap_special_flags(from, to)
 	_reset_gem_positions()
 	_refresh_all_gems()
 	if _find_matches().is_empty():
 		await _animate_gem_positions(from, to, SWAP_ANIM_DURATION)
 		_swap_gems(from, to)
 		_swap_mushroom_variants(from, to)
+		_swap_special_flags(from, to)
 		_reset_gem_positions()
 		_refresh_all_gems()
 		if _juice:
@@ -1195,9 +1221,9 @@ func _reset_gem_positions(clear_drag_offset: bool = true) -> void:
 		if gem.has_meta("base_scale"):
 			gem.scale = gem.get_meta("base_scale")
 		if not _drag_active:
-			gem.modulate = Color.WHITE
 			var pos: Vector2i = gem.get_meta("grid_pos")
 			if _is_in_bounds(pos):
+				gem.modulate = _gem_modulate_for_pos(pos)
 				gem.visible = _get_gem(pos) != EMPTY
 	_reset_mushroom_positions(clear_drag_offset)
 	if clear_drag_offset:
@@ -1291,6 +1317,16 @@ func _swap_mushroom_variants(a: Vector2i, b: Vector2i) -> void:
 	_refresh_mushroom_at(b)
 
 
+func _swap_special_flags(a: Vector2i, b: Vector2i) -> void:
+	if not _is_in_bounds(a) or not _is_in_bounds(b):
+		return
+	if _special_flags.size() != grid_height:
+		return
+	var temp: int = int(_special_flags[a.y][a.x])
+	_special_flags[a.y][a.x] = _special_flags[b.y][b.x]
+	_special_flags[b.y][b.x] = temp
+
+
 func _resolve_board(generation: int) -> void:
 	var combo := 0
 	while _is_generation_current(generation):
@@ -1298,15 +1334,22 @@ func _resolve_board(generation: int) -> void:
 		if matches.is_empty():
 			break
 		combo += 1
+		var special_spawns := _plan_special_spawns_from_matches(matches)
+		var expanded := _expand_matches_with_specials(matches)
+		var spawn_cells: Dictionary = {}
+		for spawn in special_spawns:
+			spawn_cells[spawn.pos] = spawn
 		var bramble_match_cells: Array[Vector2i] = []
 		var mushrooms_on_matches: Array[Vector2i] = []
 		var gem_clear_matches: Array[Vector2i] = []
-		for pos in matches:
+		for pos in expanded:
+			if spawn_cells.has(pos):
+				continue
 			if _has_mushroom(pos):
 				mushrooms_on_matches.append(pos)
 			if _has_bramble(pos):
 				bramble_match_cells.append(pos)
-			else:
+			elif _is_match_gem(_get_gem(pos)):
 				gem_clear_matches.append(pos)
 		if not bramble_match_cells.is_empty():
 			await _animate_bramble_clear(bramble_match_cells, generation)
@@ -1316,19 +1359,30 @@ func _resolve_board(generation: int) -> void:
 			await _animate_mushroom_clear(mushrooms_on_matches, generation)
 			if not _is_generation_current(generation):
 				return
-		await _play_match_anticipation(matches, generation)
+		await _play_match_anticipation(expanded, generation)
 		if not _is_generation_current(generation):
 			return
 		var cleared := 0
 		for pos in gem_clear_matches:
 			if _get_gem(pos) != EMPTY:
 				_set_gem(pos, EMPTY)
+				_set_special(pos, SPECIAL_NONE)
 				cleared += 1
+		for spawn in special_spawns:
+			var pos: Vector2i = spawn.pos
+			_set_gem(pos, int(spawn.gem_type))
+			_set_special(pos, int(spawn.special))
+			# Spawning consumes any prior special / overlays on that cell.
+			if mushrooms_enabled:
+				_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
+			if brambles_enabled:
+				_set_bramble_variant(pos, BRAMBLE_VARIANT_NONE)
 		await _animate_match_clear(gem_clear_matches, generation)
 		if not _is_generation_current(generation):
 			return
+		_refresh_all_gems()
 		if _juice and combo >= 2:
-			var combo_center := _juice.match_cluster_center(matches, Callable(self, "_cell_center"))
+			var combo_center := _juice.match_cluster_center(expanded, Callable(self, "_cell_center"))
 			_juice.show_combo_callout(combo, combo_center)
 		var cascade_pause := CASCADE_PAUSE
 		if _juice:
@@ -1432,6 +1486,7 @@ func _compute_gravity_moves_for_column(x: int) -> Array:
 			var entry := {
 				"from_y": y,
 				"type": gem_type,
+				"special": _get_special(pos),
 			}
 			if mushrooms_enabled:
 				entry["mushroom"] = _get_mushroom_variant(pos)
@@ -1454,6 +1509,7 @@ func _compute_gravity_moves_for_column(x: int) -> Array:
 				"from_y": from_y,
 				"to_y": to_y,
 				"type": gem_entry.type,
+				"special": int(gem_entry.get("special", SPECIAL_NONE)),
 			}
 			if mushrooms_enabled:
 				move["mushroom"] = gem_entry.get("mushroom", MUSHROOM_VARIANT_NONE)
@@ -1492,6 +1548,7 @@ func _animate_gravity_and_refill(generation: int) -> void:
 				"from_y": move.from_y,
 				"to_y": move.to_y,
 				"type": move.type,
+				"special": move.get("special", SPECIAL_NONE),
 				"mushroom": move.get("mushroom", MUSHROOM_VARIANT_NONE),
 				"bramble": move.get("bramble", BRAMBLE_VARIANT_NONE),
 			})
@@ -1651,6 +1708,7 @@ func _apply_gravity_column(x: int) -> void:
 			var entry := {
 				"from_y": y,
 				"type": gem_type,
+				"special": _get_special(pos),
 			}
 			if mushrooms_enabled:
 				entry["mushroom"] = _get_mushroom_variant(pos)
@@ -1661,6 +1719,7 @@ func _apply_gravity_column(x: int) -> void:
 	for entry in gems:
 		var from_pos := Vector2i(x, entry.from_y)
 		_set_gem(from_pos, EMPTY)
+		_set_special(from_pos, SPECIAL_NONE)
 		if mushrooms_enabled:
 			_mushroom_variants[from_pos.y][from_pos.x] = MUSHROOM_VARIANT_NONE
 			if _mushroom_idle_turns.size() == grid_height:
@@ -1677,6 +1736,7 @@ func _apply_gravity_column(x: int) -> void:
 		var gem_entry: Dictionary = gems[gems.size() - 1 - i]
 		var dest_pos := Vector2i(x, slots[i])
 		_set_gem(dest_pos, gem_entry.type)
+		_set_special(dest_pos, int(gem_entry.get("special", SPECIAL_NONE)))
 		if mushrooms_enabled:
 			_mushroom_variants[dest_pos.y][dest_pos.x] = gem_entry.get("mushroom", MUSHROOM_VARIANT_NONE)
 			if _mushroom_idle_turns.size() == grid_height:
@@ -1740,6 +1800,189 @@ func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
 				if y < grid_height:
 					run_start = y
 					run_type = curr_type
+
+
+## Match-4 specials: horizontal run → red (column clear), vertical → green (row clear).
+func _plan_special_spawns_from_matches(matches: Array[Vector2i]) -> Array[Dictionary]:
+	var matched: Dictionary = {}
+	for pos in matches:
+		matched[pos] = true
+	var runs := _collect_line_runs(4)
+	var claimed: Dictionary = {}
+	var spawns: Array[Dictionary] = []
+	# Prefer runs that include the swapped-to cell, then longer runs, then horizontal first.
+	runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_cells: Array = a.get("cells", [])
+		var b_cells: Array = b.get("cells", [])
+		var a_pref := 1 if a_cells.has(_last_swap_to) else 0
+		var b_pref := 1 if b_cells.has(_last_swap_to) else 0
+		if a_pref != b_pref:
+			return a_pref > b_pref
+		if int(a.get("length", 0)) != int(b.get("length", 0)):
+			return int(a.get("length", 0)) > int(b.get("length", 0))
+		return bool(a.get("horizontal", false)) and not bool(b.get("horizontal", false))
+	)
+	for run in runs:
+		var cells: Array = run.get("cells", [])
+		if cells.is_empty():
+			continue
+		var free := true
+		for cell in cells:
+			if claimed.has(cell) or not matched.has(cell):
+				free = false
+				break
+		if not free:
+			continue
+		var spawn_pos: Vector2i = _pick_special_spawn_cell(cells)
+		if not matched.has(spawn_pos):
+			continue
+		for cell in cells:
+			claimed[cell] = true
+		spawns.append({
+			"pos": spawn_pos,
+			"gem_type": int(run.get("gem_type", EMPTY)),
+			"special": SPECIAL_RED if bool(run.get("horizontal", false)) else SPECIAL_GREEN,
+		})
+	return spawns
+
+
+func _pick_special_spawn_cell(cells: Array) -> Vector2i:
+	for cell in cells:
+		if cell == _last_swap_to:
+			return cell as Vector2i
+	return cells[int(cells.size() / 2)] as Vector2i
+
+
+func _collect_line_runs(min_length: int) -> Array[Dictionary]:
+	var runs: Array[Dictionary] = []
+	if not _is_grid_valid():
+		return runs
+	# Horizontal
+	for y in range(grid_height):
+		var run_start := 0
+		var run_type := _gem_type_for_matching(Vector2i(0, y))
+		for x in range(1, grid_width + 1):
+			var curr_type := _gem_type_for_matching(Vector2i(x, y)) if x < grid_width else EMPTY - 1
+			if x < grid_width and curr_type == run_type and _is_match_gem(run_type):
+				continue
+			var length := x - run_start
+			if length >= min_length and _is_match_gem(run_type):
+				var cells: Array[Vector2i] = []
+				for rx in range(run_start, x):
+					cells.append(Vector2i(rx, y))
+				runs.append({
+					"cells": cells,
+					"gem_type": run_type,
+					"horizontal": true,
+					"length": length,
+				})
+			if x < grid_width:
+				run_start = x
+				run_type = curr_type
+	# Vertical
+	for x in range(grid_width):
+		var run_start := 0
+		var run_type := _gem_type_for_matching(Vector2i(x, 0))
+		for y in range(1, grid_height + 1):
+			var curr_type := _gem_type_for_matching(Vector2i(x, y)) if y < grid_height else EMPTY - 1
+			if y < grid_height and curr_type == run_type and _is_match_gem(run_type):
+				continue
+			var length := y - run_start
+			if length >= min_length and _is_match_gem(run_type):
+				var cells: Array[Vector2i] = []
+				for ry in range(run_start, y):
+					cells.append(Vector2i(x, ry))
+				runs.append({
+					"cells": cells,
+					"gem_type": run_type,
+					"horizontal": false,
+					"length": length,
+				})
+			if y < grid_height:
+				run_start = y
+				run_type = curr_type
+	return runs
+
+
+func _expand_matches_with_specials(matches: Array[Vector2i]) -> Array[Vector2i]:
+	var clear_set: Dictionary = {}
+	var queue: Array[Vector2i] = []
+	for pos in matches:
+		if not clear_set.has(pos):
+			clear_set[pos] = true
+			queue.append(pos)
+	var i := 0
+	while i < queue.size():
+		var pos: Vector2i = queue[i]
+		i += 1
+		var special := _get_special(pos)
+		if special == SPECIAL_RED:
+			for y in range(grid_height):
+				var p := Vector2i(pos.x, y)
+				if not _is_match_gem(_get_gem(p)):
+					continue
+				if clear_set.has(p):
+					continue
+				clear_set[p] = true
+				queue.append(p)
+		elif special == SPECIAL_GREEN:
+			for x in _row_clear_column_indices():
+				var p := Vector2i(x, pos.y)
+				if not _is_match_gem(_get_gem(p)):
+					continue
+				if clear_set.has(p):
+					continue
+				clear_set[p] = true
+				queue.append(p)
+	var result: Array[Vector2i] = []
+	for key in clear_set.keys():
+		result.append(key)
+	return result
+
+
+func _row_clear_column_indices() -> Array[int]:
+	var cols: Array[int] = []
+	if _playable_range_active():
+		for x in range(_playable_col_min, _playable_col_max + 1):
+			cols.append(x)
+	else:
+		for x in range(grid_width):
+			cols.append(x)
+	return cols
+
+
+func _get_special(pos: Vector2i) -> int:
+	if not _is_in_bounds(pos) or _special_flags.size() != grid_height:
+		return SPECIAL_NONE
+	if _special_flags[pos.y].size() <= pos.x:
+		return SPECIAL_NONE
+	return int(_special_flags[pos.y][pos.x])
+
+
+func _set_special(pos: Vector2i, special: int) -> void:
+	if not _is_in_bounds(pos) or _special_flags.size() != grid_height:
+		return
+	if _special_flags[pos.y].size() <= pos.x:
+		return
+	_special_flags[pos.y][pos.x] = special
+
+
+func _clear_all_specials() -> void:
+	if _special_flags.size() != grid_height:
+		return
+	for y in range(grid_height):
+		for x in range(grid_width):
+			_special_flags[y][x] = SPECIAL_NONE
+
+
+func _gem_modulate_for_pos(pos: Vector2i) -> Color:
+	match _get_special(pos):
+		SPECIAL_RED:
+			return SPECIAL_RED_TINT
+		SPECIAL_GREEN:
+			return SPECIAL_GREEN_TINT
+		_:
+			return Color.WHITE
 
 
 func _would_create_match(x: int, y: int, gem_type: int, row: Array[int] = []) -> bool:
@@ -1907,7 +2150,9 @@ func _shuffle_until_playable() -> bool:
 	for _attempt in range(MAX_SHUFFLE_ATTEMPTS):
 		types.shuffle()
 		_apply_gem_types(types)
+		_clear_all_specials()
 		if not _board_has_matches_for_shuffle() and _has_possible_moves():
+			_refresh_all_gems()
 			return true
 	return false
 
@@ -2150,6 +2395,7 @@ func punch_destroy_at(pos: Vector2i) -> void:
 	if _has_mushroom(pos):
 		_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
 	_set_gem(pos, EMPTY)
+	_set_special(pos, SPECIAL_NONE)
 	await _animate_match_clear([pos], generation)
 	if not _is_generation_current(generation):
 		_set_busy(false)
@@ -2221,6 +2467,7 @@ func clear_match_signs_for_transition() -> void:
 			var pos := Vector2i(x, y)
 			if _is_match_gem(_get_gem(pos)):
 				_set_gem(pos, EMPTY)
+				_set_special(pos, SPECIAL_NONE)
 	_refresh_all_gems()
 
 
@@ -2940,7 +3187,7 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 	else:
 		_apply_gem_texture(gem, gem_type, false)
 		gem.visible = true
-		gem.modulate = Color.WHITE
+		gem.modulate = _gem_modulate_for_pos(pos)
 
 
 func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
@@ -2968,12 +3215,18 @@ func _play_match_anticipation(matches: Array[Vector2i], generation: int) -> void
 		if gem != null:
 			gems.append(gem)
 	await _juice.play_match_anticipation(gems)
+	if not _is_generation_current(generation):
+		return
+	for pos in matches:
+		var gem := _gem_at(pos)
+		if gem != null and is_instance_valid(gem):
+			gem.modulate = _gem_modulate_for_pos(pos)
 
 
 func _set_gem_highlight(pos: Vector2i, enabled: bool) -> void:
 	var gem := _gem_at(pos)
 	if gem:
-		gem.modulate = Color(1.2, 1.2, 1.2, 1.0) if enabled else Color.WHITE
+		gem.modulate = Color(1.2, 1.2, 1.2, 1.0) if enabled else _gem_modulate_for_pos(pos)
 
 
 func _gem_at(pos: Vector2i) -> Sprite2D:
@@ -3215,7 +3468,18 @@ func _apply_rising_tiles_shift(snapshot: Array, new_bottom: Array[int]) -> void:
 			if brambles_enabled and _bramble_variants.size() == grid_height:
 				_bramble_variants[y][x] = _bramble_variants[y + 1][x]
 				_bramble_idle_turns[y][x] = _bramble_idle_turns[y + 1][x]
+			if _special_flags.size() == grid_height:
+				_special_flags[y][x] = _special_flags[y + 1][x]
 		_grid[grid_height - 1][x] = new_bottom[x]
+		if _special_flags.size() == grid_height:
+			_special_flags[grid_height - 1][x] = SPECIAL_NONE
+		if mushrooms_enabled and _mushroom_variants.size() == grid_height:
+			_mushroom_variants[grid_height - 1][x] = MUSHROOM_VARIANT_NONE
+			if _mushroom_idle_turns.size() == grid_height:
+				_mushroom_idle_turns[grid_height - 1][x] = 0
+		if brambles_enabled and _bramble_variants.size() == grid_height:
+			_bramble_variants[grid_height - 1][x] = BRAMBLE_VARIANT_NONE
+			_bramble_idle_turns[grid_height - 1][x] = 0
 
 
 func _compute_rising_bottom_row() -> Array[int]:

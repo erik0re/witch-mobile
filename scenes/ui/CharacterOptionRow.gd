@@ -3,7 +3,7 @@ extends HBoxContainer
 
 signal arrow_pressed(direction: int)
 
-const HIGHLIGHT_COLOR := Color(0.55, 0.85, 1.0, 1.0)
+const HIGHLIGHT_COLOR := Color(0.92, 0.72, 0.28, 1.0)
 const NORMAL_COLOR := Color(1.0, 1.0, 1.0, 1.0)
 
 @onready var _left_button: Button = %LeftButton

@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://din484wu0x3uy"]
+
+[ext_resource type="PackedScene" uid="uid://witchywingslevel01" path="res://scenes/witchy_wings/WitchyWingsLevel.tscn" id="1_base"]
+
+[node name="WitchyWings" instance=ExtResource("1_base")]

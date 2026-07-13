@@ -40,14 +40,14 @@ Walk frames: **1** = step, **2** = neutral, **3** = step (other side).
 
 ## 19–26 — Back-facing hair bottoms (4 styles)
 
-Odd file = fill blob, even file = outline lines (shared across all back body positions).
+Odd file = outline lines, even file = fill blob (shared across all back body positions).
 
 | Files | Role |
 |-------|------|
-| 19–20 | Hair bottom 1 — fill + outline |
-| 21–22 | Hair bottom 2 — fill + outline |
-| 23–24 | Hair bottom 3 — fill + outline |
-| 25–26 | Hair bottom 4 — fill + outline |
+| 19–20 | Hair bottom 1 — outline + fill |
+| 21–22 | Hair bottom 2 — outline + fill |
+| 23–24 | Hair bottom 3 — outline + fill |
+| 25–26 | Hair bottom 4 — outline + fill |
 
 ## 27–31 — Front frame 1 base + shared hair
 

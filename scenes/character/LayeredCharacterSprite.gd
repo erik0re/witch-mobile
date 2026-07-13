@@ -258,24 +258,43 @@ func _apply_frame_textures() -> void:
 		var texture := CharacterPartCatalog.load_texture(path)
 		layer.texture = texture
 		layer.visible = texture != null
-	_update_transform()
+	_update_layer_offsets()
 
 
 func _apply_all_layer_data(layer_data_list: Array) -> void:
+	var ordered_layers: Array[Sprite2D] = []
 	for layer_index in layer_data_list.size():
 		var layer_data = layer_data_list[layer_index]
 		var layer_id: String = layer_data.id
 		var layer: Sprite2D = _layers.get(layer_id)
 		if layer == null:
 			continue
-		layer.z_index = layer_index
+		# Keep z_index at 0 so clothing stays inside the player's draw unit for map Y-sort.
+		# Stack order comes from child order instead.
+		layer.z_index = 0
+		ordered_layers.append(layer)
 		var texture: Texture2D = layer_data.texture
 		layer.texture = texture
 		layer.visible = texture != null
 		var tint: Color = layer_data.tint
-		if not _tint_layers.has(layer_id):
+		if _tint_layers.has(layer_id):
+			_apply_layer_tint(layer, layer_id, tint, layer_data.get("tint_mode", _tint_modes.get(layer_id, "shader")))
+	_reorder_layers_for_draw(ordered_layers)
+
+
+func _reorder_layers_for_draw(ordered_layers: Array[Sprite2D]) -> void:
+	var insert_at := 0
+	if _ground_shadow != null and is_instance_valid(_ground_shadow) and _ground_shadow.get_parent() == self:
+		_ground_shadow.z_index = -1
+		move_child(_ground_shadow, 0)
+		insert_at = 1
+	for i in ordered_layers.size():
+		var layer := ordered_layers[i]
+		if layer.get_parent() != self:
 			continue
-		_apply_layer_tint(layer, layer_id, tint, layer_data.get("tint_mode", _tint_modes.get(layer_id, "shader")))
+		var target := insert_at + i
+		if layer.get_index() != target:
+			move_child(layer, target)
 
 
 func _apply_layer_tint(layer: Sprite2D, layer_id: String, tint: Color, tint_mode: String) -> void:
@@ -319,7 +338,10 @@ func _update_transform() -> void:
 	var anchor_frame := _frame
 	if CharacterPartCatalog.is_side_facing(_catalog_facing):
 		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
-	var transform_key := "%s|%d|%s|%.1f" % [_catalog_facing, anchor_frame, str(_flip_h), _sprite_height_px]
+	var frame_key := _frame if CharacterPartCatalog.is_side_facing(_catalog_facing) else 0
+	var transform_key := "%s|%d|%d|%s|%.1f" % [
+		_catalog_facing, anchor_frame, frame_key, str(_flip_h), _sprite_height_px,
+	]
 	if transform_key == _last_transform_key:
 		return
 	_last_transform_key = transform_key
@@ -337,11 +359,32 @@ func _update_transform() -> void:
 	else:
 		scale.x = absf(scale_factor)
 	position = Vector2.ZERO
-	var foot_offset := Vector2(0.0, -tex_height * 0.5)
-	for layer: Sprite2D in _layers.values():
-		layer.centered = true
-		layer.offset = foot_offset
+	_apply_layer_offsets(tex_height)
 	_update_ground_shadow()
+
+
+func _apply_layer_offsets(tex_height: float) -> void:
+	var foot_offset := Vector2(0.0, -tex_height * 0.5)
+	for layer_id: String in _layers:
+		var layer: Sprite2D = _layers[layer_id]
+		layer.centered = true
+		var clothing_nudge := CharacterPartCatalog.side_clothing_layer_offset(
+			_catalog_facing, _frame, layer_id
+		)
+		layer.offset = foot_offset + clothing_nudge
+
+
+func _update_layer_offsets() -> void:
+	var anchor_frame := _frame
+	if CharacterPartCatalog.is_side_facing(_catalog_facing):
+		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
+	var reference := CharacterPartCatalog.reference_texture(_catalog_facing, anchor_frame)
+	if reference == null:
+		return
+	var tex_height := float(reference.get_height())
+	if tex_height <= 0.0:
+		return
+	_apply_layer_offsets(tex_height)
 
 
 func _shader_tint_available() -> bool:
@@ -365,12 +408,13 @@ func _build_layers() -> void:
 		var spec = CharacterPartCatalog.ALL_LAYER_SPECS[layer_index]
 		var layer_id: String = spec.id
 		if _layers.has(layer_id):
-			_layers[layer_id].z_index = layer_index
+			_layers[layer_id].z_index = 0
 			continue
 		var layer := Sprite2D.new()
 		layer.name = layer_id
 		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		layer.centered = true
+		layer.z_index = 0
 		var tint_key: String = spec.get("tint", "")
 		if not tint_key.is_empty():
 			_tint_layers[layer_id] = true
@@ -386,7 +430,6 @@ func _build_layers() -> void:
 			else:
 				layer.self_modulate = Color.WHITE
 		add_child(layer)
-		layer.z_index = layer_index
 		_layers[layer_id] = layer
 
 

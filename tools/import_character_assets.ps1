@@ -47,13 +47,13 @@ for ($i = 0; $i -lt $backHairTops.Count; $i++) {
     Copy-Asset $pair.fill "hair/back/top_${style}_fill.png"
 }
 
-# Back hair bottoms (19-26): odd = fill blob, even = outline lines
+# Back hair bottoms (19-26): odd = outline lines, even = fill blob
 for ($i = 0; $i -lt 4; $i++) {
     $style = $i + 1
-    $fill = 19 + ($i * 2)
-    $outline = $fill + 1
-    Copy-Asset $fill "hair/back/bottom_${style}_fill.png"
+    $outline = 19 + ($i * 2)
+    $fill = $outline + 1
     Copy-Asset $outline "hair/back/bottom_${style}_outline.png"
+    Copy-Asset $fill "hair/back/bottom_${style}_fill.png"
 }
 
 # Front base frame 1 (outline + skin already partially copied)

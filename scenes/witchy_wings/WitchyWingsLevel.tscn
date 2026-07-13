@@ -1,0 +1,138 @@
+[gd_scene load_steps=8 format=3 uid="uid://witchywingslevel01"]
+
+[ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsLevel.gd" id="1_script"]
+[ext_resource type="Script" path="res://scenes/broom_flight/BroomFlightParallax.gd" id="2_parallax"]
+[ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsTerrain.gd" id="3_terrain"]
+[ext_resource type="PackedScene" uid="uid://witchywingsplayer01" path="res://scenes/witchy_wings/WitchyWingsPlayer.tscn" id="4_player"]
+[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
+[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="6_header"]
+[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="7_encyclopedia"]
+
+[node name="WitchyWingsLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Parallax" type="CanvasLayer" parent="."]
+layer = -5
+script = ExtResource("2_parallax")
+
+[node name="World" type="Node2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Camera2D" type="Camera2D" parent="World"]
+unique_name_in_owner = true
+position = Vector2(195, 320)
+
+[node name="Terrain" type="Node2D" parent="World"]
+unique_name_in_owner = true
+script = ExtResource("3_terrain")
+
+[node name="Player" parent="World" instance=ExtResource("4_player")]
+unique_name_in_owner = true
+position = Vector2(90, 400)
+
+[node name="UICanvas" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="TopHud" type="MarginContainer" parent="UICanvas"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 88.0
+grow_horizontal = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+
+[node name="HudVBox" type="VBoxContainer" parent="UICanvas/TopHud"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ScoreLabel" type="Label" parent="UICanvas/TopHud/HudVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "0m"
+horizontal_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="UICanvas/TopHud/HudVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Speed 0  Accel 0"
+horizontal_alignment = 1
+
+[node name="HintLabel" type="Label" parent="UICanvas"]
+unique_name_in_owner = true
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -40.0
+offset_right = 140.0
+offset_bottom = 40.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 16
+text = "Hold to dive · release to soar
+Tap to start"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ResultPanel" type="PanelContainer" parent="UICanvas"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -110.0
+offset_right = 140.0
+offset_bottom = 110.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultMargin" type="MarginContainer" parent="UICanvas/ResultPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="ResultVBox" type="VBoxContainer" parent="UICanvas/ResultPanel/ResultMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ResultLabel" type="Label" parent="UICanvas/ResultPanel/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Flight over!"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="UICanvas/ResultPanel/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Try again"
+
+[node name="ContinueButton" type="Button" parent="UICanvas/ResultPanel/ResultMargin/ResultVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Back"
+
+[node name="MiniGamePlayHeader" parent="." instance=ExtResource("6_header")]
+
+[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("7_encyclopedia")]
+
+[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("5_pause")]

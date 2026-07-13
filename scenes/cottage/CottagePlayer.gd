@@ -1,29 +1,32 @@
+class_name CottagePlayer
 extends Node2D
 
-const TILE_SIZE := 16
+const DEFAULT_TILE_SIZE := 16
 const SHADOW_SEGMENTS := 20
 
-const CAMERA_ZOOM_LEVELS: Array[float] = [1.75, 1.35, 1.0]
-const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Mid", "Far"]
+const CAMERA_ZOOM_LEVELS: Array[float] = [1.0, 0.75, 0.5]
+const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Wide", "Wider"]
 const FACING_SWITCH_BIAS := 1.35
 const WALK_STOP_GRACE := 0.07
 
 enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 
 @export var move_speed: float = 112.0
-@export_range(1.5, 3.0, 0.25) var sprite_height_tiles: float = 2.0
-@export_range(1.0, 2.5, 0.25) var camera_zoom: float = 1.0
+@export_range(1.5, 3.0, 0.25) var sprite_height_tiles: float = 1.75
+@export_range(0.5, 2.5, 0.25) var camera_zoom: float = 0.75
 
 @onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
 @onready var _camera: Camera2D = $Camera2D
 @onready var _feet_shadow: Polygon2D = $FeetShadow
 
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
+var _tile_size: int = DEFAULT_TILE_SIZE
 var _facing: Facing = Facing.FORWARD
 var _sprite_height_px: float = 36.0
-var _camera_zoom_index := 2
+var _camera_zoom_index := 1
 var _idle_time := 0.0
 var _is_moving := false
+var movement_enabled := true
 
 
 func _ready() -> void:
@@ -32,17 +35,51 @@ func _ready() -> void:
 		_map_size_tiles = clearing.get_map_size_tiles()
 	elif "map_size_tiles" in clearing:
 		_map_size_tiles = clearing.map_size_tiles
-	_sprite_height_px = sprite_height_tiles * float(TILE_SIZE)
+	if clearing.has_method("get_tile_size"):
+		_tile_size = int(clearing.get_tile_size())
+	_sprite_height_px = sprite_height_tiles * float(_tile_size)
 	_character.setup(GameState.get_character_appearance())
 	_character.set_sprite_height(_sprite_height_px)
 	_character.set_walk_speed_scale(1.0)
 	_character.set_ground_shadow_enabled(false)
-	_sync_camera_zoom_index_from_export()
+	_restore_camera_zoom_from_game_state()
 	_setup_camera()
 	_apply_render_facing()
 	_character.set_walking(false)
 	_setup_feet_shadow()
 	_update_feet_shadow()
+
+
+func apply_spawn_tile(tile: Vector2i) -> void:
+	var half := float(_tile_size) * 0.5
+	position = Vector2(float(tile.x * _tile_size) + half, float(tile.y * _tile_size) + half)
+
+
+func apply_spawn_facing(facing: int) -> void:
+	_facing = facing as Facing
+	_apply_render_facing()
+
+
+func is_facing_right() -> bool:
+	return _facing == Facing.RIGHT
+
+
+func is_facing_left() -> bool:
+	return _facing == Facing.LEFT
+
+
+func is_moving() -> bool:
+	return _is_moving
+
+
+func set_movement_enabled(enabled: bool) -> void:
+	movement_enabled = enabled
+	if not enabled:
+		_is_moving = false
+		_idle_time = 0.0
+		if _character:
+			_character.set_walking(false)
+		_update_feet_shadow()
 
 
 func refresh_appearance() -> void:
@@ -100,11 +137,26 @@ func get_camera_zoom_label() -> String:
 func cycle_camera_zoom() -> void:
 	_camera_zoom_index = (_camera_zoom_index + 1) % CAMERA_ZOOM_LEVELS.size()
 	_apply_camera_zoom()
+	_persist_camera_zoom()
 
 
 func set_camera_zoom_index(index: int) -> void:
 	_camera_zoom_index = clampi(index, 0, CAMERA_ZOOM_LEVELS.size() - 1)
 	_apply_camera_zoom()
+	_persist_camera_zoom()
+
+
+func _restore_camera_zoom_from_game_state() -> void:
+	_camera_zoom_index = clampi(
+		GameState.cottage_camera_zoom_index,
+		0,
+		CAMERA_ZOOM_LEVELS.size() - 1
+	)
+	camera_zoom = CAMERA_ZOOM_LEVELS[_camera_zoom_index]
+
+
+func _persist_camera_zoom() -> void:
+	GameState.cottage_camera_zoom_index = _camera_zoom_index
 
 
 func _sync_camera_zoom_index_from_export() -> void:
@@ -132,6 +184,12 @@ func _apply_camera_zoom() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not movement_enabled:
+		if _is_moving:
+			_is_moving = false
+			_character.set_walking(false)
+		_update_feet_shadow()
+		return
 	var direction := _read_move_direction()
 	if direction != Vector2.ZERO:
 		_idle_time = 0.0
@@ -192,8 +250,8 @@ func _apply_render_facing() -> void:
 
 
 func _clamp_to_map() -> void:
-	var map_w := float(_map_size_tiles.x * TILE_SIZE)
-	var map_h := float(_map_size_tiles.y * TILE_SIZE)
+	var map_w := float(_map_size_tiles.x * _tile_size)
+	var map_h := float(_map_size_tiles.y * _tile_size)
 	var margin := _sprite_height_px * 0.35
 	position.x = clampf(position.x, margin, map_w - margin)
 	position.y = clampf(position.y, margin, map_h - margin)
