@@ -702,6 +702,15 @@ func can_skip_turn() -> bool:
 	return _round_active
 
 
+## True when the witch's next chase beat must punch (no legal walk-forward step).
+func witch_needs_punch() -> bool:
+	if not _round_active or _match3_board == null:
+		return false
+	_sync_board_dimensions()
+	var action := _resolve_punch_action(_witch_pos, true)
+	return action.target.x >= 0
+
+
 func _on_board_busy_changed(is_busy: bool) -> void:
 	if not is_busy:
 		_try_run_chase_turns()

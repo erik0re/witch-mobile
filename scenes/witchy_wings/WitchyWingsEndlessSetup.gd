@@ -27,6 +27,9 @@ func _on_back_pressed() -> void:
 
 
 func _on_start_pressed() -> void:
+	# Cloud ride is the only mode now.
+	GameState.witchy_wings_cloud_ride_layer = true
+	GameState.save()
 	var level := LevelDefinition.new()
 	level.id = "witchy_wings_endless"
 	level.display_name = "Witchy Wings"

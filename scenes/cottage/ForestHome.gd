@@ -18,12 +18,22 @@ extends Node2D
 ## Spawn in Forest Two — must sit OUTSIDE that scene's return zone.
 @export var forest_two_spawn_tile: Vector2i = Vector2i(3, 8)
 
+## Orange door zone over the hobbit house door. Walk in to enter Home Interior.
+@export var show_door_zone: bool = true
+@export var door_zone_tiles: Rect2i = Rect2i(7, 11, 3, 2)
+@export var door_zone_color: Color = Color(0.85, 0.55, 0.2, 1.0)
+@export var door_zone_fill: Color = Color(0.85, 0.55, 0.2, 0.4)
+## Spawn tile inside Home Interior (away from its exit zone).
+@export var home_interior_spawn_tile: Vector2i = Vector2i(8, 6)
+
 const TILE_SIZE := 16
 const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
+const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
 
 var _transitioning := false
 ## Edge-trigger: only fire when stepping onto the zone (not while standing in it).
 var _was_in_exit_zone := false
+var _was_in_door_zone := false
 
 
 func _ready() -> void:
@@ -31,6 +41,7 @@ func _ready() -> void:
 	_ensure_tileset()
 	_apply_nearest_filter()
 	_sync_exit_guide()
+	_sync_door_guide()
 	if Engine.is_editor_hint():
 		_fit_to_parent()
 		queue_redraw()
@@ -43,6 +54,7 @@ func _ready() -> void:
 		hub.resized.connect(_fit_to_parent)
 	_apply_pending_spawn()
 	_sync_exit_zone_state_from_player()
+	_sync_door_zone_state_from_player()
 
 
 func _process(_delta: float) -> void:
@@ -50,9 +62,11 @@ func _process(_delta: float) -> void:
 		if show_map_bounds:
 			queue_redraw()
 		_sync_exit_guide()
+		_sync_door_guide()
 		return
 	if _transitioning:
 		return
+	_check_door_zone()
 	_check_exit_zone()
 
 
@@ -82,6 +96,24 @@ func _sync_exit_guide() -> void:
 	guide.queue_redraw()
 
 
+func _sync_door_guide() -> void:
+	var guide := get_node_or_null("DoorZoneGuide") as Node2D
+	if guide == null:
+		return
+	if guide.has_method("set_zone_rect"):
+		guide.set_zone_rect(door_zone_tiles)
+	if "outline_color" in guide:
+		guide.outline_color = door_zone_color
+	if "fill_color" in guide:
+		guide.fill_color = door_zone_fill
+	if "show_guide" in guide:
+		guide.show_guide = show_door_zone
+	if "tile_size" in guide:
+		guide.tile_size = TILE_SIZE
+	guide.visible = show_door_zone
+	guide.queue_redraw()
+
+
 func _apply_pending_spawn() -> void:
 	var player := get_node_or_null("Player") as Node2D
 	if player == null:
@@ -102,6 +134,14 @@ func _sync_exit_zone_state_from_player() -> void:
 	_was_in_exit_zone = _tile_in_exit_zone(_world_to_tile(player.position))
 
 
+func _sync_door_zone_state_from_player() -> void:
+	var player := get_node_or_null("Player") as Node2D
+	if player == null:
+		_was_in_door_zone = false
+		return
+	_was_in_door_zone = _tile_in_door_zone(_world_to_tile(player.position))
+
+
 func _check_exit_zone() -> void:
 	var player := get_node_or_null("Player") as Node2D
 	if player == null:
@@ -117,8 +157,27 @@ func _check_exit_zone() -> void:
 	SceneManager.go_to(FOREST_TWO_HUB)
 
 
+func _check_door_zone() -> void:
+	var player := get_node_or_null("Player") as Node2D
+	if player == null:
+		return
+	var in_zone := _tile_in_door_zone(_world_to_tile(player.position))
+	var entered := in_zone and not _was_in_door_zone
+	_was_in_door_zone = in_zone
+	if not entered:
+		return
+	_transitioning = true
+	GameState.set_pending_spawn(home_interior_spawn_tile)
+	GameState.set_pending_facing(CottagePlayer.Facing.BACKWARD)
+	SceneManager.go_to(HOME_INTERIOR_HUB)
+
+
 func _tile_in_exit_zone(tile: Vector2i) -> bool:
 	return exit_zone_tiles.has_point(tile)
+
+
+func _tile_in_door_zone(tile: Vector2i) -> bool:
+	return door_zone_tiles.has_point(tile)
 
 
 func _world_to_tile(world_pos: Vector2) -> Vector2i:
@@ -130,13 +189,16 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 
 func _ensure_tileset() -> void:
 	var tileset: TileSet = null
-	const BUILDER := preload("res://scripts/cottage/Artwork16TileSetBuilder.gd")
-	if ResourceLoader.exists(BUILDER.TILESET_PATH):
-		tileset = load(BUILDER.TILESET_PATH) as TileSet
+	if ResourceLoader.exists(Artwork16TileSetBuilder.TILESET_PATH):
+		tileset = load(Artwork16TileSetBuilder.TILESET_PATH) as TileSet
 	if tileset == null or tileset.get_source_count() == 0:
 		tileset = _find_layer_tileset()
-	if tileset == null or tileset.get_source_count() == 0 or not BUILDER.has_flower_animations(tileset):
-		tileset = BUILDER.build_and_save()
+	## Prefer the hand-authored tileset. Only generate as a last resort —
+	## rebuilding wipes y-sort origins and other hand-tuned tile data.
+	if tileset == null or tileset.get_source_count() == 0:
+		tileset = Artwork16TileSetBuilder.build_and_save()
+	else:
+		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
 	_apply_tileset(tileset)
 
 

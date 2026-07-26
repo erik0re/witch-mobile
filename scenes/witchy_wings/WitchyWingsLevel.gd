@@ -6,8 +6,10 @@ const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 const DESIGN_WIDTH := 390.0
 const DESIGN_HEIGHT := 640.0
 const PLAYER_START_X := 90.0
-## Lower = more zoomed out. Camera stays locked on the orb.
+## Lower = more zoomed out. Camera stays locked on the player.
 const CAMERA_ZOOM := 0.56
+## Waiting at the start: 2.25× normal play zoom (50% tighter than the prior 1.5× intro).
+const CAMERA_ZOOM_INTRO := CAMERA_ZOOM * 2.25
 ## Furthest zoom-out while soaring (must be < CAMERA_ZOOM).
 const CAMERA_ZOOM_AIR := 0.16
 ## Height above the hill (px) where zoom-out begins / reaches full air zoom.
@@ -19,6 +21,8 @@ const CAMERA_ZOOM_LERP := 1.2
 ## overhead and hills can slide off the bottom on big launches.
 const CAMERA_LOOK_UP := 160.0
 const PIXELS_PER_METER := 12.0
+## Offset sky scroll so the intro landscape matches what you saw around this distance.
+const SKY_START_OFFSET_M := 500.0
 const STALL_SPEED := 35.0
 const STALL_TIME := 1.35
 ## No established fail/end state yet — keep the run going.
@@ -26,21 +30,21 @@ const END_RUN_ENABLED := false
 
 ## Hill steepness progression (0 = flat, 1 = full preset amplitude).
 ## Tune these freely — they drive the whole ramp / oscillation feel.
-const STEEPNESS_START := 0.25
-const STEEPNESS_STEP := 0.1
-const STEEPNESS_RAMP_CAP := 0.5
-const STEEPNESS_OSC_LOW := 0.5
-const STEEPNESS_OSC_HIGH := 0.9
+const STEEPNESS_START := 0.05
+const STEEPNESS_STEP := 0.05
+const STEEPNESS_RAMP_CAP := 0.4
+const STEEPNESS_OSC_LOW := 0.3
+const STEEPNESS_OSC_HIGH := 0.4
 const STEEPNESS_INTERVAL_M := 500
 ## Physics gets unstable at huge world X. Recenter before that.
 const WORLD_RECENTER_X := 12000.0
 const WORLD_RECENTER_KEEP := 2000.0
 ## How quickly steepness eases toward the next difficulty step.
-const STEEPNESS_LERP_PER_SEC := 0.35
+const STEEPNESS_LERP_PER_SEC := 0.25
 
 enum Phase { WAITING, FLYING, DONE }
 
-@onready var _parallax: BroomFlightParallax = $Parallax
+@onready var _parallax = $Parallax
 @onready var _world: Node2D = %World
 @onready var _camera: Camera2D = %Camera2D
 @onready var _terrain: WitchyWingsTerrain = %Terrain
@@ -108,8 +112,9 @@ func _fit_world() -> void:
 		_top_hud.offset_bottom = hud_top + 76.0
 	if _parallax:
 		# Full-bleed sky to the top of the screen (behind the HUD).
+		_parallax.sky_scroll_extra = SKY_START_OFFSET_M * PIXELS_PER_METER * _world_scale
 		_parallax.fit_viewport(size, 0.0)
-		_parallax.update_scroll(_camera_scroll_x())
+		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, 0.0, _cloud_motion_scale())
 	_center_camera_on_player()
 	_sync_hill_fill_to_screen_bottom()
 
@@ -124,17 +129,20 @@ func _start_waiting() -> void:
 	_hint_label.text = "Hold to dive · release to soar\nTap to start"
 	_score_label.text = "0m"
 	_update_stats_hud()
+	_terrain.set_cloud_ride_layer(true)
 	# Extra left pad so hills fill the screen behind the orb at start.
 	_terrain.reset_and_build(DESIGN_WIDTH * 4.0, DESIGN_WIDTH * 3.5)
 	var start_y := _terrain.sample_surface_y(PLAYER_START_X) - WitchyWingsPlayer.ORB_RADIUS_PX - 1.0
 	_start_x = PLAYER_START_X
 	_player.reset_at(Vector2(PLAYER_START_X, start_y))
-	_camera_zoom = CAMERA_ZOOM
+	_camera_zoom = CAMERA_ZOOM_INTRO
 	_camera.zoom = Vector2(_camera_zoom, _camera_zoom)
 	_center_camera_on_player()
 	_terrain.sync_to_view(_camera.position.x, DESIGN_WIDTH)
 	_sync_hill_fill_to_screen_bottom()
 	_camera.make_current()
+	if _parallax:
+		_parallax.reset_cloud_anim()
 
 
 func _restart_run() -> void:
@@ -165,7 +173,7 @@ func _process(delta: float) -> void:
 	_sync_hill_fill_to_screen_bottom()
 	_update_stats_hud()
 	if _parallax:
-		_parallax.update_scroll(_camera_scroll_x())
+		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, delta, _cloud_motion_scale())
 	if _phase == Phase.FLYING:
 		_distance_m = maxi(0, int((_player.position.x - _start_x) / PIXELS_PER_METER))
 		_score_label.text = "%dm" % _distance_m
@@ -201,7 +209,14 @@ func _maybe_recenter_world() -> void:
 	_terrain.ensure_ahead(_camera.position.x + _visible_world_half_size().x, 1200.0)
 	_terrain.prune_behind(_camera.position.x - WitchyWingsTerrain.PRUNE_BEHIND)
 	if _parallax:
-		_parallax.update_scroll(_camera_scroll_x())
+		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, 0.0, _cloud_motion_scale())
+
+
+func _cloud_motion_scale() -> float:
+	## Slow background clouds until the witch actually leaves the start line.
+	if absf(_player.position.x - _start_x) < 0.5:
+		return 1.0
+	return 1.0
 
 
 func _reset_hill_steepness() -> void:
@@ -215,7 +230,7 @@ func _reset_hill_steepness() -> void:
 
 
 func _update_hill_steepness_for_distance() -> void:
-	var interval := maxi(1, int(_distance_m / STEEPNESS_INTERVAL_M))
+	var interval := maxi(1, _distance_m / STEEPNESS_INTERVAL_M)
 	if interval <= _steepness_interval_index:
 		return
 	while _steepness_interval_index < interval:
@@ -289,7 +304,8 @@ func _on_player_died() -> void:
 	_phase = Phase.DONE
 	var is_best := GameState.record_witchy_wings_endless_run(_distance_m)
 	_best_distance_m = GameState.witchy_wings_endless_best_distance
-	var lines := "Flight over!\nDistance: %dm" % _distance_m
+	var gold_earned := GameState.gold_for_distance_m(_distance_m)
+	var lines := "Flight over!\nDistance: %dm\n+%d gold" % [_distance_m, gold_earned]
 	if is_best:
 		lines += "\nNew best!"
 	else:
@@ -307,6 +323,10 @@ func _center_camera_on_player() -> void:
 
 func _update_camera_zoom(delta: float) -> void:
 	if _camera == null or _player == null:
+		return
+	if _phase == Phase.WAITING:
+		_camera_zoom = CAMERA_ZOOM_INTRO
+		_camera.zoom = Vector2(_camera_zoom, _camera_zoom)
 		return
 	var target := CAMERA_ZOOM
 	if _terrain != null:

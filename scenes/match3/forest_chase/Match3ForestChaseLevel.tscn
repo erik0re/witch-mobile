@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://forestchase001"]
+[gd_scene load_steps=12 format=3 uid="uid://forestchase001"]
 
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.gd" id="1_level"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="10_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="11_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="12_hud"]
+[ext_resource type="Script" path="res://scenes/match3/forest_chase/WalkForwardButton.gd" id="13_walk"]
 
 [node name="Match3ForestChaseLevel" type="Control"]
 layout_mode = 3
@@ -66,6 +67,27 @@ size_flags_horizontal = 3
 clip_contents = true
 script = ExtResource("4_chase")
 
+[node name="SkyScoreBadge" type="PanelContainer" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
+unique_name_in_owner = true
+z_index = 12
+layout_mode = 0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = 118.0
+offset_bottom = 42.0
+mouse_filter = 2
+
+[node name="SkyScoreLabel" type="Label" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/SkyScoreBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.96, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.1, 0.12, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+text = "Score 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="WolfCountdownLabel" type="Label" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true
 z_index = 10
@@ -110,6 +132,16 @@ show_cell_backgrounds = false
 brambles_enabled = false
 bramble_count = 4
 mushrooms_enabled = false
+
+[node name="WalkForwardRow" type="CenterContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="WalkForwardButton" type="Control" parent="MarginContainer/MainVBox/WalkForwardRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 52)
+layout_mode = 2
+script = ExtResource("13_walk")
 
 [node name="WitchActor" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea"]
 unique_name_in_owner = true

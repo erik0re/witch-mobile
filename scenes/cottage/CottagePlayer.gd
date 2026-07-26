@@ -7,6 +7,8 @@ const SHADOW_SEGMENTS := 20
 const CAMERA_ZOOM_LEVELS: Array[float] = [1.0, 0.75, 0.5]
 const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Wide", "Wider"]
 const FACING_SWITCH_BIAS := 1.35
+## Harder to leave forward/back for a side facing (stops diagonal flicker into left/right art).
+const FACING_KEEP_BIAS := 1.85
 const WALK_STOP_GRACE := 0.07
 
 enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
@@ -40,7 +42,7 @@ func _ready() -> void:
 	_sprite_height_px = sprite_height_tiles * float(_tile_size)
 	_character.setup(GameState.get_character_appearance())
 	_character.set_sprite_height(_sprite_height_px)
-	_character.set_walk_speed_scale(1.0)
+	_character.set_walk_speed_scale(0.7)
 	_character.set_ground_shadow_enabled(false)
 	_restore_camera_zoom_from_game_state()
 	_setup_camera()
@@ -227,9 +229,17 @@ func _update_facing(direction: Vector2) -> void:
 	var abs_x := absf(direction.x)
 	var abs_y := absf(direction.y)
 	var next := _facing
-	if abs_x > abs_y * FACING_SWITCH_BIAS:
+	var prefer_horizontal := abs_x > abs_y * FACING_SWITCH_BIAS
+	var prefer_vertical := abs_y > abs_x * FACING_SWITCH_BIAS
+	# Stick to the current axis a bit so slight diagonals don't flash side art
+	# in the middle of a forward/back walk (or the reverse).
+	if _facing == Facing.FORWARD or _facing == Facing.BACKWARD:
+		prefer_horizontal = abs_x > abs_y * FACING_KEEP_BIAS
+	elif _facing == Facing.LEFT or _facing == Facing.RIGHT:
+		prefer_vertical = abs_y > abs_x * FACING_KEEP_BIAS
+	if prefer_horizontal:
 		next = Facing.RIGHT if direction.x > 0.0 else Facing.LEFT
-	elif abs_y > abs_x * FACING_SWITCH_BIAS:
+	elif prefer_vertical:
 		next = Facing.FORWARD if direction.y > 0.0 else Facing.BACKWARD
 	if next == _facing:
 		return

@@ -29,7 +29,7 @@ grow_vertical = 2
 mouse_filter = 0
 color = Color(0.05, 0.07, 0.11, 0.68)
 
-[node name="Center" type="CenterContainer" parent="Root"]
+[node name="Shell" type="MarginContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -37,52 +37,57 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
 
-[node name="Panel" type="PanelContainer" parent="Root/Center"]
+[node name="Panel" type="PanelContainer" parent="Root/Shell"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 620)
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
-[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
+[node name="VBox" type="VBoxContainer" parent="Root/Shell/Panel"]
 layout_mode = 2
 theme_override_constants/separation = 0
 
-[node name="HeaderBar" type="PanelContainer" parent="Root/Center/Panel/VBox"]
+[node name="HeaderBar" type="PanelContainer" parent="Root/Shell/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="HeaderHBox" type="HBoxContainer" parent="Root/Center/Panel/VBox/HeaderBar"]
+[node name="HeaderHBox" type="HBoxContainer" parent="Root/Shell/Panel/VBox/HeaderBar"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TitleStack" type="VBoxContainer" parent="Root/Center/Panel/VBox/HeaderBar/HeaderHBox"]
+[node name="TitleStack" type="VBoxContainer" parent="Root/Shell/Panel/VBox/HeaderBar/HeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 0
 
-[node name="TitleLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderBar/HeaderHBox/TitleStack"]
+[node name="TitleLabel" type="Label" parent="Root/Shell/Panel/VBox/HeaderBar/HeaderHBox/TitleStack"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Grimoire"
 
-[node name="SubtitleLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderBar/HeaderHBox/TitleStack"]
+[node name="SubtitleLabel" type="Label" parent="Root/Shell/Panel/VBox/HeaderBar/HeaderHBox/TitleStack"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Your witch's ledger"
 
-[node name="CloseButton" type="Button" parent="Root/Center/Panel/VBox/HeaderBar/HeaderHBox"]
+[node name="CloseButton" type="Button" parent="Root/Shell/Panel/VBox/HeaderBar/HeaderHBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 tooltip_text = "Close"
 text = "✕"
 
-[node name="TabContainer" type="TabContainer" parent="Root/Center/Panel/VBox"]
+[node name="TabContainer" type="TabContainer" parent="Root/Shell/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Witch" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+[node name="Witch" type="MarginContainer" parent="Root/Shell/Panel/VBox/TabContainer"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 12
@@ -90,48 +95,48 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 
-[node name="MeVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Witch"]
+[node name="MeVBox" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Witch"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="StatCard" type="PanelContainer" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox"]
+[node name="StatCard" type="PanelContainer" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="StatVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard"]
+[node name="StatVBox" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="NameRow" type="HBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox"]
+[node name="NameRow" type="HBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="NameLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameLabel" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Witch"
 
-[node name="NameValue" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameValue" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = ""
 
-[node name="NameEdit" type="LineEdit" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameEdit" type="LineEdit" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Enter a witch name"
 
-[node name="EditButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="EditButton" type="Button" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 tooltip_text = "Edit name"
 text = "✎"
 
-[node name="SaveButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="SaveButton" type="Button" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(36, 36)
@@ -139,7 +144,7 @@ layout_mode = 2
 tooltip_text = "Save name"
 text = "✓"
 
-[node name="CancelButton" type="Button" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="CancelButton" type="Button" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(36, 36)
@@ -147,27 +152,27 @@ layout_mode = 2
 tooltip_text = "Cancel"
 text = "✕"
 
-[node name="GoldRow" type="HBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox"]
+[node name="GoldRow" type="HBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="GoldLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/GoldRow"]
+[node name="GoldLabel" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/GoldRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Gold"
 
-[node name="GoldValue" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/GoldRow"]
+[node name="GoldValue" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/GoldRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "✦ 0"
 
-[node name="CharacterEditor" parent="Root/Center/Panel/VBox/TabContainer/Witch/MeVBox" instance=ExtResource("3_character_editor")]
+[node name="CharacterEditor" parent="Root/Shell/Panel/VBox/TabContainer/Witch/MeVBox" instance=ExtResource("3_character_editor")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Satchel" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+[node name="Satchel" type="MarginContainer" parent="Root/Shell/Panel/VBox/TabContainer"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 12
@@ -175,29 +180,29 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 
-[node name="BagVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Satchel"]
+[node name="BagVBox" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Satchel"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="BagCapacityLabel" type="Label" parent="Root/Center/Panel/VBox/TabContainer/Satchel/BagVBox"]
+[node name="BagCapacityLabel" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Satchel/BagVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "0 / 60 charms stowed"
 
-[node name="BagScroll" type="ScrollContainer" parent="Root/Center/Panel/VBox/TabContainer/Satchel/BagVBox"]
+[node name="BagScroll" type="ScrollContainer" parent="Root/Shell/Panel/VBox/TabContainer/Satchel/BagVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="BagGrid" type="GridContainer" parent="Root/Center/Panel/VBox/TabContainer/Satchel/BagVBox/BagScroll"]
+[node name="BagGrid" type="GridContainer" parent="Root/Shell/Panel/VBox/TabContainer/Satchel/BagVBox/BagScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 columns = 6
 script = ExtResource("2_bag_grid")
 
-[node name="Palette" type="MarginContainer" parent="Root/Center/Panel/VBox/TabContainer"]
+[node name="Pets" type="MarginContainer" parent="Root/Shell/Panel/VBox/TabContainer"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 12
@@ -205,13 +210,42 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 
-[node name="MiscScroll" type="ScrollContainer" parent="Root/Center/Panel/VBox/TabContainer/Palette"]
+[node name="PetsVBox" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Pets"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PetsHint" type="Label" parent="Root/Shell/Panel/VBox/TabContainer/Pets/PetsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Your companions"
+
+[node name="PetsScroll" type="ScrollContainer" parent="Root/Shell/Panel/VBox/TabContainer/Pets/PetsVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="MiscColorPaletteView" type="VBoxContainer" parent="Root/Center/Panel/VBox/TabContainer/Palette/MiscScroll"]
+[node name="PetsList" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Pets/PetsVBox/PetsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Palette" type="MarginContainer" parent="Root/Shell/Panel/VBox/TabContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="MiscScroll" type="ScrollContainer" parent="Root/Shell/Panel/VBox/TabContainer/Palette"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MiscColorPaletteView" type="VBoxContainer" parent="Root/Shell/Panel/VBox/TabContainer/Palette/MiscScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("4_misc_palette")

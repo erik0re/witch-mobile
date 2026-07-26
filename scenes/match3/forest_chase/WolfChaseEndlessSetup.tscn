@@ -61,7 +61,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.86, 0.74, 1)
 theme_override_font_sizes/font_size = 14
-text = "Run as far as you can before the wolf catches you. Each tile is 10m — earn 10 points per 10m."
+text = "Run as far as you can before the wolf catches you. Each tile is 10m. Earn 10 gold per 100m, plus 10% of your match score as gold."
 horizontal_alignment = 1
 autowrap_mode = 3
 

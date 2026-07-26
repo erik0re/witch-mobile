@@ -67,17 +67,8 @@ static func inventory_slot_style(p: MiniGameTheme.Palette, hovered: bool = false
 	return style
 
 
-static func tooltip_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = p.panel_fill
-	style.border_color = p.panel_border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 8
-	style.content_margin_top = 4
-	style.content_margin_right = 8
-	style.content_margin_bottom = 4
-	return style
+static func tooltip_style(_p: MiniGameTheme.Palette) -> StyleBox:
+	return MiniGameTheme.menu_frame_style(MiniGameTheme.MenuFrameKind.PANEL)
 
 
 static func tab_bar_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
@@ -140,7 +131,7 @@ static func apply_to_menu_nodes(
 ) -> void:
 	var p := palette()
 	dimmer.color = p.background
-	panel.add_theme_stylebox_override("panel", MiniGameTheme.panel_style(p))
+	MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
 	if header_bar:
 		header_bar.add_theme_stylebox_override("panel", header_bar_style(p))
 	if stat_card:
@@ -168,7 +159,7 @@ static func apply_to_menu_nodes(
 	_style_close_button(close_button, p)
 	_style_tab_container(tab_container, p)
 
-	item_tooltip.add_theme_stylebox_override("panel", tooltip_style(p))
+	MiniGameTheme.apply_menu_frame(item_tooltip, MiniGameTheme.MenuFrameKind.PANEL)
 	tooltip_label.add_theme_color_override("font_color", p.title)
 	tooltip_label.add_theme_font_size_override("font_size", 12)
 

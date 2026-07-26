@@ -1,7 +1,8 @@
 class_name CharacterPartCatalog
 extends RefCounted
 
-const ROOT := "res://assets/characters/customization/"
+const ROOT_LEGACY := "res://assets/characters/customization/"
+const ROOT_V2 := "res://assets/characters/customization_v2/"
 const PREVIEW_FRAME := 2
 const FACING_FRONT := "front"
 const FACING_BACK := "back"
@@ -9,11 +10,14 @@ const FACING_LEFT := "left"
 const FACING_RIGHT := "right"
 
 const OPTION_LABELS := {
+	"art_style": ["New pixel", "Classic"],
 	"bangs": ["Hair top 1", "Hair top 2", "Hair top 3"],
 	"hair": ["Hair bottom 1", "Hair bottom 2", "Hair bottom 3", "Hair bottom 4"],
 	"top": ["Long tunic", "Crop top", "T-shirt", "Long sleeve"],
 	"bottoms": ["Long pants", "Short pants"],
 }
+const V2_HAIR_LABELS := ["Hair 1", "Hair 2"]
+const V2_HAIR_STYLE_COUNT := 2
 
 # User top slots: 0=tunic, 1=crop, 2=t-shirt, 3=long sleeve.
 # Side pack folders already match that order (1–4).
@@ -21,6 +25,10 @@ const OPTION_LABELS := {
 const TOP_SIDE_ASSET_STYLES := [1, 2, 3, 4]
 const TOP_FRONT_BACK_ASSET_STYLES := [1, 4, 3, 2]
 const SIDE_CLOTHING_ALIGN_PX := 20.5
+## New pixel pack: authored right-facing hair/dress sit 2px left of the flipped body.
+const V2_RIGHT_OVERLAY_NUDGE_PX := 2.0
+## Flipped front/back frame 3 body lands 2px too far right vs hair/eyes/dress.
+const V2_FRONT_FRAME3_BODY_NUDGE_PX := -2.0
 
 const COLOR_OPTION_KEYS := {
 	"hair_color": true,
@@ -29,6 +37,11 @@ const COLOR_OPTION_KEYS := {
 	"shoes_color": true,
 	"top_color": true,
 	"bottoms_color": true,
+}
+
+const V2_COLOR_OPTION_KEYS := {
+	"skin_color": true,
+	"eye_color": true,
 }
 
 const FRONT_LAYER_SPECS := [
@@ -78,6 +91,33 @@ const SIDE_LAYER_SPECS := [
 	{"id": "hair_top_outline", "tint": "", "kind": "hair_top_outline"},
 ]
 
+const V2_FRONT_LAYER_SPECS := [
+	{"id": "skin_fill", "tint": "skin", "kind": "base_frame", "file": "skin_fill.png"},
+	{"id": "body_outline", "tint": "", "kind": "base_frame", "file": "body_outline.png"},
+	## Dress must paint over every body/skin layer.
+	{"id": "dress", "tint": "", "kind": "dress_frame"},
+	{"id": "eyes_outline", "tint": "", "kind": "base_frame", "file": "eyes_outline.png"},
+	{"id": "eyes_fill", "tint": "eye", "kind": "base_frame", "file": "eyes_fill.png"},
+	{"id": "style_hair", "tint": "", "kind": "hair_facing"},
+]
+
+const V2_BACK_LAYER_SPECS := [
+	{"id": "skin_fill", "tint": "skin", "kind": "base_frame", "file": "skin_fill.png"},
+	{"id": "body_outline", "tint": "", "kind": "base_frame", "file": "body_outline.png"},
+	{"id": "dress", "tint": "", "kind": "dress_frame"},
+	{"id": "style_hair", "tint": "", "kind": "hair_facing"},
+]
+
+const V2_SIDE_LAYER_SPECS := [
+	{"id": "skin_fill", "tint": "skin", "kind": "base_frame", "file": "skin_fill.png"},
+	{"id": "body_outline", "tint": "", "kind": "base_frame", "file": "body_outline.png"},
+	{"id": "dress", "tint": "", "kind": "dress_frame"},
+	{"id": "eyes_outline", "tint": "", "kind": "base_frame", "file": "eyes_outline.png"},
+	{"id": "eyes_fill", "tint": "eye", "kind": "base_frame", "file": "eyes_fill.png"},
+	{"id": "style_hair", "tint": "", "kind": "hair_facing"},
+]
+
+## Union of every layer id either style may use (sprites are built once).
 const ALL_LAYER_SPECS := [
 	{"id": "skin_fill", "tint": "skin", "kind": "base_frame", "file": "skin_fill.png"},
 	{"id": "body_outline", "tint": "", "kind": "base_frame", "file": "body_outline.png"},
@@ -88,8 +128,11 @@ const ALL_LAYER_SPECS := [
 	{"id": "bottoms_outline", "tint": "", "kind": "bottoms_outline"},
 	{"id": "top_fill", "tint": "top", "kind": "top_fill"},
 	{"id": "top_outline", "tint": "", "kind": "top_outline"},
+	{"id": "dress", "tint": "", "kind": "dress_frame"},
 	{"id": "hair_top_fill", "tint": "hair", "kind": "hair_top_fill"},
+	{"id": "eyes_outline", "tint": "", "kind": "base_frame", "file": "eyes_outline.png"},
 	{"id": "eyes_fill", "tint": "eye", "kind": "shared", "path": "base/shared/eyes_color_fill.png"},
+	{"id": "style_hair", "tint": "", "kind": "hair_facing"},
 	{"id": "hair_bottom_outline", "tint": "", "kind": "hair_bottom_outline"},
 	{"id": "hair_top_outline", "tint": "", "kind": "hair_top_outline"},
 ]
@@ -101,37 +144,57 @@ static func clear_texture_cache() -> void:
 	_texture_cache.clear()
 
 
-static func _texture_exists(relative_path: String) -> bool:
+static func is_v2_appearance(appearance: CharacterAppearance) -> bool:
+	return appearance == null or appearance.is_v2()
+
+
+static func asset_root(appearance: CharacterAppearance) -> String:
+	return ROOT_V2 if is_v2_appearance(appearance) else ROOT_LEGACY
+
+
+static func _cache_key(root: String, relative_path: String) -> String:
+	return "%s|%s" % [root, relative_path]
+
+
+static func _texture_exists(root: String, relative_path: String) -> bool:
 	if relative_path.is_empty():
 		return false
-	if _texture_cache.has(relative_path):
-		return _texture_cache[relative_path] != null
-	return ResourceLoader.exists(ROOT + relative_path)
+	var key := _cache_key(root, relative_path)
+	if _texture_cache.has(key):
+		return _texture_cache[key] != null
+	return ResourceLoader.exists(root + relative_path)
 
 
-static func _load_texture(relative_path: String) -> Texture2D:
+static func _load_texture(root: String, relative_path: String) -> Texture2D:
 	if relative_path.is_empty():
 		return null
-	if _texture_cache.has(relative_path):
-		return _texture_cache[relative_path] as Texture2D
-	var path := ROOT + relative_path
+	var key := _cache_key(root, relative_path)
+	if _texture_cache.has(key):
+		return _texture_cache[key] as Texture2D
+	var path := root + relative_path
 	if not ResourceLoader.exists(path):
-		_texture_cache[relative_path] = null
+		_texture_cache[key] = null
 		return null
 	var texture := ResourceLoader.load(path) as Texture2D
-	_texture_cache[relative_path] = texture
+	_texture_cache[key] = texture
 	return texture
 
 
-static func option_count(key: String) -> int:
+static func option_count(key: String, appearance: CharacterAppearance = null) -> int:
+	if key == "art_style":
+		return 2
+	if key == "hair" and is_v2_appearance(appearance):
+		return V2_HAIR_STYLE_COUNT
 	if COLOR_OPTION_KEYS.has(key):
 		return CharacterColorPalettes.COLOR_COUNT
 	return OPTION_LABELS.get(key, ["Default"]).size()
 
 
-static func option_label(key: String, index: int) -> String:
+static func option_label(key: String, index: int, appearance: CharacterAppearance = null) -> String:
 	if COLOR_OPTION_KEYS.has(key):
 		return "Color %d" % (posmod(index, CharacterColorPalettes.COLOR_COUNT) + 1)
+	if key == "hair" and is_v2_appearance(appearance):
+		return str(V2_HAIR_LABELS[posmod(index, V2_HAIR_LABELS.size())])
 	var options: Array = OPTION_LABELS.get(key, ["Default"])
 	if options.is_empty():
 		return "Default"
@@ -140,7 +203,7 @@ static func option_label(key: String, index: int) -> String:
 
 static func is_frame_dependent_kind(kind: String) -> bool:
 	match kind:
-		"base_frame", "hair_fixed", "bottoms_fill", "bottoms_outline", "top_fill", "top_outline":
+		"base_frame", "hair_fixed", "bottoms_fill", "bottoms_outline", "top_fill", "top_outline", "dress_frame":
 			return true
 		_:
 			return false
@@ -150,7 +213,14 @@ static func is_side_facing(facing: String) -> bool:
 	return facing == FACING_LEFT or facing == FACING_RIGHT
 
 
-static func side_clothing_layer_offset(facing: String, frame: int, layer_id: String) -> Vector2:
+static func side_clothing_layer_offset(
+	appearance: CharacterAppearance,
+	facing: String,
+	frame: int,
+	layer_id: String,
+) -> Vector2:
+	if is_v2_appearance(appearance):
+		return _v2_layer_offset(facing, frame, layer_id)
 	if not is_side_facing(facing):
 		return Vector2.ZERO
 	match layer_id:
@@ -165,6 +235,23 @@ static func side_clothing_layer_offset(facing: String, frame: int, layer_id: Str
 	return Vector2(x, 0.0)
 
 
+static func _v2_layer_offset(facing: String, frame: int, layer_id: String) -> Vector2:
+	var side := normalize_facing(facing)
+	if side == FACING_RIGHT:
+		match layer_id:
+			"dress", "style_hair":
+				return Vector2(V2_RIGHT_OVERLAY_NUDGE_PX, 0.0)
+			_:
+				pass
+	if frame == 3 and (side == FACING_FRONT or side == FACING_BACK):
+		match layer_id:
+			"skin_fill", "body_outline":
+				return Vector2(V2_FRONT_FRAME3_BODY_NUDGE_PX, 0.0)
+			_:
+				pass
+	return Vector2.ZERO
+
+
 static func normalize_facing(facing: String) -> String:
 	match facing:
 		FACING_BACK:
@@ -177,8 +264,17 @@ static func normalize_facing(facing: String) -> String:
 			return FACING_FRONT
 
 
-static func layer_specs_for_facing(facing: String) -> Array:
-	match normalize_facing(facing):
+static func layer_specs_for_facing(facing: String, appearance: CharacterAppearance = null) -> Array:
+	var side := normalize_facing(facing)
+	if is_v2_appearance(appearance):
+		match side:
+			FACING_BACK:
+				return V2_BACK_LAYER_SPECS
+			FACING_LEFT, FACING_RIGHT:
+				return V2_SIDE_LAYER_SPECS
+			_:
+				return V2_FRONT_LAYER_SPECS
+	match side:
 		FACING_BACK:
 			return BACK_LAYER_SPECS
 		FACING_LEFT, FACING_RIGHT:
@@ -187,8 +283,8 @@ static func layer_specs_for_facing(facing: String) -> Array:
 			return FRONT_LAYER_SPECS
 
 
-static func load_texture(relative_path: String) -> Texture2D:
-	return _load_texture(relative_path)
+static func load_texture(relative_path: String, appearance: CharacterAppearance = null) -> Texture2D:
+	return _load_texture(asset_root(appearance), relative_path)
 
 
 static func preload_appearance(appearance: CharacterAppearance) -> void:
@@ -223,29 +319,34 @@ static func resolve_layers(
 ) -> Array:
 	var clamped_frame := clampi(frame, 1, 3)
 	var side := normalize_facing(facing)
-	var specs: Array = layer_specs_for_facing(side)
+	var resolved := appearance if appearance != null else CharacterAppearance.defaults()
+	var root := asset_root(resolved)
+	var specs: Array = layer_specs_for_facing(side, resolved)
 	var layers: Array = []
 	for spec in specs:
-		var path := _resolve_layer_path(spec, appearance, side, clamped_frame)
+		var path := _resolve_layer_path(spec, resolved, side, clamped_frame)
 		var tint_key: String = spec.get("tint", "")
 		var tint_mode: String = spec.get("tint_mode", "shader")
 		layers.append({
 			"id": spec.id,
-			"texture": _load_texture(path),
-			"tint": _resolve_tint(tint_key, appearance),
+			"texture": _load_texture(root, path),
+			"tint": _resolve_tint(tint_key, resolved),
 			"tint_mode": tint_mode,
 		})
 	return layers
 
 
-static func reference_texture(facing: String, frame: int = PREVIEW_FRAME) -> Texture2D:
+static func reference_texture(facing: String, frame: int = PREVIEW_FRAME, appearance: CharacterAppearance = null) -> Texture2D:
 	var side := normalize_facing(facing)
 	var clamped_frame := clampi(frame, 1, 3)
-	if is_side_facing(side):
+	if is_side_facing(side) and not is_v2_appearance(appearance):
 		# Side hair overlays are authored for the neutral pose; keep feet anchored there
 		# while leg/body textures animate so outlines do not stack on the back.
 		clamped_frame = PREVIEW_FRAME
-	return _load_texture("base/%s/frame_%d/body_outline.png" % [side, clamped_frame])
+	return _load_texture(
+		asset_root(appearance),
+		"base/%s/frame_%d/body_outline.png" % [side, clamped_frame],
+	)
 
 
 static func _resolve_layer_path(
@@ -254,10 +355,39 @@ static func _resolve_layer_path(
 	side: String,
 	frame: int,
 ) -> String:
+	if is_v2_appearance(appearance):
+		return _resolve_v2_layer_path(spec, appearance, side, frame)
+	return _resolve_legacy_layer_path(spec, appearance, side, frame)
+
+
+static func _resolve_v2_layer_path(
+	spec: Dictionary,
+	appearance: CharacterAppearance,
+	side: String,
+	frame: int,
+) -> String:
+	match spec.kind:
+		"base_frame":
+			return "base/%s/frame_%d/%s" % [side, frame, spec.file]
+		"dress_frame":
+			return "dress/%s/frame_%d.png" % [side, frame]
+		"hair_facing":
+			var style := clampi(appearance.hair_index, 0, V2_HAIR_STYLE_COUNT - 1) + 1
+			return "hair/%d/%s.png" % [style, side]
+		_:
+			return ""
+
+
+static func _resolve_legacy_layer_path(
+	spec: Dictionary,
+	appearance: CharacterAppearance,
+	side: String,
+	frame: int,
+) -> String:
 	match spec.kind:
 		"base_frame":
 			var path := "base/%s/frame_%d/%s" % [side, frame, spec.file]
-			if _texture_exists(path):
+			if _texture_exists(ROOT_LEGACY, path):
 				return path
 			if spec.file == "shoes_fill.png" and frame != PREVIEW_FRAME:
 				return "base/%s/frame_%d/shoes_fill.png" % [side, PREVIEW_FRAME]

@@ -2,8 +2,8 @@ extends Node
 
 const CHARACTER_CREATION := "res://scenes/character_creation/CharacterCreation.tscn"
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
+const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
 const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
-const LOCATION_DETAIL := "res://scenes/location_detail/LocationDetail.tscn"
 const SPELL_SEEKER_SELECT := "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
 const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
 const WITCHY_WINGS_SETUP := "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
@@ -24,12 +24,12 @@ func go_to_cottage() -> void:
 	go_to(COTTAGE_HUB)
 
 
+func go_to_home_interior() -> void:
+	go_to(HOME_INTERIOR_HUB)
+
+
 func go_to_world_map() -> void:
 	go_to(WORLD_MAP)
-
-
-func go_to_location_detail() -> void:
-	go_to(LOCATION_DETAIL)
 
 
 func go_to_spell_seeker_select() -> void:
@@ -50,14 +50,6 @@ func go_to_witchy_wings_setup() -> void:
 
 func go_to_wolf_chase_setup() -> void:
 	go_to(WOLF_CHASE_SETUP)
-
-
-func go_to_wolf_chase_select() -> void:
-	go_to_wolf_chase_setup()
-
-
-func go_to_wolf_chase_endless_setup() -> void:
-	go_to_wolf_chase_setup()
 
 
 func go_to_lava_setup() -> void:

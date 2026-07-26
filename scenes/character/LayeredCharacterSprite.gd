@@ -126,11 +126,9 @@ func get_walk_frame() -> int:
 
 func set_render_facing(catalog_facing: String, flip_h: bool = false) -> void:
 	var next_facing := CharacterPartCatalog.normalize_facing(catalog_facing)
-	var use_flip := false
-	if flip_h and next_facing == CharacterPartCatalog.FACING_FRONT:
-		next_facing = CharacterPartCatalog.FACING_LEFT
-	elif flip_h:
-		use_flip = true
+	## Never remap front → left. Callers that need a mirrored front can pass
+	## a real side facing or use texture flip explicitly.
+	var use_flip := flip_h and not CharacterPartCatalog.is_side_facing(next_facing)
 	if _catalog_facing == next_facing and _flip_h == use_flip:
 		return
 	_catalog_facing = next_facing
@@ -143,15 +141,13 @@ func _process(delta: float) -> void:
 	if _is_walking:
 		var frame_duration := 1.0 / (WALK_CYCLE_HZ * _walk_speed_scale)
 		_walk_timer += delta
-		while _walk_timer >= frame_duration:
-			_walk_timer -= frame_duration
+		if _walk_timer >= frame_duration:
+			_walk_timer = fmod(_walk_timer, frame_duration)
 			_walk_index = (_walk_index + 1) % WALK_FRAMES.size()
 			var next_frame: int = WALK_FRAMES[_walk_index]
-			if next_frame == _frame:
-				continue
-			_frame = next_frame
-			_apply_frame_textures()
-			break
+			if next_frame != _frame:
+				_frame = next_frame
+				_apply_frame_textures()
 	if _should_draw_ground_shadow():
 		_update_ground_shadow()
 
@@ -246,8 +242,10 @@ func _apply_layers() -> void:
 func _apply_frame_textures() -> void:
 	if _layers.is_empty():
 		_build_layers()
-	var specs: Array = CharacterPartCatalog.layer_specs_for_facing(_catalog_facing)
+	var specs: Array = CharacterPartCatalog.layer_specs_for_facing(_catalog_facing, _appearance)
+	var active_ids: Dictionary = {}
 	for spec in specs:
+		active_ids[str(spec.id)] = true
 		if not CharacterPartCatalog.is_frame_dependent_kind(spec.kind):
 			continue
 		var layer_id: String = spec.id
@@ -255,9 +253,13 @@ func _apply_frame_textures() -> void:
 		if layer == null:
 			continue
 		var path := CharacterPartCatalog.resolve_layer_path(_appearance, _catalog_facing, _frame, spec)
-		var texture := CharacterPartCatalog.load_texture(path)
+		var texture := CharacterPartCatalog.load_texture(path, _appearance)
 		layer.texture = texture
 		layer.visible = texture != null
+	# Hide leftover layers from a previous facing (e.g. side-only pieces).
+	for layer_id: String in _layers:
+		if not active_ids.has(layer_id):
+			(_layers[layer_id] as Sprite2D).visible = false
 	_update_layer_offsets()
 
 
@@ -304,29 +306,29 @@ func _apply_layer_tint(layer: Sprite2D, layer_id: String, tint: Color, tint_mode
 		return
 	layer.self_modulate = Color.WHITE
 	if _use_shader_tint:
-		var material: ShaderMaterial = _ensure_shader_material(layer)
-		if _is_shader_ready(material):
-			material.set_shader_parameter("tint_color", tint)
+		var tint_material: ShaderMaterial = _ensure_shader_material(layer)
+		if _is_shader_ready(tint_material):
+			tint_material.set_shader_parameter("tint_color", tint)
 			return
 	layer.self_modulate = tint
 
 
 func _ensure_shader_material(layer: Sprite2D) -> ShaderMaterial:
-	var material := layer.material as ShaderMaterial
-	if material != null and _is_fill_tint_shader(material.shader):
-		return material
-	material = FILL_TINT_MATERIAL.duplicate() as ShaderMaterial
-	if not _is_shader_ready(material):
+	var tint_material := layer.material as ShaderMaterial
+	if tint_material != null and _is_fill_tint_shader(tint_material.shader):
+		return tint_material
+	tint_material = FILL_TINT_MATERIAL.duplicate() as ShaderMaterial
+	if not _is_shader_ready(tint_material):
 		return null
-	material.set_shader_parameter("tint_color", Color.WHITE)
-	layer.material = material
-	return material
+	tint_material.set_shader_parameter("tint_color", Color.WHITE)
+	layer.material = tint_material
+	return tint_material
 
 
-func _is_shader_ready(material: ShaderMaterial) -> bool:
-	if material == null:
+func _is_shader_ready(tint_material: ShaderMaterial) -> bool:
+	if tint_material == null:
 		return false
-	var shader: Shader = material.shader
+	var shader: Shader = tint_material.shader
 	return shader != null and shader.code != ""
 
 
@@ -336,17 +338,17 @@ func _is_fill_tint_shader(shader: Shader) -> bool:
 
 func _update_transform() -> void:
 	var anchor_frame := _frame
-	if CharacterPartCatalog.is_side_facing(_catalog_facing):
+	if CharacterPartCatalog.is_side_facing(_catalog_facing) and not _appearance.is_v2():
 		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
 	var frame_key := _frame if CharacterPartCatalog.is_side_facing(_catalog_facing) else 0
-	var transform_key := "%s|%d|%d|%s|%.1f" % [
-		_catalog_facing, anchor_frame, frame_key, str(_flip_h), _sprite_height_px,
+	var transform_key := "%s|%d|%d|%s|%.1f|%s" % [
+		_catalog_facing, anchor_frame, frame_key, str(_flip_h), _sprite_height_px, _appearance.art_style,
 	]
 	if transform_key == _last_transform_key:
 		return
 	_last_transform_key = transform_key
 
-	var reference := CharacterPartCatalog.reference_texture(_catalog_facing, anchor_frame)
+	var reference := CharacterPartCatalog.reference_texture(_catalog_facing, anchor_frame, _appearance)
 	if reference == null:
 		return
 	var tex_height := float(reference.get_height())
@@ -369,16 +371,16 @@ func _apply_layer_offsets(tex_height: float) -> void:
 		var layer: Sprite2D = _layers[layer_id]
 		layer.centered = true
 		var clothing_nudge := CharacterPartCatalog.side_clothing_layer_offset(
-			_catalog_facing, _frame, layer_id
+			_appearance, _catalog_facing, _frame, layer_id
 		)
 		layer.offset = foot_offset + clothing_nudge
 
 
 func _update_layer_offsets() -> void:
 	var anchor_frame := _frame
-	if CharacterPartCatalog.is_side_facing(_catalog_facing):
+	if CharacterPartCatalog.is_side_facing(_catalog_facing) and not _appearance.is_v2():
 		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
-	var reference := CharacterPartCatalog.reference_texture(_catalog_facing, anchor_frame)
+	var reference := CharacterPartCatalog.reference_texture(_catalog_facing, anchor_frame, _appearance)
 	if reference == null:
 		return
 	var tex_height := float(reference.get_height())
@@ -420,10 +422,10 @@ func _build_layers() -> void:
 			_tint_layers[layer_id] = true
 			_tint_modes[layer_id] = spec.get("tint_mode", "shader")
 			if _tint_modes[layer_id] == "shader" and _use_shader_tint:
-				var material: ShaderMaterial = FILL_TINT_MATERIAL.duplicate()
-				if material.shader != null:
-					material.set_shader_parameter("tint_color", Color.WHITE)
-					layer.material = material
+				var tint_material: ShaderMaterial = FILL_TINT_MATERIAL.duplicate()
+				if tint_material.shader != null:
+					tint_material.set_shader_parameter("tint_color", Color.WHITE)
+					layer.material = tint_material
 				else:
 					_use_shader_tint = false
 					layer.self_modulate = Color.WHITE

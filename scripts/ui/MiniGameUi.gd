@@ -77,7 +77,7 @@ static func decorate_setup_screen(root: Node, palette: MiniGameTheme.Palette) ->
 	if panel != null:
 		panel.custom_minimum_size.x = float(SETUP_PANEL_WIDTH)
 		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		panel.add_theme_stylebox_override("panel", MiniGameTheme.panel_style(palette))
+		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
 	_style_setup_labels(root, palette)
 	_style_setup_buttons(root, palette)
 	_style_setup_options(root, palette)
@@ -95,19 +95,24 @@ static func decorate_level_select_exports(
 
 
 static func decorate_world_map(root: Node, palette: MiniGameTheme.Palette) -> void:
+	var background := root.get_node_or_null("Background") as ColorRect
+	if background != null:
+		background.color = palette.background
 	var panel := root.get_node_or_null("OuterMargin/ChallengePanel") as PanelContainer
+	if panel == null:
+		panel = root.get_node_or_null("OuterMargin/MainVBox/ChallengePanel") as PanelContainer
 	if panel != null:
-		panel.add_theme_stylebox_override("panel", MiniGameTheme.panel_style(palette))
-	var title := root.get_node_or_null(
-		"OuterMargin/ChallengePanel/Margin/VBox/TitleLabel"
-	) as Label
+		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
+	var title: Label = null
+	if panel != null:
+		title = panel.find_child("TitleLabel", true, false) as Label
 	if title != null:
 		title.add_theme_color_override("font_color", palette.title)
 		title.add_theme_font_size_override("font_size", 26)
 		title.text = "Mini games"
 	var back := root.get_node_or_null("%BackButton") as Button
 	if back != null:
-		back.custom_minimum_size = Vector2(0, 46)
+		back.custom_minimum_size = Vector2(0, 48)
 		MiniGameTheme.style_button(back, palette, palette.panel_border)
 	var list := root.get_node_or_null("%ChallengeList") as VBoxContainer
 	if list != null:
@@ -122,29 +127,38 @@ static func make_world_map_card(
 ) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 68
-	card.add_theme_stylebox_override("panel", MiniGameTheme.card_style(palette, accent, false))
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	card.add_child(margin)
+	card.custom_minimum_size.y = 72
+	## Simple row chrome — nest inside the main wood frame's cream, not another frame.
+	var row_style := StyleBoxFlat.new()
+	row_style.bg_color = Color(0.94, 0.94, 0.86, 0.55)
+	row_style.border_color = accent.darkened(0.08)
+	row_style.set_border_width_all(2)
+	row_style.set_corner_radius_all(10)
+	row_style.content_margin_left = 8
+	row_style.content_margin_top = 6
+	row_style.content_margin_right = 8
+	row_style.content_margin_bottom = 6
+	card.add_theme_stylebox_override("panel", row_style)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	margin.add_child(row)
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_theme_constant_override("separation", 2)
 	row.add_child(info)
 	var name_label := Label.new()
 	name_label.text = challenge.display_name
-	name_label.add_theme_font_size_override("font_size", 18)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.add_theme_color_override("font_color", palette.text)
 	info.add_child(name_label)
 	var play := Button.new()
 	play.text = "Play"
 	play.custom_minimum_size = Vector2(76, 40)
+	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	play.size_flags_horizontal = Control.SIZE_SHRINK_END
 	MiniGameTheme.style_button(play, palette, accent)
 	play.pressed.connect(func() -> void: on_play.call(challenge))
 	row.add_child(play)
@@ -176,7 +190,7 @@ static func decorate_pause_overlay(overlay: CanvasLayer, palette: MiniGameTheme.
 	var menu_panel := overlay.get_node_or_null("MenuRoot/Center/MenuPanel") as PanelContainer
 	if menu_panel != null:
 		menu_panel.custom_minimum_size.x = 280
-		menu_panel.add_theme_stylebox_override("panel", MiniGameTheme.result_overlay_style(palette))
+		MiniGameTheme.apply_menu_frame(menu_panel, MiniGameTheme.MenuFrameKind.RESULT)
 	var title := overlay.get_node_or_null("MenuRoot/Center/MenuPanel/PanelMargin/VBox/TitleLabel") as Label
 	if title == null:
 		title = overlay.get_node_or_null("MenuRoot/Center/MenuPanel/VBox/TitleLabel") as Label
@@ -208,7 +222,7 @@ static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGam
 	var book_panel := overlay.get_node_or_null("OverlayRoot/Center/BookPanel") as PanelContainer
 	if book_panel != null:
 		book_panel.custom_minimum_size.x = 300
-		book_panel.add_theme_stylebox_override("panel", MiniGameTheme.result_overlay_style(palette))
+		MiniGameTheme.apply_menu_frame(book_panel, MiniGameTheme.MenuFrameKind.RESULT)
 	var title := overlay.get_node_or_null("OverlayRoot/Center/BookPanel/PanelMargin/VBox/TitleLabel") as Label
 	if title != null:
 		title.add_theme_color_override("font_color", palette.title)
@@ -289,7 +303,6 @@ static func apply_play_header_layout(header: CanvasLayer) -> void:
 		return
 	var viewport := header.get_viewport()
 	var safe := _safe_area_insets(viewport)
-	var width := int(viewport.get_visible_rect().size.x)
 	header_root.anchor_left = 0.0
 	header_root.anchor_top = 0.0
 	header_root.anchor_right = 1.0
@@ -417,10 +430,26 @@ static func decorate_result_panel(panel: Control, palette: MiniGameTheme.Palette
 		return
 	var card := panel.find_child("ResultCard", true, false) as PanelContainer
 	if card == null:
-		card = panel as PanelContainer
+		var center := panel.find_child("CenterContainer", false, false) as CenterContainer
+		if center != null and panel is PanelContainer:
+			## Fullscreen result shells: keep the outer panel clear and frame only the card.
+			(panel as PanelContainer).add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			card = center.get_node_or_null("ResultCard") as PanelContainer
+			if card == null:
+				card = PanelContainer.new()
+				card.name = "ResultCard"
+				var content: Node = null
+				if center.get_child_count() > 0:
+					content = center.get_child(0)
+				center.add_child(card)
+				if content != null and content != card:
+					content.reparent(card)
+		elif panel is PanelContainer:
+			card = panel as PanelContainer
 	if card == null:
 		return
-	card.add_theme_stylebox_override("panel", MiniGameTheme.result_overlay_style(palette))
+	MiniGameTheme.apply_menu_frame(card, MiniGameTheme.MenuFrameKind.RESULT)
+	card.custom_minimum_size.x = maxf(card.custom_minimum_size.x, 260.0)
 	for child in panel.find_children("*", "Label", true, false):
 		var label := child as Label
 		if label != null:

@@ -9,7 +9,12 @@ const DEFAULT_MAX_FALL_SPEED := 520.0
 const DEFAULT_FORWARD_SPEED := 247.5
 const SPRITE_HEIGHT_PX := 68.0
 const PACKAGE_HEIGHT_PX := 26.0
-const TEX_PACKAGE := preload("res://assets/broom_flight/delivery_package.png")
+const PACKAGE_CYCLE_HZ := 6.0
+const TEX_PACKAGE_FRAMES: Array[Texture2D] = [
+	preload("res://assets/broom_flight/delivery_package_1.png"),
+	preload("res://assets/broom_flight/delivery_package_2.png"),
+]
+const PACKAGE_CYCLE: Array[int] = [0, 1]
 
 var _gravity := DEFAULT_GRAVITY
 var _flap_velocity := DEFAULT_FLAP_VELOCITY
@@ -21,44 +26,56 @@ var _can_flap := false
 var _flight_started := false
 var _forward_enabled := false
 var _facing_left := false
+var _package_index := 0
+var _package_timer := 0.0
 
-@onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
+@onready var _rider: BroomRiderVisual = $BroomRiderVisual
 @onready var _collision: CollisionShape2D = $CollisionShape2D
 
 var _satchel: Sprite2D
 var _package_region := Rect2i()
+var _package_atlases: Array[AtlasTexture] = []
 
 
 func _ready() -> void:
 	_setup_satchel()
 	_setup_character()
 	velocity = Vector2.ZERO
+	set_process(true)
 
 
 func _setup_character() -> void:
-	if _character == null:
+	if _rider == null:
 		return
-	_character.setup(GameState.get_character_appearance())
-	_character.set_sprite_height(SPRITE_HEIGHT_PX)
-	_character.set_walking(false)
-	_character.set_ground_shadow_enabled(false)
+	_rider.setup(GameState.get_character_appearance())
+	_rider.set_sprite_height(SPRITE_HEIGHT_PX)
 	_apply_facing()
+	## Shadow only when standing on a wooden platform — not while flying.
+	_set_platform_shadow(true)
 
 
 func refresh_appearance() -> void:
-	if _character == null:
+	if _rider == null:
 		return
-	_character.refresh_appearance()
-	_character.set_sprite_height(SPRITE_HEIGHT_PX)
-	_character.set_ground_shadow_enabled(false)
+	_rider.refresh_appearance()
+	_rider.set_sprite_height(SPRITE_HEIGHT_PX)
 	_apply_facing()
 
 
+func _set_platform_shadow(on_platform: bool) -> void:
+	if _rider == null:
+		return
+	_rider.set_shadow_strength(1.0 if on_platform else 0.0)
+
+
 func _setup_satchel() -> void:
-	_package_region = SpriteRegionUtil.opaque_region(TEX_PACKAGE)
+	_package_region = SpriteRegionUtil.opaque_region(TEX_PACKAGE_FRAMES[0])
+	_package_atlases.clear()
+	for tex in TEX_PACKAGE_FRAMES:
+		_package_atlases.append(SpriteRegionUtil.make_atlas(tex, _package_region))
 	_satchel = Sprite2D.new()
 	_satchel.name = "Satchel"
-	_satchel.texture = SpriteRegionUtil.make_atlas(TEX_PACKAGE, _package_region)
+	_satchel.texture = _package_atlases[0]
 	_satchel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_satchel.centered = false
 	var package_scale := PACKAGE_HEIGHT_PX / float(_package_region.size.y)
@@ -67,6 +84,18 @@ func _setup_satchel() -> void:
 	_satchel.z_index = 1
 	add_child(_satchel)
 	show_satchel()
+
+
+func _process(delta: float) -> void:
+	if _satchel == null or not _satchel.visible or _package_atlases.is_empty():
+		return
+	var frame_duration := 1.0 / PACKAGE_CYCLE_HZ
+	_package_timer += delta
+	if _package_timer < frame_duration:
+		return
+	_package_timer = fmod(_package_timer, frame_duration)
+	_package_index = (_package_index + 1) % PACKAGE_CYCLE.size()
+	_satchel.texture = _package_atlases[PACKAGE_CYCLE[_package_index]]
 
 
 func show_satchel() -> void:
@@ -132,10 +161,9 @@ func face_right() -> void:
 
 
 func _apply_facing() -> void:
-	if _character == null:
+	if _rider == null:
 		return
-	var facing := CharacterPartCatalog.FACING_LEFT if _facing_left else CharacterPartCatalog.FACING_RIGHT
-	_character.set_render_facing(facing)
+	_rider.set_facing_left(_facing_left)
 
 
 func _update_satchel_side() -> void:
@@ -161,6 +189,7 @@ func prepare_on_ground() -> void:
 	refresh_appearance()
 	show_satchel()
 	face_right()
+	_set_platform_shadow(true)
 
 
 func begin_flight() -> void:
@@ -169,6 +198,7 @@ func begin_flight() -> void:
 	_flight_started = true
 	_forward_enabled = true
 	_can_flap = true
+	_set_platform_shadow(false)
 	set_physics_process(true)
 	flap()
 
@@ -184,6 +214,7 @@ func stop_flying() -> void:
 	_can_flap = false
 	set_physics_process(false)
 	velocity = Vector2.ZERO
+	_set_platform_shadow(false)
 
 
 func flap() -> void:
@@ -199,6 +230,7 @@ func glide_and_arc_land(walk_target: Vector2, ground_y: float) -> void:
 	set_physics_process(false)
 	velocity = Vector2.ZERO
 	_collision.disabled = true
+	_set_platform_shadow(false)
 
 	const LAND_DURATION := 1.65
 	const ARC_LIFT := 24.0
@@ -211,12 +243,15 @@ func glide_and_arc_land(walk_target: Vector2, ground_y: float) -> void:
 	tween.tween_method(
 		func(t: float) -> void:
 			var inv := 1.0 - t
-			position = inv * inv * start + 2.0 * inv * t * control + t * t * end,
+			position = inv * inv * start + 2.0 * inv * t * control + t * t * end
+			## Fade shadow in as feet approach the landing platform.
+			_set_platform_shadow(t >= 0.82),
 		0.0,
 		1.0,
 		LAND_DURATION
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
+	_set_platform_shadow(true)
 
 	if position.distance_to(walk_target) > 1.0:
 		var walk_tween := create_tween()
@@ -231,8 +266,11 @@ func _physics_process(delta: float) -> void:
 	velocity.x = _forward_speed if _forward_enabled else 0.0
 	velocity.y = minf(velocity.y + _gravity * delta, _max_fall_speed)
 	move_and_slide()
+	## Keep airborne — never draw a floating under-feet shadow mid-flight.
+	_set_platform_shadow(false)
 	if get_slide_collision_count() > 0:
 		_alive = false
 		_can_flap = false
 		_forward_enabled = false
+		_set_platform_shadow(false)
 		died.emit()

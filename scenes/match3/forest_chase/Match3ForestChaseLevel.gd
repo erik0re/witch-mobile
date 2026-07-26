@@ -10,7 +10,9 @@ const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 @onready var _result_label: Label = %ResultLabel
 @onready var _continue_button: Button = %ContinueButton
 @onready var _retry_button: Button = %RetryButton
-@onready var _skip_button: Button = _hud.get_skip_button()
+@onready var _walk_forward_button: WalkForwardButton = %WalkForwardButton
+@onready var _sky_score_badge: PanelContainer = %SkyScoreBadge
+@onready var _sky_score_label: Label = %SkyScoreLabel
 @onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 
 var _round_active := false
@@ -21,6 +23,7 @@ var _result_dimmer: ColorRect
 
 func _ready() -> void:
 	_apply_ui_theme()
+	_style_sky_score_badge()
 	_loading = _UI.attach_loading_overlay(self, _THEME.wolf_palette())
 	_result_dimmer = _UI.elevate_result_panel(self, _result_panel)
 	_hud.restart_pressed.connect(restart_level)
@@ -32,13 +35,17 @@ func _ready() -> void:
 	_chase.chase_action_state_changed.connect(_on_chase_action_state_changed)
 	_chase.distance_updated.connect(_on_distance_updated)
 	_chase.distance_score_awarded.connect(_on_distance_score_awarded)
-	_match3_board.board_busy_changed.connect(_on_board_busy_for_skip)
+	_match3_board.board_busy_changed.connect(_on_board_busy_for_walk)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	_retry_button.pressed.connect(restart_level)
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, false)
-	if _skip_button:
-		_skip_button.pressed.connect(_on_skip_pressed)
+	if _walk_forward_button:
+		_walk_forward_button.pressed.connect(_on_walk_forward_pressed)
+	## Top HUD skip is unused; walk-forward lives under the board.
+	var hud_skip := _hud.get_skip_button()
+	if hud_skip != null:
+		hud_skip.visible = false
 	call_deferred("start_level")
 
 
@@ -80,25 +87,26 @@ func start_level() -> void:
 		return
 	_match3_board.set_input_enabled(true)
 	_hud.start_round(true)
+	_refresh_sky_score()
 	_update_hint_text()
-	_update_skip_button()
+	_update_walk_forward_button()
 	_update_board_input()
 
 
-func _on_skip_pressed() -> void:
+func _on_walk_forward_pressed() -> void:
 	if not _round_active:
 		return
 	_chase.skip_turn()
 	_hud.add_move()
-	_update_skip_button()
+	_update_walk_forward_button()
 
 
-func _on_board_busy_for_skip(_is_busy: bool) -> void:
+func _on_board_busy_for_walk(_is_busy: bool) -> void:
 	_on_chase_action_state_changed()
 
 
 func _on_chase_action_state_changed() -> void:
-	_update_skip_button()
+	_update_walk_forward_button()
 	_update_board_input()
 
 
@@ -118,16 +126,19 @@ func _update_hint_text() -> void:
 	if level != null and level.wolf_chase_config != null:
 		wolf_turns = level.wolf_chase_config.wolf_spawn_turn
 	_hint_control.set_hint_text(
-		"Match signs to march right, or tap Skip to end your turn without matching. "
+		"Match signs to march right. Use Walk forward when the path is clear, or Punch when you need to break a gem. "
 		+ "The wolf enters after %d turns. Run until you're caught." % wolf_turns
 	)
 
 
-func _update_skip_button() -> void:
-	if _skip_button == null:
+func _update_walk_forward_button() -> void:
+	if _walk_forward_button == null:
 		return
-	_skip_button.visible = _round_active
-	_skip_button.disabled = not _chase.can_skip_turn()
+	_walk_forward_button.visible = _round_active
+	_walk_forward_button.set_disabled(not _chase.can_skip_turn() or _chase.is_chase_busy())
+	var punch := _round_active and _chase.witch_needs_punch()
+	var mode := WalkForwardButton.Mode.PUNCH if punch else WalkForwardButton.Mode.WALK
+	_walk_forward_button.set_mode(mode, true)
 
 
 func restart_level() -> void:
@@ -155,6 +166,8 @@ func _on_match_resolved(gem_count: int, combo: int) -> void:
 		return
 	var points := gem_count * 10 * combo
 	_hud.add_score(points)
+	_refresh_sky_score()
+	_update_walk_forward_button()
 
 
 func _on_distance_updated(meters: int) -> void:
@@ -167,6 +180,30 @@ func _on_distance_score_awarded(points: int) -> void:
 	if not _round_active:
 		return
 	_hud.add_score(points)
+	_refresh_sky_score()
+
+
+func _style_sky_score_badge() -> void:
+	if _sky_score_badge == null:
+		return
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.12, 0.16, 0.72)
+	style.border_color = Color(0.92, 0.88, 0.72, 0.55)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_sky_score_badge.add_theme_stylebox_override("panel", style)
+	_refresh_sky_score()
+
+
+func _refresh_sky_score() -> void:
+	if _sky_score_label == null or _hud == null:
+		return
+	_sky_score_label.text = "Score %d" % _hud.score
+	_sky_score_badge.reset_size()
 
 
 func _on_level_won() -> void:
@@ -179,7 +216,7 @@ func _on_level_won() -> void:
 	_award_gold_on_win()
 	_result_label.text = "You escaped the wolves!\nTime: %s\nMoves: %d\nScore: %d" % [_hud.get_elapsed_display(), _hud.moves, _hud.score]
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
-	_update_skip_button()
+	_update_walk_forward_button()
 
 
 func _on_level_lost() -> void:
@@ -191,6 +228,7 @@ func _on_level_lost() -> void:
 	_hud.stop_timer()
 	var meters := _chase.get_distance_meters()
 	var new_high_score := GameState.record_wolf_chase_endless_run(meters, _hud.score)
+	var gold_earned := GameState.gold_for_wolf_chase_run(meters, _hud.score)
 	var best_line := ""
 	if GameState.wolf_chase_endless_best_distance > 0:
 		best_line = "\nBest: %dm · %d pts" % [
@@ -198,17 +236,18 @@ func _on_level_lost() -> void:
 			GameState.wolf_chase_endless_best_score,
 		]
 	_result_label.text = _UI.with_high_score_headline(
-		"The wolf caught you!\nDistance: %dm\nTime: %s\nMoves: %d\nScore: %d%s" % [
+		"The wolf caught you!\nDistance: %dm\nTime: %s\nMoves: %d\nScore: %d\n+%d gold%s" % [
 			meters,
 			_hud.get_elapsed_display(),
 			_hud.moves,
 			_hud.score,
+			gold_earned,
 			best_line,
 		],
 		new_high_score
 	)
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
-	_update_skip_button()
+	_update_walk_forward_button()
 
 
 func _award_gold_on_win() -> void:
@@ -256,10 +295,19 @@ func _apply_ui_theme() -> void:
 	var palette := _THEME.wolf_palette()
 	_UI.decorate_play_screen(self, palette)
 	_UI.decorate_result_panel(_result_panel, palette)
-	if _skip_button != null:
-		_skip_button.text = "Skip"
-		_skip_button.custom_minimum_size = Vector2(64, 34)
+	if _walk_forward_button != null:
+		_walk_forward_button.walk_fill = palette.accent
+		_walk_forward_button.walk_fill_pressed = palette.accent.darkened(0.18)
+		_walk_forward_button.punch_fill = Color(0.82, 0.42, 0.32, 1.0)
+		_walk_forward_button.punch_fill_pressed = Color(0.68, 0.3, 0.22, 1.0)
+		_walk_forward_button.fill_disabled = Color(palette.panel_border, 0.45)
+		_walk_forward_button.border_color = Color(0.85, 0.95, 0.86, 0.95)
+		_walk_forward_button.text_color = Color(0.07, 0.16, 0.1, 1.0)
+		_walk_forward_button.queue_redraw()
 	if _hint_control != null:
 		_hint_control.apply_palette(palette)
 		_hint_control.close_hint()
 	_UI.configure_play_chrome(self, "wolf", palette)
+	var hud_skip := _hud.get_skip_button()
+	if hud_skip != null:
+		hud_skip.visible = false

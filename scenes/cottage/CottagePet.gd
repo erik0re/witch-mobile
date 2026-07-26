@@ -9,6 +9,8 @@ const IDLE_MIN := 1.4
 const IDLE_MAX := 3.6
 
 var pet_id: String = ""
+var pet_uid: String = ""
+var pet_name: String = ""
 var _sprite: Sprite2D
 var _feet_shadow: Polygon2D
 var _idle_timer := 0.0
@@ -36,8 +38,12 @@ func _ready() -> void:
 	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
 
 
-func setup(id: String, spawn_pos: Vector2 = Vector2.INF) -> void:
+func setup(id: String, spawn_pos: Vector2 = Vector2.INF, display_name: String = "", uid: String = "") -> void:
 	pet_id = id
+	pet_uid = uid
+	pet_name = display_name.strip_edges()
+	if pet_name.is_empty():
+		pet_name = PetCatalog.display_name(pet_id)
 	if not PetCatalog.is_valid(pet_id):
 		visible = false
 		return
@@ -55,6 +61,8 @@ func setup(id: String, spawn_pos: Vector2 = Vector2.INF) -> void:
 
 func clear() -> void:
 	pet_id = ""
+	pet_uid = ""
+	pet_name = ""
 	visible = false
 	_moving = false
 

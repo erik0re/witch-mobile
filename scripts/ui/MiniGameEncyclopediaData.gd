@@ -62,10 +62,10 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					),
 				},
 				{
-					"title": "Skip turn",
+					"title": "Walk forward / Punch",
 					"body": (
-						"Use Skip to end your turn without matching when no good move is available. "
-						+ "The forest still advances while you run."
+						"When the path ahead is clear, Walk forward ends your turn and you march. "
+						+ "If you're blocked, the button flips to Punch so you can break a gem instead."
 					),
 				},
 				{
@@ -73,6 +73,24 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					"body": (
 						"A wolf enters the chase after several turns and closes the gap each round. "
 						+ "Keep matching to stay ahead — if it catches you, the run ends."
+					),
+				},
+				{
+					"title": "Potions",
+					"body": (
+						"Clear a 4+/5-in-a-row, a T, or a cascade multiplier to leave a potion "
+						+ "on a popped tile. Tap a potion to spend your turn and clear its pattern. "
+						+ "2x awards 1 potion, 3x awards 2, and so on."
+					),
+				},
+				{
+					"title": "Potion colors",
+					"body": (
+						"Purple: clears the potion and the 8 tiles around it.\n"
+						+ "Blue: clears the potion and 5 tiles to its right.\n"
+						+ "Tea: clears 5 tiles in its column (2 up and 2 down).\n"
+						+ "Black: clears 2 tiles up, down, left, and right (a plus).\n"
+						+ "Pink: clears 2 tiles on each diagonal (an X)."
 					),
 				},
 			]

@@ -17,6 +17,7 @@ var _combo_tween: Tween
 var _mushroom_callout_tween: Tween
 var _wiggle_tween: Tween
 var _sfx_player: AudioStreamPlayer
+var _match_sfx_player: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -24,6 +25,10 @@ func _ready() -> void:
 	_sfx_player.name = "Match3Sfx"
 	_sfx_player.bus = &"Master"
 	add_child(_sfx_player)
+	_match_sfx_player = AudioStreamPlayer.new()
+	_match_sfx_player.name = "Match3MatchSfx"
+	_match_sfx_player.bus = &"Master"
+	add_child(_match_sfx_player)
 
 
 func apply_drag_lift(gem: Sprite2D, lifted: bool) -> void:
@@ -76,6 +81,7 @@ func play_match_anticipation(gems: Array[Sprite2D]) -> void:
 			targets.append(gem)
 	if targets.is_empty():
 		return
+	Match3Sfx.play_match_sparkle(_match_sfx_player)
 	for gem in targets:
 		gem.modulate = MATCH_ANTICIPATION_COLOR
 	await get_tree().create_timer(MATCH_ANTICIPATION_DURATION).timeout
@@ -106,6 +112,41 @@ func show_combo_callout(combo: int, anchor: Vector2) -> void:
 			_combo_label.modulate = Color.WHITE
 		_combo_tween = null
 	)
+
+
+func show_score_popup(points: int, anchor: Vector2) -> void:
+	if points <= 0:
+		return
+	var label := Label.new()
+	label.name = "ScorePopup"
+	label.text = "+%d" % points
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.55, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.1, 0.08, 0.04, 1.0))
+	label.add_theme_constant_override("outline_size", 7)
+	label.z_index = 26
+	label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	label.scale = Vector2(0.55, 0.55)
+	## Parent to the board Control so popups scroll/move with the match cluster.
+	var host: Node = get_parent() if get_parent() is Control else self
+	host.add_child(label)
+	label.reset_size()
+	label.pivot_offset = label.size * 0.5
+	label.position = anchor - label.pivot_offset + Vector2(0.0, -8.0)
+	var start_y := label.position.y
+	var tw := create_tween().bind_node(label)
+	## ~1s pulse to draw attention, then fade while drifting up.
+	tw.tween_property(label, "scale", Vector2(1.35, 1.35), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "scale", Vector2(1.05, 1.05), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(label, "scale", Vector2(1.22, 1.22), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(true)
+	tw.tween_property(label, "scale", Vector2(0.95, 0.95), 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(label, "modulate:a", 0.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(label, "position:y", start_y - 22.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(label.queue_free)
 
 
 func show_mushroom_callout(text: String, anchor: Vector2) -> void:

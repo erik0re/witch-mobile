@@ -10,8 +10,10 @@ var player_name: String = ""
 var player_appearance: String = "default"
 var character_customization: Dictionary = {}
 var gold: int = 0
-## Empty = no pet. Values: "toad", "crow", "cat".
+## Legacy single-pet id (kept in sync with owned_pets[0]).
 var pet_id: String = ""
+## Owned companions: [{ "uid": String, "type": String, "name": String }, ...]
+var owned_pets: Array[Dictionary] = []
 var completed_level_ids: Array[String] = []
 var bonus_claimed_location_ids: Array[String] = []
 var bag_slots: Array[Dictionary] = []
@@ -24,6 +26,10 @@ var broom_endless_best_obstacles: int = 0
 var broom_endless_best_distance: int = 0
 var broom_endless_best_score: int = 0
 var witchy_wings_endless_best_distance: int = 0
+## Witchy Wings hill texture fill method. See WitchyWingsTerrain.HillFillMode.
+var witchy_wings_hill_fill_mode: int = 0
+## Witchy Wings: always uses the cloud ride band.
+var witchy_wings_cloud_ride_layer: bool = true
 var lava_endless_best_floor: int = 0
 var lava_endless_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
@@ -261,8 +267,11 @@ func record_broom_endless_run(obstacles: int, distance_m: int, run_score: int) -
 		changed = true
 	if "broom_flight" not in completed_level_ids:
 		completed_level_ids.append("broom_flight")
-		add_gold(75)
-		return new_high_score
+		changed = true
+	var gold_earned := gold_for_distance_m(distance_m)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
 	if changed:
 		save()
 	return new_high_score
@@ -276,8 +285,11 @@ func record_witchy_wings_endless_run(distance_m: int) -> bool:
 		changed = true
 	if "witchy_wings" not in completed_level_ids:
 		completed_level_ids.append("witchy_wings")
-		add_gold(50)
-		return new_best
+		changed = true
+	var gold_earned := gold_for_distance_m(distance_m)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
 	if changed:
 		save()
 	return new_best
@@ -294,11 +306,29 @@ func record_wolf_chase_endless_run(distance_m: int, run_score: int) -> bool:
 		changed = true
 	if "forest_wolf_chase" not in completed_level_ids:
 		completed_level_ids.append("forest_wolf_chase")
-		add_gold(100)
-		return new_high_score
+		changed = true
+	var gold_earned := gold_for_wolf_chase_run(distance_m, run_score)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
 	if changed:
 		save()
 	return new_high_score
+
+
+func gold_for_distance_m(distance_m: int) -> int:
+	## 1 gold per 100 meters traveled (broom / witchy wings).
+	return maxi(0, distance_m / 100)
+
+
+func gold_for_wolf_chase_distance_m(distance_m: int) -> int:
+	## Wolf chase distance: 10 gold per 100 meters.
+	return maxi(0, (distance_m / 100) * 10)
+
+
+func gold_for_wolf_chase_run(distance_m: int, run_score: int) -> int:
+	## Distance gold + 10% of match-3 score (rounded down).
+	return gold_for_wolf_chase_distance_m(distance_m) + maxi(0, run_score / 10)
 
 
 func get_spell_seeker_best_score(level_id: String) -> int:
@@ -319,13 +349,146 @@ func add_gold(amount: int) -> void:
 	save()
 
 
+func try_spend_gold(amount: int) -> bool:
+	if amount < 0 or gold < amount:
+		return false
+	gold -= amount
+	save()
+	return true
+
+
 func set_pet_id(id: String) -> void:
+	## Legacy helper — prefer adopt_pet / trade_pet.
 	pet_id = id.strip_edges()
+	if pet_id.is_empty():
+		owned_pets.clear()
+	elif owned_pets.is_empty() and PetCatalog.is_valid(pet_id):
+		owned_pets.append(_make_pet_entry(pet_id, PetCatalog.display_name(pet_id)))
+	elif not owned_pets.is_empty():
+		owned_pets[0]["type"] = pet_id
+	_sync_legacy_pet_id()
 	save()
 
 
 func has_pet() -> bool:
-	return not pet_id.is_empty()
+	return not owned_pets.is_empty()
+
+
+func pet_count() -> int:
+	return owned_pets.size()
+
+
+func get_owned_pets() -> Array[Dictionary]:
+	return owned_pets.duplicate(true)
+
+
+func next_adopt_price() -> int:
+	return PetCatalog.adopt_price_for_slot(owned_pets.size())
+
+
+func can_adopt_more() -> bool:
+	return owned_pets.size() < PetCatalog.MAX_OWNED_PETS
+
+
+func adopt_pet(pet_type: String, pet_name: String) -> bool:
+	if not PetCatalog.is_valid(pet_type) or not can_adopt_more():
+		return false
+	var price := next_adopt_price()
+	if price < 0 or not try_spend_gold(price):
+		return false
+	var cleaned := pet_name.strip_edges()
+	if cleaned.is_empty():
+		cleaned = PetCatalog.display_name(pet_type)
+	owned_pets.append(_make_pet_entry(pet_type, cleaned))
+	_sync_legacy_pet_id()
+	save()
+	return true
+
+
+func trade_pet(uid: String, new_type: String, new_name: String) -> bool:
+	if not PetCatalog.is_valid(new_type):
+		return false
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return false
+	if not try_spend_gold(PetCatalog.TRADE_FEE):
+		return false
+	var cleaned := new_name.strip_edges()
+	if cleaned.is_empty():
+		cleaned = PetCatalog.display_name(new_type)
+	owned_pets[idx]["type"] = new_type
+	owned_pets[idx]["name"] = cleaned
+	_sync_legacy_pet_id()
+	save()
+	return true
+
+
+func rename_pet(uid: String, new_name: String) -> bool:
+	var cleaned := new_name.strip_edges()
+	if cleaned.is_empty():
+		return false
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return false
+	owned_pets[idx]["name"] = cleaned
+	save()
+	return true
+
+
+func get_pet_by_uid(uid: String) -> Dictionary:
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return {}
+	return owned_pets[idx].duplicate(true)
+
+
+func _make_pet_entry(pet_type: String, pet_name: String) -> Dictionary:
+	return {
+		"uid": "%s_%d" % [pet_type, Time.get_ticks_msec() + owned_pets.size()],
+		"type": pet_type,
+		"name": pet_name,
+	}
+
+
+func _find_pet_index(uid: String) -> int:
+	for i in owned_pets.size():
+		if str(owned_pets[i].get("uid", "")) == uid:
+			return i
+	return -1
+
+
+func _sync_legacy_pet_id() -> void:
+	if owned_pets.is_empty():
+		pet_id = ""
+	else:
+		pet_id = str(owned_pets[0].get("type", ""))
+
+
+func _load_owned_pets(data: Dictionary) -> void:
+	owned_pets.clear()
+	var raw: Variant = data.get("owned_pets", null)
+	if typeof(raw) == TYPE_ARRAY:
+		for entry in raw:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var pet_type := str(entry.get("type", ""))
+			if not PetCatalog.is_valid(pet_type):
+				continue
+			var pet_name := str(entry.get("name", "")).strip_edges()
+			if pet_name.is_empty():
+				pet_name = PetCatalog.display_name(pet_type)
+			var uid := str(entry.get("uid", "")).strip_edges()
+			if uid.is_empty():
+				uid = "%s_%d" % [pet_type, owned_pets.size()]
+			owned_pets.append({"uid": uid, "type": pet_type, "name": pet_name})
+			if owned_pets.size() >= PetCatalog.MAX_OWNED_PETS:
+				break
+	## Migrate legacy single pet_id.
+	if owned_pets.is_empty():
+		var legacy := str(data.get("pet_id", "")).strip_edges()
+		if PetCatalog.is_valid(legacy):
+			owned_pets.append(_make_pet_entry(legacy, PetCatalog.display_name(legacy)))
+	_sync_legacy_pet_id()
 
 
 func set_player_name(new_name: String) -> void:
@@ -386,6 +549,7 @@ func save() -> void:
 		"character_customization": character_customization,
 		"gold": gold,
 		"pet_id": pet_id,
+		"owned_pets": owned_pets.duplicate(true),
 		"completed_level_ids": completed_level_ids,
 		"bonus_claimed_location_ids": bonus_claimed_location_ids,
 		"bag_slots": _serialize_bag_slots(),
@@ -395,6 +559,8 @@ func save() -> void:
 		"broom_endless_best_distance": broom_endless_best_distance,
 		"broom_endless_best_score": broom_endless_best_score,
 		"witchy_wings_endless_best_distance": witchy_wings_endless_best_distance,
+		"witchy_wings_hill_fill_mode": witchy_wings_hill_fill_mode,
+		"witchy_wings_cloud_ride_layer": witchy_wings_cloud_ride_layer,
 		"lava_endless_best_floor": lava_endless_best_floor,
 		"lava_endless_best_score": lava_endless_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
@@ -427,7 +593,7 @@ func load_save() -> void:
 		data.get("character_customization", {})
 	).to_dict()
 	gold = int(data.get("gold", 0))
-	pet_id = str(data.get("pet_id", ""))
+	_load_owned_pets(data)
 	completed_level_ids.assign(data.get("completed_level_ids", []))
 	bonus_claimed_location_ids.assign(data.get("bonus_claimed_location_ids", []))
 	wolf_chase_endless_best_distance = int(data.get("wolf_chase_endless_best_distance", 0))
@@ -436,6 +602,8 @@ func load_save() -> void:
 	broom_endless_best_distance = int(data.get("broom_endless_best_distance", 0))
 	broom_endless_best_score = int(data.get("broom_endless_best_score", 0))
 	witchy_wings_endless_best_distance = int(data.get("witchy_wings_endless_best_distance", 0))
+	witchy_wings_hill_fill_mode = clampi(int(data.get("witchy_wings_hill_fill_mode", 0)), 0, 5)
+	witchy_wings_cloud_ride_layer = true
 	lava_endless_best_floor = int(data.get("lava_endless_best_floor", 0))
 	lava_endless_best_score = int(data.get("lava_endless_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})

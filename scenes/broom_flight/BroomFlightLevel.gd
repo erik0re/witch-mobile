@@ -366,6 +366,7 @@ func _finish_run(won: bool) -> void:
 	if _endless_mode:
 		_distance_m = _distance_meters_from_player()
 		var new_high_score := GameState.record_broom_endless_run(_obstacles_passed, _distance_m, _run_score)
+		var gold_earned := GameState.gold_for_distance_m(_distance_m)
 		var best_line := ""
 		if GameState.broom_endless_best_obstacles > 0:
 			best_line = "\nBest: %dm · %d obstacles · %d pts" % [
@@ -374,10 +375,11 @@ func _finish_run(won: bool) -> void:
 				GameState.broom_endless_best_score,
 			]
 		_result_label.text = _UI.with_high_score_headline(
-			"You crashed!\nDistance: %dm\nObstacles: %d\nScore: %d%s" % [
+			"You crashed!\nDistance: %dm\nObstacles: %d\nScore: %d\n+%d gold%s" % [
 				_distance_m,
 				_obstacles_passed,
 				_run_score,
+				gold_earned,
 				best_line,
 			],
 			new_high_score

@@ -61,7 +61,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.34, 0.48, 1)
 theme_override_font_sizes/font_size = 14
-text = "Your spirit orb’s wings are too tiny to fly. Hold to dive down hills, release to soar. Roll as far as you can!"
+text = "Ride your broom over the hills. Hold to dive downhill, release to soar. How far can you fly?"
 horizontal_alignment = 1
 autowrap_mode = 3
 

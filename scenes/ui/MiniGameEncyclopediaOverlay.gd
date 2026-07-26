@@ -55,7 +55,7 @@ func _reload_entries() -> void:
 func _make_entry_card(entry: Dictionary, palette: MiniGameTheme.Palette) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _THEME.card_style(palette, palette.accent, false))
+	_THEME.apply_menu_frame(card, _THEME.MenuFrameKind.CARD)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 12)
 	margin.add_theme_constant_override("margin_top", 10)

@@ -25,7 +25,8 @@ const SWAP_ANIM_DURATION := 0.18
 const SNAP_ANIM_DURATION := 0.12
 const MATCH_FLASH_DURATION := 0.12
 const MATCH_POP_DURATION := 0.18
-const MATCH_FLASH_BRIGHTNESS := 2.2
+## 1.0 = normal; 1.5 ≈ lighten halfway toward white (symbol stays readable).
+const MATCH_FLASH_BRIGHTNESS := 1.5
 const MATCH_FLASH_SCALE := 1.14
 const BACKING_GRID := 3
 const BACKING_SQUARE_COUNT := 9
@@ -36,17 +37,37 @@ const FALL_ANIM_DURATION_PER_CELL := 0.11
 const FALL_ANIM_MIN := 0.2
 const CASCADE_PAUSE := 0.08
 const DRAG_LIFT_Z_INDEX := 3
-const SHUFFLE_FADE_DURATION := 0.14
+const SHUFFLE_HIDE_DURATION := 0.36
+const SHUFFLE_REVEAL_DURATION := 0.42
+const SHUFFLE_MID_MIN_DURATION := 0.24
+const SHUFFLE_ANNOUNCE_DURATION := 0.28
+## Extra columns scanned beside the playable window so edge-straddling 3-runs are found.
+const PLAYABLE_MATCH_SCAN_PAD := 2
 const MAX_BOARD_BUILD_ATTEMPTS := 64
 const MAX_SHUFFLE_ATTEMPTS := 64
 const BRAMBLE_VARIANT_NONE := 0
 const MUSHROOM_VARIANT_NONE := 0
-## Match-4 specials: same gem kind, tinted; red clears column, green clears row.
+## Special potions (unique art per effect). Each type equally likely on spawn.
 const SPECIAL_NONE := 0
-const SPECIAL_RED := 1
-const SPECIAL_GREEN := 2
-const SPECIAL_RED_TINT := Color(1.45, 0.52, 0.52, 1.0)
-const SPECIAL_GREEN_TINT := Color(0.52, 1.35, 0.55, 1.0)
+const SPECIAL_BOMB_RING := 1 ## Purple — clear self + 8 neighbors.
+const SPECIAL_BOMB_RIGHT := 2 ## Blue — clear self + 5 tiles to the right.
+const SPECIAL_BOMB_COLUMN := 3 ## Tea — clear 5 tiles in its column (self ± 2).
+const SPECIAL_BOMB_PLUS := 4 ## Black — clear 2 up/down/left/right of self.
+const SPECIAL_BOMB_X := 5 ## Pink — clear 2 on each diagonal (X).
+const SPECIAL_BOMB_MIN := SPECIAL_BOMB_RING
+const SPECIAL_BOMB_MAX := SPECIAL_BOMB_X
+const SPIRIT_GEM_TYPE := 3
+const POTION_PATHS := {
+	SPECIAL_BOMB_RING: "res://assets/match3/potions/potion_1_purple.png",
+	SPECIAL_BOMB_RIGHT: "res://assets/match3/potions/potion_2_blue.png",
+	SPECIAL_BOMB_COLUMN: "res://assets/match3/potions/potion_3_tea.png",
+	SPECIAL_BOMB_PLUS: "res://assets/match3/potions/potion_4_black.png",
+	SPECIAL_BOMB_X: "res://assets/match3/potions/potion_5_pink.png",
+}
+## Idle bottle shake: tilt left ↔ middle ↔ right.
+const SPECIAL_SHAKE_SPEED := 3.1
+const SPECIAL_SHAKE_ANGLE := 0.16 ## ~9 degrees
+const SPECIAL_SPAWN_DURATION := 0.58
 const MUSHROOM_GLOW_REST := Color(0.5, 0.9, 0.56, 0.14)
 const MUSHROOM_GLOW_PEAK := Color(0.52, 0.95, 0.6, 0.42)
 const MUSHROOM_GROW_SCALE := 1.24
@@ -114,6 +135,7 @@ var _match_clear_in_progress := false
 var _input_enabled := true
 var _gem_textures: Array[Texture2D] = []
 var _gem_flash_textures: Array[Texture2D] = []
+var _potion_textures: Dictionary = {}
 var _board_generation := 0
 var _fit_area_size := Vector2.ZERO
 var _active_tween: Tween = null
@@ -138,10 +160,12 @@ var _mushroom_highlight_grid: Array = []
 var _mushroom_ring_grid: Array = []
 var _mushroom_variants: Array = []
 var _mushroom_idle_turns: Array = []
-## Parallel to gems: SPECIAL_NONE / SPECIAL_RED / SPECIAL_GREEN.
+## Parallel to gems: SPECIAL_NONE or one of SPECIAL_BOMB_*.
 var _special_flags: Array = []
 var _last_swap_to: Vector2i = Vector2i(-1, -1)
 var _chase_column_height_cache: Array[int] = []
+## Running elevation bias for endless hills; cliffs bump this by ±2+.
+var _chase_hill_cliff_offset := 0
 var _mushroom_rng := RandomNumberGenerator.new()
 var _juice: Match3Juice = null
 
@@ -153,6 +177,7 @@ var _drag_axis := Vector2i.ZERO
 var _drag_offset := Vector2.ZERO
 var _drag_pointer_is_touch := false
 var _selected_cell: Vector2i = Vector2i(-1, -1)
+var _special_shake_t := 0.0
 
 
 func _ready() -> void:
@@ -160,6 +185,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_input_enabled = false
 	set_process(false)
+	set_physics_process(true)
 	resized.connect(_on_board_resized)
 	for path in GEM_PATHS:
 		var texture := load(path) as Texture2D
@@ -169,6 +195,10 @@ func _ready() -> void:
 		var flash_texture := load(path) as Texture2D
 		if flash_texture:
 			_gem_flash_textures.append(flash_texture)
+	for special in POTION_PATHS.keys():
+		var potion_tex := load(str(POTION_PATHS[special])) as Texture2D
+		if potion_tex:
+			_potion_textures[int(special)] = potion_tex
 	_cache_gem_art_fill_ratio()
 
 
@@ -181,16 +211,22 @@ func _cache_gem_art_fill_ratio() -> void:
 
 
 func _measure_texture_art_fill(tex: Texture2D) -> float:
-	var img := tex.get_image()
-	if img == null or img.is_empty():
-		return 0.0
-	var used := img.get_used_rect()
+	var used := _texture_used_rect(tex)
 	if used.size.x <= 0.0 or used.size.y <= 0.0:
 		return 0.0
-	var canvas := maxf(float(img.get_width()), float(img.get_height()))
+	var canvas := maxf(float(tex.get_width()), float(tex.get_height()))
 	if canvas <= 0.0:
 		return 0.0
 	return maxf(used.size.x, used.size.y) / canvas
+
+
+func _texture_used_rect(tex: Texture2D) -> Rect2:
+	if tex == null:
+		return Rect2()
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return Rect2(Vector2.ZERO, tex.get_size())
+	return img.get_used_rect()
 
 
 func clamp_grid_dimensions() -> void:
@@ -219,6 +255,7 @@ func reset_board(area_size: Vector2 = Vector2.ZERO, forced_cell_size: int = -1) 
 	_set_busy(false)
 	_input_enabled = true
 	_chase_column_height_cache.clear()
+	_chase_hill_cliff_offset = 0
 	_clear_board_nodes()
 	_apply_cell_size_for_area()
 	if forced_cell_size > 0:
@@ -510,29 +547,79 @@ func _chase_column_heights() -> Array[int]:
 		var max_h := mini(RISING_COL_HEIGHT_MAX, grid_height)
 		for x in range(grid_width):
 			heights[x] = randi_range(min_h, max_h)
+	elif endless_terrain_enabled:
+		## Must walk left→right so cliff offsets accumulate in order.
+		_chase_hill_cliff_offset = 0
+		for x in range(grid_width):
+			var prev_h := heights[x - 1] if x > 0 else 0
+			heights[x] = _endless_hill_column_height_at(x, prev_h)
 	else:
 		for x in range(grid_width):
-			if endless_terrain_enabled:
-				heights[x] = _endless_hill_column_height_at(x)
-			else:
-				heights[x] = _hill_column_height_at(x, grid_width)
+			heights[x] = _hill_column_height_at(x, grid_width)
 	_chase_column_height_cache = heights
 	return heights
 
 
-func _endless_hill_column_height_at(x: int) -> int:
+func _endless_hill_column_height_at(x: int, prev_h: int = -1) -> int:
 	if x == 0:
+		_chase_hill_cliff_offset = 0
 		return 1
 	if x == 1:
 		return 2
-	const HILL_MIN := 3
-	const HILL_MAX := 10
+	const HILL_VALLEY_MIN := 3
 	const PERIOD := 16
-	var phase := float((x - 2) % PERIOD)
-	var mid := float(PERIOD - 1) * 0.5
+	const CLIFF_CHANCE := 0.5
+	const CLIFF_JUMP_MIN := 3
+	const CLIFF_JUMP_MAX := 5
+	var hill_max := _endless_active_hill_max_at_column(x)
+	var hill_min := mini(HILL_VALLEY_MIN, hill_max)
+	var base := _endless_hill_wave_height(x, hill_min, hill_max, PERIOD)
+	## Occasional cliff: jump ≥2 from the previous column, then keep that bias.
+	if x >= 4 and prev_h >= hill_min:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("wolf_chase_cliff_%d" % x)
+		if rng.randf() < CLIFF_CHANCE:
+			var up_room := hill_max - prev_h
+			var down_room := prev_h - hill_min
+			var dirs: Array[int] = []
+			if up_room >= CLIFF_JUMP_MIN:
+				dirs.append(1)
+			if down_room >= CLIFF_JUMP_MIN:
+				dirs.append(-1)
+			if not dirs.is_empty():
+				var dir: int = dirs[rng.randi() % dirs.size()]
+				var room := up_room if dir > 0 else down_room
+				var jump := rng.randi_range(CLIFF_JUMP_MIN, mini(CLIFF_JUMP_MAX, room))
+				var cliff_h := clampi(prev_h + dir * jump, hill_min, hill_max)
+				_chase_hill_cliff_offset = cliff_h - base
+				return cliff_h
+	return clampi(base + _chase_hill_cliff_offset, hill_min, hill_max)
+
+
+func _endless_hill_wave_height(x: int, hill_min: int, hill_max: int, period: int) -> int:
+	var phase := float((x - 2) % period)
+	var mid := float(period - 1) * 0.5
 	var edge_t := absf(phase - mid) / maxf(mid, 1.0)
-	var h := HILL_MAX - int(round(edge_t * float(HILL_MAX - HILL_MIN)))
-	return clampi(h, HILL_MIN, HILL_MAX)
+	var h := hill_max - int(round(edge_t * float(hill_max - hill_min)))
+	return clampi(h, hill_min, hill_max)
+
+
+## Peak stack height allowed at this column. Starts 5 below the cap, +1 per 200m
+## until the cap, then each 200m band picks a random max in [cap-5, cap].
+func _endless_active_hill_max_at_column(x: int) -> int:
+	const HILL_MAX_CAP := 10
+	const HILL_MAX_START_OFFSET := 5
+	const STEP_METERS := 200
+	const METERS_PER_COLUMN := 10
+	var start_max := HILL_MAX_CAP - HILL_MAX_START_OFFSET
+	var meters := maxi(0, x) * METERS_PER_COLUMN
+	var step := meters / STEP_METERS
+	var ramp_steps := HILL_MAX_CAP - start_max
+	if step <= ramp_steps:
+		return clampi(start_max + step, start_max, HILL_MAX_CAP)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("wolf_chase_hill_max_%d" % step)
+	return rng.randi_range(start_max, HILL_MAX_CAP)
 
 
 func _hill_column_height_at(x: int, total_width: int) -> int:
@@ -632,7 +719,8 @@ func _extend_chase_grid_arrays(old_width: int) -> void:
 		_chase_column_height_cache.resize(grid_width)
 		for x in range(old_width, grid_width):
 			if endless_terrain_enabled:
-				_chase_column_height_cache[x] = _endless_hill_column_height_at(x)
+				var prev_h := _chase_column_height_cache[x - 1] if x > 0 else 0
+				_chase_column_height_cache[x] = _endless_hill_column_height_at(x, prev_h)
 			else:
 				_chase_column_height_cache[x] = _hill_column_height_at(x, grid_width)
 
@@ -952,6 +1040,34 @@ func _process(_delta: float) -> void:
 	_update_drag(get_local_mouse_position())
 
 
+func _physics_process(delta: float) -> void:
+	_update_special_potion_shake(delta)
+
+
+func _update_special_potion_shake(delta: float) -> void:
+	if not _is_grid_valid():
+		return
+	_special_shake_t += delta
+	## Pause the idle tilt while matches / falls / clears own gem transforms.
+	if _busy or _match_clear_in_progress or _lava_settle_animating or _shuffle_in_progress:
+		return
+	## Smooth left → center → right → center shake (sin wave).
+	var tilt := sin(_special_shake_t * SPECIAL_SHAKE_SPEED) * SPECIAL_SHAKE_ANGLE
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var pos := Vector2i(x, y)
+			if not _is_special_bomb(_get_special(pos)):
+				continue
+			var gem := _gem_at(pos)
+			if gem == null or not gem.visible:
+				continue
+			if _drag_active and pos == _drag_from:
+				continue
+			gem.rotation = tilt
+			if gem.has_meta("base_scale"):
+				gem.scale = gem.get_meta("base_scale")
+
+
 func _try_begin_drag_at(local_pos: Vector2) -> bool:
 	if not _is_local_on_board(local_pos):
 		return false
@@ -960,7 +1076,8 @@ func _try_begin_drag_at(local_pos: Vector2) -> bool:
 		return false
 	if _gem_at(grid_pos) == null:
 		return false
-	if not _is_match_gem(_get_gem(grid_pos)):
+	var is_bomb := _is_special_bomb(_get_special(grid_pos))
+	if not is_bomb and not _is_match_gem(_get_gem(grid_pos)):
 		return false
 	if _has_bramble(grid_pos):
 		return false
@@ -1091,6 +1208,10 @@ func _handle_tap(grid_pos: Vector2i) -> void:
 	if not _column_in_playable_range(grid_pos.x):
 		return
 	if _has_bramble(grid_pos):
+		return
+	if _is_special_bomb(_get_special(grid_pos)):
+		_clear_selection()
+		_activate_bomb_tap(grid_pos)
 		return
 	if not _is_match_gem(_get_gem(grid_pos)):
 		return
@@ -1329,28 +1450,29 @@ func _swap_special_flags(a: Vector2i, b: Vector2i) -> void:
 
 func _resolve_board(generation: int) -> void:
 	var combo := 0
+	var had_special_shape := false
+	var bombs_spawned := 0
 	while _is_generation_current(generation):
 		var matches := _find_matches()
 		if matches.is_empty():
 			break
 		combo += 1
-		var special_spawns := _plan_special_spawns_from_matches(matches)
-		var expanded := _expand_matches_with_specials(matches)
-		var spawn_cells: Dictionary = {}
-		for spawn in special_spawns:
-			spawn_cells[spawn.pos] = spawn
+		if _matches_include_special_shape(matches):
+			had_special_shape = true
 		var bramble_match_cells: Array[Vector2i] = []
 		var mushrooms_on_matches: Array[Vector2i] = []
 		var gem_clear_matches: Array[Vector2i] = []
-		for pos in expanded:
-			if spawn_cells.has(pos):
-				continue
+		for pos in matches:
 			if _has_mushroom(pos):
 				mushrooms_on_matches.append(pos)
 			if _has_bramble(pos):
 				bramble_match_cells.append(pos)
 			elif _is_match_gem(_get_gem(pos)):
 				gem_clear_matches.append(pos)
+		var bomb_spawns := _plan_reward_bomb_spawns(
+			gem_clear_matches, combo, had_special_shape, bombs_spawned
+		)
+		bombs_spawned += bomb_spawns.size()
 		if not bramble_match_cells.is_empty():
 			await _animate_bramble_clear(bramble_match_cells, generation)
 			if not _is_generation_current(generation):
@@ -1359,7 +1481,7 @@ func _resolve_board(generation: int) -> void:
 			await _animate_mushroom_clear(mushrooms_on_matches, generation)
 			if not _is_generation_current(generation):
 				return
-		await _play_match_anticipation(expanded, generation)
+		await _play_match_anticipation(matches, generation)
 		if not _is_generation_current(generation):
 			return
 		var cleared := 0
@@ -1368,21 +1490,24 @@ func _resolve_board(generation: int) -> void:
 				_set_gem(pos, EMPTY)
 				_set_special(pos, SPECIAL_NONE)
 				cleared += 1
-		for spawn in special_spawns:
-			var pos: Vector2i = spawn.pos
-			_set_gem(pos, int(spawn.gem_type))
-			_set_special(pos, int(spawn.special))
-			# Spawning consumes any prior special / overlays on that cell.
-			if mushrooms_enabled:
-				_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
-			if brambles_enabled:
-				_set_bramble_variant(pos, BRAMBLE_VARIANT_NONE)
+		## Clear every matched cell first (including where the reward orb will land).
 		await _animate_match_clear(gem_clear_matches, generation)
 		if not _is_generation_current(generation):
 			return
+		## Then play the chosen spawn transition into the new potion(s).
+		await _animate_bomb_spawns(bomb_spawns, generation)
+		if not _is_generation_current(generation):
+			return
 		_refresh_all_gems()
+		if _juice and cleared > 0:
+			var points := cleared * 10 * combo
+			var score_center := _juice.match_cluster_center(
+				gem_clear_matches if not gem_clear_matches.is_empty() else matches,
+				Callable(self, "_cell_center")
+			)
+			_juice.show_score_popup(points, score_center)
 		if _juice and combo >= 2:
-			var combo_center := _juice.match_cluster_center(expanded, Callable(self, "_cell_center"))
+			var combo_center := _juice.match_cluster_center(matches, Callable(self, "_cell_center"))
 			_juice.show_combo_callout(combo, combo_center)
 		var cascade_pause := CASCADE_PAUSE
 		if _juice:
@@ -1433,6 +1558,7 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 		gem.visible = true
 		gem.modulate = Color.WHITE
 		gem.scale = base_scale
+		gem.rotation = 0.0
 		flash_targets.append({
 			"gem": gem,
 			"base_scale": base_scale,
@@ -1445,8 +1571,15 @@ func _animate_match_clear(matches: Array[Vector2i], generation: int) -> void:
 	for entry in flash_targets:
 		var gem: Sprite2D = entry.gem
 		var gem_type: int = entry.gem_type
-		_apply_gem_texture(gem, gem_type, true)
-		gem.modulate = Color.WHITE
+		## Keep current art (rune or potion) so the symbol stays readable; only lighten via modulate.
+		if not gem.has_meta("potion_special"):
+			_apply_gem_texture(gem, gem_type, false)
+		gem.modulate = Color(
+			MATCH_FLASH_BRIGHTNESS,
+			MATCH_FLASH_BRIGHTNESS,
+			MATCH_FLASH_BRIGHTNESS,
+			1.0
+		)
 		var flash_scale := gem.scale
 		entry["flash_scale"] = flash_scale
 		_active_tween.tween_property(
@@ -1482,18 +1615,19 @@ func _compute_gravity_moves_for_column(x: int) -> Array:
 	for y in range(grid_height):
 		var pos := Vector2i(x, y)
 		var gem_type := _get_gem(pos)
-		if _is_match_gem(gem_type):
-			var entry := {
-				"from_y": y,
-				"type": gem_type,
-				"special": _get_special(pos),
-			}
-			if mushrooms_enabled:
-				entry["mushroom"] = _get_mushroom_variant(pos)
-				entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
-			if brambles_enabled:
-				entry["bramble"] = _get_bramble_variant(pos)
-			gems.append(entry)
+		if not _cell_participates_in_gravity(pos, gem_type):
+			continue
+		var entry := {
+			"from_y": y,
+			"type": gem_type,
+			"special": _get_special(pos),
+		}
+		if mushrooms_enabled:
+			entry["mushroom"] = _get_mushroom_variant(pos)
+			entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
+		if brambles_enabled:
+			entry["bramble"] = _get_bramble_variant(pos)
+		gems.append(entry)
 	var slots: Array[int] = []
 	for y in range(grid_height - 1, -1, -1):
 		if _get_gem(Vector2i(x, y)) != LAVA_GEM:
@@ -1597,9 +1731,10 @@ func _animate_gravity_moves(moves: Array, generation: int) -> void:
 		var gem := _gem_at(Vector2i(x, from_y))
 		if gem == null:
 			continue
-		_set_gem_visual_type(gem, move.type)
+		_apply_cell_visual(gem, int(move.type), int(move.get("special", SPECIAL_NONE)))
 		gem.visible = true
 		gem.modulate = Color.WHITE
+		gem.rotation = 0.0
 		gem.position = _cell_center(Vector2i(x, from_y))
 		var target := _cell_center(Vector2i(x, to_y))
 		var distance := absi(to_y - from_y)
@@ -1704,18 +1839,19 @@ func _apply_gravity_column(x: int) -> void:
 	for y in range(grid_height):
 		var pos := Vector2i(x, y)
 		var gem_type := _get_gem(pos)
-		if _is_match_gem(gem_type):
-			var entry := {
-				"from_y": y,
-				"type": gem_type,
-				"special": _get_special(pos),
-			}
-			if mushrooms_enabled:
-				entry["mushroom"] = _get_mushroom_variant(pos)
-				entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
-			if brambles_enabled:
-				entry["bramble"] = _get_bramble_variant(pos)
-			gems.append(entry)
+		if not _cell_participates_in_gravity(pos, gem_type):
+			continue
+		var entry := {
+			"from_y": y,
+			"type": gem_type,
+			"special": _get_special(pos),
+		}
+		if mushrooms_enabled:
+			entry["mushroom"] = _get_mushroom_variant(pos)
+			entry["mushroom_idle"] = _get_mushroom_idle_turns(pos)
+		if brambles_enabled:
+			entry["bramble"] = _get_bramble_variant(pos)
+		gems.append(entry)
 	for entry in gems:
 		var from_pos := Vector2i(x, entry.from_y)
 		_set_gem(from_pos, EMPTY)
@@ -1745,6 +1881,12 @@ func _apply_gravity_column(x: int) -> void:
 			_bramble_variants[dest_pos.y][dest_pos.x] = gem_entry.get("bramble", BRAMBLE_VARIANT_NONE)
 
 
+func _cell_participates_in_gravity(pos: Vector2i, gem_type: int) -> bool:
+	if _is_special_bomb(_get_special(pos)):
+		return true
+	return _is_match_gem(gem_type)
+
+
 func _find_matches() -> Array[Vector2i]:
 	# Union of every horizontal and vertical run of 3+ (includes L and T shapes).
 	var matched: Dictionary = {}
@@ -1759,16 +1901,64 @@ func _find_matches() -> Array[Vector2i]:
 
 
 func _has_matches_in_playable_range() -> bool:
-	for pos in _find_matches():
-		if _column_in_playable_range(pos.x):
-			return true
-	return false
+	return _has_matches_in_playable_window()
 
 
 func _board_has_matches_for_shuffle() -> bool:
+	## Shuffle only cares about matches the player can interact with.
+	return _has_matches_in_playable_window()
+
+
+## Fast match probe: scan the playable column window (plus a small pad), not the full endless board.
+func _has_matches_in_playable_window() -> bool:
+	if not _is_grid_valid():
+		return false
+	var lo := 0
+	var hi := grid_width - 1
 	if _playable_range_active():
-		return _has_matches_in_playable_range()
-	return not _find_matches().is_empty()
+		lo = _playable_col_min
+		hi = _playable_col_max
+	return _has_matches_intersecting_columns(lo, hi)
+
+
+func _has_matches_intersecting_columns(lo: int, hi: int) -> bool:
+	if lo > hi or grid_width <= 0 or grid_height <= 0:
+		return false
+	lo = clampi(lo, 0, grid_width - 1)
+	hi = clampi(hi, 0, grid_width - 1)
+	var scan_lo := maxi(0, lo - PLAYABLE_MATCH_SCAN_PAD)
+	var scan_hi := mini(grid_width - 1, hi + PLAYABLE_MATCH_SCAN_PAD)
+	## Horizontal runs: pad the scan, but only count runs that touch [lo, hi].
+	for y in range(grid_height):
+		var x := scan_lo
+		while x <= scan_hi:
+			var run_type := _gem_type_for_matching(Vector2i(x, y))
+			if not _is_matching_run_type(run_type):
+				x += 1
+				continue
+			var start := x
+			x += 1
+			while x <= scan_hi and _gem_type_for_matching(Vector2i(x, y)) == run_type:
+				x += 1
+			if x - start >= 3:
+				for rx in range(start, x):
+					if rx >= lo and rx <= hi:
+						return true
+	## Vertical runs: only columns inside the playable span can count.
+	for x in range(lo, hi + 1):
+		var y := 0
+		while y < grid_height:
+			var run_type := _gem_type_for_matching(Vector2i(x, y))
+			if not _is_matching_run_type(run_type):
+				y += 1
+				continue
+			var start := y
+			y += 1
+			while y < grid_height and _gem_type_for_matching(Vector2i(x, y)) == run_type:
+				y += 1
+			if y - start >= 3:
+				return true
+	return false
 
 
 func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
@@ -1802,55 +1992,37 @@ func _mark_line_runs(matched: Dictionary, horizontal: bool) -> void:
 					run_type = curr_type
 
 
-## Match-4 specials: horizontal run → red (column clear), vertical → green (row clear).
-func _plan_special_spawns_from_matches(matches: Array[Vector2i]) -> Array[Dictionary]:
+func _matches_include_special_shape(matches: Array[Vector2i]) -> bool:
+	if matches.is_empty():
+		return false
 	var matched: Dictionary = {}
 	for pos in matches:
 		matched[pos] = true
-	var runs := _collect_line_runs(4)
-	var claimed: Dictionary = {}
-	var spawns: Array[Dictionary] = []
-	# Prefer runs that include the swapped-to cell, then longer runs, then horizontal first.
-	runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_cells: Array = a.get("cells", [])
-		var b_cells: Array = b.get("cells", [])
-		var a_pref := 1 if a_cells.has(_last_swap_to) else 0
-		var b_pref := 1 if b_cells.has(_last_swap_to) else 0
-		if a_pref != b_pref:
-			return a_pref > b_pref
-		if int(a.get("length", 0)) != int(b.get("length", 0)):
-			return int(a.get("length", 0)) > int(b.get("length", 0))
-		return bool(a.get("horizontal", false)) and not bool(b.get("horizontal", false))
-	)
-	for run in runs:
-		var cells: Array = run.get("cells", [])
-		if cells.is_empty():
-			continue
-		var free := true
-		for cell in cells:
-			if claimed.has(cell) or not matched.has(cell):
-				free = false
-				break
-		if not free:
-			continue
-		var spawn_pos: Vector2i = _pick_special_spawn_cell(cells)
-		if not matched.has(spawn_pos):
-			continue
-		for cell in cells:
-			claimed[cell] = true
-		spawns.append({
-			"pos": spawn_pos,
-			"gem_type": int(run.get("gem_type", EMPTY)),
-			"special": SPECIAL_RED if bool(run.get("horizontal", false)) else SPECIAL_GREEN,
-		})
-	return spawns
+	for run in _collect_line_runs(4):
+		for cell in run.get("cells", []):
+			if matched.has(cell):
+				return true
+	# T / L / cross: a matched cell that sits in both a horizontal and vertical 3+ run.
+	for pos in matches:
+		if _axis_run_length(pos, Vector2i(1, 0)) >= 3 and _axis_run_length(pos, Vector2i(0, 1)) >= 3:
+			return true
+	return false
 
 
-func _pick_special_spawn_cell(cells: Array) -> Vector2i:
-	for cell in cells:
-		if cell == _last_swap_to:
-			return cell as Vector2i
-	return cells[int(cells.size() / 2)] as Vector2i
+func _axis_run_length(pos: Vector2i, axis: Vector2i) -> int:
+	var gem_type := _gem_type_for_matching(pos)
+	if not _is_match_gem(_get_gem(pos)):
+		return 0
+	var count := 1
+	var cursor := pos + axis
+	while _is_in_bounds(cursor) and _gem_type_for_matching(cursor) == gem_type:
+		count += 1
+		cursor += axis
+	cursor = pos - axis
+	while _is_in_bounds(cursor) and _gem_type_for_matching(cursor) == gem_type:
+		count += 1
+		cursor -= axis
+	return count
 
 
 func _collect_line_runs(min_length: int) -> Array[Dictionary]:
@@ -1863,10 +2035,10 @@ func _collect_line_runs(min_length: int) -> Array[Dictionary]:
 		var run_type := _gem_type_for_matching(Vector2i(0, y))
 		for x in range(1, grid_width + 1):
 			var curr_type := _gem_type_for_matching(Vector2i(x, y)) if x < grid_width else EMPTY - 1
-			if x < grid_width and curr_type == run_type and _is_match_gem(run_type):
+			if x < grid_width and curr_type == run_type and _is_matching_run_type(run_type):
 				continue
 			var length := x - run_start
-			if length >= min_length and _is_match_gem(run_type):
+			if length >= min_length and _is_matching_run_type(run_type):
 				var cells: Array[Vector2i] = []
 				for rx in range(run_start, x):
 					cells.append(Vector2i(rx, y))
@@ -1885,10 +2057,10 @@ func _collect_line_runs(min_length: int) -> Array[Dictionary]:
 		var run_type := _gem_type_for_matching(Vector2i(x, 0))
 		for y in range(1, grid_height + 1):
 			var curr_type := _gem_type_for_matching(Vector2i(x, y)) if y < grid_height else EMPTY - 1
-			if y < grid_height and curr_type == run_type and _is_match_gem(run_type):
+			if y < grid_height and curr_type == run_type and _is_matching_run_type(run_type):
 				continue
 			var length := y - run_start
-			if length >= min_length and _is_match_gem(run_type):
+			if length >= min_length and _is_matching_run_type(run_type):
 				var cells: Array[Vector2i] = []
 				for ry in range(run_start, y):
 					cells.append(Vector2i(x, ry))
@@ -1904,51 +2076,251 @@ func _collect_line_runs(min_length: int) -> Array[Dictionary]:
 	return runs
 
 
-func _expand_matches_with_specials(matches: Array[Vector2i]) -> Array[Vector2i]:
+func _is_matching_run_type(gem_type: int) -> bool:
+	## Exclude bomb sentinel types (negative) and empty.
+	return gem_type >= 0 and _is_match_gem(gem_type)
+
+
+func _bomb_reward_count(combo: int, had_special_shape: bool) -> int:
+	## 2x → 1 orb, 3x → 2 orbs, … Special 4+/T with no cascade still awards 1.
+	var count := maxi(0, combo - 1)
+	if had_special_shape:
+		count = maxi(count, 1)
+	return count
+
+
+func _roll_bomb_special() -> int:
+	return randi_range(SPECIAL_BOMB_MIN, SPECIAL_BOMB_MAX)
+
+
+func _plan_reward_bomb_spawns(
+	clear_cells: Array[Vector2i],
+	combo: int,
+	had_special_shape: bool,
+	already_spawned: int
+) -> Array[Dictionary]:
+	var need := _bomb_reward_count(combo, had_special_shape) - already_spawned
+	if need <= 0 or clear_cells.is_empty():
+		return []
+	var candidates: Array[Vector2i] = clear_cells.duplicate()
+	for i in range(candidates.size() - 1, 0, -1):
+		var j := randi_range(0, i)
+		var tmp: Vector2i = candidates[i]
+		candidates[i] = candidates[j]
+		candidates[j] = tmp
+	# Prefer the swapped-to cell when it was part of this clear.
+	if candidates.has(_last_swap_to):
+		candidates.erase(_last_swap_to)
+		candidates.insert(0, _last_swap_to)
+	var spawns: Array[Dictionary] = []
+	for i in range(mini(need, candidates.size())):
+		spawns.append({
+			"pos": candidates[i],
+			"special": _roll_bomb_special(),
+		})
+	return spawns
+
+
+func _convert_cell_to_bomb(pos: Vector2i, special: int) -> void:
+	if not _is_in_bounds(pos) or not _is_special_bomb(special):
+		return
+	_set_gem(pos, SPIRIT_GEM_TYPE)
+	_set_special(pos, special)
+	if mushrooms_enabled:
+		_set_mushroom_variant(pos, MUSHROOM_VARIANT_NONE)
+	if brambles_enabled:
+		_set_bramble_variant(pos, BRAMBLE_VARIANT_NONE)
+
+
+func _animate_bomb_spawns(spawns: Array[Dictionary], generation: int) -> void:
+	if spawns.is_empty() or not _is_generation_current(generation):
+		return
+	## Brief beat after the clear pop so the new potion reads as a separate beat.
+	await _wait_if_current(generation, 0.08)
+	if not _is_generation_current(generation):
+		return
+	_match_clear_in_progress = true
+	var entries: Array[Dictionary] = []
+	for spawn in spawns:
+		var pos: Vector2i = spawn.pos
+		_convert_cell_to_bomb(pos, int(spawn.special))
+		var gem := _gem_at(pos)
+		if gem == null:
+			continue
+		_update_gem_visual(gem)
+		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
+		var rest_pos := _cell_center(pos)
+		var target_modulate := _gem_modulate_for_pos(pos)
+		gem.visible = true
+		gem.position = rest_pos
+		gem.rotation = -TAU
+		gem.scale = Vector2.ZERO
+		gem.modulate = target_modulate
+		gem.z_index = 0
+		entries.append({
+			"gem": gem,
+			"base_scale": base_scale,
+			"rest_pos": rest_pos,
+			"target_modulate": target_modulate,
+		})
+	if entries.is_empty():
+		_match_clear_in_progress = false
+		return
+	_kill_tween()
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	var duration := SPECIAL_SPAWN_DURATION
+	for entry in entries:
+		var gem: Sprite2D = entry.gem
+		var base_scale: Vector2 = entry.base_scale
+		_active_tween.tween_property(gem, "rotation", 0.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "scale", base_scale, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await _active_tween.finished
+	_active_tween = null
+	if not _is_generation_current(generation):
+		_match_clear_in_progress = false
+		return
+	for entry in entries:
+		var gem: Sprite2D = entry.gem
+		if gem != null and is_instance_valid(gem):
+			gem.rotation = 0.0
+			gem.position = entry.rest_pos
+			gem.scale = entry.base_scale
+			gem.modulate = entry.target_modulate
+	_match_clear_in_progress = false
+
+
+func _is_special_bomb(special: int) -> bool:
+	return special >= SPECIAL_BOMB_MIN and special <= SPECIAL_BOMB_MAX
+
+
+func _activate_bomb_tap(origin: Vector2i) -> void:
+	if is_busy() or not is_board_ready():
+		return
+	if not _is_special_bomb(_get_special(origin)):
+		return
+	var generation := _board_generation
+	_set_busy(true)
+	move_committed.emit()
+	await _detonate_bombs([origin], generation)
+	if not _is_generation_current(generation):
+		return
+	await _animate_gravity_and_refill(generation)
+	if not _is_generation_current(generation):
+		return
+	await _resolve_board(generation)
+	if not _is_generation_current(generation):
+		return
+	_set_busy(false)
+	if lava_refill_enabled and has_drain_path():
+		await get_tree().process_frame
+		if _is_generation_current(generation):
+			drain_path_opened.emit()
+
+
+func _detonate_bombs(origins: Array[Vector2i], generation: int) -> void:
 	var clear_set: Dictionary = {}
-	var queue: Array[Vector2i] = []
-	for pos in matches:
-		if not clear_set.has(pos):
-			clear_set[pos] = true
-			queue.append(pos)
+	var bomb_queue: Array[Vector2i] = []
+	var queued: Dictionary = {}
+	for origin in origins:
+		if not queued.has(origin):
+			queued[origin] = true
+			bomb_queue.append(origin)
 	var i := 0
-	while i < queue.size():
-		var pos: Vector2i = queue[i]
+	while i < bomb_queue.size():
+		var pos: Vector2i = bomb_queue[i]
 		i += 1
 		var special := _get_special(pos)
-		if special == SPECIAL_RED:
-			for y in range(grid_height):
-				var p := Vector2i(pos.x, y)
-				if not _is_match_gem(_get_gem(p)):
-					continue
-				if clear_set.has(p):
-					continue
-				clear_set[p] = true
-				queue.append(p)
-		elif special == SPECIAL_GREEN:
-			for x in _row_clear_column_indices():
-				var p := Vector2i(x, pos.y)
-				if not _is_match_gem(_get_gem(p)):
-					continue
-				if clear_set.has(p):
-					continue
-				clear_set[p] = true
-				queue.append(p)
-	var result: Array[Vector2i] = []
+		if not _is_special_bomb(special):
+			continue
+		for cell in _bomb_clear_cells(pos, special):
+			clear_set[cell] = true
+			if cell != pos and _is_special_bomb(_get_special(cell)) and not queued.has(cell):
+				queued[cell] = true
+				bomb_queue.append(cell)
+	var clear_cells: Array[Vector2i] = []
 	for key in clear_set.keys():
-		result.append(key)
-	return result
+		clear_cells.append(key)
+	if clear_cells.is_empty():
+		return
+	var bramble_cells: Array[Vector2i] = []
+	var mushroom_cells: Array[Vector2i] = []
+	var gem_cells: Array[Vector2i] = []
+	for pos in clear_cells:
+		if _has_mushroom(pos):
+			mushroom_cells.append(pos)
+		if _has_bramble(pos):
+			bramble_cells.append(pos)
+		elif _get_gem(pos) != EMPTY and _get_gem(pos) != LAVA_GEM:
+			gem_cells.append(pos)
+	if not bramble_cells.is_empty():
+		await _animate_bramble_clear(bramble_cells, generation)
+		if not _is_generation_current(generation):
+			return
+	if not mushroom_cells.is_empty():
+		await _animate_mushroom_clear(mushroom_cells, generation)
+		if not _is_generation_current(generation):
+			return
+	await _play_match_anticipation(clear_cells, generation)
+	if not _is_generation_current(generation):
+		return
+	var cleared := 0
+	for pos in gem_cells:
+		if _get_gem(pos) != EMPTY and _get_gem(pos) != LAVA_GEM:
+			_set_gem(pos, EMPTY)
+			_set_special(pos, SPECIAL_NONE)
+			cleared += 1
+	await _animate_match_clear(gem_cells, generation)
+	if not _is_generation_current(generation):
+		return
+	_refresh_all_gems()
+	if _juice and cleared > 0:
+		var points := cleared * 10
+		var score_center := _juice.match_cluster_center(gem_cells, Callable(self, "_cell_center"))
+		_juice.show_score_popup(points, score_center)
+	if cleared > 0:
+		match_resolved.emit(cleared, 1)
 
 
-func _row_clear_column_indices() -> Array[int]:
-	var cols: Array[int] = []
-	if _playable_range_active():
-		for x in range(_playable_col_min, _playable_col_max + 1):
-			cols.append(x)
-	else:
-		for x in range(grid_width):
-			cols.append(x)
-	return cols
+func _bomb_clear_cells(origin: Vector2i, special: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	var offsets: Array[Vector2i] = [Vector2i.ZERO]
+	match special:
+		SPECIAL_BOMB_RING:
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx == 0 and dy == 0:
+						continue
+					offsets.append(Vector2i(dx, dy))
+		SPECIAL_BOMB_RIGHT:
+			for step in range(1, 6):
+				offsets.append(Vector2i(step, 0))
+		SPECIAL_BOMB_COLUMN:
+			for step in range(-2, 3):
+				if step == 0:
+					continue
+				offsets.append(Vector2i(0, step))
+		SPECIAL_BOMB_PLUS:
+			for step in range(1, 3):
+				offsets.append(Vector2i(step, 0))
+				offsets.append(Vector2i(-step, 0))
+				offsets.append(Vector2i(0, step))
+				offsets.append(Vector2i(0, -step))
+		SPECIAL_BOMB_X:
+			for step in range(1, 3):
+				offsets.append(Vector2i(step, step))
+				offsets.append(Vector2i(step, -step))
+				offsets.append(Vector2i(-step, step))
+				offsets.append(Vector2i(-step, -step))
+	for offset in offsets:
+		var p: Vector2i = origin + offset
+		if not _is_in_bounds(p) or seen.has(p):
+			continue
+		if _playable_range_active() and not _column_in_playable_range(p.x):
+			continue
+		seen[p] = true
+		cells.append(p)
+	return cells
 
 
 func _get_special(pos: Vector2i) -> int:
@@ -1975,14 +2347,9 @@ func _clear_all_specials() -> void:
 			_special_flags[y][x] = SPECIAL_NONE
 
 
-func _gem_modulate_for_pos(pos: Vector2i) -> Color:
-	match _get_special(pos):
-		SPECIAL_RED:
-			return SPECIAL_RED_TINT
-		SPECIAL_GREEN:
-			return SPECIAL_GREEN_TINT
-		_:
-			return Color.WHITE
+func _gem_modulate_for_pos(_pos: Vector2i) -> Color:
+	## Potions use their own art colors; runes stay untinted.
+	return Color.WHITE
 
 
 func _would_create_match(x: int, y: int, gem_type: int, row: Array[int] = []) -> bool:
@@ -2003,14 +2370,22 @@ func _would_create_match(x: int, y: int, gem_type: int, row: Array[int] = []) ->
 func _has_possible_moves() -> bool:
 	if not _is_grid_valid():
 		return false
+	## Tapping a bomb counts as a move.
 	for y in range(grid_height):
 		for x in range(grid_width):
 			if not _column_in_playable_range(x):
 				continue
 			var pos := Vector2i(x, y)
-			if not _is_match_gem(_get_gem(pos)):
-				continue
 			if _has_bramble(pos):
+				continue
+			if _is_special_bomb(_get_special(pos)):
+				return true
+	for y in range(grid_height):
+		for x in range(grid_width):
+			if not _column_in_playable_range(x):
+				continue
+			var pos := Vector2i(x, y)
+			if not _cell_can_swap(pos):
 				continue
 			for offset in [Vector2i(1, 0), Vector2i(0, 1)]:
 				var neighbor: Vector2i = pos + offset
@@ -2018,32 +2393,67 @@ func _has_possible_moves() -> bool:
 					continue
 				if not _swap_in_playable_range(pos, neighbor):
 					continue
-				if not _is_match_gem(_get_gem(neighbor)):
-					continue
-				if _has_bramble(neighbor):
+				if not _cell_can_swap(neighbor):
 					continue
 				if _swap_would_create_match(pos, neighbor):
 					return true
 	return false
 
 
+func _cell_can_swap(pos: Vector2i) -> bool:
+	if _has_bramble(pos):
+		return false
+	if _is_special_bomb(_get_special(pos)):
+		return true
+	return _is_match_gem(_get_gem(pos))
+
+
 func _swap_would_create_match(a: Vector2i, b: Vector2i) -> bool:
 	_swap_gems(a, b)
-	var creates_match := _match_counts_as_playable_move()
+	_swap_special_flags(a, b)
+	## Local check: a swap can only create matches that include a and/or b.
+	var creates_match := _cells_form_playable_match(a, b)
 	_swap_gems(a, b)
+	_swap_special_flags(a, b)
 	return creates_match
 
 
-func _match_counts_as_playable_move() -> bool:
-	var matches := _find_matches()
-	if matches.is_empty():
+func _cells_form_playable_match(a: Vector2i, b: Vector2i) -> bool:
+	if _axis_run_is_playable_match(a, Vector2i(1, 0)) or _axis_run_is_playable_match(a, Vector2i(0, 1)):
+		return true
+	if b != a and (
+		_axis_run_is_playable_match(b, Vector2i(1, 0)) or _axis_run_is_playable_match(b, Vector2i(0, 1))
+	):
+		return true
+	return false
+
+
+## True when pos sits in a 3+ run whose every cell is inside the playable column window
+## (matches the old full-board rule used by _match_counts_as_playable_move).
+func _axis_run_is_playable_match(pos: Vector2i, axis: Vector2i) -> bool:
+	if _axis_run_length(pos, axis) < 3:
 		return false
 	if not _playable_range_active():
 		return true
-	for pos in matches:
-		if not _column_in_playable_range(pos.x):
+	if not _column_in_playable_range(pos.x):
+		return false
+	var gem_type := _gem_type_for_matching(pos)
+	var cursor := pos + axis
+	while _is_in_bounds(cursor) and _gem_type_for_matching(cursor) == gem_type:
+		if not _column_in_playable_range(cursor.x):
 			return false
+		cursor += axis
+	cursor = pos - axis
+	while _is_in_bounds(cursor) and _gem_type_for_matching(cursor) == gem_type:
+		if not _column_in_playable_range(cursor.x):
+			return false
+		cursor -= axis
 	return true
+
+
+func _match_counts_as_playable_move() -> bool:
+	## Legacy helper: prefer _cells_form_playable_match after a known swap.
+	return _has_matches_in_playable_window()
 
 
 func _collect_gem_types() -> Array[int]:
@@ -2076,7 +2486,7 @@ func _apply_gem_types(types: Array[int]) -> void:
 func _force_playable_start() -> bool:
 	for _attempt in range(MAX_BOARD_BUILD_ATTEMPTS):
 		_fill_grid_without_matches()
-		if not _find_matches().is_empty():
+		if _board_has_matches_for_shuffle():
 			continue
 		if _has_possible_moves():
 			return true
@@ -2084,7 +2494,7 @@ func _force_playable_start() -> bool:
 		pairs.shuffle()
 		for entry in pairs:
 			if _try_create_swap_move(entry[0], entry[1], entry[2]):
-				if _find_matches().is_empty() and _has_possible_moves():
+				if not _board_has_matches_for_shuffle() and _has_possible_moves():
 					return true
 	return _shuffle_until_playable()
 
@@ -2135,10 +2545,10 @@ func _try_create_swap_move(a: Vector2i, b: Vector2i, offset: Vector2i) -> bool:
 	_set_gem(before, match_type)
 	_set_gem(a, other_type)
 	_set_gem(b, match_type)
-	if not _find_matches().is_empty():
+	if _board_has_matches_for_shuffle():
 		return false
 	_swap_gems(a, b)
-	var creates_match := _match_counts_as_playable_move()
+	var creates_match := _cells_form_playable_match(a, b)
 	_swap_gems(a, b)
 	return creates_match and _has_possible_moves()
 
@@ -2154,6 +2564,24 @@ func _shuffle_until_playable() -> bool:
 		if not _board_has_matches_for_shuffle() and _has_possible_moves():
 			_refresh_all_gems()
 			return true
+	return false
+
+
+## Same as _shuffle_until_playable, but yields frames so hide/mid tweens keep running.
+func _shuffle_until_playable_async(generation: int) -> bool:
+	var types := _collect_gem_types()
+	if types.is_empty():
+		return false
+	for attempt in range(MAX_SHUFFLE_ATTEMPTS):
+		if not _is_generation_current(generation):
+			return false
+		types.shuffle()
+		_apply_gem_types(types)
+		_clear_all_specials()
+		if not _board_has_matches_for_shuffle() and _has_possible_moves():
+			return true
+		## Spread heavy move-checks across frames so the spin-out never freezes.
+		await get_tree().process_frame
 	return false
 
 
@@ -2269,23 +2697,32 @@ func _animate_board_shuffle(generation: int) -> void:
 	if not _is_generation_current(generation):
 		_end_board_shuffle()
 		return
-	await _animate_shuffle_hide_spin_drop(generation)
+	## Start hide tween, then compute the new layout while it (and later a mid hold) runs.
+	_start_shuffle_hide_tween()
+	var mid_started_msec := Time.get_ticks_msec()
+	await _shuffle_until_playable_async(generation)
 	if not _is_generation_current(generation):
 		_end_board_shuffle()
 		return
-	if not _shuffle_until_playable():
-		pass
+	if _active_tween != null and is_instance_valid(_active_tween) and _active_tween.is_running():
+		await _active_tween.finished
+	_active_tween = null
+	var mid_elapsed := (Time.get_ticks_msec() - mid_started_msec) / 1000.0
+	var mid_remaining := SHUFFLE_MID_MIN_DURATION - mid_elapsed
+	if mid_remaining > 0.0:
+		await _wait_if_current(generation, mid_remaining)
+	if not _is_generation_current(generation):
+		_end_board_shuffle()
+		return
 	_refresh_all_gems()
 	_reset_gem_positions()
-	if not _is_generation_current(generation):
-		_end_board_shuffle()
-		return
+	_prepare_shuffle_reveal_gems()
 	if lava_refill_enabled:
 		await _settle_all_lava_internal(generation)
 		if not _is_generation_current(generation):
 			_end_board_shuffle()
 			return
-	_prepare_shuffle_reveal_gems()
+		_prepare_shuffle_reveal_gems()
 	await _animate_shuffle_reveal_spin_drop(generation)
 	_end_board_shuffle()
 
@@ -2300,7 +2737,7 @@ func _end_board_shuffle() -> void:
 func _animate_shuffle_announcement(generation: int) -> void:
 	_ensure_shuffle_label()
 	_set_shuffle_label_visible(true)
-	await _wait_if_current(generation, 0.22)
+	await _wait_if_current(generation, SHUFFLE_ANNOUNCE_DURATION)
 
 
 func _ensure_shuffle_label() -> void:
@@ -3103,7 +3540,7 @@ func column_has_match_gems(x: int) -> bool:
 func _refresh_cell_visual(pos: Vector2i) -> void:
 	var gem := _gem_at(pos)
 	if gem:
-		_set_gem_visual_type(gem, _get_gem(pos))
+		_update_gem_visual(gem)
 
 
 func _is_in_bounds(pos: Vector2i) -> bool:
@@ -3152,15 +3589,60 @@ func _update_gem_visual(gem: Sprite2D) -> void:
 	var pos: Vector2i = gem.get_meta("grid_pos")
 	if not _is_in_bounds(pos):
 		return
-	var gem_type := _get_gem(pos)
+	_apply_cell_visual(gem, _get_gem(pos), _get_special(pos))
+
+
+func _apply_cell_visual(gem: Sprite2D, gem_type: int, special: int = SPECIAL_NONE) -> void:
+	## Prefer potion art whenever a special is set — never show the spirit rune stand-in.
+	if _is_special_bomb(special):
+		_apply_potion_texture(gem, special)
+		gem.visible = true
+		gem.modulate = Color.WHITE
+		return
 	_set_gem_visual_type(gem, gem_type)
+
+
+func _apply_potion_texture(gem: Sprite2D, special: int) -> void:
+	var gem_size: float = float(gem.get_meta("gem_size", _gem_draw_size()))
+	gem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	gem.set_meta("gem_type", SPIRIT_GEM_TYPE)
+	gem.set_meta("potion_special", special)
+	var texture: Texture2D = _potion_textures.get(special) as Texture2D
+	if texture == null:
+		gem.texture = null
+		return
+	gem.texture = texture
+	var tex_size := texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		gem.offset = Vector2.ZERO
+		return
+	var used := _texture_used_rect(texture)
+	## Fit to the opaque bottle, then shift so that art center sits on the cell center
+	## (cancels uneven transparent padding in the PNG).
+	var art_span := maxf(used.size.x, used.size.y)
+	var art_fill := clampf(art_span / maxf(tex_size.x, tex_size.y), 0.5, 1.0)
+	var fit := gem_size / (maxf(tex_size.x, tex_size.y) * art_fill) * GEM_DRAW_SCALE
+	gem.scale = Vector2(fit, fit)
+	gem.set_meta("base_scale", gem.scale)
+	var tex_center := tex_size * 0.5
+	var art_center := Vector2(used.position) + Vector2(used.size) * 0.5
+	gem.offset = tex_center - art_center
 
 
 func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 	var gem_size: float = gem.get_meta("gem_size")
 	var pos: Vector2i = gem.get_meta("grid_pos")
+	## Safety: if this cell is a potion, never fall through to spirit-rune art.
+	if _is_in_bounds(pos) and _is_special_bomb(_get_special(pos)):
+		_apply_potion_texture(gem, _get_special(pos))
+		gem.visible = true
+		gem.modulate = Color.WHITE
+		return
 	gem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	gem.set_meta("gem_type", gem_type)
+	if gem.has_meta("potion_special"):
+		gem.remove_meta("potion_special")
+	gem.rotation = 0.0
 	if not _lava_settle_animating and _is_in_bounds(pos):
 		var micro_views: Array = _lava_micro_views[pos.y][pos.x]
 		var slots: Array = _lava_micro[pos.y][pos.x]
@@ -3178,12 +3660,15 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 	if gem_type == EMPTY:
 		gem.visible = false
 		gem.texture = null
+		gem.offset = Vector2.ZERO
 	elif gem_type == LAVA_GEM:
 		gem.visible = false
 		gem.texture = null
+		gem.offset = Vector2.ZERO
 	elif _gem_textures.is_empty():
 		gem.visible = false
 		gem.texture = null
+		gem.offset = Vector2.ZERO
 	else:
 		_apply_gem_texture(gem, gem_type, false)
 		gem.visible = true
@@ -3198,6 +3683,9 @@ func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
 		return
 	var texture := textures[gem_type % textures.size()]
 	gem.texture = texture
+	gem.offset = Vector2.ZERO
+	if gem.has_meta("potion_special"):
+		gem.remove_meta("potion_special")
 	var tex_size := texture.get_size()
 	if tex_size.x > 0.0 and tex_size.y > 0.0:
 		var art_fill := maxf(_gem_art_fill_ratio, 0.5)
@@ -3278,6 +3766,10 @@ func _has_bramble(pos: Vector2i) -> bool:
 
 
 func _gem_type_for_matching(pos: Vector2i) -> int:
+	## Bombs never form matches; each type gets a unique sentinel.
+	var special := _get_special(pos)
+	if _is_special_bomb(special):
+		return EMPTY - 100 - special
 	return _get_gem(pos)
 
 
@@ -3865,20 +4357,32 @@ func _visible_shuffle_gems() -> Array[Sprite2D]:
 
 
 func _prepare_shuffle_reveal_gems() -> void:
-	for gem in _visible_shuffle_gems():
-		gem.rotation = 0.0
-		if gem.has_meta("base_scale"):
-			gem.scale = gem.get_meta("base_scale")
+	for gem in _gem_views:
+		if gem == null or not is_instance_valid(gem) or not gem.visible:
+			continue
+		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
+		gem.rotation = -PI * 0.5
+		gem.scale = base_scale * 0.35
+		gem.modulate = Color(gem.modulate.r, gem.modulate.g, gem.modulate.b, 0.0)
+
+
+func _start_shuffle_hide_tween() -> void:
+	_kill_tween()
+	var gems := _visible_shuffle_gems()
+	if gems.is_empty():
+		return
+	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
+	for gem in gems:
+		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
+		_active_tween.tween_property(gem, "rotation", PI * 0.85, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_active_tween.tween_property(gem, "scale", base_scale * 0.3, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_active_tween.tween_property(gem, "modulate:a", 0.0, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 
 
 func _animate_shuffle_hide_spin_drop(generation: int) -> void:
-	_kill_tween()
-	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for gem in _visible_shuffle_gems():
-		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
-		_active_tween.tween_property(gem, "rotation", PI * 0.75, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		_active_tween.tween_property(gem, "scale", base_scale * 0.35, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		_active_tween.tween_property(gem, "modulate:a", 0.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_start_shuffle_hide_tween()
+	if _active_tween == null:
+		return
 	await _active_tween.finished
 	_active_tween = null
 
@@ -3887,17 +4391,26 @@ func _animate_shuffle_reveal_spin_drop(generation: int) -> void:
 	if not _is_generation_current(generation):
 		return
 	_kill_tween()
+	var gems := _visible_shuffle_gems()
+	if gems.is_empty():
+		return
 	_active_tween = create_tween().bind_node(_gem_layer).set_parallel(true)
-	for gem in _visible_shuffle_gems():
+	for gem in gems:
 		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
-		gem.rotation = -PI * 0.5
-		gem.scale = base_scale * 0.35
+		gem.rotation = -PI * 0.65
+		gem.scale = base_scale * 0.3
 		gem.modulate.a = 0.0
-		_active_tween.tween_property(gem, "rotation", 0.0, SHUFFLE_FADE_DURATION * 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_active_tween.tween_property(gem, "scale", base_scale, SHUFFLE_FADE_DURATION * 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_active_tween.tween_property(gem, "modulate:a", 1.0, SHUFFLE_FADE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "rotation", 0.0, SHUFFLE_REVEAL_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "scale", base_scale, SHUFFLE_REVEAL_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_active_tween.tween_property(gem, "modulate:a", 1.0, SHUFFLE_REVEAL_DURATION * 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	_active_tween = null
+	for gem in gems:
+		if gem != null and is_instance_valid(gem):
+			gem.rotation = 0.0
+			if gem.has_meta("base_scale"):
+				gem.scale = gem.get_meta("base_scale")
+			gem.modulate.a = 1.0
 
 
 func _animate_mushroom_transform_spiral_morph(cells: Array[Vector2i], generation: int) -> void:

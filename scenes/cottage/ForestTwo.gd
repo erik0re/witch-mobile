@@ -21,15 +21,33 @@ extends Node2D
 ## Pet keeper stand + pet field spawn (away from the return zone).
 @export var pet_seller_tile: Vector2i = Vector2i(8, 10)
 @export var pet_spawn_tile: Vector2i = Vector2i(11, 12)
+## Extra talkable villager elsewhere in the field.
+@export var forest_npc_tile: Vector2i = Vector2i(15, 7)
 @export var interact_radius_px: float = 40.0
 
 const TILE_SIZE := 16
 const FOREST_HOME_HUB := "res://scenes/cottage/CottageHub.tscn"
+const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
+const FOREST_NPC_SCRIPT := preload("res://scenes/cottage/ForestNpc.gd")
+const COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
+const TEX_NPC_IDLE: Array[Texture2D] = [
+	preload("res://assets/cottage/npc/idle_1.png"),
+	preload("res://assets/cottage/npc/idle_2.png"),
+	preload("res://assets/cottage/npc/idle_3.png"),
+	preload("res://assets/cottage/npc/idle_4.png"),
+]
+const TEX_VILLAGER_1: Texture2D = preload("res://assets/cottage/npc_villagers/villager_1.png")
+const TEX_VILLAGER_2: Texture2D = preload("res://assets/cottage/npc_villagers/villager_2.png")
+const TEX_VILLAGER_3: Texture2D = preload("res://assets/cottage/npc_villagers/villager_3.png")
+const TEX_VILLAGER_4: Texture2D = preload("res://assets/cottage/npc_villagers/villager_4.png")
+const TEX_VILLAGER_5: Texture2D = preload("res://assets/cottage/npc_villagers/villager_5.png")
 
 var _transitioning := false
 var _was_in_return_zone := false
-var _pet_seller: PetSeller
-var _cottage_pet: CottagePet
+var _pet_seller: Node2D
+var _forest_npcs: Array[Node2D] = []
+var _cottage_pets: Array[Node2D] = []
+var _pet_root: Node2D
 
 
 func _ready() -> void:
@@ -146,40 +164,128 @@ func tile_to_world_center(tile: Vector2i) -> Vector2:
 
 
 func _setup_pet_system() -> void:
-	_pet_seller = PetSeller.new()
-	_pet_seller.name = "PetSeller"
-	add_child(_pet_seller)
-	_pet_seller.position = tile_to_world_center(pet_seller_tile)
+	var seller: Node2D = PET_SELLER_SCRIPT.new()
+	seller.name = "PetSeller"
+	add_child(seller)
+	seller.position = tile_to_world_center(pet_seller_tile)
+	_pet_seller = seller
 
-	_cottage_pet = CottagePet.new()
-	_cottage_pet.name = "CottagePet"
-	add_child(_cottage_pet)
+	_forest_npcs.clear()
+	_spawn_forest_npc("NPC", "Hi!", forest_npc_tile, TEX_NPC_IDLE)
+	## New villagers from untitled_artwork (10)–(14).
+	_spawn_forest_npc("Mira", "Hi!", Vector2i(4, 5), [TEX_VILLAGER_1])
+	_spawn_forest_npc("Lila", "Hi!", Vector2i(17, 11), [TEX_VILLAGER_2])
+	_spawn_forest_npc("Ren", "Hi!", Vector2i(6, 18), [TEX_VILLAGER_3])
+	_spawn_forest_npc("Nova", "Hi!", Vector2i(14, 16), [TEX_VILLAGER_4])
+	_spawn_forest_npc("Elara", "Hi!", Vector2i(10, 4), [TEX_VILLAGER_5])
+
+	var pet_root := Node2D.new()
+	pet_root.name = "CottagePets"
+	add_child(pet_root)
+	_pet_root = pet_root
 	refresh_pet_from_save()
 
 
+func _spawn_forest_npc(
+	npc_name: String,
+	line: String,
+	tile: Vector2i,
+	textures: Array,
+) -> void:
+	var npc: ForestNpc = FOREST_NPC_SCRIPT.new() as ForestNpc
+	npc.name = "NPC_%s" % npc_name
+	npc.speaker_name = npc_name
+	npc.talk_line = line
+	var idle: Array[Texture2D] = []
+	for tex in textures:
+		if tex is Texture2D:
+			idle.append(tex as Texture2D)
+	npc.idle_textures = idle
+	add_child(npc)
+	npc.position = tile_to_world_center(tile)
+	_forest_npcs.append(npc)
+
+
 func refresh_pet_from_save() -> void:
-	if _cottage_pet == null:
+	_clear_pet_nodes()
+	var owned := GameState.get_owned_pets()
+	if owned.is_empty() or _pet_root == null:
 		return
-	if GameState.has_pet() and PetCatalog.is_valid(GameState.pet_id):
-		_cottage_pet.setup(GameState.pet_id, tile_to_world_center(pet_spawn_tile))
-	else:
-		_cottage_pet.clear()
+	for i in owned.size():
+		var entry: Dictionary = owned[i]
+		var pet: CottagePet = COTTAGE_PET_SCRIPT.new() as CottagePet
+		pet.name = "CottagePet_%d" % i
+		_pet_root.add_child(pet)
+		var offset := Vector2(
+			float((i % 3) - 1) * float(TILE_SIZE) * 1.5,
+			float(i / 3) * float(TILE_SIZE) * 1.5
+		)
+		pet.setup(
+			str(entry.get("type", "")),
+			tile_to_world_center(pet_spawn_tile) + offset,
+			str(entry.get("name", "")),
+			str(entry.get("uid", ""))
+		)
+		_cottage_pets.append(pet)
 
 
-func adopt_pet(pet_id: String) -> void:
-	if not PetCatalog.is_valid(pet_id):
-		return
-	GameState.set_pet_id(pet_id)
-	if _cottage_pet:
-		_cottage_pet.setup(pet_id, tile_to_world_center(pet_spawn_tile))
+func _clear_pet_nodes() -> void:
+	for pet in _cottage_pets:
+		if is_instance_valid(pet):
+			pet.queue_free()
+	_cottage_pets.clear()
 
 
-func get_pet_seller() -> PetSeller:
+func adopt_pet(pet_type: String, pet_name: String) -> bool:
+	if not GameState.adopt_pet(pet_type, pet_name):
+		return false
+	refresh_pet_from_save()
+	return true
+
+
+func trade_pet(uid: String, pet_type: String, pet_name: String) -> bool:
+	if not GameState.trade_pet(uid, pet_type, pet_name):
+		return false
+	refresh_pet_from_save()
+	return true
+
+
+func get_pet_seller() -> Node2D:
 	return _pet_seller
 
 
-func get_cottage_pet() -> CottagePet:
-	return _cottage_pet
+func get_forest_npc() -> Node2D:
+	## Back-compat: first talkable villager.
+	if _forest_npcs.is_empty():
+		return null
+	return _forest_npcs[0]
+
+
+func get_nearest_forest_npc(player: Node2D) -> Node2D:
+	if player == null:
+		return null
+	var best: Node2D = null
+	var best_d := interact_radius_px
+	for npc in _forest_npcs:
+		if not is_instance_valid(npc):
+			continue
+		var d := player.position.distance_to(npc.position)
+		if d <= best_d:
+			best_d = d
+			best = npc
+	return best
+
+
+func get_cottage_pet() -> Node2D:
+	## Nearest visible pet, for simple interactions.
+	for pet in _cottage_pets:
+		if is_instance_valid(pet) and pet.visible:
+			return pet
+	return null
+
+
+func get_cottage_pets() -> Array[Node2D]:
+	return _cottage_pets.duplicate()
 
 
 func is_near_seller(player: Node2D) -> bool:
@@ -188,21 +294,42 @@ func is_near_seller(player: Node2D) -> bool:
 	return player.position.distance_to(_pet_seller.position) <= interact_radius_px
 
 
+func is_near_forest_npc(player: Node2D) -> bool:
+	return get_nearest_forest_npc(player) != null
+
+
 func is_near_pet(player: Node2D) -> bool:
-	if player == null or _cottage_pet == null or not _cottage_pet.visible:
-		return false
-	return player.position.distance_to(_cottage_pet.position) <= interact_radius_px
+	return get_nearest_pet(player) != null
+
+
+func get_nearest_pet(player: Node2D) -> Node2D:
+	if player == null:
+		return null
+	var best: Node2D = null
+	var best_d := interact_radius_px
+	for pet in _cottage_pets:
+		if not is_instance_valid(pet) or not pet.visible:
+			continue
+		var d := player.position.distance_to(pet.position)
+		if d <= best_d:
+			best_d = d
+			best = pet
+	return best
 
 
 func _ensure_tileset() -> void:
 	var tileset: TileSet = null
-	const BUILDER := preload("res://scripts/cottage/Artwork16TileSetBuilder.gd")
-	if ResourceLoader.exists(BUILDER.TILESET_PATH):
-		tileset = load(BUILDER.TILESET_PATH) as TileSet
+	if ResourceLoader.exists(Artwork16TileSetBuilder.TILESET_PATH):
+		tileset = load(Artwork16TileSetBuilder.TILESET_PATH) as TileSet
 	if tileset == null or tileset.get_source_count() == 0:
 		tileset = _find_layer_tileset()
-	if tileset == null or tileset.get_source_count() == 0 or not BUILDER.has_flower_animations(tileset):
-		tileset = BUILDER.build_and_save()
+	## Prefer the hand-authored tileset. Only generate as a last resort —
+	## rebuilding wipes y-sort origins and other hand-tuned tile data.
+	if tileset == null or tileset.get_source_count() == 0:
+		tileset = Artwork16TileSetBuilder.build_and_save()
+	else:
+		## Append interior / house prop atlases if missing (safe; no wipe).
+		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
 	_apply_tileset(tileset)
 
 

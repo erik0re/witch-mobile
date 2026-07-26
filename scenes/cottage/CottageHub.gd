@@ -6,7 +6,7 @@ extends Control
 @onready var _camera_button: Button = %CameraButton
 @onready var _profile_button: Button = %ProfileButton
 @onready var _profile_menu: PlayerProfileMenu = %PlayerProfileMenu
-@onready var _forest_clearing: Node2D = $ForestHome
+@onready var _forest_home: Node2D = $ForestHome
 
 var _player: Node2D = null
 
@@ -14,7 +14,7 @@ var _player: Node2D = null
 func _ready() -> void:
 	_refresh_player_labels()
 	_adventure_button.pressed.connect(func() -> void: SceneManager.go_to_world_map())
-	_player = _forest_clearing.get_node_or_null("Player")
+	_player = _forest_home.get_node_or_null("Player")
 	if _camera_button:
 		_camera_button.pressed.connect(_on_camera_button_pressed)
 	if _profile_button:
@@ -60,4 +60,4 @@ func _update_camera_button_label() -> void:
 func _layout_scene() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	_forest_clearing.fit_to_viewport()
+	_forest_home.fit_to_viewport()

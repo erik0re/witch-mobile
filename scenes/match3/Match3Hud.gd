@@ -66,7 +66,7 @@ func start_round(show_distance: bool = false, show_floor: bool = false) -> void:
 	_show_floor = show_floor
 	_running = true
 	if _skip_button != null:
-		_skip_button.visible = show_distance
+		_skip_button.visible = false
 	_update_stats_label()
 
 

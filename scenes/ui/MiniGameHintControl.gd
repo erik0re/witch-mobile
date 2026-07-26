@@ -40,7 +40,7 @@ func is_open() -> bool:
 
 
 func apply_palette(palette: MiniGameTheme.Palette) -> void:
-	_hint_panel.add_theme_stylebox_override("panel", _THEME.panel_style(palette))
+	_THEME.apply_menu_frame(_hint_panel)
 	_THEME.style_button(_hint_button, palette, palette.panel_border.lightened(0.08))
 	_hint_button.add_theme_font_size_override("font_size", 18)
 	_hint_label.add_theme_color_override("font_color", palette.subtitle)

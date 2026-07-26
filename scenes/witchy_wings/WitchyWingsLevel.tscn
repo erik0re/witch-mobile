@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3 uid="uid://witchywingslevel01"]
 
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsLevel.gd" id="1_script"]
-[ext_resource type="Script" path="res://scenes/broom_flight/BroomFlightParallax.gd" id="2_parallax"]
+[ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsParallax.gd" id="2_parallax"]
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsTerrain.gd" id="3_terrain"]
 [ext_resource type="PackedScene" uid="uid://witchywingsplayer01" path="res://scenes/witchy_wings/WitchyWingsPlayer.tscn" id="4_player"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]

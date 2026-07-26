@@ -6,10 +6,21 @@ signal appearance_saved
 const OPTION_ROW_SCENE := preload("res://scenes/ui/CharacterOptionRow.tscn")
 
 const STYLE_ROW_SPECS := [
-	{"key": "bangs", "title": "Bangs"},
+	{"key": "art_style", "title": "Art style"},
+	{"key": "bangs", "title": "Bangs", "legacy_only": true},
 	{"key": "hair", "title": "Hair"},
-	{"key": "top", "title": "Top"},
-	{"key": "bottoms", "title": "Bottoms"},
+	{"key": "top", "title": "Top", "legacy_only": true},
+	{"key": "bottoms", "title": "Bottoms", "legacy_only": true},
+]
+
+const V2_COLOR_PARTS := ["skin_color", "eye_color"]
+const LEGACY_COLOR_PARTS := [
+	"skin_color",
+	"hair_color",
+	"eye_color",
+	"shoes_color",
+	"top_color",
+	"bottoms_color",
 ]
 
 const DEFAULT_COLOR_PART := "skin_color"
@@ -62,6 +73,10 @@ func _build_style_rows() -> void:
 
 func _on_row_arrow(key: String, direction: int) -> void:
 	_draft.cycle(key, direction)
+	if key == "art_style":
+		_active_color_part = DEFAULT_COLOR_PART
+		_sync_style_ui()
+		CharacterPartCatalog.clear_texture_cache()
 	_refresh_row(key)
 	_refresh_preview()
 	_update_save_state()
@@ -80,11 +95,33 @@ func _on_color_selected(color_index: int) -> void:
 
 
 func _refresh_all() -> void:
+	_sync_style_ui()
 	_color_picker.set_active_part(_active_color_part)
 	_refresh_rows()
 	_refresh_color_picker()
 	_refresh_preview()
 	_update_save_state()
+
+
+func _sync_style_ui() -> void:
+	var legacy := not _draft.is_v2()
+	for spec in STYLE_ROW_SPECS:
+		var key: String = spec["key"]
+		var row: CharacterOptionRow = _rows.get(key)
+		if row == null:
+			continue
+		var legacy_only: bool = bool(spec.get("legacy_only", false))
+		row.visible = legacy or not legacy_only
+	var color_parts: Array = LEGACY_COLOR_PARTS if legacy else V2_COLOR_PARTS
+	_color_picker.set_visible_parts(color_parts)
+	var part_allowed := false
+	for part_key in color_parts:
+		if str(part_key) == _active_color_part:
+			part_allowed = true
+			break
+	if not part_allowed:
+		_active_color_part = DEFAULT_COLOR_PART
+		_color_picker.set_active_part(_active_color_part)
 
 
 func _refresh_preview() -> void:
@@ -101,7 +138,7 @@ func _refresh_row(key: String) -> void:
 	var row: CharacterOptionRow = _rows.get(key)
 	if row == null:
 		return
-	row.set_value_text(CharacterAppearance.option_label(key, _draft.get_index(key)))
+	row.set_value_text(CharacterAppearance.option_label(key, _draft.get_index(key), _draft))
 
 
 func _refresh_color_picker() -> void:

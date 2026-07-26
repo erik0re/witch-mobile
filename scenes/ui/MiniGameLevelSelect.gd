@@ -59,7 +59,7 @@ func _apply_theme() -> void:
 	_main_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_main_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var palette := _current_palette()
-	_main_panel.add_theme_stylebox_override("panel", _THEME_SCRIPT.panel_style(palette))
+	_THEME_SCRIPT.apply_menu_frame(_main_panel)
 	if _back_button != null:
 		_THEME_SCRIPT.style_button(_back_button, palette, panel_border_color)
 
@@ -152,7 +152,7 @@ func _make_standard_level_row(
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size.y = 72
-	card.add_theme_stylebox_override("panel", _THEME_SCRIPT.card_style(palette, accent, completed))
+	_THEME_SCRIPT.apply_menu_frame(card, _THEME_SCRIPT.MenuFrameKind.CARD, completed)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)
@@ -217,7 +217,7 @@ func _make_collapsible_level_row(
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size.y = 58
-	card.add_theme_stylebox_override("panel", _THEME_SCRIPT.card_style(palette, accent, completed))
+	_THEME_SCRIPT.apply_menu_frame(card, _THEME_SCRIPT.MenuFrameKind.CARD, completed)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)

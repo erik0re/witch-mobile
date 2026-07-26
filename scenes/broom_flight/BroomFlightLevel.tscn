@@ -5,13 +5,13 @@
 [ext_resource type="Script" path="res://scenes/broom_flight/BroomFlightLevelBuilder.gd" id="3_builder"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
 [ext_resource type="Script" path="res://scenes/broom_flight/BroomFlightParallax.gd" id="6_parallax"]
-[ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="7_layered"]
+[ext_resource type="Script" path="res://scenes/broom_flight/BroomRiderVisual.gd" id="7_rider"]
 [ext_resource type="PackedScene" uid="uid://minigamehint01" path="res://scenes/ui/MiniGameHintControl.tscn" id="8_hint"]
 [ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="9_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="10_encyclopedia"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
-size = Vector2(36, 44)
+size = Vector2(22, 56)
 
 [node name="BroomFlightLevel" type="Control"]
 layout_mode = 3
@@ -103,11 +103,11 @@ unique_name_in_owner = true
 position = Vector2(120, 600)
 script = ExtResource("2_player")
 
-[node name="LayeredCharacterSprite" type="Node2D" parent="World/BroomPlayer"]
-script = ExtResource("7_layered")
+[node name="BroomRiderVisual" type="Node2D" parent="World/BroomPlayer"]
+script = ExtResource("7_rider")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="World/BroomPlayer"]
-position = Vector2(0, 2)
+position = Vector2(0, -33)
 shape = SubResource("RectangleShape2D_player")
 
 [node name="UI" type="CanvasLayer" parent="."]

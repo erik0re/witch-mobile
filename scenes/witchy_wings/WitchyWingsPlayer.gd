@@ -9,24 +9,38 @@ extends CharacterBody2D
 
 signal died
 
-const TEX_ORB := preload("res://assets/match3/spirit_sign.png")
-
 const MAX_ACCEL := 200.0
 ## How fast acceleration climbs while space is held (lower = slower ramp).
 const ACCEL_BUILD_RATE := 200.0
-const MAX_SPEED := 1200.0
+const MAX_SPEED := 2000.0
 const START_SPEED := 500.0
 const COAST_FRICTION := 20.0
 const AIR_GRAVITY := 500.0
 ## While holding space, gravity is multiplied by this (heavier = falls faster).
 const DIVE_GRAVITY_SCALE := 10.0
 const MAX_FALL_SPEED := 1200.0
-const DIVE_STICK := 50.0
+const DIVE_STICK := 70.0
 const LAUNCH_LOFT := 0.50
 const ORB_RADIUS_PX := 20.0
-const ROLL_FRAMES := 8
+## Rider height in world pixels (collision stays an orb-sized circle).
+const RIDER_HEIGHT_PX := 76.0
+## Empty texels under the rider art on the 64px canvas (body opaque ends ~y40).
+const RIDER_CANVAS_EMPTY_BOTTOM_PX := 24.0
+## Lift the rider visual slightly so art doesn't sit flush on the hill.
+const RIDER_GROUND_GAP_PX := 3.0
+## Max lean while airborne / on slopes (radians).
+const MAX_AIR_TILT := 0.4
+const MAX_SLOPE_TILT := 0.55
+const TILT_LERP := 10.0
 ## Max pixels of motion per physics substep (prevents tunneling).
 const MAX_MOVE_STEP := 5.0
+## Height above the ride surface where the ground oval is smallest / faintest.
+const SHADOW_FADE_HEIGHT_PX := 280.0
+## Never fully hide the ground shadow — keep a landing marker while airborne.
+const SHADOW_MIN_STRENGTH := 0.38
+const SHADOW_SURFACE_NUDGE_PX := 2.0
+## World z_index: above terrain cloud band (0), below rider sprites.
+const SHADOW_Z_INDEX := 1
 
 ## --- Crash / game-over (landing impact into the hill) ---
 ## Master switch for crash deaths.
@@ -50,15 +64,15 @@ var alive := true
 var diving := false
 var flight_started := false
 var _distance_traveled := 0.0
-var _roll_frame := 0
 var _acceleration := 0.0
 var _speed := 0.0
 var _was_on_floor := false
 var _on_floor := false
 var _last_floor_normal := Vector2.UP
 var _flight_age := 0.0
+var _ground_shadow: Sprite2D
 
-@onready var _sprite: Sprite2D = $Sprite2D
+@onready var _rider: BroomRiderVisual = $BroomRiderVisual
 @onready var _collision: CollisionShape2D = $CollisionShape2D
 
 
@@ -70,16 +84,53 @@ func _ready() -> void:
 	velocity = Vector2.ZERO
 
 
+func _exit_tree() -> void:
+	if _ground_shadow != null and is_instance_valid(_ground_shadow):
+		_ground_shadow.queue_free()
+	_ground_shadow = null
+
+
 func _setup_visual() -> void:
-	if _sprite:
-		_sprite.texture = TEX_ORB
-		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_sprite.centered = true
-		var tex_size := float(TEX_ORB.get_width())
-		var scale_factor := (ORB_RADIUS_PX * 2.0) / maxf(tex_size, 1.0)
-		_sprite.scale = Vector2(scale_factor, scale_factor)
+	z_index = 2
+	z_as_relative = false
+	if _rider:
+		_rider.setup(GameState.get_character_appearance())
+		_rider.set_sprite_height(RIDER_HEIGHT_PX)
+		_rider.set_facing_left(false)
+		## Sink by the empty canvas under the art so broom/feet meet the hill.
+		var ground_nudge := RIDER_CANVAS_EMPTY_BOTTOM_PX * (RIDER_HEIGHT_PX / 64.0)
+		_rider.position = Vector2(0.0, ORB_RADIUS_PX + ground_nudge - RIDER_GROUND_GAP_PX)
+		_rider.rotation = 0.0
+		## Shadow is projected onto the hill, not stuck under the rider sprite.
+		_rider.set_ground_shadow_enabled(false)
 	if _collision and _collision.shape is CircleShape2D:
 		(_collision.shape as CircleShape2D).radius = ORB_RADIUS_PX
+	_ensure_ground_shadow()
+
+
+func _ensure_ground_shadow() -> void:
+	if _ground_shadow != null:
+		return
+	_ground_shadow = Sprite2D.new()
+	_ground_shadow.name = "PlayerGroundShadow"
+	_ground_shadow.texture = BroomRiderVisual.make_ground_shadow_texture()
+	_ground_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_ground_shadow.centered = true
+	_ground_shadow.z_index = SHADOW_Z_INDEX
+	_ground_shadow.z_as_relative = false
+	## Host under World (sibling of Player) so vertical player motion never carries it.
+	## Deferred: parent World is still finishing _ready / child setup.
+	var host := get_parent()
+	if host != null:
+		host.add_child.call_deferred(_ground_shadow)
+	else:
+		add_child.call_deferred(_ground_shadow)
+	call_deferred("_on_ground_shadow_ready")
+
+
+func _on_ground_shadow_ready() -> void:
+	if _ground_shadow != null and is_instance_valid(_ground_shadow):
+		_update_ground_shadow()
 
 
 func reset_at(start: Vector2) -> void:
@@ -87,7 +138,6 @@ func reset_at(start: Vector2) -> void:
 	diving = false
 	flight_started = false
 	_distance_traveled = 0.0
-	_roll_frame = 0
 	_acceleration = 0.0
 	_speed = START_SPEED
 	_was_on_floor = false
@@ -96,8 +146,13 @@ func reset_at(start: Vector2) -> void:
 	_flight_age = 0.0
 	position = start
 	velocity = Vector2(START_SPEED, 0.0)
-	if _sprite:
-		_sprite.rotation = 0.0
+	if _rider:
+		_rider.rotation = 0.0
+		_rider.refresh_appearance()
+		_rider.set_sprite_height(RIDER_HEIGHT_PX)
+		_rider.set_facing_left(false)
+		_rider.set_ground_shadow_enabled(false)
+	_update_ground_shadow()
 	set_physics_process(true)
 
 
@@ -115,11 +170,16 @@ func kill() -> void:
 	_acceleration = 0.0
 	_speed = 0.0
 	set_physics_process(false)
+	if _ground_shadow != null:
+		_ground_shadow.visible = false
 	died.emit()
 
 
 func _physics_process(delta: float) -> void:
-	if not alive or not flight_started:
+	if not alive:
+		return
+	if not flight_started:
+		_update_ground_shadow()
 		return
 
 	_flight_age += delta
@@ -152,7 +212,8 @@ func _physics_process(delta: float) -> void:
 	_correct_terrain_penetration()
 	_refresh_floor_from_surface()
 	_distance_traveled += position.distance_to(previous)
-	_update_roll_visual()
+	_update_rider_tilt(delta)
+	_update_ground_shadow()
 	if _on_floor:
 		_apply_ground_velocity()
 	_was_on_floor = _on_floor
@@ -321,13 +382,52 @@ func _is_dive_pressed() -> bool:
 	return false
 
 
-func _update_roll_visual() -> void:
-	if _sprite == null:
+func _update_rider_tilt(delta: float) -> void:
+	if _rider == null:
 		return
-	var circumference := TAU * ORB_RADIUS_PX
-	var frame_span := circumference / float(ROLL_FRAMES)
-	_roll_frame = int(floor(_distance_traveled / maxf(frame_span, 0.001))) % ROLL_FRAMES
-	_sprite.rotation = float(_roll_frame) * (TAU / float(ROLL_FRAMES))
+	var target := 0.0
+	if _on_floor:
+		var forward := _forward_tangent()
+		target = clampf(forward.angle(), -MAX_SLOPE_TILT, MAX_SLOPE_TILT)
+	else:
+		target = clampf(velocity.y / maxf(MAX_FALL_SPEED, 1.0) * MAX_AIR_TILT, -MAX_AIR_TILT, MAX_AIR_TILT)
+	var t := 1.0 - exp(-TILT_LERP * delta)
+	_rider.rotation = lerpf(_rider.rotation, target, t)
+
+
+func _update_ground_shadow() -> void:
+	if _ground_shadow == null or not is_instance_valid(_ground_shadow):
+		return
+	if not _ground_shadow.is_inside_tree():
+		return
+	if terrain == null:
+		_ground_shadow.visible = false
+		return
+	_ground_shadow.visible = true
+	var surface_y := terrain.sample_surface_y(position.x)
+	var normal := _estimate_surface_normal(position.x)
+	if _on_floor and _last_floor_normal != Vector2.ZERO:
+		normal = _last_floor_normal.normalized()
+	## World local space (shadow is a World sibling, not a Player child).
+	_ground_shadow.position = Vector2(position.x, surface_y) - normal * SHADOW_SURFACE_NUDGE_PX
+	var tangent := Vector2(-normal.y, normal.x)
+	if tangent.x < 0.0:
+		tangent = -tangent
+	_ground_shadow.rotation = tangent.angle()
+
+	var gap := maxf(surface_y - ORB_RADIUS_PX - position.y, 0.0)
+	var height_t := clampf(gap / SHADOW_FADE_HEIGHT_PX, 0.0, 1.0)
+	var strength := lerpf(1.0, SHADOW_MIN_STRENGTH, height_t)
+	var size_mul := lerpf(1.0, 0.62, height_t)
+	var world_w := RIDER_HEIGHT_PX * BroomRiderVisual.GROUND_SHADOW_WIDTH_RATIO * size_mul
+	var world_h := RIDER_HEIGHT_PX * BroomRiderVisual.GROUND_SHADOW_HEIGHT_RATIO * size_mul
+	_ground_shadow.scale = Vector2(
+		world_w / float(BroomRiderVisual.GROUND_SHADOW_TEX_SIZE.x),
+		world_h / float(BroomRiderVisual.GROUND_SHADOW_TEX_SIZE.y),
+	)
+	_ground_shadow.modulate = Color(
+		1.0, 1.0, 1.0, BroomRiderVisual.GROUND_SHADOW_ALPHA * strength
+	)
 
 
 func get_speed() -> float:

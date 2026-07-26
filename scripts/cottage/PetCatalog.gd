@@ -6,6 +6,10 @@ const PET_CROW := "crow"
 const PET_CAT := "cat"
 
 const ALL_PETS: Array[String] = [PET_TOAD, PET_CROW, PET_CAT]
+const MAX_OWNED_PETS := 4
+## Cost to adopt the 1st / 2nd / 3rd / 4th pet slot.
+const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000]
+const TRADE_FEE := 100
 
 
 static func display_name(pet_id: String) -> String:
@@ -34,6 +38,12 @@ static func body_color(pet_id: String) -> Color:
 
 static func is_valid(pet_id: String) -> bool:
 	return pet_id in ALL_PETS
+
+
+static func adopt_price_for_slot(owned_count: int) -> int:
+	if owned_count < 0 or owned_count >= ADOPT_PRICES.size():
+		return -1
+	return ADOPT_PRICES[owned_count]
 
 
 static func make_ball_texture(color: Color, diameter: int = 28) -> ImageTexture:

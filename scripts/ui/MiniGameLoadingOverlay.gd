@@ -36,11 +36,16 @@ func _ready() -> void:
 	center.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(center)
 
+	var panel := PanelContainer.new()
+	panel.name = "MessagePanel"
+	center.add_child(panel)
+
 	_label = Label.new()
 	_label.text = "Loading..."
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.add_theme_font_size_override("font_size", 20)
-	center.add_child(_label)
+	panel.add_child(_label)
+	MiniGameTheme.apply_menu_frame(panel)
 
 	_apply_palette_if_ready()
 

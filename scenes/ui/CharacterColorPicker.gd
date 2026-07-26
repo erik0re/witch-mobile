@@ -53,8 +53,22 @@ func set_color_state(preview_index: int, saved_index: int) -> void:
 	_refresh_swatches()
 
 
-func get_active_part() -> String:
-	return _active_part
+func set_visible_parts(part_keys: Array) -> void:
+	var allowed: Dictionary = {}
+	for key in part_keys:
+		allowed[str(key)] = true
+	for key: String in _part_buttons:
+		var button: Button = _part_buttons[key]
+		button.visible = allowed.has(key)
+	if not allowed.has(_active_part):
+		var fallback := "skin_color"
+		for key in part_keys:
+			fallback = str(key)
+			break
+		_active_part = fallback
+		_refresh_part_buttons()
+		part_selected.emit(_active_part)
+
 
 
 func _build_ui() -> void:

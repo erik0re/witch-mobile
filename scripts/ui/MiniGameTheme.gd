@@ -1,6 +1,34 @@
 class_name MiniGameTheme
 extends RefCounted
 
+const MENU_PANEL_TEXTURE_PATH := "res://assets/ui/menu_panel.png"
+const MENU_FRAME_BG_NAME := "MenuFrameBg"
+const MENU_FRAME_CONTENT_NAME := "FrameContent"
+## Matches MenuFrameBackground cream span in menu_panel.png (70×64).
+const MENU_TEX_WIDTH := 70.0
+const MENU_TEX_HEIGHT := 64.0
+const MENU_CREAM_SRC_LEFT := 9.0
+const MENU_CREAM_SRC_RIGHT := 6.0
+const MENU_CREAM_SRC_TOP := 24.0
+const MENU_CREAM_SRC_BOTTOM := 19.0
+const MENU_CREAM_PAD := 2.0
+
+const _META_MENU_FRAME_KIND := &"_witch_menu_frame_kind"
+const _META_MENU_FRAME_COMPLETED := &"_witch_menu_frame_completed"
+const _META_MENU_FRAME_BOUND := &"_witch_menu_frame_bound"
+const _META_MENU_FRAME_REFRESHING := &"_witch_menu_frame_refreshing"
+const _META_MENU_FRAME_WIDTH := &"_witch_menu_frame_width"
+const _META_MENU_FRAME_HEIGHT := &"_witch_menu_frame_height"
+const _META_MENU_FRAME_ADOPT_QUEUED := &"_witch_menu_frame_adopt_queued"
+
+enum MenuFrameKind {
+	PANEL,
+	RESULT,
+	CARD,
+}
+
+static var _menu_panel_texture: Texture2D
+
 class Palette:
 	var id: String = ""
 	var background: Color = Color(0.12, 0.14, 0.18)
@@ -138,20 +166,213 @@ static func palette_for_id(id: String) -> Palette:
 			return map_palette()
 
 
-static func panel_style(palette: Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = palette.panel_fill
-	style.border_color = palette.panel_border
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(palette.panel_corner)
-	style.shadow_color = Color(0, 0, 0, 0.18)
-	style.shadow_size = 5
-	style.shadow_offset = Vector2(0, 3)
-	style.content_margin_left = 4
-	style.content_margin_top = 4
-	style.content_margin_right = 4
-	style.content_margin_bottom = 4
+static func menu_panel_texture() -> Texture2D:
+	if _menu_panel_texture == null:
+		_menu_panel_texture = load(MENU_PANEL_TEXTURE_PATH) as Texture2D
+	return _menu_panel_texture
+
+
+static func panel_style(_palette: Palette = null) -> StyleBox:
+	return menu_frame_style(MenuFrameKind.PANEL)
+
+
+static func result_overlay_style(_palette: Palette = null) -> StyleBox:
+	return menu_frame_style(MenuFrameKind.RESULT)
+
+
+static func card_style(_palette: Palette, _accent: Color, completed: bool) -> StyleBox:
+	return menu_frame_style(MenuFrameKind.CARD, completed)
+
+
+## Frame fills the full panel. Content is wrapped in FrameContent with cream insets.
+## (PanelContainer ignores child anchors, so the old offset-expand trick never worked —
+## the wood stamp stayed stuck in the content hole and looked like a floating card.)
+static func apply_menu_frame(
+	control: Control,
+	kind: MenuFrameKind = MenuFrameKind.PANEL,
+	completed: bool = false,
+) -> void:
+	if control == null:
+		return
+	control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	control.clip_contents = false
+	control.set_meta(_META_MENU_FRAME_KIND, int(kind))
+	control.set_meta(_META_MENU_FRAME_COMPLETED, completed)
+	_ensure_menu_frame_bg(control)
+	_ensure_frame_content(control)
+	_refresh_menu_frame(control)
+	if not bool(_meta_or(control, _META_MENU_FRAME_BOUND, false)):
+		control.set_meta(_META_MENU_FRAME_BOUND, true)
+		control.resized.connect(_on_menu_frame_resized.bind(control))
+		## Content is often added right after apply_menu_frame — adopt it next idle frame
+		## (never reparent synchronously inside child_entered_tree; Containers dislike that).
+		control.child_entered_tree.connect(_on_menu_frame_child_entered.bind(control))
+
+
+static func _on_menu_frame_child_entered(child: Node, control: Control) -> void:
+	if control == null or not is_instance_valid(control) or child == null:
+		return
+	if child.name == MENU_FRAME_BG_NAME or child.name == MENU_FRAME_CONTENT_NAME:
+		return
+	if child.get_parent() != control:
+		return
+	if bool(_meta_or(control, _META_MENU_FRAME_ADOPT_QUEUED, false)):
+		return
+	control.set_meta(_META_MENU_FRAME_ADOPT_QUEUED, true)
+	_adopt_stray_frame_children.call_deferred(control)
+
+
+static func _adopt_stray_frame_children(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	control.set_meta(_META_MENU_FRAME_ADOPT_QUEUED, false)
+	_ensure_frame_content(control)
+	_refresh_menu_frame(control)
+
+
+static func menu_frame_style(
+	kind: MenuFrameKind = MenuFrameKind.PANEL,
+	_completed: bool = false,
+	_panel_width: float = 0.0,
+	_panel_height: float = 0.0,
+) -> StyleBox:
+	## Transparent panel chrome — wood is drawn by MenuFrameBg across the full rect.
+	## Cream insets live on FrameContent, not here (so the bg isn't caged by margins).
+	var style := StyleBoxEmpty.new()
+	var _kind := kind
+	style.content_margin_left = 0
+	style.content_margin_right = 0
+	style.content_margin_top = 0
+	style.content_margin_bottom = 0
 	return style
+
+
+static func _cream_margins_for_width(panel_width: float, kind: MenuFrameKind) -> Vector4:
+	## Returns left, top, right, bottom cream insets in screen pixels.
+	var width := panel_width if panel_width >= 1.0 else 320.0
+	var scale := width / MENU_TEX_WIDTH
+	var extra := 2.0 if kind == MenuFrameKind.RESULT else 0.0
+	return Vector4(
+		MENU_CREAM_SRC_LEFT * scale + MENU_CREAM_PAD + extra,
+		MENU_CREAM_SRC_TOP * scale + MENU_CREAM_PAD + extra,
+		MENU_CREAM_SRC_RIGHT * scale + MENU_CREAM_PAD + extra,
+		MENU_CREAM_SRC_BOTTOM * scale + MENU_CREAM_PAD + extra
+	)
+
+
+static func _ensure_menu_frame_bg(control: Control) -> MenuFrameBackground:
+	var existing := control.get_node_or_null(MENU_FRAME_BG_NAME)
+	if existing is MenuFrameBackground:
+		var bg_existing := existing as MenuFrameBackground
+		bg_existing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg_existing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg_existing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bg_existing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		return bg_existing
+	if existing != null:
+		existing.queue_free()
+	var bg := MenuFrameBackground.new()
+	bg.name = MENU_FRAME_BG_NAME
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	control.add_child(bg)
+	control.move_child(bg, 0)
+	return bg
+
+
+static func _ensure_frame_content(control: Control) -> MarginContainer:
+	var existing := control.get_node_or_null(MENU_FRAME_CONTENT_NAME) as MarginContainer
+	var content: MarginContainer
+	if existing != null:
+		content = existing
+	else:
+		content = MarginContainer.new()
+		content.name = MENU_FRAME_CONTENT_NAME
+		control.add_child(content)
+
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	## Scoop up any direct children that were added after apply_menu_frame.
+	var to_reparent: Array[Node] = []
+	for child in control.get_children():
+		if child.name == MENU_FRAME_BG_NAME or child.name == MENU_FRAME_CONTENT_NAME:
+			continue
+		to_reparent.append(child)
+	for child in to_reparent:
+		control.remove_child(child)
+		content.add_child(child)
+
+	## Bg behind, content on top — both fill the panel (PanelContainer stacks them).
+	var bg := control.get_node_or_null(MENU_FRAME_BG_NAME)
+	if bg != null:
+		control.move_child(bg, 0)
+	control.move_child(content, control.get_child_count() - 1)
+	return content
+
+
+static func _apply_cream_insets(content: MarginContainer, panel_width: float, kind: MenuFrameKind) -> void:
+	var m := _cream_margins_for_width(panel_width, kind)
+	content.add_theme_constant_override("margin_left", int(round(m.x)))
+	content.add_theme_constant_override("margin_top", int(round(m.y)))
+	content.add_theme_constant_override("margin_right", int(round(m.z)))
+	content.add_theme_constant_override("margin_bottom", int(round(m.w)))
+
+
+static func _meta_or(control: Object, key: StringName, default: Variant) -> Variant:
+	if control == null or not is_instance_valid(control):
+		return default
+	if control.has_meta(key):
+		return control.get_meta(key)
+	return default
+
+
+static func _refresh_menu_frame(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	if bool(_meta_or(control, _META_MENU_FRAME_REFRESHING, false)):
+		return
+	control.set_meta(_META_MENU_FRAME_REFRESHING, true)
+	var kind: MenuFrameKind = int(_meta_or(control, _META_MENU_FRAME_KIND, int(MenuFrameKind.PANEL))) as MenuFrameKind
+	var completed: bool = bool(_meta_or(control, _META_MENU_FRAME_COMPLETED, false))
+	var width := control.size.x
+	if width < 1.0:
+		width = control.get_combined_minimum_size().x
+	if width < 1.0:
+		width = 320.0
+	control.set_meta(_META_MENU_FRAME_WIDTH, width)
+	var height := control.size.y
+	if height < 1.0:
+		height = control.get_combined_minimum_size().y
+	control.set_meta(_META_MENU_FRAME_HEIGHT, height)
+
+	control.add_theme_stylebox_override("panel", menu_frame_style(kind, completed, width, height))
+
+	var bg := _ensure_menu_frame_bg(control)
+	bg.frame_texture = menu_panel_texture()
+	bg.completed_tint = completed
+	bg.queue_redraw()
+
+	var content := _ensure_frame_content(control)
+	_apply_cream_insets(content, width, kind)
+
+	control.set_meta(_META_MENU_FRAME_REFRESHING, false)
+
+
+static func _on_menu_frame_resized(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	var bg := control.get_node_or_null(MENU_FRAME_BG_NAME) as MenuFrameBackground
+	if bg != null:
+		bg.queue_redraw()
+	var width := control.size.x
+	var height := control.size.y
+	var prev_w := float(_meta_or(control, _META_MENU_FRAME_WIDTH, 0.0))
+	var prev_h := float(_meta_or(control, _META_MENU_FRAME_HEIGHT, 0.0))
+	if (width >= 1.0 and absf(width - prev_w) >= 1.0) or (height >= 1.0 and absf(height - prev_h) >= 1.0):
+		_refresh_menu_frame(control)
 
 
 static func hud_style(palette: Palette) -> StyleBoxFlat:
@@ -169,18 +390,6 @@ static func play_frame_style(palette: Palette) -> StyleBoxFlat:
 	style.border_color = palette.panel_border
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(20)
-	return style
-
-
-static func card_style(palette: Palette, accent: Color, completed: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	var base := palette.panel_fill.lerp(Color(1, 1, 1, 0), 0.15)
-	style.bg_color = base.lerp(accent, 0.18)
-	if completed:
-		style.bg_color = style.bg_color.lerp(Color(0.78, 0.92, 0.76), 0.35)
-	style.border_color = accent.darkened(0.1)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(palette.card_corner)
 	return style
 
 
@@ -212,14 +421,6 @@ static func option_style(palette: Palette) -> StyleBoxFlat:
 	style.content_margin_right = 10
 	style.content_margin_top = 4
 	style.content_margin_bottom = 4
-	return style
-
-
-static func result_overlay_style(palette: Palette) -> StyleBoxFlat:
-	var style := panel_style(palette)
-	style.bg_color = palette.panel_fill
-	style.set_corner_radius_all(24)
-	style.shadow_size = 8
 	return style
 
 

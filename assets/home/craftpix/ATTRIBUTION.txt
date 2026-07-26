@@ -1,11 +1,10 @@
 Craftpix — Main Characters & Home (Free Top-Down Pixel Art Asset)
 https://craftpix.net/
 
-Imported for Witch Mobile home / cottage screen (forest clearing + house).
-Not yet used in any scene.
+Used for Witch Mobile cottage forest maps (artwork16 TileSet sheets) and some item icons.
 
 Included:
-- sprites/ — PNG sprite sheets (exterior tiles, house details, grass, trees, animations)
+- sprites/ — PNG sprite sheets (artwork16 tiles, exterior tiles, house details, grass, trees, animations)
 - tiled/ — Tiled (.tmx) maps + companion tileset PNGs for reference/layout
 
 Source PSD files remain in the original download folder only (not imported into Godot).

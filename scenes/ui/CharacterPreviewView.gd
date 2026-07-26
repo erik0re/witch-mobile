@@ -19,9 +19,11 @@ func apply_appearance(appearance: CharacterAppearance) -> void:
 	if _layers.is_empty():
 		_build_layers()
 	var layer_data_list := CharacterPartCatalog.resolve_preview_layers(appearance, PREVIEW_FRAME)
+	var active_ids: Dictionary = {}
 	for layer_index in layer_data_list.size():
 		var layer_data = layer_data_list[layer_index]
 		var layer_id: String = layer_data.id
+		active_ids[layer_id] = true
 		var layer: TextureRect = _layers.get(layer_id)
 		if layer == null:
 			continue
@@ -40,6 +42,9 @@ func apply_appearance(appearance: CharacterAppearance) -> void:
 				layer.self_modulate = tint
 		else:
 			layer.self_modulate = tint
+	for layer_id: String in _layers:
+		if not active_ids.has(layer_id):
+			(_layers[layer_id] as TextureRect).visible = false
 
 
 func _shader_tint_available() -> bool:
@@ -51,7 +56,7 @@ func _shader_tint_available() -> bool:
 
 func _build_layers() -> void:
 	var valid_ids: Dictionary = {}
-	for spec in CharacterPartCatalog.FRONT_LAYER_SPECS:
+	for spec in CharacterPartCatalog.ALL_LAYER_SPECS:
 		valid_ids[spec.id] = true
 	for child in get_children():
 		if child is TextureRect and not valid_ids.has(child.name):
@@ -59,8 +64,8 @@ func _build_layers() -> void:
 			_layers.erase(child.name)
 			_tint_layers.erase(child.name)
 
-	for layer_index in CharacterPartCatalog.FRONT_LAYER_SPECS.size():
-		var spec = CharacterPartCatalog.FRONT_LAYER_SPECS[layer_index]
+	for layer_index in CharacterPartCatalog.ALL_LAYER_SPECS.size():
+		var spec = CharacterPartCatalog.ALL_LAYER_SPECS[layer_index]
 		var layer_id: String = spec.id
 		if _layers.has(layer_id):
 			_layers[layer_id].z_index = layer_index
