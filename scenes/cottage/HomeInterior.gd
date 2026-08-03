@@ -206,3 +206,6 @@ func _fit_to_parent() -> void:
 	scale = Vector2(fit, fit)
 	position = Vector2.ZERO
 	queue_redraw()
+	var player := get_node_or_null("Player")
+	if player != null and player.has_method("refresh_map_bounds"):
+		player.refresh_map_bounds()

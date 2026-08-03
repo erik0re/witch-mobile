@@ -3,12 +3,15 @@ extends Control
 
 ## Draws the wood menu frame scaled to this control's width (proportional).
 ## If taller than the scaled art: top half + cream/side middle + bottom half.
+## BRANCHES mode stretches the branches panel to fill the control.
 
 const CREAM_FILL := Color(0.9608, 0.9608, 0.8706, 1.0)
 ## Widest cream span in menu_panel.png (70×64 source).
 const CREAM_SRC_LEFT := 9.0
 const CREAM_SRC_WIDTH := 55.0
 const CREAM_SRC_RIGHT := 6.0
+
+enum DrawMode { MENU_PANEL, STRETCH }
 
 var frame_texture: Texture2D:
 	set(value):
@@ -18,6 +21,11 @@ var frame_texture: Texture2D:
 var completed_tint := false:
 	set(value):
 		completed_tint = value
+		queue_redraw()
+
+var draw_mode: DrawMode = DrawMode.MENU_PANEL:
+	set(value):
+		draw_mode = value
 		queue_redraw()
 
 
@@ -45,10 +53,14 @@ func _draw() -> void:
 	if tex_w < 1.0 or tex_h < 1.0 or size.x < 1.0 or size.y < 1.0:
 		return
 
+	var tint := Color(0.9, 1.0, 0.88, 1.0) if completed_tint else Color.WHITE
+	if draw_mode == DrawMode.STRETCH:
+		draw_texture_rect(frame_texture, Rect2(Vector2.ZERO, size), false, tint)
+		return
+
 	## Fit to width, keep aspect (never squash axes independently).
 	var scale := size.x / tex_w
 	var scaled_full_h := tex_h * scale
-	var tint := Color(0.9, 1.0, 0.88, 1.0) if completed_tint else Color.WHITE
 
 	if size.y <= scaled_full_h + 0.5:
 		## Short panel: stretch the frame to the full control (never float a centered stamp).

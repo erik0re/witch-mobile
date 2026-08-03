@@ -12,13 +12,15 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 | `match3/` | Gem sprites (`earth_sign.png`, etc.), potions in `match3/potions/` |
 | `adventure/` | Pit backgrounds, lava overlays, hazard props |
 | `map/` | Map background (`map_background.png`), location pins (`icon_frog.png`, `icon_crow.png`) |
-| `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home / Forest Two. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_houses.png` |
+| `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home / Forest Two. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_house_1/2/3.png`, `forest_tree_1..5.png` + matching `_shadow.png` |
 | `cottage/pet_seller/` | Pet Keeper idle frames (`idle_1.png` … `idle_4.png`) |
+| `cottage/pets/cat/` | Cat sit idle (`idle_1..3`) + walk-right (`walk_1..8`) |
+| `cottage/pets/toad/` | Toad idle (`idle_1`) + jump-right (`jump_2..4`; cycle idle→2→3→4) |
 | `cottage/npc/` | Forest Two villager idle frames (`idle_1.png` … `idle_4.png`) |
 | `cottage/npc_villagers/` | Additional Forest Two talkable villagers (`villager_1.png` … `villager_5.png`) |
 | `witchy_wings/` | Witchy Wings backdrop — `sky_texture.png`, `cloud.png`, `hills_background.png`, `fireflies.png`, cloud-ride textures |
-| `ui/` | Buttons, panels, gold icon; stretchable menu frame (`menu_panel.png`) |
-| `fonts/` | Optional `.ttf` font |
+| `ui/` | Buttons, panels, gold icon; stretchable menu frame (`menu_panel.png`); pixel UI font (`witch_font_sheet.png` + `witch_pixel_font.fnt`); woodland UI kit (branches panels, wood/paper textboxes, signs, counters, buttons) |
+| `fonts/` | Optional `.ttf` font (project default is the pixel BMFont under `ui/`) |
 
 ## Export sizes (recommended)
 
@@ -44,6 +46,26 @@ Colored rectangles in scenes are placeholders. When art is ready:
 2. In Godot, select the placeholder node and assign the texture on `Sprite2D`, or update TileSet tiles
 3. Adjust scale/position in the scene if needed
 
+## Character face anchors
+
+`characters/anchors/human_anchors.tres` stores baked per-frame **face** and
+**scalp** points (32x64 texture pixels) for the layered human body.
+
+- Eyes: `face_anchor - eye opaque center`
+- Hair: `scalp_anchor - top-hair opaque center` (keyed per hair style)
+
+Re-exporting eye/hair art with different padding self-corrects against the
+baked points. Edit Vector2 values in the `.tres` to tune; re-running bake
+overwrites hand edits.
+
+- Rebake: `Godot ... --headless --path . -s res://tools/bake_character_anchors_cli.gd`
+- Verify: `... -s res://tools/verify_character_anchors_cli.gd`
+
+Authoring contract: shared 32x64 canvas; keep face/scalp registration
+consistent within a facing. Currently baked: front + SE/SW idle and
+side-walk (short/tall, hair styles 1–4). Other facings still use legacy
+nudge tables in `CharacterPartCatalog.gd`.
+
 ## Forest TileMap atlases (scene builder)
 
 Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 16×16 sheets:
@@ -53,7 +75,20 @@ Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 1
 | 9 | `sprites/interior_tiles_a.png` | Interior brick / windows / beams |
 | 10 | `sprites/interior_tiles_b.png` | Interior walls / paneling |
 | 11 | `sprites/mushroom_house.png` | Mushroom house prop |
-| 12 | `sprites/hobbit_houses.png` | Hobbit mounds + door |
+| 12 | `sprites/hobbit_house_1.png` | Hobbit house variant 1 |
+| 13 | `sprites/forest_ground_32.png` | Forest grass/dirt ground (32×32 cells, 8×8 sheet) |
+| 14 | `sprites/hobbit_house_2.png` | Hobbit house variant 2 |
+| 15 | `sprites/hobbit_house_3.png` | Hobbit house variant 3 |
+| 16 | `sprites/forest_tree_1.png` | Forest tree 1 (no shadow) |
+| 17 | `sprites/forest_tree_2.png` | Forest tree 2 |
+| 18 | `sprites/forest_tree_3.png` | Forest tree 3 |
+| 19 | `sprites/forest_tree_4.png` | Forest tree 4 |
+| 20 | `sprites/forest_tree_1_shadow.png` | Soft ground shadow for tree 1 |
+| 21 | `sprites/forest_tree_2_shadow.png` | Soft ground shadow for tree 2 |
+| 22 | `sprites/forest_tree_3_shadow.png` | Soft ground shadow for tree 3 |
+| 23 | `sprites/forest_tree_4_shadow.png` | Soft ground shadow for tree 4 |
+| 24 | `sprites/forest_tree_5.png` | Small flower tree |
+| 25 | `sprites/forest_tree_5_shadow.png` | Soft ground shadow for flower tree |
 
 **Home Interior** (`scenes/cottage/HomeInterior.tscn`): open this scene (or `HomeInteriorHub.tscn`) to paint floors/walls with atlases 9–10. Walking into the orange door zone on Forest Home loads this map; its orange exit zone returns you outside.
 

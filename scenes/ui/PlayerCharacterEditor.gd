@@ -7,12 +7,16 @@ const OPTION_ROW_SCENE := preload("res://scenes/ui/CharacterOptionRow.tscn")
 
 const STYLE_ROW_SPECS := [
 	{"key": "art_style", "title": "Art style"},
-	{"key": "bangs", "title": "Bangs", "legacy_only": true},
-	{"key": "hair", "title": "Hair"},
+	{"key": "body_type", "title": "Body height", "human_only": true},
+	{"key": "bangs", "title": "Hair top", "human_or_legacy": true},
+	{"key": "hair", "title": "Hair bottom"},
+	{"key": "hair_highlights", "title": "Highlights", "human_only": true},
 	{"key": "top", "title": "Top", "legacy_only": true},
 	{"key": "bottoms", "title": "Bottoms", "legacy_only": true},
 ]
 
+const HUMAN_COLOR_PARTS := ["skin_color", "eye_color", "hair_color"]
+const HUMAN_HIGHLIGHT_COLOR_PART := "hair_highlight_color"
 const V2_COLOR_PARTS := ["skin_color", "eye_color"]
 const LEGACY_COLOR_PARTS := [
 	"skin_color",
@@ -77,6 +81,13 @@ func _on_row_arrow(key: String, direction: int) -> void:
 		_active_color_part = DEFAULT_COLOR_PART
 		_sync_style_ui()
 		CharacterPartCatalog.clear_texture_cache()
+	elif key == "body_type":
+		CharacterPartCatalog.clear_texture_cache()
+	elif key == "hair_highlights":
+		_sync_style_ui()
+		if not _draft.hair_highlights_enabled and _active_color_part == HUMAN_HIGHLIGHT_COLOR_PART:
+			_active_color_part = "hair_color"
+		_refresh_color_picker()
 	_refresh_row(key)
 	_refresh_preview()
 	_update_save_state()
@@ -104,15 +115,34 @@ func _refresh_all() -> void:
 
 
 func _sync_style_ui() -> void:
-	var legacy := not _draft.is_v2()
+	var human := _draft.is_human()
+	var legacy := _draft.is_legacy()
+	var v2 := _draft.is_v2()
 	for spec in STYLE_ROW_SPECS:
 		var key: String = spec["key"]
 		var row: CharacterOptionRow = _rows.get(key)
 		if row == null:
 			continue
 		var legacy_only: bool = bool(spec.get("legacy_only", false))
-		row.visible = legacy or not legacy_only
-	var color_parts: Array = LEGACY_COLOR_PARTS if legacy else V2_COLOR_PARTS
+		var human_or_legacy: bool = bool(spec.get("human_or_legacy", false))
+		var human_only: bool = bool(spec.get("human_only", false))
+		if legacy_only:
+			row.visible = legacy
+		elif human_only:
+			row.visible = human
+		elif human_or_legacy:
+			row.visible = human or legacy
+		elif key == "hair":
+			row.visible = human or v2 or legacy
+		else:
+			row.visible = true
+		if key == "bangs":
+			row.setup("Hair top" if human else "Bangs")
+		elif key == "hair":
+			row.setup("Hair bottom" if human else "Hair")
+	var color_parts: Array = LEGACY_COLOR_PARTS if legacy else (HUMAN_COLOR_PARTS.duplicate() if human else V2_COLOR_PARTS)
+	if human and _draft.hair_highlights_enabled:
+		color_parts.append(HUMAN_HIGHLIGHT_COLOR_PART)
 	_color_picker.set_visible_parts(color_parts)
 	var part_allowed := false
 	for part_key in color_parts:

@@ -55,13 +55,20 @@ func _apply_theme() -> void:
 	if _main_panel == null:
 		return
 
-	_main_panel.custom_minimum_size.x = float(panel_max_width)
-	_main_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var outer := get_node_or_null("OuterMargin") as MarginContainer
+	if outer != null:
+		outer.add_theme_constant_override("margin_left", 10)
+		outer.add_theme_constant_override("margin_top", 12)
+		outer.add_theme_constant_override("margin_right", 10)
+		outer.add_theme_constant_override("margin_bottom", 10)
+
+	_main_panel.custom_minimum_size = Vector2.ZERO
+	_main_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_main_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var palette := _current_palette()
-	_THEME_SCRIPT.apply_menu_frame(_main_panel)
+	_THEME_SCRIPT.apply_menu_frame(_main_panel, _THEME_SCRIPT.MenuFrameKind.BRANCHES)
 	if _back_button != null:
-		_THEME_SCRIPT.style_button(_back_button, palette, panel_border_color)
+		_THEME_SCRIPT.style_wood_button(_back_button, palette)
 
 
 func _refresh() -> void:
@@ -199,7 +206,7 @@ func _make_standard_level_row(
 	var play_button := Button.new()
 	play_button.text = "Play"
 	play_button.custom_minimum_size = Vector2(68, 38)
-	_THEME_SCRIPT.style_button(play_button, palette, accent)
+	_THEME_SCRIPT.style_wood_button(play_button, palette)
 	play_button.pressed.connect(_start_level.bind(challenge))
 	actions.add_child(play_button)
 
@@ -257,7 +264,7 @@ func _make_collapsible_level_row(
 	var play_button := Button.new()
 	play_button.text = "Play"
 	play_button.custom_minimum_size = Vector2(68, 38)
-	_THEME_SCRIPT.style_button(play_button, palette, accent)
+	_THEME_SCRIPT.style_wood_button(play_button, palette)
 	play_button.pressed.connect(_start_level.bind(challenge))
 	header.add_child(play_button)
 

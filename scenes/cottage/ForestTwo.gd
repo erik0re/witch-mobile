@@ -1,12 +1,22 @@
 @tool
 extends Node2D
 
-## Second forest map — paint freely with the artwork16 tileset.
-@export var map_size_tiles: Vector2i = Vector2i(20, 24)
+## Second forest map — streamed from a packed authored store for fast scene loads.
+## Play uses res://assets/home/craftpix/forest_two_authored.res (TileMapLayers stay empty).
+## Edit workflow (headless Godot --path . -s ...):
+##   1) res://tools/load_forest_two_authored_cli.gd  — unpack into this scene to paint
+##   2) paint in the editor
+##   3) res://tools/bake_forest_two_authored_cli.gd — bake pack + clear scene tile data
+@export var map_size_tiles: Vector2i = Vector2i(400, 400)
+## Modular chunk edge length in tiles (must match the baked authored pack).
+@export_range(4, 64, 1) var chunk_size_tiles: int = 10
+## Square world measured in chunks (world tiles = chunk_size_tiles * world_chunk_count).
+@export_range(4, 128, 1) var world_chunk_count: int = 40
 @export_range(24.0, 96.0, 1.0) var screen_tile_size: float = 48.0
 @export var bottom_ui_reserve: float = 120.0
 @export var show_map_bounds: bool = true
-@export var show_map_bounds_in_game: bool = false
+## When false, bounds only draw in the editor. Parent `_draw` sits behind tiles — use the overlay.
+@export var show_map_bounds_in_game: bool = true
 @export var map_bounds_color: Color = Color(1.0, 0.92, 0.35, 0.9)
 @export var map_bounds_fill: Color = Color(1.0, 0.92, 0.35, 0.07)
 
@@ -25,22 +35,18 @@ extends Node2D
 @export var forest_npc_tile: Vector2i = Vector2i(15, 7)
 @export var interact_radius_px: float = 40.0
 
+## Procedural filler under authored ground (base green + sin stripes + seeded grass).
+@export var filler_ground_seed: float = 17.0
+
 const TILE_SIZE := 16
 const FOREST_HOME_HUB := "res://scenes/cottage/CottageHub.tscn"
 const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
 const FOREST_NPC_SCRIPT := preload("res://scenes/cottage/ForestNpc.gd")
 const COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
-const TEX_NPC_IDLE: Array[Texture2D] = [
-	preload("res://assets/cottage/npc/idle_1.png"),
-	preload("res://assets/cottage/npc/idle_2.png"),
-	preload("res://assets/cottage/npc/idle_3.png"),
-	preload("res://assets/cottage/npc/idle_4.png"),
-]
-const TEX_VILLAGER_1: Texture2D = preload("res://assets/cottage/npc_villagers/villager_1.png")
-const TEX_VILLAGER_2: Texture2D = preload("res://assets/cottage/npc_villagers/villager_2.png")
-const TEX_VILLAGER_3: Texture2D = preload("res://assets/cottage/npc_villagers/villager_3.png")
-const TEX_VILLAGER_4: Texture2D = preload("res://assets/cottage/npc_villagers/villager_4.png")
-const TEX_VILLAGER_5: Texture2D = preload("res://assets/cottage/npc_villagers/villager_5.png")
+const CHUNK_STREAMER_SCRIPT := preload("res://scenes/cottage/ForestChunkStreamer.gd")
+const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
+const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
+const BOUNDS_OVERLAY_SCRIPT := preload("res://scenes/cottage/ForestMapBoundsOverlay.gd")
 
 var _transitioning := false
 var _was_in_return_zone := false
@@ -48,6 +54,10 @@ var _pet_seller: Node2D
 var _forest_npcs: Array[Node2D] = []
 var _cottage_pets: Array[Node2D] = []
 var _pet_root: Node2D
+var _chunk_streamer: ForestChunkStreamer
+var _filler_ground: ForestFillerGround
+var _flower_scatter: ForestFlowerScatter
+var _bounds_overlay: Node2D
 
 
 func _ready() -> void:
@@ -55,25 +65,68 @@ func _ready() -> void:
 	_ensure_tileset()
 	_apply_nearest_filter()
 	_sync_return_guide()
+	_ensure_bounds_overlay()
 	if Engine.is_editor_hint():
-		_fit_to_parent()
-		queue_redraw()
+		## Keep editor placement — do not zero position (lets you pan the map while painting).
+		scale = Vector2.ONE
+		_refresh_bounds_overlay()
 		var parent := get_parent() as Control
 		if parent and not parent.resized.is_connected(_fit_to_parent):
 			parent.resized.connect(_fit_to_parent)
 		return
+	## Headless bake tools set this so tiles decode without starting streamer/pets.
+	if bool(get_meta("forest_bake_mode", false)):
+		return
+	map_size_tiles = Vector2i(chunk_size_tiles * world_chunk_count, chunk_size_tiles * world_chunk_count)
 	var hub := get_parent() as Control
 	if hub and not hub.resized.is_connected(_fit_to_parent):
 		hub.resized.connect(_fit_to_parent)
 	_apply_pending_spawn()
 	_sync_return_zone_state_from_player()
 	_setup_pet_system()
+	_setup_filler_ground()
+	_setup_flower_scatter()
+	_setup_chunk_streamer()
+	_refresh_bounds_overlay()
+
+
+func _setup_filler_ground() -> void:
+	var existing := get_node_or_null("FillerGround") as ForestFillerGround
+	if existing != null:
+		_filler_ground = existing
+	else:
+		_filler_ground = FILLER_GROUND_SCRIPT.new() as ForestFillerGround
+		_filler_ground.name = "FillerGround"
+		add_child(_filler_ground)
+		move_child(_filler_ground, 0)
+	_filler_ground.configure(get_map_size_pixels(), filler_ground_seed)
+
+
+func _setup_flower_scatter() -> void:
+	var existing := get_node_or_null("FlowerScatterCtrl") as ForestFlowerScatter
+	if existing != null:
+		_flower_scatter = existing
+	else:
+		_flower_scatter = FLOWER_SCATTER_SCRIPT.new() as ForestFlowerScatter
+		_flower_scatter.name = "FlowerScatterCtrl"
+		add_child(_flower_scatter)
+	_flower_scatter.configure(self, filler_ground_seed)
+
+
+func _setup_chunk_streamer() -> void:
+	var player := get_node_or_null("Player") as Node2D
+	_chunk_streamer = CHUNK_STREAMER_SCRIPT.new() as ForestChunkStreamer
+	_chunk_streamer.name = "ChunkStreamer"
+	add_child(_chunk_streamer)
+	_chunk_streamer.setup(self, player, TILE_SIZE)
+	## Keep player clamp in sync with the expanded world.
+	if player != null and player.has_method("refresh_map_bounds"):
+		player.refresh_map_bounds()
 
 
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
-		if show_map_bounds:
-			queue_redraw()
+		_refresh_bounds_overlay()
 		_sync_return_guide()
 		return
 	if _transitioning:
@@ -81,12 +134,44 @@ func _process(_delta: float) -> void:
 	_check_return_zone()
 
 
+func _ensure_bounds_overlay() -> void:
+	_bounds_overlay = get_node_or_null("MapBoundsOverlay") as Node2D
+	if _bounds_overlay == null:
+		## Fallback if the scene node was deleted — keep play/editor drawing working.
+		_bounds_overlay = Node2D.new()
+		_bounds_overlay.name = "MapBoundsOverlay"
+		_bounds_overlay.set_script(BOUNDS_OVERLAY_SCRIPT)
+		add_child(_bounds_overlay)
+		if Engine.is_editor_hint():
+			_bounds_overlay.owner = get_tree().edited_scene_root if get_tree() else self
+	_bounds_overlay.z_index = 200
+	_bounds_overlay.z_as_relative = false
+
+
+func _refresh_bounds_overlay() -> void:
+	_ensure_bounds_overlay()
+	if _bounds_overlay == null:
+		return
+	var visible_now := show_map_bounds and (Engine.is_editor_hint() or show_map_bounds_in_game)
+	if "show_guide" in _bounds_overlay:
+		_bounds_overlay.show_guide = visible_now
+	_bounds_overlay.visible = visible_now
+	if not visible_now:
+		return
+	if "tile_size" in _bounds_overlay:
+		_bounds_overlay.tile_size = TILE_SIZE
+	if "size_tiles" in _bounds_overlay:
+		_bounds_overlay.size_tiles = map_size_tiles
+	if "fill_color" in _bounds_overlay:
+		_bounds_overlay.fill_color = map_bounds_fill
+	if "outline_color" in _bounds_overlay:
+		_bounds_overlay.outline_color = map_bounds_color
+	_bounds_overlay.queue_redraw()
+
+
 func _draw() -> void:
-	if show_map_bounds and (Engine.is_editor_hint() or show_map_bounds_in_game):
-		var size_px := Vector2(float(map_size_tiles.x * TILE_SIZE), float(map_size_tiles.y * TILE_SIZE))
-		var rect := Rect2(Vector2.ZERO, size_px)
-		draw_rect(rect, map_bounds_fill, true)
-		draw_rect(rect, map_bounds_color, false, 2.0)
+	## Bounds are drawn by MapBoundsOverlay above TileMapLayers.
+	pass
 
 
 func _sync_return_guide() -> void:
@@ -166,18 +251,17 @@ func tile_to_world_center(tile: Vector2i) -> Vector2:
 func _setup_pet_system() -> void:
 	var seller: Node2D = PET_SELLER_SCRIPT.new()
 	seller.name = "PetSeller"
-	add_child(seller)
 	seller.position = tile_to_world_center(pet_seller_tile)
+	add_child(seller)
 	_pet_seller = seller
 
 	_forest_npcs.clear()
-	_spawn_forest_npc("NPC", "Hi!", forest_npc_tile, TEX_NPC_IDLE)
-	## New villagers from untitled_artwork (10)–(14).
-	_spawn_forest_npc("Mira", "Hi!", Vector2i(4, 5), [TEX_VILLAGER_1])
-	_spawn_forest_npc("Lila", "Hi!", Vector2i(17, 11), [TEX_VILLAGER_2])
-	_spawn_forest_npc("Ren", "Hi!", Vector2i(6, 18), [TEX_VILLAGER_3])
-	_spawn_forest_npc("Nova", "Hi!", Vector2i(14, 16), [TEX_VILLAGER_4])
-	_spawn_forest_npc("Elara", "Hi!", Vector2i(10, 4), [TEX_VILLAGER_5])
+	_spawn_forest_npc("Ash", "Hi!", forest_npc_tile)
+	_spawn_forest_npc("Mira", "Hi!", Vector2i(4, 5))
+	_spawn_forest_npc("Lila", "Hi!", Vector2i(17, 11))
+	_spawn_forest_npc("Ren", "Hi!", Vector2i(6, 18))
+	_spawn_forest_npc("Nova", "Hi!", Vector2i(14, 16))
+	_spawn_forest_npc("Elara", "Hi!", Vector2i(10, 4))
 
 	var pet_root := Node2D.new()
 	pet_root.name = "CottagePets"
@@ -186,23 +270,14 @@ func _setup_pet_system() -> void:
 	refresh_pet_from_save()
 
 
-func _spawn_forest_npc(
-	npc_name: String,
-	line: String,
-	tile: Vector2i,
-	textures: Array,
-) -> void:
+func _spawn_forest_npc(npc_name: String, line: String, tile: Vector2i) -> void:
 	var npc: ForestNpc = FOREST_NPC_SCRIPT.new() as ForestNpc
 	npc.name = "NPC_%s" % npc_name
 	npc.speaker_name = npc_name
 	npc.talk_line = line
-	var idle: Array[Texture2D] = []
-	for tex in textures:
-		if tex is Texture2D:
-			idle.append(tex as Texture2D)
-	npc.idle_textures = idle
-	add_child(npc)
+	npc.appearance_seed = int(hash(npc_name))
 	npc.position = tile_to_world_center(tile)
+	add_child(npc)
 	_forest_npcs.append(npc)
 
 
@@ -298,6 +373,14 @@ func is_near_forest_npc(player: Node2D) -> bool:
 	return get_nearest_forest_npc(player) != null
 
 
+func set_npc_wander_enabled(enabled: bool) -> void:
+	if _pet_seller != null and _pet_seller.has_method("set_wander_enabled"):
+		_pet_seller.set_wander_enabled(enabled)
+	for npc in _forest_npcs:
+		if npc != null and is_instance_valid(npc) and npc.has_method("set_wander_enabled"):
+			npc.set_wander_enabled(enabled)
+
+
 func is_near_pet(player: Node2D) -> bool:
 	return get_nearest_pet(player) != null
 
@@ -330,6 +413,7 @@ func _ensure_tileset() -> void:
 	else:
 		## Append interior / house prop atlases if missing (safe; no wipe).
 		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
+		Artwork16TileSetBuilder.repair_sheet1_field_animations(tileset)
 	_apply_tileset(tileset)
 
 
@@ -378,8 +462,7 @@ func get_tile_size() -> int:
 func _fit_to_parent() -> void:
 	if Engine.is_editor_hint():
 		scale = Vector2.ONE
-		position = Vector2.ZERO
-		queue_redraw()
+		_refresh_bounds_overlay()
 		return
 	var parent := get_parent() as Control
 	if parent == null or parent.size.x <= 0.0:
@@ -387,4 +470,7 @@ func _fit_to_parent() -> void:
 	var fit := screen_tile_size / float(TILE_SIZE)
 	scale = Vector2(fit, fit)
 	position = Vector2.ZERO
-	queue_redraw()
+	_refresh_bounds_overlay()
+	var player := get_node_or_null("Player")
+	if player != null and player.has_method("refresh_map_bounds"):
+		player.refresh_map_bounds()

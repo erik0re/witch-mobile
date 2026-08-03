@@ -8,20 +8,29 @@ const FOREST_CHASE_SCENE := "res://scenes/levels/forest_wolf_chase.tscn"
 @onready var _mushrooms_check: CheckButton = %MushroomsCheck
 @onready var _brambles_check: CheckButton = %BramblesCheck
 @onready var _refill_check: CheckButton = %RefillCheck
-@onready var _signs_option: OptionButton = %SignsOption
-@onready var _wolf_option: OptionButton = %WolfOption
+@onready var _spirit_orb_check: CheckButton = %SpiritOrbCheck
+@onready var _wolf_turns_5_check: CheckButton = %WolfTurns5Check
+@onready var _wolf_turns_6_check: CheckButton = %WolfTurns6Check
 @onready var _best_label: Label = %BestLabel
 
 
 func _ready() -> void:
 	_UI.decorate_setup_screen(self, _THEME.wolf_palette())
-	_signs_option.add_item("4 forest signs", 0)
-	_signs_option.add_item("5 signs (+ spirit orb)", 1)
-	_wolf_option.add_item("Wolf enters after 4 turns", 4)
-	_wolf_option.add_item("Wolf enters after 5 turns", 5)
-	_wolf_option.add_item("Wolf enters after 6 turns", 6)
-	_wolf_option.select(0)
+	if _wolf_turns_5_check != null:
+		_wolf_turns_5_check.toggled.connect(_on_wolf_turns_5_toggled)
+	if _wolf_turns_6_check != null:
+		_wolf_turns_6_check.toggled.connect(_on_wolf_turns_6_toggled)
 	_refresh_best_label()
+
+
+func _on_wolf_turns_5_toggled(pressed: bool) -> void:
+	if pressed and _wolf_turns_6_check != null and _wolf_turns_6_check.button_pressed:
+		_wolf_turns_6_check.set_pressed_no_signal(false)
+
+
+func _on_wolf_turns_6_toggled(pressed: bool) -> void:
+	if pressed and _wolf_turns_5_check != null and _wolf_turns_5_check.button_pressed:
+		_wolf_turns_5_check.set_pressed_no_signal(false)
 
 
 func _refresh_best_label() -> void:
@@ -36,6 +45,14 @@ func _refresh_best_label() -> void:
 	]
 
 
+func _resolved_wolf_spawn_turn() -> int:
+	if _wolf_turns_6_check != null and _wolf_turns_6_check.button_pressed:
+		return 6
+	if _wolf_turns_5_check != null and _wolf_turns_5_check.button_pressed:
+		return 5
+	return 4
+
+
 func _on_back_pressed() -> void:
 	SceneManager.go_to_world_map()
 
@@ -43,11 +60,11 @@ func _on_back_pressed() -> void:
 func _on_start_pressed() -> void:
 	var config := WolfChaseConfig.new()
 	config.endless_mode = true
-	config.gem_type_count = 5 if _signs_option.selected == 1 else 4
+	config.gem_type_count = 5 if (_spirit_orb_check != null and _spirit_orb_check.button_pressed) else 4
 	config.mushrooms_enabled = _mushrooms_check.button_pressed
 	config.brambles_enabled = _brambles_check.button_pressed
 	config.gem_refill_enabled = _refill_check.button_pressed
-	config.wolf_spawn_turn = int(_wolf_option.get_item_id(_wolf_option.selected))
+	config.wolf_spawn_turn = _resolved_wolf_spawn_turn()
 	config.endless_initial_width = 24
 	config.endless_extend_chunk = 12
 

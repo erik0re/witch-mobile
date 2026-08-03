@@ -144,7 +144,7 @@ func _make_pet_row(entry: Dictionary, palette: MiniGameTheme.Palette) -> Control
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.texture = PetCatalog.make_ball_texture(PetCatalog.body_color(pet_type), 40)
+	icon.texture = PetCatalog.icon_texture(pet_type, 40)
 	row.add_child(icon)
 
 	var name_label := Label.new()

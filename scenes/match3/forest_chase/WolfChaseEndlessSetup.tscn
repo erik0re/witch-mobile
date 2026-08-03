@@ -97,13 +97,23 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
 text = "Refilling gems"
 
-[node name="SignsOption" type="OptionButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+[node name="SpiritOrbCheck" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "5 signs (+ spirit orb)"
 
-[node name="WolfOption" type="OptionButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+[node name="WolfTurns5Check" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "Wolf enters after 5 turns"
+
+[node name="WolfTurns6Check" type="CheckButton" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 0.9, 1)
+text = "Wolf enters after 6 turns"
 
 [node name="Spacer" type="Control" parent="OuterMargin/MainPanel/PanelMargin/VBox"]
 custom_minimum_size = Vector2(0, 8)

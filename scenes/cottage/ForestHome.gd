@@ -26,14 +26,21 @@ extends Node2D
 ## Spawn tile inside Home Interior (away from its exit zone).
 @export var home_interior_spawn_tile: Vector2i = Vector2i(8, 6)
 
+## Procedural filler under authored ground (same shader as Forest Two).
+@export var filler_ground_seed: float = 17.0
+
 const TILE_SIZE := 16
 const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
 const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
+const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
+const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
 
 var _transitioning := false
 ## Edge-trigger: only fire when stepping onto the zone (not while standing in it).
 var _was_in_exit_zone := false
 var _was_in_door_zone := false
+var _filler_ground: ForestFillerGround
+var _flower_scatter: ForestFlowerScatter
 
 
 func _ready() -> void:
@@ -55,6 +62,36 @@ func _ready() -> void:
 	_apply_pending_spawn()
 	_sync_exit_zone_state_from_player()
 	_sync_door_zone_state_from_player()
+	_setup_filler_ground()
+	_setup_flower_scatter()
+
+
+func _setup_filler_ground() -> void:
+	var existing := get_node_or_null("FillerGround") as ForestFillerGround
+	if existing != null:
+		_filler_ground = existing
+	else:
+		_filler_ground = FILLER_GROUND_SCRIPT.new() as ForestFillerGround
+		_filler_ground.name = "FillerGround"
+		add_child(_filler_ground)
+		move_child(_filler_ground, 0)
+	## Ground TileMapLayer is kept for editing but hidden so the shader shows through.
+	var ground := get_node_or_null("Ground") as TileMapLayer
+	if ground != null:
+		ground.visible = false
+	_filler_ground.configure(get_map_size_pixels(), filler_ground_seed)
+
+
+func _setup_flower_scatter() -> void:
+	var existing := get_node_or_null("FlowerScatterCtrl") as ForestFlowerScatter
+	if existing != null:
+		_flower_scatter = existing
+	else:
+		_flower_scatter = FLOWER_SCATTER_SCRIPT.new() as ForestFlowerScatter
+		_flower_scatter.name = "FlowerScatterCtrl"
+		add_child(_flower_scatter)
+	_flower_scatter.configure(self, filler_ground_seed)
+	_flower_scatter.scatter_map(map_size_tiles)
 
 
 func _process(_delta: float) -> void:
@@ -199,6 +236,7 @@ func _ensure_tileset() -> void:
 		tileset = Artwork16TileSetBuilder.build_and_save()
 	else:
 		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
+		Artwork16TileSetBuilder.repair_sheet1_field_animations(tileset)
 	_apply_tileset(tileset)
 
 
@@ -257,3 +295,6 @@ func _fit_to_parent() -> void:
 	scale = Vector2(fit, fit)
 	position = Vector2.ZERO
 	queue_redraw()
+	var player := get_node_or_null("Player")
+	if player != null and player.has_method("refresh_map_bounds"):
+		player.refresh_map_bounds()

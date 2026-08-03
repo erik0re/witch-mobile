@@ -1,7 +1,6 @@
 class_name CharacterPreviewView
 extends Control
 
-const PREVIEW_FRAME := CharacterPartCatalog.PREVIEW_FRAME
 const FILL_TINT_MATERIAL := preload("res://shaders/fill_tint_material.tres")
 
 var _layers: Dictionary = {}
@@ -18,7 +17,10 @@ func _ready() -> void:
 func apply_appearance(appearance: CharacterAppearance) -> void:
 	if _layers.is_empty():
 		_build_layers()
-	var layer_data_list := CharacterPartCatalog.resolve_preview_layers(appearance, PREVIEW_FRAME)
+	var layer_data_list := CharacterPartCatalog.resolve_preview_layers(appearance)
+	var crop := Rect2i()
+	if appearance != null and appearance.is_human():
+		crop = _union_content_crop(layer_data_list)
 	var active_ids: Dictionary = {}
 	for layer_index in layer_data_list.size():
 		var layer_data = layer_data_list[layer_index]
@@ -29,6 +31,8 @@ func apply_appearance(appearance: CharacterAppearance) -> void:
 			continue
 		layer.z_index = layer_index
 		var texture: Texture2D = layer_data.texture
+		if texture != null and crop.size.x > 0 and crop.size.y > 0:
+			texture = _atlas_region(texture, crop)
 		layer.texture = texture
 		layer.visible = texture != null
 		var tint: Color = layer_data.tint
@@ -45,6 +49,38 @@ func apply_appearance(appearance: CharacterAppearance) -> void:
 	for layer_id: String in _layers:
 		if not active_ids.has(layer_id):
 			(_layers[layer_id] as TextureRect).visible = false
+
+
+func _union_content_crop(layer_data_list: Array) -> Rect2i:
+	var min_x := 9999
+	var min_y := 9999
+	var max_x := -1
+	var max_y := -1
+	for layer_data in layer_data_list:
+		var texture: Texture2D = layer_data.texture
+		if texture == null:
+			continue
+		var bounds := CharacterPartCatalog.texture_content_bounds(texture)
+		if bounds.z < bounds.x:
+			continue
+		min_x = mini(min_x, bounds.x)
+		min_y = mini(min_y, bounds.y)
+		max_x = maxi(max_x, bounds.z)
+		max_y = maxi(max_y, bounds.w)
+	if max_x < min_x:
+		return Rect2i()
+	# Keep a little margin so crops don't feel clipped.
+	min_x = maxi(min_x - 1, 0)
+	min_y = maxi(min_y - 1, 0)
+	return Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
+
+
+func _atlas_region(texture: Texture2D, region: Rect2i) -> AtlasTexture:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = texture
+	atlas.region = Rect2(region)
+	atlas.filter_clip = true
+	return atlas
 
 
 func _shader_tint_available() -> bool:

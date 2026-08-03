@@ -1,0 +1,24 @@
+# UI assets (`assets/ui/`)
+
+Woodland UI kit imported from Procreate exports. All sheets are currently **91×192** canvases (art sits inside the frame).
+
+| File | Use |
+|---|---|
+| `branches_panel_fullscreen.png` | Near-fullscreen branch frame — level select / mini-game select |
+| `branches_panel_quarter.png` | Quarter-size branch frame |
+| `signpost.png` | Sign post |
+| `arrow_sign.png` | Arrow sign |
+| `wood_textbox_small.png` | Small wood text box |
+| `wood_textbox_medium.png` | Medium wood text box |
+| `wood_textbox_large.png` | Large wood text box |
+| `paper_textbox_small.png` | Small paper text box |
+| `paper_textbox_medium.png` | Medium paper text box |
+| `paper_textbox_large.png` | Large paper text box |
+| `point_counter_4slot.png` | Small point counter (4 digit slots) |
+| `point_counter_7slot.png` | Large point counter (7 digit slots) |
+| `check_paper_box.png` | Paper checkbox frame |
+| `checkmark.png` | Check mark for selected checkbox |
+| `paper_button_circle.png` | Circular paper button |
+| `wood_button_box.png` | Wood button box |
+| `menu_panel.png` | Existing stretchable menu frame |
+| `witch_font_sheet.png` / `witch_pixel_font.fnt` | Pixel UI font |

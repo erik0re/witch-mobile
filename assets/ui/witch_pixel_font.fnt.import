@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://d2txstkuimnnh"
+path="res://.godot/imported/witch_pixel_font.fnt-fa05b3e3198030c84635ac7d07a2d5d0.fontdata"
+
+[deps]
+
+source_file="res://assets/ui/witch_pixel_font.fnt"
+dest_files=["res://.godot/imported/witch_pixel_font.fnt-fa05b3e3198030c84635ac7d07a2d5d0.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

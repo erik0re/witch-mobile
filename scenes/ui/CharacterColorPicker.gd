@@ -5,9 +5,10 @@ signal part_selected(part_key: String)
 signal color_selected(color_index: int)
 
 const PART_SPECS := [
-	{"key": "skin_color", "title": "Skin"},
+	{"key": "skin_color", "title": "Skin tone"},
 	{"key": "hair_color", "title": "Hair"},
-	{"key": "eye_color", "title": "Eyes"},
+	{"key": "hair_highlight_color", "title": "Highlights"},
+	{"key": "eye_color", "title": "Iris"},
 	{"key": "shoes_color", "title": "Shoes"},
 	{"key": "top_color", "title": "Top"},
 	{"key": "bottoms_color", "title": "Bottoms"},

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/pixel_outline.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/outline_color = Color(0.28, 0.16, 0.08, 1)
+shader_parameter/alpha_threshold = 0.1
+shader_parameter/outline_only = true

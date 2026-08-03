@@ -19,7 +19,7 @@ const _EXIT_COLOR := Color(0.35, 0.78, 0.42, 1.0)
 const VISIBLE_COLS := 7
 const DEFAULT_WOLF_SPAWN_TURN := 4
 const METERS_PER_COLUMN := 10
-const DISTANCE_TICK_INTERVAL_M := 20
+const DISTANCE_TICK_INTERVAL_M := 100
 const ENDLESS_EXTEND_TRIGGER_COLS := 8
 const MAX_HORIZONTAL_STEP := 1
 const CHASE_GRID_ROWS := 10
@@ -1388,7 +1388,7 @@ func _build_distance_ticks() -> void:
 	if _overlay_layer == null or _match3_board == null:
 		return
 	var bounds := _camera_visible_column_bounds()
-	var tick_color := Color(0.72, 0.88, 0.7, 0.95)
+	var sign_scale := maxf(1.6, float(_cell_size) / 18.0)
 	for col in range(bounds.x, bounds.y + 1):
 		var meters := col * METERS_PER_COLUMN
 		if meters <= 0 or meters % DISTANCE_TICK_INTERVAL_M != 0:
@@ -1397,20 +1397,7 @@ func _build_distance_ticks() -> void:
 		if ground.x < 0:
 			continue
 		var base_pos: Vector2 = _actor_world_pos(ground)
-		var tick := ColorRect.new()
-		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tick.color = tick_color
-		var tick_w := maxf(2.0, float(_cell_size) * 0.08)
-		var tick_h := maxf(8.0, float(_cell_size) * 0.22)
-		tick.size = Vector2(tick_w, tick_h)
-		tick.position = base_pos + Vector2(-tick_w * 0.5, tick_h * 0.15)
-		_overlay_layer.add_child(tick)
-		var label := Label.new()
-		label.text = "%dm" % meters
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size", maxi(10, int(float(_cell_size) * 0.22)))
-		label.add_theme_color_override("font_color", Color(0.86, 0.96, 0.84, 1.0))
-		label.add_theme_color_override("font_outline_color", Color(0.08, 0.14, 0.1, 0.9))
-		label.add_theme_constant_override("outline_size", 2)
-		label.position = base_pos + Vector2(-float(_cell_size) * 0.35, tick_h * 0.45)
-		_overlay_layer.add_child(label)
+		var marker := WoodlandUi.make_signpost_marker(meters, sign_scale)
+		var marker_size := WoodlandUi.signpost_marker_size(marker)
+		marker.position = base_pos + Vector2(-marker_size.x * 0.5, -marker_size.y * 0.85)
+		_overlay_layer.add_child(marker)

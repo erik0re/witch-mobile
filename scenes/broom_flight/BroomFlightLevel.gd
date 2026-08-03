@@ -13,6 +13,8 @@ const DEFAULT_OBSTACLE_GOAL := 10
 const ENDLESS_EXTEND_TRIGGER := 620.0
 const PIXELS_PER_METER := 10.0
 const SCORE_PER_OBSTACLE := 10
+const SIGNPOST_INTERVAL_M := 100
+const SIGNPOST_BUILD_AHEAD_M := 800
 
 enum Phase { LOADING, WAITING, FLYING, WINNING, DONE }
 
@@ -49,10 +51,16 @@ var _distance_m := 0
 var _extend_chunk := 6
 var _extending := false
 var _loading: MiniGameLoadingOverlay
+var _score_counter: SlotCounter
+var _distance_counter: SlotCounter
+var _signpost_root: Node2D
+var _signposts_built_to_m := 0
 
 
 func _ready() -> void:
 	_apply_ui_theme()
+	_ensure_hud_counters()
+	_ensure_signpost_root()
 	_loading = _UI.attach_loading_overlay(self, _THEME.broom_palette())
 	_apply_run_config()
 	_level_builder.bind_nodes(_ground, _exit_door, _obstacle_container, _platform_container)
@@ -69,6 +77,57 @@ func _ready() -> void:
 	resized.connect(_fit_world)
 	call_deferred("_fit_world")
 	call_deferred("_start_run_async")
+
+
+func _ensure_hud_counters() -> void:
+	if _score_label == null:
+		return
+	var row := _score_label.get_parent() as HBoxContainer
+	if row == null:
+		return
+	if _score_counter == null:
+		_score_counter = WoodlandUi.make_slot_counter(2.6)
+		_score_counter.name = "ScoreCounter"
+		row.add_child(_score_counter)
+		row.move_child(_score_counter, 0)
+	if _distance_counter == null:
+		_distance_counter = WoodlandUi.make_slot_counter(2.6)
+		_distance_counter.name = "DistanceCounter"
+		row.add_child(_distance_counter)
+		row.move_child(_distance_counter, 1)
+	_score_label.visible = false
+
+
+func _ensure_signpost_root() -> void:
+	if _signpost_root != null and is_instance_valid(_signpost_root):
+		return
+	_signpost_root = Node2D.new()
+	_signpost_root.name = "DistanceSignposts"
+	_signpost_root.z_index = 12
+	_world.add_child(_signpost_root)
+
+
+func _reset_signposts() -> void:
+	_ensure_signpost_root()
+	for child in _signpost_root.get_children():
+		child.queue_free()
+	_signposts_built_to_m = 0
+	_ensure_signposts_to(_distance_m + SIGNPOST_BUILD_AHEAD_M)
+
+
+func _ensure_signposts_to(target_m: int) -> void:
+	_ensure_signpost_root()
+	var next_m := _signposts_built_to_m + SIGNPOST_INTERVAL_M
+	if _signposts_built_to_m <= 0:
+		next_m = SIGNPOST_INTERVAL_M
+	while next_m <= target_m:
+		var marker := WoodlandUi.make_signpost_marker(next_m, 2.2)
+		var marker_size := WoodlandUi.signpost_marker_size(marker)
+		var x := PLAYER_START_X + float(next_m) * PIXELS_PER_METER
+		marker.position = Vector2(x - marker_size.x * 0.5, GROUND_SURFACE_Y - marker_size.y)
+		_signpost_root.add_child(marker)
+		_signposts_built_to_m = next_m
+		next_m += SIGNPOST_INTERVAL_M
 
 
 func _current_broom_config() -> BroomConfig:
@@ -198,6 +257,7 @@ func _start_run_async() -> void:
 	_player.show_satchel()
 	_player.position = Vector2(PLAYER_START_X, _ground_feet_y())
 	_snap_camera()
+	_reset_signposts()
 	_update_hud()
 	_fit_world()
 	await _loading.finish_loading()
@@ -258,6 +318,7 @@ func _process(delta: float) -> void:
 
 func _update_endless_progress() -> void:
 	_distance_m = _distance_meters_from_player()
+	_ensure_signposts_to(_distance_m + SIGNPOST_BUILD_AHEAD_M)
 	_update_hud()
 
 
@@ -274,6 +335,7 @@ func _maybe_extend_endless_course() -> void:
 	_extending = true
 	_level_end_x = _level_builder.extend_endless_obstacles(_extend_chunk)
 	_configure_camera_limits(_level_end_x + 80.0)
+	_ensure_signposts_to(_distance_m + SIGNPOST_BUILD_AHEAD_M)
 	_extending = false
 
 
@@ -294,9 +356,14 @@ func _on_obstacle_passed() -> void:
 
 
 func _update_hud() -> void:
-	if not _endless_mode or _score_label == null:
+	if not _endless_mode:
 		return
-	_score_label.text = "%dm · %d obstacles · %d pts" % [_distance_m, _obstacles_passed, _run_score]
+	if _score_counter != null:
+		_score_counter.set_value(_run_score)
+	if _distance_counter != null:
+		_distance_counter.set_value(_distance_m)
+	if _score_label != null:
+		_score_label.visible = false
 
 
 func _begin_win_sequence() -> void:

@@ -12,6 +12,8 @@ const MENU_CREAM_SRC_RIGHT := 6.0
 const MENU_CREAM_SRC_TOP := 24.0
 const MENU_CREAM_SRC_BOTTOM := 19.0
 const MENU_CREAM_PAD := 2.0
+## Cream ink for wood-button labels / signpost numbers.
+const CREAM_TEXT := Color(0.9608, 0.9608, 0.8706, 1.0)
 
 const _META_MENU_FRAME_KIND := &"_witch_menu_frame_kind"
 const _META_MENU_FRAME_COMPLETED := &"_witch_menu_frame_completed"
@@ -25,6 +27,7 @@ enum MenuFrameKind {
 	PANEL,
 	RESULT,
 	CARD,
+	BRANCHES,
 }
 
 static var _menu_panel_texture: Texture2D
@@ -247,8 +250,14 @@ static func menu_frame_style(
 	return style
 
 
-static func _cream_margins_for_width(panel_width: float, kind: MenuFrameKind) -> Vector4:
+static func _cream_margins_for_size(
+	panel_width: float,
+	panel_height: float,
+	kind: MenuFrameKind,
+) -> Vector4:
 	## Returns left, top, right, bottom cream insets in screen pixels.
+	if kind == MenuFrameKind.BRANCHES:
+		return WoodlandUi.branches_cream_margins(panel_width, panel_height)
 	var width := panel_width if panel_width >= 1.0 else 320.0
 	var scale := width / MENU_TEX_WIDTH
 	var extra := 2.0 if kind == MenuFrameKind.RESULT else 0.0
@@ -313,8 +322,13 @@ static func _ensure_frame_content(control: Control) -> MarginContainer:
 	return content
 
 
-static func _apply_cream_insets(content: MarginContainer, panel_width: float, kind: MenuFrameKind) -> void:
-	var m := _cream_margins_for_width(panel_width, kind)
+static func _apply_cream_insets(
+	content: MarginContainer,
+	panel_width: float,
+	panel_height: float,
+	kind: MenuFrameKind,
+) -> void:
+	var m := _cream_margins_for_size(panel_width, panel_height, kind)
 	content.add_theme_constant_override("margin_left", int(round(m.x)))
 	content.add_theme_constant_override("margin_top", int(round(m.y)))
 	content.add_theme_constant_override("margin_right", int(round(m.z)))
@@ -351,12 +365,17 @@ static func _refresh_menu_frame(control: Control) -> void:
 	control.add_theme_stylebox_override("panel", menu_frame_style(kind, completed, width, height))
 
 	var bg := _ensure_menu_frame_bg(control)
-	bg.frame_texture = menu_panel_texture()
+	if kind == MenuFrameKind.BRANCHES:
+		bg.frame_texture = WoodlandUi.branches_texture()
+		bg.draw_mode = MenuFrameBackground.DrawMode.STRETCH
+	else:
+		bg.frame_texture = menu_panel_texture()
+		bg.draw_mode = MenuFrameBackground.DrawMode.MENU_PANEL
 	bg.completed_tint = completed
 	bg.queue_redraw()
 
 	var content := _ensure_frame_content(control)
-	_apply_cream_insets(content, width, kind)
+	_apply_cream_insets(content, width, height, kind)
 
 	control.set_meta(_META_MENU_FRAME_REFRESHING, false)
 
@@ -436,15 +455,73 @@ static func style_button(button: Button, palette: Palette, fill_override = null)
 	button.add_theme_color_override("font_disabled_color", palette.button_text.darkened(0.35))
 
 
+static func style_wood_button(button: Button, palette: Palette) -> void:
+	if button == null:
+		return
+	var tex := WoodlandUi.wood_textbox_small()
+	if tex == null:
+		style_button(button, palette)
+		return
+	var margins := Vector4(14, 6, 14, 6)
+	button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 44.0)
+	button.add_theme_stylebox_override("normal", WoodlandUi.texture_style(tex, margins))
+	button.add_theme_stylebox_override(
+		"hover", WoodlandUi.texture_style(tex, margins, Color(1.08, 1.08, 1.05, 1.0))
+	)
+	button.add_theme_stylebox_override(
+		"pressed", WoodlandUi.texture_style(tex, margins, Color(0.88, 0.86, 0.82, 1.0))
+	)
+	button.add_theme_stylebox_override(
+		"disabled", WoodlandUi.texture_style(tex, margins, Color(0.7, 0.7, 0.7, 0.65))
+	)
+	button.add_theme_color_override("font_color", CREAM_TEXT)
+	button.add_theme_color_override("font_hover_color", CREAM_TEXT)
+	button.add_theme_color_override("font_pressed_color", CREAM_TEXT.darkened(0.06))
+	button.add_theme_color_override("font_disabled_color", Color(CREAM_TEXT, 0.55))
+
+
+static func style_paper_card(panel: PanelContainer, palette: Palette) -> void:
+	if panel == null:
+		return
+	var tex := WoodlandUi.paper_textbox_small()
+	if tex == null:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = Color(0.94, 0.94, 0.86, 0.9)
+		flat.border_color = palette.panel_border
+		flat.set_border_width_all(2)
+		flat.set_corner_radius_all(10)
+		flat.content_margin_left = 8
+		flat.content_margin_top = 6
+		flat.content_margin_right = 8
+		flat.content_margin_bottom = 6
+		panel.add_theme_stylebox_override("panel", flat)
+		return
+	var margins := Vector4(10, 6, 10, 6)
+	panel.add_theme_stylebox_override("panel", WoodlandUi.texture_style(tex, margins))
+
+
 static func style_option_button(option: OptionButton, palette: Palette) -> void:
 	if option == null:
 		return
-	var style := option_style(palette)
+	var tex := WoodlandUi.paper_textbox_small()
+	if tex == null:
+		var flat := option_style(palette)
+		option.add_theme_stylebox_override("normal", flat)
+		option.add_theme_stylebox_override("hover", flat)
+		option.add_theme_stylebox_override("pressed", flat)
+		option.add_theme_stylebox_override("focus", flat)
+		option.add_theme_color_override("font_color", palette.text)
+		return
+	var margins := Vector4(12, 4, 28, 4)
+	var style := WoodlandUi.texture_style(tex, margins)
+	option.custom_minimum_size.y = maxf(option.custom_minimum_size.y, 36.0)
 	option.add_theme_stylebox_override("normal", style)
 	option.add_theme_stylebox_override("hover", style)
 	option.add_theme_stylebox_override("pressed", style)
 	option.add_theme_stylebox_override("focus", style)
 	option.add_theme_color_override("font_color", palette.text)
+	option.add_theme_color_override("font_hover_color", palette.title)
+	option.add_theme_color_override("font_pressed_color", palette.title)
 
 
 static func style_check_button(check: BaseButton, palette: Palette) -> void:
@@ -452,3 +529,17 @@ static func style_check_button(check: BaseButton, palette: Palette) -> void:
 		return
 	check.add_theme_color_override("font_color", palette.text)
 	check.add_theme_color_override("font_hover_color", palette.title)
+	var empty := WoodlandUi.check_box_texture_scaled(2)
+	var filled := WoodlandUi.checked_paper_box_texture_scaled(2)
+	if empty == null:
+		return
+	## Replace sliding CheckButton art with paper box ± checkmark (2× size).
+	for state in ["unchecked", "unchecked_disabled", "unchecked_mirrored"]:
+		check.add_theme_icon_override(state, empty)
+	for state in ["checked", "checked_disabled", "checked_mirrored"]:
+		check.add_theme_icon_override(state, filled if filled != null else empty)
+	check.add_theme_constant_override("h_separation", 12)
+	check.add_theme_constant_override("icon_max_width", 32)
+	if check is CheckButton:
+		(check as CheckButton).expand_icon = false
+	check.custom_minimum_size.y = maxf(check.custom_minimum_size.y, 40.0)

@@ -1,6 +1,8 @@
 extends Control
 
 const DIALOGUE_OVERLAY_SCRIPT := preload("res://scenes/ui/CottageDialogueOverlay.gd")
+## Flip to false (or delete the FPS block) when done performance-testing chunk streaming.
+const SHOW_FPS_OVERLAY := true
 
 @onready var _adventure_button: Button = %AdventureButton
 @onready var _gold_label: Label = %GoldLabel
@@ -19,10 +21,12 @@ var _flow_step := ""
 var _pending_pet_type := ""
 var _pending_trade_uid := ""
 var _mode := "" ## "adopt" | "trade"
+var _fps_label: Label
 
 
 func _ready() -> void:
 	_refresh_player_labels()
+	MiniGameTheme.style_wood_button(_adventure_button, MiniGameTheme.map_palette())
 	_adventure_button.pressed.connect(func() -> void: SceneManager.go_to_world_map())
 	_player = _forest_map.get_node_or_null("Player") as CottagePlayer
 	if _camera_button:
@@ -33,6 +37,7 @@ func _ready() -> void:
 		_profile_menu.profile_updated.connect(_on_profile_updated)
 	_setup_dialogue()
 	_setup_talk_button()
+	_setup_fps_overlay()
 	call_deferred("_update_camera_button_label")
 	resized.connect(_layout_scene)
 	_layout_scene()
@@ -42,6 +47,26 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_talk_button()
+	if SHOW_FPS_OVERLAY and _fps_label != null:
+		_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+
+
+func _setup_fps_overlay() -> void:
+	if not SHOW_FPS_OVERLAY:
+		return
+	var top_bar := get_node_or_null("TopControlsCanvas/TopBar/TopBarRow") as HBoxContainer
+	if top_bar == null:
+		return
+	_fps_label = Label.new()
+	_fps_label.name = "FpsLabel"
+	_fps_label.text = "FPS --"
+	_fps_label.add_theme_font_size_override("font_size", 16)
+	_fps_label.add_theme_color_override("font_color", Color(0.92, 0.96, 0.88, 1.0))
+	_fps_label.add_theme_color_override("font_outline_color", Color(0.05, 0.08, 0.05, 0.85))
+	_fps_label.add_theme_constant_override("outline_size", 3)
+	_fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_bar.add_child(_fps_label)
+	top_bar.move_child(_fps_label, 0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -163,6 +188,8 @@ func _set_player_locked(locked: bool) -> void:
 		_bottom_bar.visible = not locked
 	if _talk_button:
 		_talk_button.visible = false
+	if _forest_map != null and _forest_map.has_method("set_npc_wander_enabled"):
+		_forest_map.set_npc_wander_enabled(not locked)
 
 
 func _get_pet_seller() -> Node2D:
@@ -236,7 +263,7 @@ func _start_pet_meep() -> void:
 	if PetCatalog.is_valid(pet_type):
 		if shown_name == "Pet":
 			shown_name = PetCatalog.display_name(pet_type)
-		icon = PetCatalog.make_ball_texture(PetCatalog.body_color(pet_type), 48)
+		icon = PetCatalog.icon_texture(pet_type, 48)
 	_dialogue.show_line(shown_name, "meep!", icon)
 
 
@@ -317,7 +344,7 @@ func _show_type_picker(prompt: String) -> void:
 		choices.append({
 			"id": pet_type,
 			"label": PetCatalog.display_name(pet_type),
-			"icon": PetCatalog.make_ball_texture(PetCatalog.body_color(pet_type), 28),
+			"icon": PetCatalog.icon_texture(pet_type, 28),
 		})
 	_dialogue.show_choices(_seller_name(), prompt, choices, _seller_portrait())
 
@@ -330,7 +357,7 @@ func _show_owned_pet_picker() -> void:
 		choices.append({
 			"id": str(entry.get("uid", "")),
 			"label": str(entry.get("name", PetCatalog.display_name(pet_type))),
-			"icon": PetCatalog.make_ball_texture(PetCatalog.body_color(pet_type), 28),
+			"icon": PetCatalog.icon_texture(pet_type, 28),
 		})
 	_dialogue.show_choices(
 		_seller_name(),

@@ -48,6 +48,7 @@ func _setup_character() -> void:
 	if _rider == null:
 		return
 	_rider.setup(GameState.get_character_appearance())
+	_rider.set_use_right_idle_hair(true)
 	_rider.set_sprite_height(SPRITE_HEIGHT_PX)
 	_apply_facing()
 	## Shadow only when standing on a wooden platform — not while flying.
@@ -57,6 +58,7 @@ func _setup_character() -> void:
 func refresh_appearance() -> void:
 	if _rider == null:
 		return
+	_rider.set_use_right_idle_hair(true)
 	_rider.refresh_appearance()
 	_rider.set_sprite_height(SPRITE_HEIGHT_PX)
 	_apply_facing()

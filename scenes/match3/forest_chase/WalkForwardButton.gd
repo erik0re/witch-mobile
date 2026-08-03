@@ -1,6 +1,6 @@
 class_name WalkForwardButton
 extends Control
-## Coin-flip action control: walk arrow ↔ punch spike oval.
+## Coin-flip action control: walk arrow sign ↔ punch spike oval.
 
 signal pressed
 
@@ -20,12 +20,14 @@ var _hover := false
 var _pressing := false
 var _flip_tween: Tween = null
 var _flip_busy := false
+var _arrow_tex: Texture2D
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	custom_minimum_size = Vector2(220, 56)
+	_arrow_tex = WoodlandUi.arrow_sign_texture()
 	resized.connect(_on_resized)
 	_on_resized()
 
@@ -116,13 +118,46 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
-	var poly := _current_polygon()
+	if _mode == Mode.WALK:
+		_draw_walk_arrow()
+		return
+	var poly := _spike_oval_polygon()
 	if poly.size() < 3:
 		return
-	var fill := _fill_for_state()
-	draw_colored_polygon(poly, fill)
+	draw_colored_polygon(poly, _fill_for_state())
 	draw_polyline(poly + PackedVector2Array([poly[0]]), border_color, 2.0, true)
-	_draw_label()
+	_draw_punch_label()
+
+
+func _draw_walk_arrow() -> void:
+	if _arrow_tex == null:
+		## Fallback procedural arrow if asset missing.
+		var poly := _arrow_polygon()
+		draw_colored_polygon(poly, _fill_for_state())
+		draw_polyline(poly + PackedVector2Array([poly[0]]), border_color, 2.0, true)
+		_draw_walk_label()
+		return
+	var tex_size := _arrow_tex.get_size()
+	var pad := 6.0
+	var avail := size - Vector2(pad * 2.0, pad * 2.0)
+	## Leave room for the cream label under/over the arrow art.
+	var label_band := 18.0
+	avail.y = maxf(8.0, avail.y - label_band)
+	var scale := minf(avail.x / tex_size.x, avail.y / tex_size.y)
+	var draw_size := tex_size * scale
+	var dest := Rect2(
+		Vector2((size.x - draw_size.x) * 0.5, pad + (avail.y - draw_size.y) * 0.35),
+		draw_size
+	)
+	var modulate := Color.WHITE
+	if disabled:
+		modulate = Color(1.0, 1.0, 1.0, 0.45)
+	elif _pressing:
+		modulate = Color(0.88, 0.88, 0.86, 1.0)
+	elif _hover:
+		modulate = Color(1.06, 1.06, 1.04, 1.0)
+	draw_texture_rect(_arrow_tex, dest, false, modulate)
+	_draw_walk_label()
 
 
 func _fill_for_state() -> Color:
@@ -137,31 +172,35 @@ func _fill_for_state() -> Color:
 	return base
 
 
-func _draw_label() -> void:
+func _draw_punch_label() -> void:
 	var font := get_theme_default_font()
 	if font == null:
 		return
-	var label := "Punch" if _mode == Mode.PUNCH else "Walk forward"
+	var label := "Punch"
 	var font_size := 16
 	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var text_pos := Vector2(
 		(size.x - text_size.x) * 0.5,
 		(size.y + font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	)
-	## Arrow shaft is left-biased; nudge walk text slightly left of the tip.
-	if _mode == Mode.WALK:
-		var tip_w := size.y * 0.52
-		text_pos.x = maxf(12.0, (size.x - tip_w - text_size.x) * 0.5)
-	var tc := text_color if not disabled else Color(text_color, 0.55)
-	if _mode == Mode.PUNCH:
-		tc = Color(0.98, 0.94, 0.9, 1.0) if not disabled else Color(0.98, 0.94, 0.9, 0.5)
+	var tc := Color(0.98, 0.94, 0.9, 1.0) if not disabled else Color(0.98, 0.94, 0.9, 0.5)
 	draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tc)
 
 
-func _current_polygon() -> PackedVector2Array:
-	if _mode == Mode.PUNCH:
-		return _spike_oval_polygon()
-	return _arrow_polygon()
+func _draw_walk_label() -> void:
+	var font := get_theme_default_font()
+	if font == null:
+		return
+	var label := "Walk forward"
+	var font_size := 15
+	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var text_pos := Vector2(
+		(size.x - text_size.x) * 0.5,
+		size.y - 6.0 - font.get_descent(font_size)
+	)
+	var cream := MiniGameTheme.CREAM_TEXT
+	var tc := cream if not disabled else Color(cream, 0.55)
+	draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tc)
 
 
 func _arrow_polygon() -> PackedVector2Array:
@@ -199,4 +238,6 @@ func _spike_oval_polygon() -> PackedVector2Array:
 
 
 func _point_in_shape(local_pos: Vector2) -> bool:
-	return Geometry2D.is_point_in_polygon(local_pos, _current_polygon())
+	if _mode == Mode.WALK:
+		return Rect2(Vector2.ZERO, size).has_point(local_pos)
+	return Geometry2D.is_point_in_polygon(local_pos, _spike_oval_polygon())

@@ -41,6 +41,8 @@ const WORLD_RECENTER_X := 12000.0
 const WORLD_RECENTER_KEEP := 2000.0
 ## How quickly steepness eases toward the next difficulty step.
 const STEEPNESS_LERP_PER_SEC := 0.25
+const SIGNPOST_INTERVAL_M := 100
+const SIGNPOST_BUILD_AHEAD_M := 800
 
 enum Phase { WAITING, FLYING, DONE }
 
@@ -64,6 +66,11 @@ var _distance_m := 0
 var _best_distance_m := 0
 var _stall_timer := 0.0
 var _start_x := 0.0
+var _score_counter: SlotCounter
+var _distance_counter: SlotCounter
+var _signpost_root: Node2D
+var _signposts_built_to_m := 0
+var _signpost_origin_x := 0.0
 ## 0 = as flat as possible; scales hill amplitude for newly generated segments.
 var hill_steepness := STEEPNESS_START
 var _steepness_target := STEEPNESS_START
@@ -77,6 +84,8 @@ var _camera_zoom := CAMERA_ZOOM
 
 func _ready() -> void:
 	_apply_ui_theme()
+	_ensure_hud_counters()
+	_ensure_signpost_root()
 	_result_panel.visible = false
 	_retry_button.pressed.connect(_restart_run)
 	_continue_button.pressed.connect(func() -> void: SceneManager.go_to_witchy_wings_setup())
@@ -87,6 +96,59 @@ func _ready() -> void:
 	resized.connect(_fit_world)
 	call_deferred("_fit_world")
 	call_deferred("_start_waiting")
+
+
+func _ensure_hud_counters() -> void:
+	if _score_label == null:
+		return
+	var host := _score_label.get_parent() as VBoxContainer
+	if host == null:
+		return
+	var row := HBoxContainer.new()
+	row.name = "CounterRow"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	host.add_child(row)
+	host.move_child(row, _score_label.get_index())
+	_score_counter = WoodlandUi.make_slot_counter(2.6)
+	_score_counter.name = "ScoreCounter"
+	row.add_child(_score_counter)
+	_distance_counter = WoodlandUi.make_slot_counter(2.6)
+	_distance_counter.name = "DistanceCounter"
+	row.add_child(_distance_counter)
+	_score_label.visible = false
+
+
+func _ensure_signpost_root() -> void:
+	if _signpost_root != null and is_instance_valid(_signpost_root):
+		return
+	_signpost_root = Node2D.new()
+	_signpost_root.name = "DistanceSignposts"
+	_signpost_root.z_index = 8
+	_world.add_child(_signpost_root)
+
+
+func _reset_signposts() -> void:
+	_ensure_signpost_root()
+	for child in _signpost_root.get_children():
+		child.queue_free()
+	_signposts_built_to_m = 0
+	_signpost_origin_x = _start_x
+	_ensure_signposts_to(SIGNPOST_BUILD_AHEAD_M)
+
+
+func _ensure_signposts_to(target_m: int) -> void:
+	_ensure_signpost_root()
+	var next_m := SIGNPOST_INTERVAL_M if _signposts_built_to_m <= 0 else _signposts_built_to_m + SIGNPOST_INTERVAL_M
+	while next_m <= target_m:
+		var marker := WoodlandUi.make_signpost_marker(next_m, 2.0)
+		var marker_size := WoodlandUi.signpost_marker_size(marker)
+		var x := _signpost_origin_x + float(next_m) * PIXELS_PER_METER
+		var surface_y := _terrain.sample_surface_y(x) if _terrain != null else 0.0
+		marker.position = Vector2(x - marker_size.x * 0.5, surface_y - marker_size.y)
+		_signpost_root.add_child(marker)
+		_signposts_built_to_m = next_m
+		next_m += SIGNPOST_INTERVAL_M
 
 
 func _apply_ui_theme() -> void:
@@ -127,7 +189,11 @@ func _start_waiting() -> void:
 	_result_panel.visible = false
 	_hint_label.visible = true
 	_hint_label.text = "Hold to dive · release to soar\nTap to start"
-	_score_label.text = "0m"
+	_score_label.visible = false
+	if _score_counter != null:
+		_score_counter.set_value(0)
+	if _distance_counter != null:
+		_distance_counter.set_value(0)
 	_update_stats_hud()
 	_terrain.set_cloud_ride_layer(true)
 	# Extra left pad so hills fill the screen behind the orb at start.
@@ -141,6 +207,7 @@ func _start_waiting() -> void:
 	_terrain.sync_to_view(_camera.position.x, DESIGN_WIDTH)
 	_sync_hill_fill_to_screen_bottom()
 	_camera.make_current()
+	_reset_signposts()
 	if _parallax:
 		_parallax.reset_cloud_anim()
 
@@ -176,7 +243,12 @@ func _process(delta: float) -> void:
 		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, delta, _cloud_motion_scale())
 	if _phase == Phase.FLYING:
 		_distance_m = maxi(0, int((_player.position.x - _start_x) / PIXELS_PER_METER))
-		_score_label.text = "%dm" % _distance_m
+		if _distance_counter != null:
+			_distance_counter.set_value(_distance_m)
+		if _score_counter != null:
+			## Wings scores by distance flown.
+			_score_counter.set_value(_distance_m)
+		_ensure_signposts_to(_distance_m + SIGNPOST_BUILD_AHEAD_M)
 		_update_hill_steepness_for_distance()
 		_smooth_hill_steepness(delta)
 		_maybe_recenter_world()
@@ -196,6 +268,11 @@ func _maybe_recenter_world() -> void:
 	var kept_accel := _player.get_acceleration()
 	_player.position.x -= shift
 	_start_x -= shift
+	_signpost_origin_x -= shift
+	if _signpost_root != null:
+		for child in _signpost_root.get_children():
+			if child is Node2D:
+				(child as Node2D).position.x -= shift
 	_camera.position.x -= shift
 	# Bias parallax so clouds/trees don't jump when camera X resets.
 	_parallax_scroll_bias += shift * _world_scale

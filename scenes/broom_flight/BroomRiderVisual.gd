@@ -27,6 +27,8 @@ const FILL_TINT_MATERIAL := preload("res://shaders/fill_tint_material.tres")
 ## Eyes from the walk pack (19×42) onto the riding head (32×64).
 const FACE_ALIGN_RIGHT := Vector2(0.0, -16.0)
 const FACE_ALIGN_LEFT := Vector2(0.0, -16.0)
+## Nudge catalog right-idle hair down on the rider canvas (texels before scale).
+const RIGHT_IDLE_HAIR_NUDGE := Vector2(0.0, 4.0)
 
 ## Soft oval under the broom / feet (Broom Flight). Witchy Wings disables this
 ## and projects a hill-anchored shadow instead.
@@ -40,6 +42,8 @@ const GROUND_SHADOW_HEIGHT_RATIO := 0.18
 var _appearance := CharacterAppearance.defaults()
 var _sprite_height_px := 68.0
 var _facing_left := false
+## When true, use customization right-facing idle hair instead of broom rider hair frames.
+var _use_right_idle_hair := false
 var _broom_index := 0
 var _broom_timer := 0.0
 var _hair_index := 0
@@ -90,6 +94,13 @@ func set_facing_left(facing_left: bool) -> void:
 	_facing_left = facing_left
 	_update_flips()
 	_update_transform()
+
+
+func set_use_right_idle_hair(enabled: bool) -> void:
+	if _use_right_idle_hair == enabled:
+		return
+	_use_right_idle_hair = enabled
+	refresh_appearance()
 
 
 func set_ground_shadow_enabled(enabled: bool) -> void:
@@ -202,7 +213,10 @@ func _process(delta: float) -> void:
 
 	var hair_duration := 1.0 / HAIR_CYCLE_HZ
 	_hair_timer += delta
-	if _hair_timer >= hair_duration:
+	if (
+		not _use_right_idle_hair
+		and _hair_timer >= hair_duration
+	):
 		_hair_timer = fmod(_hair_timer, hair_duration)
 		_hair_index = (_hair_index + 1) % HAIR_CYCLE.size()
 		if _hair != null and CharacterPartCatalog.is_v2_appearance(_appearance):
@@ -215,15 +229,20 @@ func _update_flips() -> void:
 	## Riding art on disk faces right. Walk eyes face left → flip opposite of body.
 	var rider_flip := _facing_left
 	var eye_flip := not _facing_left
-	for sprite in [_broom, _body, _dress, _hair]:
+	## Catalog right-idle hair already faces right; only flip when the rider faces left.
+	var hair_flip := _facing_left if _use_right_idle_hair else rider_flip
+	for sprite in [_broom, _body, _dress]:
 		if sprite:
 			sprite.flip_h = rider_flip
+	if _hair:
+		_hair.flip_h = hair_flip
 	for sprite in [_eyes_outline, _eyes_fill]:
 		if sprite:
 			sprite.flip_h = eye_flip
 	for sprite in _extra_face_layers:
 		if is_instance_valid(sprite):
-			sprite.flip_h = eye_flip
+			var is_hair := str(sprite.name).begins_with("Face_hair") or str(sprite.name) == "Face_base_hair_fill" or str(sprite.name).begins_with("Face_style_hair")
+			sprite.flip_h = hair_flip if (is_hair and _use_right_idle_hair) else eye_flip
 
 
 func _apply_face_textures() -> void:
@@ -232,20 +251,33 @@ func _apply_face_textures() -> void:
 			sprite.queue_free()
 	_extra_face_layers.clear()
 
-	var facing := CharacterPartCatalog.FACING_LEFT
+	var hair_facing := (
+		CharacterPartCatalog.FACING_RIGHT
+		if _use_right_idle_hair
+		else CharacterPartCatalog.FACING_LEFT
+	)
+	## Eyes stay on left sheets + opposite flip (riding head alignment).
+	var eye_facing := CharacterPartCatalog.FACING_LEFT
 	var frame := CharacterPartCatalog.PREVIEW_FRAME
 
 	if CharacterPartCatalog.is_v2_appearance(_appearance):
 		_eyes_outline.texture = CharacterPartCatalog.load_texture(
-			"base/%s/frame_%d/eyes_outline.png" % [facing, frame], _appearance
+			"base/%s/frame_%d/eyes_outline.png" % [eye_facing, frame], _appearance
 		)
 		_eyes_fill.texture = CharacterPartCatalog.load_texture(
-			"base/%s/frame_%d/eyes_fill.png" % [facing, frame], _appearance
+			"base/%s/frame_%d/eyes_fill.png" % [eye_facing, frame], _appearance
 		)
 		_eyes_outline.visible = _eyes_outline.texture != null
 		_eyes_fill.visible = _eyes_fill.texture != null
-		_hair.texture = TEX_HAIR_FRAMES[HAIR_CYCLE[_hair_index]]
-		_hair.visible = true
+		if _use_right_idle_hair:
+			var style := clampi(_appearance.hair_index, 0, CharacterPartCatalog.V2_HAIR_STYLE_COUNT - 1) + 1
+			_hair.texture = CharacterPartCatalog.load_texture(
+				"hair/%d/right.png" % style, _appearance
+			)
+			_hair.visible = _hair.texture != null
+		else:
+			_hair.texture = TEX_HAIR_FRAMES[HAIR_CYCLE[_hair_index]]
+			_hair.visible = true
 		_tint_eye_fill()
 		_update_flips()
 		_update_transform()
@@ -254,21 +286,22 @@ func _apply_face_textures() -> void:
 	_eyes_outline.visible = false
 	_hair.visible = false
 	_eyes_fill.texture = CharacterPartCatalog.load_texture(
-		"base/%s/frame_%d/eyes_fill.png" % [facing, frame], _appearance
+		"base/%s/frame_%d/eyes_fill.png" % [eye_facing, frame], _appearance
 	)
 	_eyes_fill.visible = _eyes_fill.texture != null
 	_tint_eye_fill()
-	var layers := CharacterPartCatalog.resolve_layers(_appearance, facing, frame)
+	var layers := CharacterPartCatalog.resolve_layers(_appearance, hair_facing, frame)
 	for layer_data in layers:
 		var layer_id := String(layer_data.id)
-		if layer_id != "base_hair_fill" and not layer_id.begins_with("hair_"):
+		if layer_id != "base_hair_fill" and not layer_id.begins_with("hair_") and layer_id != "style_hair":
 			continue
 		var tex: Texture2D = layer_data.texture
 		if tex == null:
 			continue
 		var sprite := _make_sprite("Face_%s" % layer_id, 4)
 		sprite.texture = tex
-		sprite.flip_h = not _facing_left
+		var hair_mirror := bool(layer_data.get("hair_mirror", false))
+		sprite.flip_h = hair_mirror != _facing_left if _use_right_idle_hair else (not _facing_left)
 		var tint: Color = layer_data.get("tint", Color.WHITE)
 		if tint != Color.WHITE:
 			_apply_tint(sprite, tint)
@@ -314,17 +347,20 @@ func _update_transform() -> void:
 		face_h = float(_eyes_fill.texture.get_height())
 	var face_align := FACE_ALIGN_LEFT if _facing_left else FACE_ALIGN_RIGHT
 	var face_offset := _foot_anchor_offset(face_h) + face_align
+	var hair_nudge := RIGHT_IDLE_HAIR_NUDGE if _use_right_idle_hair else Vector2.ZERO
 	for sprite in [_eyes_outline, _eyes_fill]:
 		if sprite == null:
 			continue
 		sprite.position = Vector2.ZERO
 		sprite.scale = Vector2.ONE
 		sprite.offset = face_offset
+	if _hair != null and _use_right_idle_hair:
+		_hair.offset = rider_offset + hair_nudge
 	for sprite in _extra_face_layers:
 		if not is_instance_valid(sprite):
 			continue
 		sprite.position = Vector2.ZERO
 		sprite.scale = Vector2.ONE
-		sprite.offset = face_offset
+		sprite.offset = face_offset + hair_nudge
 
 	_update_ground_shadow()

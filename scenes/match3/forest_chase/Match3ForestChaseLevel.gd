@@ -186,24 +186,12 @@ func _on_distance_score_awarded(points: int) -> void:
 func _style_sky_score_badge() -> void:
 	if _sky_score_badge == null:
 		return
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.12, 0.16, 0.72)
-	style.border_color = Color(0.92, 0.88, 0.72, 0.55)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
-	_sky_score_badge.add_theme_stylebox_override("panel", style)
-	_refresh_sky_score()
+	## Score lives on the top HUD slot counters now.
+	_sky_score_badge.visible = false
 
 
 func _refresh_sky_score() -> void:
-	if _sky_score_label == null or _hud == null:
-		return
-	_sky_score_label.text = "Score %d" % _hud.score
-	_sky_score_badge.reset_size()
+	pass
 
 
 func _on_level_won() -> void:

@@ -44,7 +44,90 @@ static func skin_color(index: int) -> Color:
 	return palette_color(index)
 
 
+## Medium skin is the player-picked tone. Light/dark are derived for the
+## human body pack's three skin masks (highlight / mid / shade).
+static func skin_light_from_medium(medium: Color) -> Color:
+	return Color.from_hsv(
+		medium.h,
+		clampf(medium.s * 0.78, 0.0, 1.0),
+		clampf(medium.v * 1.22 + 0.06, 0.0, 1.0),
+		medium.a,
+	)
+
+
+static func skin_dark_from_medium(medium: Color) -> Color:
+	# Slight hue nudge toward warm shadows; softer shade than a hard contour.
+	var hue := medium.h + 0.02
+	if hue >= 1.0:
+		hue -= 1.0
+	return Color.from_hsv(
+		hue,
+		clampf(medium.s * 1.10, 0.0, 1.0),
+		clampf(medium.v * 0.70, 0.08, 1.0),
+		medium.a,
+	)
+
+
+## Soft dark contour derived from skin — for silhouette outlines.
+static func skin_outline_from_medium(medium: Color) -> Color:
+	var hue := medium.h + 0.01
+	if hue >= 1.0:
+		hue -= 1.0
+	return Color.from_hsv(
+		hue,
+		clampf(medium.s * 0.85, 0.0, 1.0),
+		clampf(medium.v * 0.42, 0.12, 0.48),
+		medium.a,
+	)
+
+static func skin_light_color(index: int) -> Color:
+	return skin_light_from_medium(skin_color(index))
+
+
+static func skin_dark_color(index: int) -> Color:
+	return skin_dark_from_medium(skin_color(index))
+
+
+static func skin_outline_color(index: int) -> Color:
+	return skin_outline_from_medium(skin_color(index))
+
+
 static func hair_color(index: int) -> Color:
+	return palette_color(index)
+
+
+## Medium hair is player-picked; light/dark derive like skin tones.
+static func hair_light_from_medium(medium: Color) -> Color:
+	return Color.from_hsv(
+		medium.h,
+		clampf(medium.s * 0.72, 0.0, 1.0),
+		clampf(medium.v * 1.24 + 0.05, 0.0, 1.0),
+		medium.a,
+	)
+
+
+static func hair_dark_from_medium(medium: Color) -> Color:
+	var hue := medium.h + 0.015
+	if hue >= 1.0:
+		hue -= 1.0
+	return Color.from_hsv(
+		hue,
+		clampf(medium.s * 1.12, 0.0, 1.0),
+		clampf(medium.v * 0.68, 0.06, 1.0),
+		medium.a,
+	)
+
+
+static func hair_light_color(index: int) -> Color:
+	return hair_light_from_medium(hair_color(index))
+
+
+static func hair_dark_color(index: int) -> Color:
+	return hair_dark_from_medium(hair_color(index))
+
+
+## Independent highlight swatch (light hair mask) when highlights are enabled.
+static func hair_highlight_color(index: int) -> Color:
 	return palette_color(index)
 
 

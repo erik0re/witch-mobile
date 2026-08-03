@@ -2,6 +2,10 @@
 .godot/
 /android/
 
+# Forest Two bake scratch / previous pack (local edit safety only)
+scenes/cottage/_ForestTwoBakeSrc.tscn
+assets/home/craftpix/forest_two_authored.res.bak
+
 # Export presets (may contain local paths)
 export_presets.cfg
 

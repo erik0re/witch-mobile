@@ -41,6 +41,8 @@ const SHUFFLE_HIDE_DURATION := 0.36
 const SHUFFLE_REVEAL_DURATION := 0.42
 const SHUFFLE_MID_MIN_DURATION := 0.24
 const SHUFFLE_ANNOUNCE_DURATION := 0.28
+## Shuffle hide/reveal only tweens on-screen columns (playable window) plus this pad.
+const SHUFFLE_TWEEN_COL_PAD := 2
 ## Extra columns scanned beside the playable window so edge-straddling 3-runs are found.
 const PLAYABLE_MATCH_SCAN_PAD := 2
 const MAX_BOARD_BUILD_ATTEMPTS := 64
@@ -4348,18 +4350,33 @@ func _collect_mushroom_transform_entries(cells: Array[Vector2i]) -> Array[Dictio
 	return entries
 
 
+func _shuffle_tween_column_bounds() -> Vector2i:
+	if not _is_grid_valid():
+		return Vector2i(0, -1)
+	if _playable_range_active():
+		return Vector2i(
+			maxi(0, _playable_col_min - SHUFFLE_TWEEN_COL_PAD),
+			mini(grid_width - 1, _playable_col_max + SHUFFLE_TWEEN_COL_PAD)
+		)
+	return Vector2i(0, grid_width - 1)
+
+
 func _visible_shuffle_gems() -> Array[Sprite2D]:
+	## Only gems in the on-screen column window (+ pad) — not the whole endless board.
 	var gems: Array[Sprite2D] = []
-	for gem in _gem_views:
-		if gem != null and is_instance_valid(gem) and gem.visible:
-			gems.append(gem)
+	var bounds := _shuffle_tween_column_bounds()
+	if bounds.y < bounds.x:
+		return gems
+	for y in range(grid_height):
+		for x in range(bounds.x, bounds.y + 1):
+			var gem := _gem_at(Vector2i(x, y))
+			if gem != null and is_instance_valid(gem) and gem.visible:
+				gems.append(gem)
 	return gems
 
 
 func _prepare_shuffle_reveal_gems() -> void:
-	for gem in _gem_views:
-		if gem == null or not is_instance_valid(gem) or not gem.visible:
-			continue
+	for gem in _visible_shuffle_gems():
 		var base_scale: Vector2 = gem.get_meta("base_scale", gem.scale)
 		gem.rotation = -PI * 0.5
 		gem.scale = base_scale * 0.35

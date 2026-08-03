@@ -1,0 +1,7 @@
+[gd_resource type="Theme" format=3 uid="uid://c6uwuaq5t3obu"]
+
+[ext_resource type="FontFile" uid="uid://d2txstkuimnnh" path="res://assets/ui/witch_pixel_font.fnt" id="1_font"]
+
+[resource]
+default_font = ExtResource("1_font")
+default_font_size = 16

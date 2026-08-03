@@ -4,9 +4,9 @@ extends RefCounted
 const SCREEN_MARGIN := 18
 const PLAY_CHROME_EDGE_GAP := 6
 const PLAY_HEADER_HEIGHT := 44
-const PLAY_HUD_BAR_HEIGHT := 44
+const PLAY_HUD_BAR_HEIGHT := 52
 const PLAY_CONTENT_GAP := 6
-const BROOM_HUD_STRIP_HEIGHT := 52
+const BROOM_HUD_STRIP_HEIGHT := 64
 const COMPACT_HEIGHT_THRESHOLD := 720
 const SETUP_PANEL_WIDTH := 328
 const NEW_HIGH_SCORE_HEADLINE := "New high score!!"
@@ -73,11 +73,18 @@ static func decorate_setup_screen(root: Node, palette: MiniGameTheme.Palette) ->
 	var background := root.get_node_or_null("Background") as ColorRect
 	if background != null:
 		background.color = palette.background
+	var outer := root.get_node_or_null("OuterMargin") as MarginContainer
+	if outer != null:
+		outer.add_theme_constant_override("margin_left", 10)
+		outer.add_theme_constant_override("margin_top", 12)
+		outer.add_theme_constant_override("margin_right", 10)
+		outer.add_theme_constant_override("margin_bottom", 10)
 	var panel := root.get_node_or_null("OuterMargin/MainPanel") as PanelContainer
 	if panel != null:
-		panel.custom_minimum_size.x = float(SETUP_PANEL_WIDTH)
-		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
+		panel.custom_minimum_size = Vector2.ZERO
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.BRANCHES)
 	_style_setup_labels(root, palette)
 	_style_setup_buttons(root, palette)
 	_style_setup_options(root, palette)
@@ -98,11 +105,17 @@ static func decorate_world_map(root: Node, palette: MiniGameTheme.Palette) -> vo
 	var background := root.get_node_or_null("Background") as ColorRect
 	if background != null:
 		background.color = palette.background
+	var outer := root.get_node_or_null("OuterMargin") as MarginContainer
+	if outer != null:
+		outer.add_theme_constant_override("margin_left", 8)
+		outer.add_theme_constant_override("margin_top", 10)
+		outer.add_theme_constant_override("margin_right", 8)
+		outer.add_theme_constant_override("margin_bottom", 8)
 	var panel := root.get_node_or_null("OuterMargin/ChallengePanel") as PanelContainer
 	if panel == null:
 		panel = root.get_node_or_null("OuterMargin/MainVBox/ChallengePanel") as PanelContainer
 	if panel != null:
-		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
+		MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.BRANCHES)
 	var title: Label = null
 	if panel != null:
 		title = panel.find_child("TitleLabel", true, false) as Label
@@ -113,10 +126,17 @@ static func decorate_world_map(root: Node, palette: MiniGameTheme.Palette) -> vo
 	var back := root.get_node_or_null("%BackButton") as Button
 	if back != null:
 		back.custom_minimum_size = Vector2(0, 48)
-		MiniGameTheme.style_button(back, palette, palette.panel_border)
+		MiniGameTheme.style_wood_button(back, palette)
 	var list := root.get_node_or_null("%ChallengeList") as VBoxContainer
 	if list != null:
-		list.add_theme_constant_override("separation", 10)
+		list.add_theme_constant_override("separation", 8)
+	## Extra inset so paper cards stay inside the cream hole / away from dark branch edges.
+	var panel_margin := root.find_child("Margin", true, false) as MarginContainer
+	if panel_margin != null and panel_margin.get_parent() != null and "ChallengePanel" in str(panel_margin.get_parent().name):
+		panel_margin.add_theme_constant_override("margin_left", 18)
+		panel_margin.add_theme_constant_override("margin_right", 18)
+		panel_margin.add_theme_constant_override("margin_top", 12)
+		panel_margin.add_theme_constant_override("margin_bottom", 12)
 
 
 static func make_world_map_card(
@@ -127,39 +147,30 @@ static func make_world_map_card(
 ) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 72
-	## Simple row chrome — nest inside the main wood frame's cream, not another frame.
-	var row_style := StyleBoxFlat.new()
-	row_style.bg_color = Color(0.94, 0.94, 0.86, 0.55)
-	row_style.border_color = accent.darkened(0.08)
-	row_style.set_border_width_all(2)
-	row_style.set_corner_radius_all(10)
-	row_style.content_margin_left = 8
-	row_style.content_margin_top = 6
-	row_style.content_margin_right = 8
-	row_style.content_margin_bottom = 6
-	card.add_theme_stylebox_override("panel", row_style)
+	card.custom_minimum_size.y = 52
+	MiniGameTheme.style_paper_card(card, palette)
+	var _accent := accent
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	card.add_child(row)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	info.add_theme_constant_override("separation", 2)
+	info.add_theme_constant_override("separation", 1)
 	row.add_child(info)
 	var name_label := Label.new()
 	name_label.text = challenge.display_name
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.add_theme_color_override("font_color", palette.text)
 	info.add_child(name_label)
 	var play := Button.new()
 	play.text = "Play"
-	play.custom_minimum_size = Vector2(76, 40)
+	play.custom_minimum_size = Vector2(68, 34)
 	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	play.size_flags_horizontal = Control.SIZE_SHRINK_END
-	MiniGameTheme.style_button(play, palette, accent)
+	MiniGameTheme.style_wood_button(play, palette)
 	play.pressed.connect(func() -> void: on_play.call(challenge))
 	row.add_child(play)
 	return card
@@ -202,7 +213,7 @@ static func decorate_pause_overlay(overlay: CanvasLayer, palette: MiniGameTheme.
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(0, 46)
-		MiniGameTheme.style_button(button, palette)
+		MiniGameTheme.style_wood_button(button, palette)
 
 
 static func decorate_play_header(header: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
@@ -215,7 +226,7 @@ static func decorate_play_header(header: CanvasLayer, palette: MiniGameTheme.Pal
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(72, 34)
-		MiniGameTheme.style_button(button, palette, palette.panel_border.darkened(0.05))
+		MiniGameTheme.style_wood_button(button, palette)
 
 
 static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
@@ -458,7 +469,7 @@ static func decorate_result_panel(panel: Control, palette: MiniGameTheme.Palette
 		var button := child as Button
 		if button != null:
 			button.custom_minimum_size = Vector2(120, 44)
-			MiniGameTheme.style_button(button, palette)
+			MiniGameTheme.style_wood_button(button, palette)
 
 
 static func _set_uniform_margin(margin: MarginContainer, value: int) -> void:
@@ -493,14 +504,11 @@ static func _style_setup_buttons(root: Node, palette: MiniGameTheme.Palette) -> 
 		var button := child as Button
 		if button == null:
 			continue
+		if button is OptionButton or button is CheckButton:
+			continue
 		if button.custom_minimum_size.y < 40:
 			button.custom_minimum_size.y = 44
-		var fill := palette.accent
-		if "Back" in button.text:
-			fill = palette.panel_border
-		elif "Start" in button.text or "descent" in button.text.to_lower():
-			fill = palette.accent
-		MiniGameTheme.style_button(button, palette, fill)
+		MiniGameTheme.style_wood_button(button, palette)
 
 
 static func _style_setup_options(root: Node, palette: MiniGameTheme.Palette) -> void:
@@ -510,6 +518,8 @@ static func _style_setup_options(root: Node, palette: MiniGameTheme.Palette) -> 
 
 static func _style_setup_checks(root: Node, palette: MiniGameTheme.Palette) -> void:
 	for child in root.find_children("*", "CheckButton", true, false):
+		MiniGameTheme.style_check_button(child as BaseButton, palette)
+	for child in root.find_children("*", "CheckBox", true, false):
 		MiniGameTheme.style_check_button(child as BaseButton, palette)
 
 
@@ -535,10 +545,7 @@ static func _style_play_action_buttons(root: Node, palette: MiniGameTheme.Palett
 		if button == null:
 			continue
 		button.custom_minimum_size.y = 44
-		var fill := palette.accent
-		if name == "ShuffleButton" or name == "SkipButton":
-			fill = palette.panel_border
-		MiniGameTheme.style_button(button, palette, fill)
+		MiniGameTheme.style_wood_button(button, palette)
 
 
 static func _style_hud_labels(hud: PanelContainer, palette: MiniGameTheme.Palette) -> void:
@@ -557,7 +564,7 @@ static func _style_hud_buttons(hud: PanelContainer, palette: MiniGameTheme.Palet
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(80, 36)
-		MiniGameTheme.style_button(button, palette, palette.panel_border)
+		MiniGameTheme.style_wood_button(button, palette)
 
 
 static func _find_descendant_label(root: Node, node_name: String) -> Label:

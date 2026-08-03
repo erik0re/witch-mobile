@@ -13,6 +13,7 @@ var _player: Node2D = null
 
 func _ready() -> void:
 	_refresh_player_labels()
+	MiniGameTheme.style_wood_button(_adventure_button, MiniGameTheme.map_palette())
 	_adventure_button.pressed.connect(func() -> void: SceneManager.go_to_world_map())
 	_player = _forest_home.get_node_or_null("Player")
 	if _camera_button:

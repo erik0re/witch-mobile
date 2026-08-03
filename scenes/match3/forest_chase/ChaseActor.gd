@@ -153,8 +153,10 @@ func _catalog_facing() -> String:
 func _apply_layered_facing() -> void:
 	if not _uses_layered():
 		return
-	_layered.set_render_facing(_catalog_facing())
+	## Walking must be set first so human set_render_facing maps to a walk stride
+	## (side_r / front / …) instead of idle — otherwise the witch slides without steps.
 	_layered.set_walking(_is_walking)
+	_layered.set_render_facing(_catalog_facing())
 
 
 func _play_walk() -> void:

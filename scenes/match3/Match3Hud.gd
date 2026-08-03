@@ -3,7 +3,7 @@ extends CanvasLayer
 
 signal restart_pressed
 
-const HUD_BAR_HEIGHT := 44.0
+const HUD_BAR_HEIGHT := 52.0
 
 var score: int = 0
 var moves: int = 0
@@ -22,6 +22,9 @@ var _show_floor := false
 	find_child("MiniGameHintControl", true, false) as MiniGameHintControl
 )
 
+var _score_counter: SlotCounter
+var _distance_counter: SlotCounter
+
 
 func get_skip_button() -> Button:
 	return _skip_button
@@ -33,11 +36,33 @@ func get_hint_control() -> MiniGameHintControl:
 
 func _ready() -> void:
 	layer = 94
+	_ensure_slot_counters()
 	_restart_button.pressed.connect(_on_restart_pressed)
 	if _skip_button != null:
 		_skip_button.visible = false
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	call_deferred("_apply_layout")
+
+
+func _ensure_slot_counters() -> void:
+	if _stats_label == null:
+		return
+	var row := _stats_label.get_parent() as HBoxContainer
+	if row == null:
+		return
+	if _score_counter == null:
+		_score_counter = WoodlandUi.make_slot_counter(2.4)
+		_score_counter.name = "ScoreCounter"
+		row.add_child(_score_counter)
+		row.move_child(_score_counter, _stats_label.get_index() + 1)
+	if _distance_counter == null:
+		_distance_counter = WoodlandUi.make_slot_counter(2.4)
+		_distance_counter.name = "DistanceCounter"
+		row.add_child(_distance_counter)
+		row.move_child(_distance_counter, _score_counter.get_index() + 1)
+	_distance_counter.visible = true
+	_score_counter.set_value(score)
+	_distance_counter.set_value(distance_meters)
 
 
 func _on_viewport_resized() -> void:
@@ -67,6 +92,7 @@ func start_round(show_distance: bool = false, show_floor: bool = false) -> void:
 	_running = true
 	if _skip_button != null:
 		_skip_button.visible = false
+	_ensure_slot_counters()
 	_update_stats_label()
 
 
@@ -77,6 +103,8 @@ func set_floor_index(index: int) -> void:
 
 func set_distance_meters(meters: int) -> void:
 	distance_meters = maxi(0, meters)
+	if _distance_counter != null:
+		_distance_counter.set_value(distance_meters)
 	_update_stats_label()
 
 
@@ -104,6 +132,8 @@ func get_elapsed_display() -> String:
 
 func add_score(points: int) -> void:
 	score += points
+	if _score_counter != null:
+		_score_counter.set_value(score)
 	_update_stats_label()
 
 
@@ -117,7 +147,7 @@ func apply_theme(palette: MiniGameTheme.Palette) -> void:
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(64, 34)
-		MiniGameTheme.style_button(button, palette, palette.panel_border)
+		MiniGameTheme.style_wood_button(button, palette)
 	var hint := _hint_control
 	if hint == null:
 		hint = find_child("MiniGameHintControl", true, false) as MiniGameHintControl
@@ -133,12 +163,15 @@ func _update_stats_label() -> void:
 	if _stats_label == null:
 		return
 	var parts: Array[String] = [_format_elapsed(_elapsed_seconds), "%d moves" % moves]
-	if _show_distance:
-		parts.append("%dm" % distance_meters)
 	if _show_floor:
 		parts.append("Floor %d" % floor_index)
-	parts.append("%d pts" % score)
 	_stats_label.text = " · ".join(parts)
+	if _score_counter != null:
+		_score_counter.set_value(score)
+		_score_counter.visible = true
+	if _distance_counter != null:
+		_distance_counter.visible = true
+		_distance_counter.set_value(distance_meters)
 
 
 func _format_elapsed(seconds: float) -> String:

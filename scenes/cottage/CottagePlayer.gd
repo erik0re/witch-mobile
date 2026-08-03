@@ -3,6 +3,8 @@ extends Node2D
 
 const DEFAULT_TILE_SIZE := 16
 const SHADOW_SEGMENTS := 20
+## How far past the walkable map edge the camera may show (in tiles).
+const CAMERA_BORDER_PADDING_TILES := 2
 
 const CAMERA_ZOOM_LEVELS: Array[float] = [1.0, 0.75, 0.5]
 const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Wide", "Wider"]
@@ -24,6 +26,10 @@ enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
 var _tile_size: int = DEFAULT_TILE_SIZE
 var _facing: Facing = Facing.FORWARD
+## Idle pose after the last move: front/back/se/sw/ne/nw.
+var _human_pose := CharacterPartCatalog.FACING_SE
+## Active walk stride while moving: idle|front|back|side_l|side_r.
+var _human_stride := "idle"
 var _sprite_height_px: float = 36.0
 var _camera_zoom_index := 1
 var _idle_time := 0.0
@@ -59,6 +65,17 @@ func apply_spawn_tile(tile: Vector2i) -> void:
 
 func apply_spawn_facing(facing: int) -> void:
 	_facing = facing as Facing
+	if _uses_human_body():
+		match _facing:
+			Facing.LEFT:
+				_human_pose = CharacterPartCatalog.FACING_SW
+			Facing.RIGHT:
+				_human_pose = CharacterPartCatalog.FACING_SE
+			Facing.BACKWARD:
+				_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
+			Facing.FORWARD:
+				_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
+		_human_stride = "idle"
 	_apply_render_facing()
 
 
@@ -118,7 +135,7 @@ func _update_feet_shadow() -> void:
 	var radius_x := _sprite_height_px * 0.157
 	var radius_y := _sprite_height_px * 0.04
 	if _character.is_walking():
-		var frame := _character.get_walk_frame()
+		var frame: int = _character.get_walk_frame()
 		var step_weight := 1.0 if frame == 1 or frame == 3 else 0.35
 		radius_x *= 1.0 + step_weight * 0.06
 		radius_y *= 1.0 - step_weight * 0.04
@@ -182,7 +199,27 @@ func _apply_camera_zoom() -> void:
 	var zoom_level := CAMERA_ZOOM_LEVELS[_camera_zoom_index]
 	camera_zoom = zoom_level
 	_camera.zoom = Vector2(zoom_level, zoom_level)
+	_update_camera_limits()
 	_camera.reset_smoothing()
+
+
+func _update_camera_limits() -> void:
+	if _camera == null:
+		return
+	var map_w := float(_map_size_tiles.x * _tile_size)
+	var map_h := float(_map_size_tiles.y * _tile_size)
+	var pad := float(CAMERA_BORDER_PADDING_TILES * _tile_size)
+	var map_node := get_parent() as Node2D
+	var top_left := Vector2(-pad, -pad)
+	var bottom_right := Vector2(map_w + pad, map_h + pad)
+	if map_node != null:
+		top_left = map_node.to_global(top_left)
+		bottom_right = map_node.to_global(bottom_right)
+	_camera.limit_left = int(floorf(minf(top_left.x, bottom_right.x)))
+	_camera.limit_top = int(floorf(minf(top_left.y, bottom_right.y)))
+	_camera.limit_right = int(ceilf(maxf(top_left.x, bottom_right.x)))
+	_camera.limit_bottom = int(ceilf(maxf(top_left.y, bottom_right.y)))
+	_camera.limit_enabled = true
 
 
 func _physics_process(delta: float) -> void:
@@ -190,23 +227,28 @@ func _physics_process(delta: float) -> void:
 		if _is_moving:
 			_is_moving = false
 			_character.set_walking(false)
+			_apply_render_facing()
 		_update_feet_shadow()
 		return
 	var direction := _read_move_direction()
 	if direction != Vector2.ZERO:
 		_idle_time = 0.0
 		direction = direction.normalized()
-		position += direction * move_speed * delta
+		var motion := direction * move_speed * delta
+		var map_root := get_parent() as Node2D
+		position = ForestTileCollision.resolve_move(map_root, position, motion)
 		position = Vector2(roundf(position.x), roundf(position.y))
-		_update_facing(direction)
 		if not _is_moving:
 			_is_moving = true
 			_character.set_walking(true)
+		_update_facing(direction)
 	elif _is_moving:
 		_idle_time += delta
 		if _idle_time >= WALK_STOP_GRACE:
 			_is_moving = false
 			_character.set_walking(false)
+			# Idle keeps the last move's pose (front/back/SE/SW/NE/NW).
+			_apply_render_facing()
 
 	_clamp_to_map()
 	_update_feet_shadow()
@@ -226,6 +268,9 @@ func _read_move_direction() -> Vector2:
 
 
 func _update_facing(direction: Vector2) -> void:
+	if _uses_human_body():
+		_update_human_facing(direction)
+		return
 	var abs_x := absf(direction.x)
 	var abs_y := absf(direction.y)
 	var next := _facing
@@ -247,7 +292,51 @@ func _update_facing(direction: Vector2) -> void:
 	_apply_render_facing()
 
 
+func _uses_human_body() -> bool:
+	var appearance := GameState.get_character_appearance()
+	return appearance != null and appearance.is_human()
+
+
+func _update_human_facing(direction: Vector2) -> void:
+	var left := direction.x < -0.01
+	var right := direction.x > 0.01
+	var up := direction.y < -0.01
+	var down := direction.y > 0.01
+	if up and left:
+		_human_pose = CharacterPartCatalog.FACING_SW
+		_human_stride = "side_l"
+	elif up and right:
+		_human_pose = CharacterPartCatalog.FACING_SE
+		_human_stride = "side_r"
+	elif down and left:
+		_human_pose = CharacterPartCatalog.FACING_SW
+		_human_stride = "side_l"
+	elif down and right:
+		_human_pose = CharacterPartCatalog.FACING_SE
+		_human_stride = "side_r"
+	elif left:
+		_human_pose = CharacterPartCatalog.FACING_SW
+		_human_stride = "side_l"
+	elif right:
+		_human_pose = CharacterPartCatalog.FACING_SE
+		_human_stride = "side_r"
+	elif up:
+		_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
+		_human_stride = "back"
+	elif down:
+		_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
+		_human_stride = "front"
+	_character.set_human_state(_human_pose, _human_stride)
+	if left or right:
+		_facing = Facing.RIGHT if right else Facing.LEFT
+	elif up or down:
+		_facing = Facing.FORWARD if down else Facing.BACKWARD
+
+
 func _apply_render_facing() -> void:
+	if _uses_human_body():
+		_character.set_human_state(_human_pose, "idle" if not _is_moving else _human_stride)
+		return
 	var catalog_facing := CharacterPartCatalog.FACING_FRONT
 	match _facing:
 		Facing.BACKWARD:
@@ -260,8 +349,26 @@ func _apply_render_facing() -> void:
 
 
 func _clamp_to_map() -> void:
+	_refresh_map_bounds_from_parent()
 	var map_w := float(_map_size_tiles.x * _tile_size)
 	var map_h := float(_map_size_tiles.y * _tile_size)
 	var margin := _sprite_height_px * 0.35
 	position.x = clampf(position.x, margin, map_w - margin)
 	position.y = clampf(position.y, margin, map_h - margin)
+
+
+func refresh_map_bounds() -> void:
+	_refresh_map_bounds_from_parent()
+	_update_camera_limits()
+
+
+func _refresh_map_bounds_from_parent() -> void:
+	var clearing := get_parent()
+	if clearing == null:
+		return
+	if clearing.has_method("get_map_size_tiles"):
+		_map_size_tiles = clearing.get_map_size_tiles()
+	elif "map_size_tiles" in clearing:
+		_map_size_tiles = clearing.map_size_tiles
+	if clearing.has_method("get_tile_size"):
+		_tile_size = int(clearing.get_tile_size())

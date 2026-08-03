@@ -97,6 +97,7 @@ func _setup_visual() -> void:
 		_rider.setup(GameState.get_character_appearance())
 		_rider.set_sprite_height(RIDER_HEIGHT_PX)
 		_rider.set_facing_left(false)
+		_rider.set_use_right_idle_hair(true)
 		## Sink by the empty canvas under the art so broom/feet meet the hill.
 		var ground_nudge := RIDER_CANVAS_EMPTY_BOTTOM_PX * (RIDER_HEIGHT_PX / 64.0)
 		_rider.position = Vector2(0.0, ORB_RADIUS_PX + ground_nudge - RIDER_GROUND_GAP_PX)
@@ -148,6 +149,7 @@ func reset_at(start: Vector2) -> void:
 	velocity = Vector2(START_SPEED, 0.0)
 	if _rider:
 		_rider.rotation = 0.0
+		_rider.set_use_right_idle_hair(true)
 		_rider.refresh_appearance()
 		_rider.set_sprite_height(RIDER_HEIGHT_PX)
 		_rider.set_facing_left(false)

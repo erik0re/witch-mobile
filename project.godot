@@ -30,6 +30,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="keep_width"
 window/handheld/orientation=1
 
+[gui]
+
+theme/custom="res://themes/witch_theme.tres"
+
 [input]
 
 flap={

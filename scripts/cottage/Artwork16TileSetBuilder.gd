@@ -3,19 +3,12 @@ extends RefCounted
 
 const TILESET_PATH := "res://assets/home/craftpix/artwork16_tileset.tres"
 const TILE_SIZE := Vector2i(16, 16)
-## Seconds each animation frame is held. Two frames => full loop every 2x this value.
-const ANIMATION_FRAME_DURATION := 1.0
 
 const SOURCE_DEFS: Array[Dictionary] = [
 	{"id": 0, "name": "artwork16_sheet_0", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_0.png"},
-	{"id": 1, "name": "artwork16_sheet_1", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_1.png", "field_animations": true},
+	{"id": 1, "name": "artwork16_sheet_1", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_1.png"},
 	{"id": 2, "name": "artwork16_sheet_2", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_2.png"},
-	{"id": 3, "name": "artwork16_sheet_3", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_3.png"},
-	{"id": 4, "name": "artwork16_sheet_4", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_4.png"},
-	{"id": 5, "name": "artwork16_sheet_5", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_5.png"},
-	{"id": 6, "name": "artwork16_sheet_6", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_6.png"},
-	{"id": 7, "name": "artwork16_sheet_7", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_7.png"},
-	{"id": 8, "name": "artwork16_sheet_8", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_8.png"},
+	## Sheets 3–8 intentionally omitted (unused; kept source IDs free for props).
 ]
 
 ## Extra atlases appended without rebuilding the hand-authored field sheets.
@@ -23,16 +16,108 @@ const SOURCE_DEFS: Array[Dictionary] = [
 const EXTRA_SOURCE_DEFS: Array[Dictionary] = [
 	{"id": 9, "name": "interior_tiles_a", "path": "res://assets/home/craftpix/sprites/interior_tiles_a.png"},
 	{"id": 10, "name": "interior_tiles_b", "path": "res://assets/home/craftpix/sprites/interior_tiles_b.png"},
-	{"id": 11, "name": "mushroom_house", "path": "res://assets/home/craftpix/sprites/mushroom_house.png"},
-	{"id": 12, "name": "hobbit_houses", "path": "res://assets/home/craftpix/sprites/hobbit_houses.png"},
+	{
+		"id": 11,
+		"name": "mushroom_house",
+		"path": "res://assets/home/craftpix/sprites/mushroom_house.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 12,
+		"name": "hobbit_house_1",
+		"path": "res://assets/home/craftpix/sprites/hobbit_house_1.png",
+		"replace_existing": true,
+	},
+	## 8×8 grass/dirt ground sheet (each cell 32×32). Map grid stays 16×16.
+	{
+		"id": 13,
+		"name": "forest_ground_32",
+		"path": "res://assets/home/craftpix/sprites/forest_ground_32.png",
+		"region_size": Vector2i(32, 32),
+		"replace_existing": true,
+	},
+	{
+		"id": 14,
+		"name": "hobbit_house_2",
+		"path": "res://assets/home/craftpix/sprites/hobbit_house_2.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 15,
+		"name": "hobbit_house_3",
+		"path": "res://assets/home/craftpix/sprites/hobbit_house_3.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 16,
+		"name": "forest_tree_1",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_1.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 17,
+		"name": "forest_tree_2",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_2.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 18,
+		"name": "forest_tree_3",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_3.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 19,
+		"name": "forest_tree_4",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_4.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 20,
+		"name": "forest_tree_1_shadow",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_1_shadow.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 21,
+		"name": "forest_tree_2_shadow",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_2_shadow.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 22,
+		"name": "forest_tree_3_shadow",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_3_shadow.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 23,
+		"name": "forest_tree_4_shadow",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_4_shadow.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 24,
+		"name": "forest_tree_5",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_5.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 25,
+		"name": "forest_tree_5_shadow",
+		"path": "res://assets/home/craftpix/sprites/forest_tree_5_shadow.png",
+		"replace_existing": true,
+	},
 ]
 
-## Atlas coords on sheet 1 that sway with a vertical 2-frame loop (frame below).
-const SHEET_1_FIELD_ANIM_TILES: Array[Vector2i] = [
-	Vector2i(2, 6), Vector2i(3, 6), Vector2i(4, 6), Vector2i(5, 6), Vector2i(6, 6), Vector2i(7, 6), Vector2i(8, 6), Vector2i(9, 6),
-	Vector2i(2, 7), Vector2i(3, 7), Vector2i(4, 7), Vector2i(5, 7), Vector2i(6, 7), Vector2i(7, 7), Vector2i(8, 7), Vector2i(9, 7),
-	Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 2), Vector2i(9, 2),
-	Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3), Vector2i(9, 3),
+## Flower atlas cells on sheet 1 (also used to restore tiles after stripping anims).
+const SHEET_1_FLOWER_TILES: Array[Vector2i] = [
+	Vector2i(9, 2), Vector2i(9, 3), Vector2i(9, 4), Vector2i(9, 5),
+	Vector2i(9, 6), Vector2i(9, 7), Vector2i(9, 8), Vector2i(9, 9),
+	Vector2i(8, 2), Vector2i(8, 3), Vector2i(8, 4), Vector2i(8, 5),
+	Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8), Vector2i(8, 9),
+	Vector2i(7, 2), Vector2i(7, 3), Vector2i(7, 4), Vector2i(7, 5),
+	Vector2i(6, 2), Vector2i(6, 3), Vector2i(6, 4), Vector2i(6, 5),
 ]
 
 
@@ -51,30 +136,49 @@ static func build_and_save() -> TileSet:
 
 ## Adds interior / house prop atlases to an existing tileset without wiping
 ## hand-tuned y-sort data on sheets 0–8.
-static func ensure_additional_sources(tileset: TileSet = null) -> TileSet:
+## Pass force_replace=true from the CLI after updating PNGs so atlases rebuild.
+static func ensure_additional_sources(tileset: TileSet = null, force_replace: bool = false) -> TileSet:
 	if tileset == null:
 		if ResourceLoader.exists(TILESET_PATH):
 			tileset = load(TILESET_PATH) as TileSet
 		if tileset == null:
 			return build_and_save()
-	var added := _add_extra_sources(tileset)
+	var added := _add_extra_sources(tileset, force_replace)
 	if added > 0:
 		var err := ResourceSaver.save(tileset, TILESET_PATH)
 		if err != OK:
 			push_error("Artwork16TileSetBuilder: failed to save tileset (%s)" % err)
 		else:
-			print("Artwork16TileSetBuilder: added %d atlas source(s)" % added)
+			print("Artwork16TileSetBuilder: added/updated %d atlas source(s)" % added)
 	return tileset
 
 
-static func _add_extra_sources(tileset: TileSet) -> int:
+static func _add_extra_sources(tileset: TileSet, force_replace: bool = false) -> int:
 	if tileset == null:
 		return 0
 	var added := 0
 	for def in EXTRA_SOURCE_DEFS:
 		var source_id: int = int(def.id)
+		var replace_existing: bool = bool(def.get("replace_existing", false))
 		if tileset.has_source(source_id):
-			continue
+			if not replace_existing:
+				continue
+			if not force_replace:
+				var existing := tileset.get_source(source_id) as TileSetAtlasSource
+				var want_size: Vector2i = TILE_SIZE
+				if def.has("region_size"):
+					want_size = def["region_size"] as Vector2i
+				var texture_path := ""
+				if existing != null and existing.texture != null:
+					texture_path = str(existing.texture.resource_path)
+				if (
+					existing != null
+					and existing.texture_region_size == want_size
+					and str(existing.resource_name) == str(def.name)
+					and texture_path == str(def.path)
+				):
+					continue
+			tileset.remove_source(source_id)
 		var atlas := _build_atlas(def)
 		tileset.add_source(atlas, source_id)
 		added += 1
@@ -82,32 +186,65 @@ static func _add_extra_sources(tileset: TileSet) -> int:
 
 
 static func has_flower_animations(tileset: TileSet) -> bool:
-	## True when field grass/flower tiles use the vertical 2-frame sway setup.
+	## Legacy name: true if any sheet-1 tile still has a multi-frame animation.
+	return _sheet1_has_animations(tileset)
+
+
+static func _sheet1_has_animations(tileset: TileSet) -> bool:
 	if tileset == null or not tileset.has_source(1):
 		return false
 	var atlas := tileset.get_source(1) as TileSetAtlasSource
-	if atlas == null or not atlas.has_tile(Vector2i(6, 2)):
+	if atlas == null:
 		return false
-	if atlas.get_tile_animation_frames_count(Vector2i(6, 2)) < 2:
+	for i in range(atlas.get_tiles_count()):
+		if atlas.get_tile_animation_frames_count(atlas.get_tile_id(i)) > 1:
+			return true
+	return false
+
+
+## Strips every animation on sheet 1 and restores flower atlas cells. Saves if changed.
+static func repair_sheet1_field_animations(tileset: TileSet) -> bool:
+	if tileset == null or not tileset.has_source(1):
 		return false
-	if atlas.get_tile_animation_columns(Vector2i(6, 2)) != 1:
+	var atlas := tileset.get_source(1) as TileSetAtlasSource
+	if atlas == null:
 		return false
-	return atlas.get_tile_animation_separation(Vector2i(6, 2)) == Vector2i(0, 1)
+	var changed := false
+	## Snapshot ids first — frame-count changes can affect atlas layout.
+	var coords_list: Array[Vector2i] = []
+	for i in range(atlas.get_tiles_count()):
+		coords_list.append(atlas.get_tile_id(i))
+	for coords in coords_list:
+		if atlas.get_tile_animation_frames_count(coords) > 1:
+			atlas.set_tile_animation_frames_count(coords, 1)
+			changed = true
+	for flower in SHEET_1_FLOWER_TILES:
+		if not atlas.has_tile(flower):
+			atlas.create_tile(flower)
+			changed = true
+	if not changed:
+		return false
+	var err := ResourceSaver.save(tileset, TILESET_PATH)
+	if err != OK:
+		push_error("Artwork16TileSetBuilder: failed to save stripped sheet-1 anims (%s)" % err)
+		return false
+	return true
 
 
 static func _build_atlas(def: Dictionary) -> TileSetAtlasSource:
 	var atlas := TileSetAtlasSource.new()
 	atlas.resource_name = def.name
-	atlas.texture_region_size = TILE_SIZE
+	var region_size: Vector2i = TILE_SIZE
+	if def.has("region_size"):
+		region_size = def["region_size"] as Vector2i
+	atlas.texture_region_size = region_size
 	atlas.use_texture_padding = true
 	var texture := _load_texture(str(def.path))
 	if texture == null:
 		push_error("Artwork16TileSetBuilder: missing texture %s" % def.path)
 		return atlas
 	atlas.texture = texture
-	_create_tiles_from_texture(atlas, texture)
-	if def.get("field_animations", false):
-		_apply_sheet_field_animations(atlas)
+	_create_tiles_from_texture(atlas, texture, region_size)
 	return atlas
 
 
@@ -125,48 +262,37 @@ static func _load_texture(path: String) -> Texture2D:
 	return null
 
 
-static func _apply_sheet_field_animations(atlas: TileSetAtlasSource) -> void:
-	for coords in SHEET_1_FIELD_ANIM_TILES:
-		_setup_vertical_pair_animation(atlas, coords)
-
-
-static func _setup_vertical_pair_animation(atlas: TileSetAtlasSource, coords: Vector2i) -> void:
-	var below := coords + Vector2i(0, 1)
-	if not atlas.has_tile(coords) or not atlas.has_tile(below):
-		return
-	atlas.set_tile_animation_frames_count(coords, 2)
-	atlas.set_tile_animation_columns(coords, 1)
-	atlas.set_tile_animation_separation(coords, Vector2i(0, 1))
-	atlas.set_tile_animation_mode(
-		coords,
-		TileSetAtlasSource.TILE_ANIMATION_MODE_RANDOM_START_TIMES
-	)
-	atlas.set_tile_animation_frame_duration(coords, 0, ANIMATION_FRAME_DURATION)
-	atlas.set_tile_animation_frame_duration(coords, 1, ANIMATION_FRAME_DURATION)
-
-
-static func _create_tiles_from_texture(atlas: TileSetAtlasSource, texture: Texture2D) -> void:
+static func _create_tiles_from_texture(
+	atlas: TileSetAtlasSource,
+	texture: Texture2D,
+	region_size: Vector2i = TILE_SIZE,
+) -> void:
 	var image := texture.get_image()
 	if image.is_empty():
 		return
 	if image.is_compressed():
 		image.decompress()
-	var cols := image.get_width() / TILE_SIZE.x
-	var rows := image.get_height() / TILE_SIZE.y
+	var cols := image.get_width() / region_size.x
+	var rows := image.get_height() / region_size.y
 	for cell_y in range(rows):
 		for cell_x in range(cols):
-			if not _region_has_pixel(image, cell_x, cell_y):
+			if not _region_has_pixel(image, cell_x, cell_y, region_size):
 				continue
 			var coords := Vector2i(cell_x, cell_y)
 			if not atlas.has_tile(coords):
 				atlas.create_tile(coords)
 
 
-static func _region_has_pixel(image: Image, cell_x: int, cell_y: int) -> bool:
-	var start_x := cell_x * TILE_SIZE.x
-	var start_y := cell_y * TILE_SIZE.y
-	for y in range(TILE_SIZE.y):
-		for x in range(TILE_SIZE.x):
+static func _region_has_pixel(
+	image: Image,
+	cell_x: int,
+	cell_y: int,
+	region_size: Vector2i = TILE_SIZE,
+) -> bool:
+	var start_x := cell_x * region_size.x
+	var start_y := cell_y * region_size.y
+	for y in range(region_size.y):
+		for x in range(region_size.x):
 			if image.get_pixel(start_x + x, start_y + y).a > 0.05:
 				return true
 	return false
