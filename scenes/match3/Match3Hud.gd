@@ -176,6 +176,6 @@ func _update_stats_label() -> void:
 
 func _format_elapsed(seconds: float) -> String:
 	var total_seconds: int = maxi(0, int(floor(seconds)))
-	var minutes: int = total_seconds / 60
+	var minutes: int = int(float(total_seconds) / 60.0)
 	var secs: int = total_seconds % 60
 	return "%d:%02d" % [minutes, secs]

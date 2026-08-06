@@ -556,10 +556,10 @@ static func human_hair_bob_y(
 	stride: String,
 	frame: int,
 ) -> float:
-	var reference := reference_texture_human(pose, stride, frame, appearance)
-	if reference == null:
+	var body_tex := reference_texture_human(pose, stride, frame, appearance)
+	if body_tex == null:
 		return 0.0
-	var bounds := texture_content_bounds(reference)
+	var bounds := texture_content_bounds(body_tex)
 	if bounds.z < bounds.x:
 		return 0.0
 	# Body taller (smaller min_y) → negative → hair moves up with the head.

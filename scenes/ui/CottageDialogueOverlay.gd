@@ -8,14 +8,25 @@ const LAYER := 45
 const SIDE_MARGIN := 16.0
 const BOTTOM_MARGIN := 20.0
 const TOP_SAFE_MARGIN := 72.0
-const PANEL_PAD := 20.0
+## 1px gap between portrait wood frame and paper textbox.
+const PORTRAIT_TEXT_GAP := 1
+const PORTRAIT_INNER_PX := 72.0
+## Upscale wood button art for the portrait frame (keeps nearest-neighbor chunks).
+const PORTRAIT_WOOD_SCALE := 4
+## Extra cream inset so dialogue copy stays clear of the paper frame.
+const DIALOGUE_PAPER_EXTRA_PAD := 4.0
+## Display width for the continue arrow (nearest-neighbor upscale from atlas).
+const CONTINUE_ARROW_WIDTH := 48
 
 var _root: Control
-var _panel: PanelContainer
+var _stack: VBoxContainer
+var _portrait_frame: PanelContainer
 var _portrait: TextureRect
+var _text_panel: PanelContainer
 var _speaker_label: Label
 var _body_label: Label
 var _continue_button: Button
+var _continue_row: HBoxContainer
 var _choices_row: VBoxContainer
 var _choice_buttons: Array[Button] = []
 var _open := false
@@ -48,9 +59,8 @@ func show_line(speaker: String, text: String, portrait: Texture2D = null) -> voi
 	_awaiting_name = false
 	_speaker_label.text = speaker
 	_body_label.text = text
-	_portrait.texture = portrait
-	_portrait.visible = portrait != null
-	_continue_button.visible = true
+	_set_portrait(portrait)
+	_set_continue_visible(true)
 	_choices_row.visible = false
 	_name_row.visible = false
 	_clear_choices()
@@ -66,9 +76,8 @@ func show_choices(speaker: String, prompt: String, choices: Array[Dictionary], p
 	_awaiting_name = false
 	_speaker_label.text = speaker
 	_body_label.text = prompt
-	_portrait.texture = portrait
-	_portrait.visible = portrait != null
-	_continue_button.visible = false
+	_set_portrait(portrait)
+	_set_continue_visible(false)
 	_name_row.visible = false
 	_choices_row.visible = true
 	_clear_choices()
@@ -80,7 +89,7 @@ func show_choices(speaker: String, prompt: String, choices: Array[Dictionary], p
 		btn.text = str(choice.get("label", "…"))
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.clip_text = false
-		MiniGameTheme.style_button(btn, palette, palette.accent.darkened(0.08))
+		MiniGameTheme.style_wood_button(btn, palette)
 		var icon: Texture2D = choice.get("icon", null)
 		if icon != null:
 			btn.icon = icon
@@ -101,9 +110,8 @@ func show_name_prompt(speaker: String, prompt: String, placeholder: String = "",
 	_awaiting_name = true
 	_speaker_label.text = speaker
 	_body_label.text = prompt
-	_portrait.texture = portrait
-	_portrait.visible = portrait != null
-	_continue_button.visible = false
+	_set_portrait(portrait)
+	_set_continue_visible(false)
 	_choices_row.visible = false
 	_clear_choices()
 	_name_row.visible = true
@@ -112,6 +120,13 @@ func show_name_prompt(speaker: String, prompt: String, placeholder: String = "",
 	_fit_panel_to_viewport()
 	_name_edit.grab_focus()
 	_name_edit.caret_column = _name_edit.text.length()
+
+
+func _set_continue_visible(show_arrow: bool) -> void:
+	if _continue_row != null:
+		_continue_row.visible = show_arrow
+	if _continue_button != null:
+		_continue_button.visible = show_arrow
 
 
 func close() -> void:
@@ -125,6 +140,11 @@ func close() -> void:
 	_name_row.visible = false
 	_clear_choices()
 	closed.emit()
+
+
+func _set_portrait(portrait: Texture2D) -> void:
+	_portrait.texture = portrait
+	_portrait_frame.visible = portrait != null
 
 
 func _on_backdrop_gui_input(event: InputEvent) -> void:
@@ -174,35 +194,38 @@ func _clear_choices() -> void:
 
 
 func _fit_panel_to_viewport() -> void:
-	if _panel == null or not is_instance_valid(_panel):
+	if _text_panel == null or not is_instance_valid(_text_panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.x <= 1.0 or viewport_size.y <= 1.0:
 		return
 	var max_w := maxf(viewport_size.x - SIDE_MARGIN * 2.0, 200.0)
-	var max_h := maxf(viewport_size.y - TOP_SAFE_MARGIN - BOTTOM_MARGIN, 160.0)
-	_panel.custom_minimum_size = Vector2(0, 0)
-	_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	## Keep body text wrapping inside the available content width.
-	var text_width := max_w - PANEL_PAD * 2.0
-	if _portrait != null and _portrait.visible:
-		text_width -= _portrait.custom_minimum_size.x + 14.0
+	var portrait_h := 0.0
+	if _portrait_frame != null and _portrait_frame.visible:
+		portrait_h = _portrait_frame.get_combined_minimum_size().y + float(PORTRAIT_TEXT_GAP)
+	var max_h := maxf(viewport_size.y - TOP_SAFE_MARGIN - BOTTOM_MARGIN - portrait_h, 120.0)
+	_stack.custom_minimum_size = Vector2(0, 0)
+	_text_panel.custom_minimum_size = Vector2(0, 0)
+	_text_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	## Body wraps inside cream content width (stylebox margins already applied).
+	var paper_margins := WoodlandUi.paper_content_margins(0.0, DIALOGUE_PAPER_EXTRA_PAD)
+	var text_width := max_w - paper_margins.x - paper_margins.z
 	text_width = maxf(text_width, 120.0)
 	_body_label.custom_minimum_size = Vector2(text_width, 0)
 	_speaker_label.custom_minimum_size = Vector2(text_width, 0)
 	_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	## Soft height/width cap so long text/choices don't shove the panel off-screen.
-	_panel.custom_maximum_size = Vector2(max_w, max_h)
+	_text_panel.custom_maximum_size = Vector2(max_w, max_h)
+	_stack.custom_maximum_size = Vector2(max_w, max_h + portrait_h)
 	call_deferred("_clamp_panel_after_layout", max_w, max_h)
 
 
 func _clamp_panel_after_layout(max_w: float, max_h: float) -> void:
-	if _panel == null or not is_instance_valid(_panel):
+	if _text_panel == null or not is_instance_valid(_text_panel):
 		return
-	if _panel.size.x > max_w:
-		_panel.size.x = max_w
-	if _panel.size.y > max_h:
-		_panel.size.y = max_h
+	if _text_panel.size.x > max_w:
+		_text_panel.size.x = max_w
+	if _text_panel.size.y > max_h:
+		_text_panel.size.y = max_h
 
 
 func _build_ui() -> void:
@@ -236,38 +259,62 @@ func _build_ui() -> void:
 	bottom_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(bottom_align)
 
-	_panel = PanelContainer.new()
-	_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_panel.clip_contents = true
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	bottom_align.add_child(_panel)
+	_stack = VBoxContainer.new()
+	_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stack.alignment = BoxContainer.ALIGNMENT_END
+	_stack.add_theme_constant_override("separation", PORTRAIT_TEXT_GAP)
+	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_align.add_child(_stack)
 
-	## Build content BEFORE apply_menu_frame so FrameContent can reparent it into the cream.
-	var pad := MarginContainer.new()
-	pad.add_theme_constant_override("margin_left", 4)
-	pad.add_theme_constant_override("margin_right", 4)
-	pad.add_theme_constant_override("margin_top", 4)
-	pad.add_theme_constant_override("margin_bottom", 4)
-	_panel.add_child(pad)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pad.add_child(row)
+	## Portrait sits above the textbox, framed in a scaled wood button box.
+	_portrait_frame = PanelContainer.new()
+	_portrait_frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_frame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var wood_tex := WoodlandUi.wood_textbox_small()
+	if wood_tex != null:
+		_portrait_frame.add_theme_stylebox_override(
+			"panel",
+			WoodlandUi.wood_textbox_style(wood_tex, PORTRAIT_WOOD_SCALE)
+		)
+	_stack.add_child(_portrait_frame)
 
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(72, 72)
+	_portrait.custom_minimum_size = Vector2(PORTRAIT_INNER_PX, PORTRAIT_INNER_PX)
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(_portrait)
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_frame.add_child(_portrait)
+
+	## Dialogue copy on paper medium — cream content margins keep text off the frame.
+	_text_panel = PanelContainer.new()
+	_text_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_text_panel.clip_contents = true
+	_text_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_text_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var paper_tex := WoodlandUi.paper_textbox_medium()
+	if paper_tex != null:
+		_text_panel.add_theme_stylebox_override(
+			"panel",
+			WoodlandUi.paper_textbox_style(paper_tex, 0.0, Color.WHITE, DIALOGUE_PAPER_EXTRA_PAD)
+		)
+	else:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = Color(0.94, 0.94, 0.86, 0.95)
+		flat.set_corner_radius_all(10)
+		flat.content_margin_left = 14
+		flat.content_margin_top = 12
+		flat.content_margin_right = 14
+		flat.content_margin_bottom = 12
+		_text_panel.add_theme_stylebox_override("panel", flat)
+	_stack.add_child(_text_panel)
 
 	_content_body = VBoxContainer.new()
 	_content_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content_body.add_theme_constant_override("separation", 6)
-	row.add_child(_content_body)
+	_text_panel.add_child(_content_body)
 
 	_speaker_label = Label.new()
 	_speaker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -284,13 +331,41 @@ func _build_ui() -> void:
 	_body_label.add_theme_color_override("font_color", palette.text)
 	_content_body.add_child(_body_label)
 
+	## Arrow asset instead of a labeled Continue button (bottom-right of the paper).
+	_continue_row = HBoxContainer.new()
+	_continue_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_continue_row.alignment = BoxContainer.ALIGNMENT_END
+	_content_body.add_child(_continue_row)
+
 	_continue_button = Button.new()
-	_continue_button.text = "Continue"
-	_continue_button.custom_minimum_size = Vector2(0, 44)
-	_continue_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	MiniGameTheme.style_button(_continue_button, palette, palette.accent)
+	_continue_button.text = ""
+	_continue_button.flat = true
+	_continue_button.focus_mode = Control.FOCUS_NONE
+	_continue_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_continue_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_continue_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var arrow_tex := WoodlandUi.arrow_sign_texture()
+	if arrow_tex != null:
+		_continue_button.icon = arrow_tex
+		_continue_button.expand_icon = true
+		_continue_button.add_theme_constant_override("icon_max_width", CONTINUE_ARROW_WIDTH)
+		var arrow_h := float(arrow_tex.get_height())
+		var arrow_w := maxf(1.0, float(arrow_tex.get_width()))
+		_continue_button.custom_minimum_size = Vector2(
+			CONTINUE_ARROW_WIDTH,
+			ceilf(CONTINUE_ARROW_WIDTH * arrow_h / arrow_w)
+		)
+	else:
+		_continue_button.text = "▸"
+		_continue_button.custom_minimum_size = Vector2(36, 28)
+	var empty := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_continue_button.add_theme_stylebox_override(state, empty)
+	_continue_button.add_theme_color_override("icon_normal_color", Color.WHITE)
+	_continue_button.add_theme_color_override("icon_hover_color", Color(1.1, 1.1, 1.05, 1.0))
+	_continue_button.add_theme_color_override("icon_pressed_color", Color(0.88, 0.86, 0.82, 1.0))
 	_continue_button.pressed.connect(_on_continue_pressed)
-	_content_body.add_child(_continue_button)
+	_continue_row.add_child(_continue_button)
 
 	_name_row = HBoxContainer.new()
 	_name_row.add_theme_constant_override("separation", 8)
@@ -308,15 +383,12 @@ func _build_ui() -> void:
 	_name_confirm = Button.new()
 	_name_confirm.text = "OK"
 	_name_confirm.custom_minimum_size = Vector2(72, 44)
-	MiniGameTheme.style_button(_name_confirm, palette, palette.gold.darkened(0.05))
+	MiniGameTheme.style_wood_button(_name_confirm, palette)
 	_name_confirm.pressed.connect(_on_name_confirm_pressed)
 	_name_row.add_child(_name_confirm)
 
-	## Vertical choices so long labels wrap instead of spilling sideways.
 	_choices_row = VBoxContainer.new()
 	_choices_row.add_theme_constant_override("separation", 8)
 	_choices_row.visible = false
 	_choices_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_body.add_child(_choices_row)
-
-	MiniGameTheme.apply_menu_frame(_panel)

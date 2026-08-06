@@ -17,6 +17,11 @@ var owned_pets: Array[Dictionary] = []
 var completed_level_ids: Array[String] = []
 var bonus_claimed_location_ids: Array[String] = []
 var bag_slots: Array[Dictionary] = []
+## Placed décor / furniture: [{ uid, item_id, scene, x, y, decorations }, ...]
+## Outdoor stumps omit scene (or use ""); interior beds set scene (e.g. home_interior).
+var placed_decor: Array[Dictionary] = []
+## Scenes that have applied default interior furniture (so pick-up stays empty).
+var interior_furniture_ready: Array[String] = []
 
 var current_location: LocationDefinition = null
 var current_level: LevelDefinition = null
@@ -35,8 +40,15 @@ var lava_endless_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
 var pending_spawn_tile: Vector2i = Vector2i(-1, -1)
 var pending_spawn_facing: int = -1
-## Cottage exploration camera: 0=Near, 1=Wide, 2=Wider. Persists across forest scenes.
+## Return path after leaving a shop interior (hub scene + spawn tile).
+var pending_return_hub: String = ""
+var pending_return_spawn: Vector2i = Vector2i(-1, -1)
+var pending_shop_name: String = ""
+## Cottage exploration camera: 0=1x, 1=2x, 2=3x. Persists across forest scenes.
 var cottage_camera_zoom_index: int = 1
+## GameClock daily one-shots (device-local calendar day). Clock itself is not saved.
+var schedule_daily_key: String = ""
+var schedule_fired_ids: Array[String] = []
 
 var _loaded := false
 
@@ -65,6 +77,33 @@ func consume_pending_facing() -> int:
 	var facing := pending_spawn_facing
 	pending_spawn_facing = -1
 	return facing
+
+
+func set_pending_return(hub_path: String, spawn_tile: Vector2i) -> void:
+	pending_return_hub = hub_path
+	pending_return_spawn = spawn_tile
+
+
+func consume_pending_return_hub() -> String:
+	var hub := pending_return_hub
+	pending_return_hub = ""
+	return hub
+
+
+func consume_pending_return_spawn() -> Vector2i:
+	var tile := pending_return_spawn
+	pending_return_spawn = Vector2i(-1, -1)
+	return tile
+
+
+func set_pending_shop_name(shop_name: String) -> void:
+	pending_shop_name = shop_name
+
+
+func consume_pending_shop_name() -> String:
+	var n := pending_shop_name
+	pending_shop_name = ""
+	return n
 
 
 func ensure_bag_initialized() -> void:
@@ -105,6 +144,89 @@ func add_item(item_id: String, amount: int) -> int:
 	if remaining != amount:
 		save()
 	return remaining
+
+
+func remove_item(item_id: String, amount: int) -> int:
+	## Removes up to `amount`. Returns how many were actually removed.
+	if item_id.is_empty() or amount <= 0:
+		return 0
+	ensure_bag_initialized()
+	var remaining := amount
+	var removed := 0
+	for i in BAG_SLOT_COUNT:
+		if remaining <= 0:
+			break
+		var slot := bag_slots[i]
+		if str(slot.get("item_id", "")) != item_id:
+			continue
+		var quantity := int(slot.get("quantity", 0))
+		if quantity <= 0:
+			continue
+		var take := mini(remaining, quantity)
+		quantity -= take
+		remaining -= take
+		removed += take
+		if quantity <= 0:
+			bag_slots[i] = _empty_slot()
+		else:
+			bag_slots[i] = {"item_id": item_id, "quantity": quantity}
+	if removed > 0:
+		save()
+	return removed
+
+
+func count_item(item_id: String) -> int:
+	if item_id.is_empty():
+		return 0
+	ensure_bag_initialized()
+	var total := 0
+	for slot in bag_slots:
+		if str(slot.get("item_id", "")) == item_id:
+			total += int(slot.get("quantity", 0))
+	return total
+
+
+func get_placed_decor() -> Array[Dictionary]:
+	return placed_decor
+
+
+func upsert_placed_decor(entry: Dictionary) -> void:
+	var uid := str(entry.get("uid", ""))
+	if uid.is_empty():
+		return
+	for i in placed_decor.size():
+		if str(placed_decor[i].get("uid", "")) == uid:
+			placed_decor[i] = entry.duplicate(true)
+			save()
+			return
+	placed_decor.append(entry.duplicate(true))
+	save()
+
+
+func remove_placed_decor(uid: String) -> Dictionary:
+	for i in placed_decor.size():
+		if str(placed_decor[i].get("uid", "")) == uid:
+			var entry: Dictionary = placed_decor[i].duplicate(true)
+			placed_decor.remove_at(i)
+			save()
+			return entry
+	return {}
+
+
+func clear_placed_decor() -> void:
+	placed_decor.clear()
+	save()
+
+
+func is_interior_furniture_ready(scene_id: String) -> bool:
+	return interior_furniture_ready.has(scene_id)
+
+
+func mark_interior_furniture_ready(scene_id: String) -> void:
+	if scene_id.is_empty() or interior_furniture_ready.has(scene_id):
+		return
+	interior_furniture_ready.append(scene_id)
+	save()
 
 
 func _stack_into_existing(item_id: String, amount: int) -> int:
@@ -158,6 +280,62 @@ func _seed_starter_items_if_empty() -> void:
 		return
 	bag_slots[0] = {"item_id": "wood", "quantity": 24}
 	bag_slots[1] = {"item_id": "stone", "quantity": 8}
+
+
+func _serialize_placed_decor() -> Array:
+	var result: Array = []
+	for entry in placed_decor:
+		result.append({
+			"uid": str(entry.get("uid", "")),
+			"item_id": str(entry.get("item_id", "decor_stump")),
+			"scene": str(entry.get("scene", "")),
+			"x": float(entry.get("x", 0.0)),
+			"y": float(entry.get("y", 0.0)),
+			"decorations": (entry.get("decorations", {}) as Dictionary).duplicate(true),
+		})
+	return result
+
+
+func _load_placed_decor(data: Variant) -> void:
+	placed_decor.clear()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for entry_v in data:
+		if typeof(entry_v) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = entry_v
+		var uid := str(entry.get("uid", ""))
+		if uid.is_empty():
+			continue
+		var decorations: Dictionary = {}
+		var raw_decor: Variant = entry.get("decorations", {})
+		if typeof(raw_decor) == TYPE_DICTIONARY:
+			decorations = (raw_decor as Dictionary).duplicate(true)
+		placed_decor.append({
+			"uid": uid,
+			"item_id": str(entry.get("item_id", "decor_stump")),
+			"scene": str(entry.get("scene", "")),
+			"x": float(entry.get("x", 0.0)),
+			"y": float(entry.get("y", 0.0)),
+			"decorations": decorations,
+		})
+
+
+func _serialize_interior_furniture_ready() -> Array:
+	var result: Array = []
+	for scene_id in interior_furniture_ready:
+		result.append(str(scene_id))
+	return result
+
+
+func _load_interior_furniture_ready(data: Variant) -> void:
+	interior_furniture_ready.clear()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for entry_v in data:
+		var scene_id := str(entry_v)
+		if not scene_id.is_empty() and not interior_furniture_ready.has(scene_id):
+			interior_furniture_ready.append(scene_id)
 
 
 func _serialize_bag_slots() -> Array:
@@ -318,17 +496,17 @@ func record_wolf_chase_endless_run(distance_m: int, run_score: int) -> bool:
 
 func gold_for_distance_m(distance_m: int) -> int:
 	## 1 gold per 100 meters traveled (broom / witchy wings).
-	return maxi(0, distance_m / 100)
+	return maxi(0, int(float(distance_m) / 100.0))
 
 
 func gold_for_wolf_chase_distance_m(distance_m: int) -> int:
 	## Wolf chase distance: 10 gold per 100 meters.
-	return maxi(0, (distance_m / 100) * 10)
+	return maxi(0, int(float(distance_m) / 100.0) * 10)
 
 
 func gold_for_wolf_chase_run(distance_m: int, run_score: int) -> int:
 	## Distance gold + 10% of match-3 score (rounded down).
-	return gold_for_wolf_chase_distance_m(distance_m) + maxi(0, run_score / 10)
+	return gold_for_wolf_chase_distance_m(distance_m) + maxi(0, int(float(run_score) / 10.0))
 
 
 func get_spell_seeker_best_score(level_id: String) -> int:
@@ -553,6 +731,8 @@ func save() -> void:
 		"completed_level_ids": completed_level_ids,
 		"bonus_claimed_location_ids": bonus_claimed_location_ids,
 		"bag_slots": _serialize_bag_slots(),
+		"placed_decor": _serialize_placed_decor(),
+		"interior_furniture_ready": _serialize_interior_furniture_ready(),
 		"wolf_chase_endless_best_distance": wolf_chase_endless_best_distance,
 		"wolf_chase_endless_best_score": wolf_chase_endless_best_score,
 		"broom_endless_best_obstacles": broom_endless_best_obstacles,
@@ -564,6 +744,8 @@ func save() -> void:
 		"lava_endless_best_floor": lava_endless_best_floor,
 		"lava_endless_best_score": lava_endless_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
+		"schedule_daily_key": schedule_daily_key,
+		"schedule_fired_ids": schedule_fired_ids.duplicate(),
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
@@ -608,4 +790,12 @@ func load_save() -> void:
 	lava_endless_best_score = int(data.get("lava_endless_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})
 	spell_seeker_best_scores = saved_spell_scores if typeof(saved_spell_scores) == TYPE_DICTIONARY else {}
+	schedule_daily_key = str(data.get("schedule_daily_key", ""))
+	schedule_fired_ids.clear()
+	var fired_raw: Variant = data.get("schedule_fired_ids", [])
+	if fired_raw is Array:
+		for id in fired_raw:
+			schedule_fired_ids.append(str(id))
 	_load_bag_slots(data.get("bag_slots", []))
+	_load_placed_decor(data.get("placed_decor", []))
+	_load_interior_furniture_ready(data.get("interior_furniture_ready", []))

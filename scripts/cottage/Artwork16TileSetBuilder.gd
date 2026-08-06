@@ -28,11 +28,19 @@ const EXTRA_SOURCE_DEFS: Array[Dictionary] = [
 		"path": "res://assets/home/craftpix/sprites/hobbit_house_1.png",
 		"replace_existing": true,
 	},
-	## 8×8 grass/dirt ground sheet (each cell 32×32). Map grid stays 16×16.
+	## Transparent dirt path overlay (32×32 cells on 256 sheet). Map grid stays 16×16.
 	{
 		"id": 13,
-		"name": "forest_ground_32",
-		"path": "res://assets/home/craftpix/sprites/forest_ground_32.png",
+		"name": "paths",
+		"path": "res://assets/home/craftpix/sprites/paths.png",
+		"region_size": Vector2i(32, 32),
+		"replace_existing": true,
+	},
+	## Transparent farm-plot dirt patches (same cell size as paths).
+	{
+		"id": 26,
+		"name": "farm plots",
+		"path": "res://assets/home/craftpix/sprites/farm_plots.png",
 		"region_size": Vector2i(32, 32),
 		"replace_existing": true,
 	},
@@ -124,6 +132,7 @@ const SHEET_1_FLOWER_TILES: Array[Vector2i] = [
 static func build_and_save() -> TileSet:
 	var tileset := TileSet.new()
 	tileset.tile_size = TILE_SIZE
+	ensure_physics_layer(tileset)
 	for def in SOURCE_DEFS:
 		var atlas := _build_atlas(def)
 		tileset.add_source(atlas, def.id)
@@ -143,14 +152,30 @@ static func ensure_additional_sources(tileset: TileSet = null, force_replace: bo
 			tileset = load(TILESET_PATH) as TileSet
 		if tileset == null:
 			return build_and_save()
+	var changed := ensure_physics_layer(tileset)
 	var added := _add_extra_sources(tileset, force_replace)
-	if added > 0:
+	if changed or added > 0:
 		var err := ResourceSaver.save(tileset, TILESET_PATH)
 		if err != OK:
 			push_error("Artwork16TileSetBuilder: failed to save tileset (%s)" % err)
 		else:
-			print("Artwork16TileSetBuilder: added/updated %d atlas source(s)" % added)
+			print(
+				"Artwork16TileSetBuilder: physics=%s, added/updated %d atlas source(s)"
+				% ["ok" if changed else "kept", added]
+			)
 	return tileset
+
+
+## Physics layer 0 — required for TileSet editor collision painting + ForestTileCollision.
+static func ensure_physics_layer(tileset: TileSet) -> bool:
+	if tileset == null:
+		return false
+	if tileset.get_physics_layers_count() > 0:
+		return false
+	tileset.add_physics_layer()
+	tileset.set_physics_layer_collision_layer(0, 1)
+	tileset.set_physics_layer_collision_mask(0, 1)
+	return true
 
 
 static func _add_extra_sources(tileset: TileSet, force_replace: bool = false) -> int:
@@ -160,6 +185,7 @@ static func _add_extra_sources(tileset: TileSet, force_replace: bool = false) ->
 	for def in EXTRA_SOURCE_DEFS:
 		var source_id: int = int(def.id)
 		var replace_existing: bool = bool(def.get("replace_existing", false))
+		var physics_snap: Dictionary = {}
 		if tileset.has_source(source_id):
 			if not replace_existing:
 				continue
@@ -178,11 +204,59 @@ static func _add_extra_sources(tileset: TileSet, force_replace: bool = false) ->
 					and texture_path == str(def.path)
 				):
 					continue
+			physics_snap = _snapshot_atlas_physics(tileset, source_id)
 			tileset.remove_source(source_id)
 		var atlas := _build_atlas(def)
 		tileset.add_source(atlas, source_id)
+		_restore_atlas_physics(tileset, source_id, physics_snap)
 		added += 1
 	return added
+
+
+static func _snapshot_atlas_physics(tileset: TileSet, source_id: int) -> Dictionary:
+	## atlas_coords -> Array[PackedVector2Array] polygons on physics layer 0.
+	var out: Dictionary = {}
+	if tileset == null or tileset.get_physics_layers_count() <= 0:
+		return out
+	var atlas := tileset.get_source(source_id) as TileSetAtlasSource
+	if atlas == null:
+		return out
+	for i in range(atlas.get_tiles_count()):
+		var coords := atlas.get_tile_id(i)
+		var td := atlas.get_tile_data(coords, 0)
+		if td == null:
+			continue
+		var poly_count := td.get_collision_polygons_count(0)
+		if poly_count <= 0:
+			continue
+		var polys: Array = []
+		for pi in range(poly_count):
+			polys.append(td.get_collision_polygon_points(0, pi))
+		out[coords] = polys
+	return out
+
+
+static func _restore_atlas_physics(tileset: TileSet, source_id: int, snap: Dictionary) -> void:
+	if snap.is_empty() or tileset == null or tileset.get_physics_layers_count() <= 0:
+		return
+	var atlas := tileset.get_source(source_id) as TileSetAtlasSource
+	if atlas == null:
+		return
+	for coords_v in snap.keys():
+		var coords: Vector2i = coords_v as Vector2i
+		if not atlas.has_tile(coords):
+			continue
+		var td := atlas.get_tile_data(coords, 0)
+		if td == null:
+			continue
+		var polys: Array = snap[coords_v] as Array
+		## Clear any default polys, then restore authored ones.
+		while td.get_collision_polygons_count(0) > 0:
+			td.remove_collision_polygon(0, 0)
+		for poly_v in polys:
+			var poly: PackedVector2Array = poly_v as PackedVector2Array
+			td.add_collision_polygon(0)
+			td.set_collision_polygon_points(0, td.get_collision_polygons_count(0) - 1, poly)
 
 
 static func has_flower_animations(tileset: TileSet) -> bool:
@@ -272,8 +346,8 @@ static func _create_tiles_from_texture(
 		return
 	if image.is_compressed():
 		image.decompress()
-	var cols := image.get_width() / region_size.x
-	var rows := image.get_height() / region_size.y
+	var cols := int(float(image.get_width()) / float(region_size.x))
+	var rows := int(float(image.get_height()) / float(region_size.y))
 	for cell_y in range(rows):
 		for cell_x in range(cols):
 			if not _region_has_pixel(image, cell_x, cell_y, region_size):

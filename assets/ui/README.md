@@ -4,7 +4,9 @@ Woodland UI kit imported from Procreate exports. All sheets are currently **91×
 
 | File | Use |
 |---|---|
-| `branches_panel_fullscreen.png` | Near-fullscreen branch frame — level select / mini-game select |
+| `branches_panel_bg.png` | Cream fill behind fullscreen branch menus |
+| `branches_panel_border.png` | Branch border drawn above UI (buttons tuck under) |
+| `branches_panel_fullscreen.png` | Legacy combined branch frame (kept as fallback) |
 | `branches_panel_quarter.png` | Quarter-size branch frame |
 | `signpost.png` | Sign post |
 | `arrow_sign.png` | Arrow sign |

@@ -42,11 +42,11 @@ func _refresh_best_label() -> void:
 func _pour_settings() -> Dictionary:
 	match _pour_option.selected:
 		0:
-			return {"ticks": 8, "interval": 0.44}
+			return {"ticks": 12, "interval": 0.44}
 		2:
-			return {"ticks": 12, "interval": 0.32}
+			return {"ticks": 18, "interval": 0.32}
 		_:
-			return {"ticks": 10, "interval": 0.38}
+			return {"ticks": 15, "interval": 0.38}
 
 
 func _drain_interval() -> float:

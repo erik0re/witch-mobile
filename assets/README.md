@@ -76,10 +76,10 @@ Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 1
 | 10 | `sprites/interior_tiles_b.png` | Interior walls / paneling |
 | 11 | `sprites/mushroom_house.png` | Mushroom house prop |
 | 12 | `sprites/hobbit_house_1.png` | Hobbit house variant 1 |
-| 13 | `sprites/forest_ground_32.png` | Forest grass/dirt ground (32×32 cells, 8×8 sheet) |
+| 13 | `sprites/paths.png` | Transparent dirt paths (32×32 cells, 8×8 sheet) |
 | 14 | `sprites/hobbit_house_2.png` | Hobbit house variant 2 |
 | 15 | `sprites/hobbit_house_3.png` | Hobbit house variant 3 |
-| 16 | `sprites/forest_tree_1.png` | Forest tree 1 (no shadow) |
+| 16 | `sprites/forest_tree_1.png` | Forest tree 1 — paint Physics layer 0 on trunk tiles |
 | 17 | `sprites/forest_tree_2.png` | Forest tree 2 |
 | 18 | `sprites/forest_tree_3.png` | Forest tree 3 |
 | 19 | `sprites/forest_tree_4.png` | Forest tree 4 |
@@ -89,10 +89,13 @@ Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 1
 | 23 | `sprites/forest_tree_4_shadow.png` | Soft ground shadow for tree 4 |
 | 24 | `sprites/forest_tree_5.png` | Small flower tree |
 | 25 | `sprites/forest_tree_5_shadow.png` | Soft ground shadow for flower tree |
+| 26 | `sprites/farm_plots.png` | Transparent farm plots (32×32 cells) |
 
 **Home Interior** (`scenes/cottage/HomeInterior.tscn`): open this scene (or `HomeInteriorHub.tscn`) to paint floors/walls with atlases 9–10. Walking into the orange door zone on Forest Home loads this map; its orange exit zone returns you outside.
 
 In the Godot TileMap editor, open the tileset atlas picker and select those sources to paint.
+
+**Tree trunk collision:** open `artwork16_tileset.tres` → select atlas `forest_tree_1`…`forest_tree_5` → pick the trunk/base tile(s) → Paint → **Physics** (layer 0) and draw the collider. Scatter bakes those polygons onto each tree (matched to its scale/flip). Fallback stump box is used until a physics polygon exists.
 
 ## Animation (later)
 

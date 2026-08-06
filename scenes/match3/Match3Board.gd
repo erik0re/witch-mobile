@@ -326,8 +326,7 @@ func _update_cell_layouts() -> void:
 					if micro_view:
 						var sub := LavaMicro.sub_coords(sub_idx)
 						var square := _lava_micro_rect(x, y, sub.x, sub.y)
-						micro_view.position = square.position
-						micro_view.size = square.size
+						LavaVisuals.layout_lava_cell(micro_view, square)
 			_refresh_backing_cell(Vector2i(x, y))
 
 
@@ -921,12 +920,12 @@ func _spawn_cell_views(x: int, y: int) -> void:
 			var micro_rect := ColorRect.new()
 			micro_rect.name = "LavaMicro_%d_%d_%d_%d" % [x, y, sub_x, sub_y]
 			var square := _lava_micro_rect(x, y, sub_x, sub_y)
-			micro_rect.position = square.position
-			micro_rect.size = square.size
 			micro_rect.color = LAVA_SQUARE_COLOR
 			micro_rect.visible = false
 			micro_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(micro_rect)
+			LavaVisuals.style_lava_cell(micro_rect)
+			LavaVisuals.layout_lava_cell(micro_rect, square)
 			micro_views[LavaMicro.sub_index(sub_x, sub_y)] = micro_rect
 	_lava_micro_views[y][x] = micro_views
 	_lava_micro[y][x] = LavaMicro.new_slots()
@@ -3165,9 +3164,9 @@ func _refresh_lava_micro_cell(x: int, y: int) -> void:
 		if filled:
 			var sub := LavaMicro.sub_coords(sub_idx)
 			var square := _lava_micro_rect(x, y, sub.x, sub.y)
-			view.position = square.position
-			view.size = square.size
 			view.modulate = Color(1.0, 1.0, 1.0, 1.0)
+			LavaVisuals.layout_lava_cell(view, square)
+
 	var gem := _gem_at(Vector2i(x, y))
 	if gem:
 		_set_gem_visual_type(gem, gem_type)
@@ -3223,13 +3222,16 @@ func _animate_lava_settle_moves(moves: Array, generation: int) -> void:
 		var end_square := _lava_micro_rect(
 			to.x, to.y, to_coords.x, to_coords.y
 		)
-		view.position = start_square.position
-		view.size = end_square.size
+		var start_drawn := LavaVisuals.expanded_rect(start_square)
+		var end_drawn := LavaVisuals.expanded_rect(end_square)
+		view.position = start_drawn.position
+		view.size = end_drawn.size
+		LavaVisuals.layout_lava_overlay(view)
 		view.visible = true
 		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		var row_dist := maxi(1, absi(to.y - from.y))
 		var duration := _fall_duration(row_dist)
-		tween.tween_property(view, "position", end_square.position, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(view, "position", end_drawn.position, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	var tracked := _track_lava_tween(tween)
 	await tracked.finished
 	if not _is_lava_settle_generation_valid(generation):
@@ -3371,11 +3373,13 @@ func spill_lava_toward_column(drain_x: int) -> bool:
 			if to_view:
 				var sub := LavaMicro.sub_coords(to_sub)
 				var end_square := _lava_micro_rect(drain_x, y, sub.x, sub.y)
+				var end_drawn := LavaVisuals.expanded_rect(end_square)
 				to_view.position = start_pos
-				to_view.size = end_square.size
+				to_view.size = end_drawn.size
+				LavaVisuals.layout_lava_overlay(to_view)
 				to_view.visible = true
 				var spill_tween := create_tween().bind_node(self)
-				spill_tween.tween_property(to_view, "position", end_square.position, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				spill_tween.tween_property(to_view, "position", end_drawn.position, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 				_track_lava_tween(spill_tween)
 			_refresh_lava_micro_cell(src.x, y)
 			_refresh_lava_micro_cell(drain_x, y)
@@ -3416,7 +3420,9 @@ func animate_lava_fall_out(pos: Vector2i, fall_duration: float = 0.58) -> void:
 		return
 	var fall_cells := (grid_height - macro.y) + 2
 	var fall_pixels := float(fall_cells) * _grid_stride()
-	var target := home_square.position + Vector2(0.0, fall_pixels)
+	var home_drawn := LavaVisuals.expanded_rect(home_square)
+	var target := home_drawn.position + Vector2(0.0, fall_pixels)
+	LavaVisuals.layout_lava_cell(view, home_square)
 	view.visible = true
 	view.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	var tween := _track_lava_tween(create_tween().bind_node(self))
@@ -3428,8 +3434,7 @@ func animate_lava_fall_out(pos: Vector2i, fall_duration: float = 0.58) -> void:
 		return
 	view.visible = false
 	view.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	view.position = home_square.position
-	view.size = home_square.size
+	LavaVisuals.layout_lava_cell(view, home_square)
 	_refresh_lava_micro_cell(macro.x, macro.y)
 
 
@@ -3486,7 +3491,9 @@ func start_flush_lava_tweens(specs: Array, fall_duration: float, row_stagger: fl
 		var duration := fall_duration
 		max_finish = maxf(max_finish, delay + duration)
 		var home: Rect2 = spec.home
-		var target := home.position + Vector2(0.0, spec.fall)
+		var home_drawn := LavaVisuals.expanded_rect(home)
+		LavaVisuals.layout_lava_cell(view, home)
+		var target := home_drawn.position + Vector2(0.0, spec.fall)
 		var tween := create_tween().bind_node(self)
 		tween.set_parallel(true)
 		tween.tween_property(view, "position", target, duration)\
@@ -3504,8 +3511,7 @@ func finish_flush_lava_specs(specs: Array) -> void:
 		var home: Rect2 = spec.home
 		view.visible = false
 		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		view.position = home.position
-		view.size = home.size
+		LavaVisuals.layout_lava_cell(view, home)
 	refresh_lava_visuals()
 
 
@@ -3657,8 +3663,7 @@ func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
 			if filled:
 				var sub := LavaMicro.sub_coords(sub_idx)
 				var square := _lava_micro_rect(pos.x, pos.y, sub.x, sub.y)
-				view.position = square.position
-				view.size = square.size
+				LavaVisuals.layout_lava_cell(view, square)
 	if gem_type == EMPTY:
 		gem.visible = false
 		gem.texture = null
@@ -4396,7 +4401,7 @@ func _start_shuffle_hide_tween() -> void:
 		_active_tween.tween_property(gem, "modulate:a", 0.0, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 
 
-func _animate_shuffle_hide_spin_drop(generation: int) -> void:
+func _animate_shuffle_hide_spin_drop(_generation: int) -> void:
 	_start_shuffle_hide_tween()
 	if _active_tween == null:
 		return

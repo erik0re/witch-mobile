@@ -10,6 +10,7 @@ const CELL_SIZE := 48
 
 var _slot_buttons: Array[Button] = []
 var _palette: MiniGameTheme.Palette
+var _required_tag := ""
 
 
 func _ready() -> void:
@@ -28,6 +29,19 @@ func apply_theme_palette(p: MiniGameTheme.Palette) -> void:
 		if quantity:
 			quantity.add_theme_color_override("font_color", p.gold)
 			quantity.add_theme_font_size_override("font_size", 11)
+
+
+func set_required_tag(tag: String) -> void:
+	_required_tag = tag
+	refresh()
+
+
+func clear_required_tag() -> void:
+	set_required_tag("")
+
+
+func get_required_tag() -> String:
+	return _required_tag
 
 
 func refresh() -> void:
@@ -73,7 +87,7 @@ func _build_slots() -> void:
 		_slot_buttons.append(slot_button)
 
 
-func _style_slot_button(button: Button, hovered: bool) -> void:
+func _style_slot_button(button: Button, _hovered: bool) -> void:
 	if _palette == null:
 		return
 	var normal := ProfileMenuTheme.inventory_slot_style(_palette, false)
@@ -92,6 +106,12 @@ func _on_slot_mouse_exited(slot_button: Button) -> void:
 	_style_slot_button(slot_button, false)
 
 
+func _slot_matches_filter(item_id: String) -> bool:
+	if _required_tag.is_empty():
+		return true
+	return ItemCatalog.has_tag(item_id, _required_tag)
+
+
 func _update_slot(index: int) -> void:
 	var slot_button := _slot_buttons[index]
 	var icon := slot_button.get_node("Icon") as TextureRect
@@ -104,17 +124,24 @@ func _update_slot(index: int) -> void:
 		icon.texture = null
 		quantity.text = ""
 		slot_button.tooltip_text = ""
+		slot_button.modulate = Color.WHITE
+		slot_button.disabled = false
 		return
 
 	icon.texture = ItemCatalog.get_icon(item_id)
 	quantity.text = str(amount) if amount > 1 else ""
 	slot_button.tooltip_text = ""
+	var allowed := _slot_matches_filter(item_id)
+	slot_button.modulate = Color(1, 1, 1, 1) if allowed else Color(0.45, 0.45, 0.45, 0.85)
+	slot_button.disabled = not allowed
 
 
 func _on_slot_pressed(index: int) -> void:
 	var slot := GameState.get_bag_slot(index)
 	var item_id: String = slot.get("item_id", "")
 	if item_id.is_empty() or int(slot.get("quantity", 0)) <= 0:
+		return
+	if not _slot_matches_filter(item_id):
 		return
 	var display_name: String = ItemCatalog.get_display_name(item_id)
 	var slot_button := _slot_buttons[index]

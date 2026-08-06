@@ -3,6 +3,7 @@ extends RefCounted
 
 const MENU_PANEL_TEXTURE_PATH := "res://assets/ui/menu_panel.png"
 const MENU_FRAME_BG_NAME := "MenuFrameBg"
+const MENU_FRAME_BORDER_NAME := "MenuFrameBorder"
 const MENU_FRAME_CONTENT_NAME := "FrameContent"
 ## Matches MenuFrameBackground cream span in menu_panel.png (70×64).
 const MENU_TEX_WIDTH := 70.0
@@ -22,6 +23,8 @@ const _META_MENU_FRAME_REFRESHING := &"_witch_menu_frame_refreshing"
 const _META_MENU_FRAME_WIDTH := &"_witch_menu_frame_width"
 const _META_MENU_FRAME_HEIGHT := &"_witch_menu_frame_height"
 const _META_MENU_FRAME_ADOPT_QUEUED := &"_witch_menu_frame_adopt_queued"
+## Extra right inset so OptionButton arrow sits inside the cream, not the frame.
+const PAPER_OPTION_ARROW_PAD := 16.0
 
 enum MenuFrameKind {
 	PANEL,
@@ -86,7 +89,8 @@ static func spell_palette() -> Palette:
 static func lava_palette() -> Palette:
 	var p := Palette.new()
 	p.id = "lava"
-	p.background = Color(0.22, 0.14, 0.12)
+	## Darkest opaque pixel from assets/adventure/lava/screen_border.png
+	p.background = Color(29.0 / 255.0, 38.0 / 255.0, 43.0 / 255.0)
 	p.panel_fill = Color(0.96, 0.9, 0.86)
 	p.panel_border = Color(0.62, 0.32, 0.24)
 	p.title = Color(0.34, 0.14, 0.1)
@@ -96,7 +100,7 @@ static func lava_palette() -> Palette:
 	p.accent = Color(0.92, 0.48, 0.28)
 	p.gold = Color(0.86, 0.68, 0.2)
 	p.hud_fill = Color(0.98, 0.92, 0.88)
-	p.play_frame_fill = Color(0.94, 0.84, 0.78)
+	p.play_frame_fill = p.background
 	return p
 
 
@@ -215,7 +219,11 @@ static func apply_menu_frame(
 static func _on_menu_frame_child_entered(child: Node, control: Control) -> void:
 	if control == null or not is_instance_valid(control) or child == null:
 		return
-	if child.name == MENU_FRAME_BG_NAME or child.name == MENU_FRAME_CONTENT_NAME:
+	if (
+		child.name == MENU_FRAME_BG_NAME
+		or child.name == MENU_FRAME_BORDER_NAME
+		or child.name == MENU_FRAME_CONTENT_NAME
+	):
 		return
 	if child.get_parent() != control:
 		return
@@ -290,6 +298,28 @@ static func _ensure_menu_frame_bg(control: Control) -> MenuFrameBackground:
 	return bg
 
 
+static func _ensure_menu_frame_border(control: Control) -> MenuFrameBackground:
+	## Drawn above FrameContent so buttons can tuck under the branch art.
+	var existing := control.get_node_or_null(MENU_FRAME_BORDER_NAME)
+	if existing is MenuFrameBackground:
+		var border_existing := existing as MenuFrameBackground
+		border_existing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		border_existing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		border_existing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		border_existing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		border_existing.visible = true
+		return border_existing
+	if existing != null:
+		existing.queue_free()
+	var border := MenuFrameBackground.new()
+	border.name = MENU_FRAME_BORDER_NAME
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	border.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	border.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	control.add_child(border)
+	return border
+
+
 static func _ensure_frame_content(control: Control) -> MarginContainer:
 	var existing := control.get_node_or_null(MENU_FRAME_CONTENT_NAME) as MarginContainer
 	var content: MarginContainer
@@ -307,18 +337,25 @@ static func _ensure_frame_content(control: Control) -> MarginContainer:
 	## Scoop up any direct children that were added after apply_menu_frame.
 	var to_reparent: Array[Node] = []
 	for child in control.get_children():
-		if child.name == MENU_FRAME_BG_NAME or child.name == MENU_FRAME_CONTENT_NAME:
+		if (
+			child.name == MENU_FRAME_BG_NAME
+			or child.name == MENU_FRAME_BORDER_NAME
+			or child.name == MENU_FRAME_CONTENT_NAME
+		):
 			continue
 		to_reparent.append(child)
 	for child in to_reparent:
 		control.remove_child(child)
 		content.add_child(child)
 
-	## Bg behind, content on top — both fill the panel (PanelContainer stacks them).
+	## Layer order: cream/bg → content → branch border (top).
 	var bg := control.get_node_or_null(MENU_FRAME_BG_NAME)
 	if bg != null:
 		control.move_child(bg, 0)
-	control.move_child(content, control.get_child_count() - 1)
+	control.move_child(content, mini(1, control.get_child_count() - 1))
+	var border := control.get_node_or_null(MENU_FRAME_BORDER_NAME)
+	if border != null:
+		control.move_child(border, control.get_child_count() - 1)
 	return content
 
 
@@ -365,12 +402,20 @@ static func _refresh_menu_frame(control: Control) -> void:
 	control.add_theme_stylebox_override("panel", menu_frame_style(kind, completed, width, height))
 
 	var bg := _ensure_menu_frame_bg(control)
+	var border := control.get_node_or_null(MENU_FRAME_BORDER_NAME) as MenuFrameBackground
 	if kind == MenuFrameKind.BRANCHES:
-		bg.frame_texture = WoodlandUi.branches_texture()
+		bg.frame_texture = WoodlandUi.branches_bg_texture()
 		bg.draw_mode = MenuFrameBackground.DrawMode.STRETCH
+		border = _ensure_menu_frame_border(control)
+		border.frame_texture = WoodlandUi.branches_border_texture()
+		border.draw_mode = MenuFrameBackground.DrawMode.STRETCH
+		border.completed_tint = completed
+		border.queue_redraw()
 	else:
 		bg.frame_texture = menu_panel_texture()
 		bg.draw_mode = MenuFrameBackground.DrawMode.MENU_PANEL
+		if border != null:
+			border.visible = false
 	bg.completed_tint = completed
 	bg.queue_redraw()
 
@@ -386,6 +431,9 @@ static func _on_menu_frame_resized(control: Control) -> void:
 	var bg := control.get_node_or_null(MENU_FRAME_BG_NAME) as MenuFrameBackground
 	if bg != null:
 		bg.queue_redraw()
+	var border := control.get_node_or_null(MENU_FRAME_BORDER_NAME) as MenuFrameBackground
+	if border != null and border.visible:
+		border.queue_redraw()
 	var width := control.size.x
 	var height := control.size.y
 	var prev_w := float(_meta_or(control, _META_MENU_FRAME_WIDTH, 0.0))
@@ -496,8 +544,7 @@ static func style_paper_card(panel: PanelContainer, palette: Palette) -> void:
 		flat.content_margin_bottom = 6
 		panel.add_theme_stylebox_override("panel", flat)
 		return
-	var margins := Vector4(10, 6, 10, 6)
-	panel.add_theme_stylebox_override("panel", WoodlandUi.texture_style(tex, margins))
+	panel.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(tex))
 
 
 static func style_option_button(option: OptionButton, palette: Palette) -> void:
@@ -512,8 +559,7 @@ static func style_option_button(option: OptionButton, palette: Palette) -> void:
 		option.add_theme_stylebox_override("focus", flat)
 		option.add_theme_color_override("font_color", palette.text)
 		return
-	var margins := Vector4(12, 4, 28, 4)
-	var style := WoodlandUi.texture_style(tex, margins)
+	var style := WoodlandUi.paper_textbox_style(tex, PAPER_OPTION_ARROW_PAD)
 	option.custom_minimum_size.y = maxf(option.custom_minimum_size.y, 36.0)
 	option.add_theme_stylebox_override("normal", style)
 	option.add_theme_stylebox_override("hover", style)

@@ -1,7 +1,7 @@
 [gd_scene format=4 uid="uid://d3aht44jg2vh5"]
 
 [ext_resource type="Script" uid="uid://currgs3dg54e" path="res://scenes/cottage/HomeInterior.gd" id="1_script"]
-[ext_resource type="TileSet" uid="uid://bmoehole7hyl3" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" uid="uid://b41rppiw41nii" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://e3shv7wtqed8" path="res://scenes/cottage/CottagePlayer.gd" id="3_player"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="4_character"]
 [ext_resource type="Script" uid="uid://bc1dm6xrh5yjr" path="res://scenes/cottage/ForestZoneGuide.gd" id="5_zone"]
@@ -29,13 +29,15 @@ tile_map_data = PackedByteArray("AAAAAP7/CgACAAwAAAAAAP//CgACAA0AAAABAP7/CgADAAw
 tile_set = ExtResource("2_tileset")
 
 [node name="Furniture" type="TileMapLayer" parent="." unique_id=2031038813]
-z_index = 3
+z_index = 5
+y_sort_enabled = true
 texture_filter = 1
 tile_map_data = PackedByteArray("AAAPAPn/CQAPAAEAAAAPAPr/CQAPAAIAAAAPAPv/CQAPAAMAAAAPAPz/CQAPAAQAAAAPAP3/CQAPAAUAAAAPAP7/CQAPAAYAAAAPAP//CQAPAAcAAAAPAAAACQAPAAgAAAAQAPn/CQAQAAEAAAAQAPr/CQAQAAIAAAAQAPv/CQAQAAMAAAAQAPz/CQAQAAQAAAAQAP3/CQAQAAUAAAAQAP7/CQAQAAYAAAAQAP//CQAQAAcAAAAQAAAACQAQAAgAAAD//wAACQAPAAgAAAAAAAAACQAQAAgAAAAAAPn/CQAQAAEAAAD///n/CQAPAAEAAAD///r/CQAPAAIAAAD///v/CQAPAAMAAAD///z/CQAPAAQAAAD///3/CQAPAAUAAAD///7/CQAPAAYAAAD/////CQAPAAcAAAAAAP//CQAQAAcAAAAAAP7/CQAQAAYAAAAAAP3/CQAQAAUAAAAAAPv/CQAQAAMAAAAAAPr/CQAQAAIAAAAAAPz/CQAQAAQAAAABAPv/CQACAAcAAAABAPz/CQACAAgAAAACAPr/CQADAAYAAAACAPv/CQADAAcAAAACAPz/CQADAAgAAAACAP3/CQADAAkAAAADAPr/CQAEAAYAAAADAPv/CQAEAAcAAAADAPz/CQAEAAgAAAADAP3/CQAEAAkAAAAEAPv/CQAFAAcAAAAEAPz/CQAFAAgAAAANAPr/CQADAAYAABAMAPr/CQAEAAYAABAOAPv/CQACAAcAABANAPv/CQADAAcAABAMAPv/CQAEAAcAABALAPv/CQAFAAcAABAOAPz/CQACAAgAABANAPz/CQADAAgAABAMAPz/CQAEAAgAABALAPz/CQAFAAgAABANAP3/CQADAAkAABAMAP3/CQAEAAkAABA=")
 tile_set = ExtResource("2_tileset")
 
 [node name="Decor" type="TileMapLayer" parent="." unique_id=1500945733]
-z_index = 4
+z_index = 5
+y_sort_enabled = true
 texture_filter = 1
 tile_set = ExtResource("2_tileset")
 

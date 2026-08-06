@@ -3,7 +3,7 @@ extends Control
 
 ## Draws the wood menu frame scaled to this control's width (proportional).
 ## If taller than the scaled art: top half + cream/side middle + bottom half.
-## BRANCHES mode stretches the branches panel to fill the control.
+## STRETCH mode fills the control (used for branches cream bg + branch border layers).
 
 const CREAM_FILL := Color(0.9608, 0.9608, 0.8706, 1.0)
 ## Widest cream span in menu_panel.png (70×64 source).
@@ -59,8 +59,8 @@ func _draw() -> void:
 		return
 
 	## Fit to width, keep aspect (never squash axes independently).
-	var scale := size.x / tex_w
-	var scaled_full_h := tex_h * scale
+	var fit_scale := size.x / tex_w
+	var scaled_full_h := tex_h * fit_scale
 
 	if size.y <= scaled_full_h + 0.5:
 		## Short panel: stretch the frame to the full control (never float a centered stamp).
@@ -74,7 +74,7 @@ func _draw() -> void:
 
 	## Tall panel: top half of art, cream + side wood middle, bottom half of art.
 	var half_src_h := tex_h * 0.5
-	var half_dst_h := half_src_h * scale
+	var half_dst_h := half_src_h * fit_scale
 	draw_texture_rect_region(
 		frame_texture,
 		Rect2(0.0, 0.0, size.x, half_dst_h),
@@ -86,13 +86,13 @@ func _draw() -> void:
 		var cream := CREAM_FILL
 		if completed_tint:
 			cream = cream.lerp(Color(0.9, 1.0, 0.88, 1.0), 0.35)
-		var cream_x := CREAM_SRC_LEFT * scale
-		var cream_w := CREAM_SRC_WIDTH * scale
+		var cream_x := CREAM_SRC_LEFT * fit_scale
+		var cream_w := CREAM_SRC_WIDTH * fit_scale
 		draw_rect(Rect2(cream_x, half_dst_h, cream_w, mid_h), cream)
 		## Stretch a mid-row slice of the side wood so the frame runs the full height.
 		var src_mid_y := maxf(half_src_h - 2.0, 0.0)
-		var left_w := CREAM_SRC_LEFT * scale
-		var right_w := CREAM_SRC_RIGHT * scale
+		var left_w := CREAM_SRC_LEFT * fit_scale
+		var right_w := CREAM_SRC_RIGHT * fit_scale
 		draw_texture_rect_region(
 			frame_texture,
 			Rect2(0.0, half_dst_h, left_w, mid_h),

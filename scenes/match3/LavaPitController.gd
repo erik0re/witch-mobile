@@ -17,14 +17,14 @@ const TILE_CLEAR_ROW_STAGGER := 0.012
 const CLIMB_DOWN_DURATION := 1.25
 const CLIMB_WIGGLE_PX := 4.0
 const CLIMB_WIGGLE_HALF_PERIOD := 0.09
+const LADDER_UNROLL_DURATION := 0.72
+const WITCH_HEIGHT_CELLS := 2.2 * (2.0 / 3.0)
 
-const _SHAFT_BASE_COLOR := Color(0.36, 0.31, 0.27, 1.0)
 const _ROPE_COLOR := Color(0.48, 0.38, 0.28, 1.0)
 const SHAFT_IDLE_ALPHA := 0.52
 const SHAFT_CLIMB_ALPHA := 0.92
 const FLOOR_HANDOFF_DURATION := 0.5
 const FLOOR_FADE_IN_DURATION := 0.38
-const _PIT_ROCK_TEXTURE := preload("res://scripts/match3/PitRockTexture.gd")
 
 enum PitState { RUNNING, DRAINING, DESCENDING, WON, LOST }
 
@@ -35,7 +35,7 @@ const _LAVA_MOVE_DURATION := 0.22
 const LAVA_MICRO_POUR_BATCH := 3
 
 @export var lava_pour_interval: float = 0.38
-@export var lava_ticks_per_move: int = 10
+@export var lava_ticks_per_move: int = 15
 @export var gravity_interval: float = 0.28
 @export var drain_interval: float = 0.08
 @export var drain_fall_duration: float = 0.12
@@ -50,7 +50,7 @@ var _physics: LavaPhysicsGrid = LavaPhysicsGrid.new()
 var _lava_views: Array = []
 var _wall_views: Array = []
 var _cell_size := 40
-var _grid_cols := 6
+var _grid_cols := 7
 var _play_rows := 9
 var _grid_rows := 15
 var _chamber_rows := 6
@@ -72,6 +72,8 @@ var _depth_preview: Control
 var _climb_shaft_layer: Control
 var _climb_shaft_pattern: Control
 var _climb_rope_line: ColorRect
+var _climb_ladder: Sprite2D
+var _ladder_frame_index := 0
 var _descent_tween: Tween
 var _climb_wiggle_tween: Tween
 var _handoff_tween: Tween
@@ -79,7 +81,7 @@ var _last_climb_ledge_pos := Vector2.ZERO
 var _endless_mode := false
 var _floor_index := 1
 var _lava_config: LavaConfig
-var _base_pour_ticks := 10
+var _base_pour_ticks := 15
 var _base_pour_interval := 0.38
 var _base_drain_interval := 0.08
 var _floor_score_bonus := FLOOR_SCORE_BONUS
@@ -125,7 +127,19 @@ func _sync_pit_backdrop() -> void:
 		return
 	_pit_backdrop.position = Vector2.ZERO
 	_pit_backdrop.size = size
-	_sync_rock_tiles(_pit_backdrop, size)
+	## Solid fill in the playfield center (rock frame is the screen border only).
+	var fill := _pit_backdrop.get_node_or_null("SolidFill") as ColorRect
+	if fill == null:
+		var old_rock := _pit_backdrop.get_node_or_null("RockTiles")
+		if old_rock != null:
+			old_rock.queue_free()
+		fill = ColorRect.new()
+		fill.name = "SolidFill"
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pit_backdrop.add_child(fill)
+	fill.color = LavaVisuals.ROCK_BG_COLOR
+	fill.position = Vector2.ZERO
+	fill.size = size
 
 
 func _setup_scroll_root() -> void:
@@ -169,7 +183,7 @@ func _setup_climb_shaft_layer() -> void:
 	_apply_shaft_idle_fade()
 	var base := ColorRect.new()
 	base.name = "ShaftBase"
-	base.color = _SHAFT_BASE_COLOR
+	base.color = LavaVisuals.ROCK_BG_COLOR
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_climb_shaft_layer.add_child(base)
 	_climb_shaft_pattern = Control.new()
@@ -180,8 +194,16 @@ func _setup_climb_shaft_layer() -> void:
 	_climb_rope_line.name = "RopeLine"
 	_climb_rope_line.color = _ROPE_COLOR
 	_climb_rope_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_climb_rope_line.visible = false
 	_climb_shaft_layer.add_child(_climb_rope_line)
 	_scroll_root.add_child(_climb_shaft_layer)
+	_climb_ladder = Sprite2D.new()
+	_climb_ladder.name = "ClimbLadder"
+	_climb_ladder.centered = false
+	_climb_ladder.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_climb_ladder.z_index = 1
+	_scroll_root.add_child(_climb_ladder)
+	_set_ladder_frame(0)
 
 
 func configure_lava(config: LavaConfig) -> void:
@@ -224,9 +246,9 @@ func setup_start() -> void:
 	_set_playfield_visible(true)
 
 
-func _set_playfield_visible(visible: bool) -> void:
+func _set_playfield_visible(playfield_visible: bool) -> void:
 	if _scroll_root != null:
-		_scroll_root.visible = visible
+		_scroll_root.visible = playfield_visible
 
 
 func _wait_for_valid_size() -> void:
@@ -426,7 +448,9 @@ func _start_chamber_flush_tweens(specs: Array, fall_duration: float, row_stagger
 		var duration := fall_duration
 		max_finish = maxf(max_finish, delay + duration)
 		var home: Rect2 = spec.home
-		var target := home.position + Vector2(0.0, spec.fall)
+		var home_drawn := LavaVisuals.expanded_rect(home)
+		LavaVisuals.layout_lava_cell(view, home)
+		var target := home_drawn.position + Vector2(0.0, spec.fall)
 		var tween := create_tween().bind_node(self)
 		tween.set_parallel(true)
 		tween.tween_property(view, "position", target, duration)\
@@ -443,8 +467,7 @@ func _finish_chamber_flush_specs(specs: Array) -> void:
 		var home: Rect2 = spec.home
 		view.visible = false
 		view.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		view.position = home.position
-		view.size = home.size
+		LavaVisuals.layout_lava_cell(view, home)
 
 
 func _animate_floor_lava_flush(gen: int) -> void:
@@ -520,7 +543,7 @@ func _witch_ledge_position() -> Vector2:
 	var stride_x := float(_cell_size + Match3Board.GRID_GAP)
 	var ledge_x := float(_grid_cols - 2) * stride_x
 	var ledge_y := float(_witch_row * _cell_size)
-	var sprite_h := float(_cell_size) * 2.2
+	var sprite_h := float(_cell_size) * WITCH_HEIGHT_CELLS
 	return _grid_origin + Vector2(
 		ledge_x + float(_cell_size),
 		ledge_y + _cell_size * 0.35 + sprite_h * 0.5,
@@ -536,8 +559,6 @@ func _play_witch_climb_down(gen: int) -> void:
 	_witch_anchor.position = start_pos
 	var end_pos := start_pos + Vector2(0.0, climb_distance)
 	_witch.set_render_facing(CharacterPartCatalog.FACING_BACK)
-	_witch.set_walk_speed_scale(1.55)
-	_witch.set_walking(true)
 	_witch.visible = true
 	_update_depth_preview()
 	if _depth_preview != null:
@@ -549,6 +570,11 @@ func _play_witch_climb_down(gen: int) -> void:
 	_kill_descent_tween()
 	_kill_climb_wiggle_tween()
 	_kill_handoff_tween()
+	await _play_ladder_unroll(gen)
+	if gen != _pit_generation:
+		return
+	_witch.set_walk_speed_scale(1.55)
+	_witch.set_walking(true)
 	var wiggle_base_x := start_pos.x
 	_climb_wiggle_tween = create_tween().bind_node(self).set_loops()
 	_climb_wiggle_tween.set_trans(Tween.TRANS_SINE)
@@ -658,9 +684,11 @@ func _start_next_floor(gen: int) -> void:
 		_chamber_layer.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_match3_board.reset_board(get_board_fit_size(), _cell_size)
 	await _position_witch()
+	_set_ladder_frame(0)
 	_rebuild_climb_shaft_visuals()
 	_apply_shaft_idle_fade()
 	_set_witch_scared(false)
+	_sync_chamber_visuals()
 	if gen != _pit_generation:
 		return
 	var fade_in := create_tween().bind_node(self).set_parallel(true)
@@ -669,11 +697,17 @@ func _start_next_floor(gen: int) -> void:
 	if _chamber_layer != null:
 		fade_in.tween_property(_chamber_layer, "modulate:a", 1.0, FLOOR_FADE_IN_DURATION)
 	await fade_in.finished
+	if _match3_board != null:
+		_match3_board.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	if _chamber_layer != null:
+		_chamber_layer.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_sync_chamber_visuals()
+	_match3_board.refresh_lava_visuals()
 	floor_cleared.emit(completed_floor)
 
 
 func _apply_floor_difficulty() -> void:
-	var ramp := maxi(0, (_floor_index - 1) / 2)
+	var ramp := maxi(0, int(float(_floor_index - 1) / 2.0))
 	lava_ticks_per_move = _base_pour_ticks + ramp
 	lava_pour_interval = maxf(0.22, _base_pour_interval - float(ramp) * 0.02)
 
@@ -689,7 +723,7 @@ func _update_depth_preview() -> void:
 	var content_w := _axis_span_cols()
 	_depth_preview.position = Vector2(0.0, segment_h)
 	_depth_preview.size = Vector2(content_w, segment_h)
-	_sync_rock_tiles(_depth_preview, Vector2(content_w, segment_h))
+	_sync_solid_fill(_depth_preview, Vector2(content_w, segment_h))
 
 
 func _kill_descent_tween() -> void:
@@ -854,8 +888,9 @@ func _layout_pit_async() -> void:
 	_sync_board_dimensions_from_exports()
 	if _outer_border:
 		_outer_border.visible = false
-	var border := float(Match3Board.GRID_GAP)
-	var avail_w := size.x - border * 2.0
+	## Allow rune edges to sit flush with / under the rock screen border.
+	var border := 0.0
+	var avail_w := size.x
 	var avail_h := size.y
 	var gap := Match3Board.GRID_GAP
 	var gap_total_x := maxi(0, _grid_cols - 1) * gap
@@ -915,23 +950,62 @@ func _restore_shaft_fade() -> void:
 		_climb_shaft_pattern.position.y = 0.0
 
 
-func _create_rock_tile_rect() -> TextureRect:
-	var rock := TextureRect.new()
-	rock.texture = _PIT_ROCK_TEXTURE.tile_texture()
-	rock.stretch_mode = TextureRect.STRETCH_TILE
-	rock.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	rock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return rock
+func _sync_solid_fill(parent: Control, fill_size: Vector2) -> void:
+	if parent == null:
+		return
+	var old_rock := parent.get_node_or_null("RockTiles")
+	if old_rock != null:
+		old_rock.queue_free()
+	var fill := parent.get_node_or_null("SolidFill") as ColorRect
+	if fill == null:
+		fill = ColorRect.new()
+		fill.name = "SolidFill"
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(fill)
+	fill.color = LavaVisuals.ROCK_BG_COLOR
+	fill.position = Vector2.ZERO
+	fill.size = fill_size
 
 
-func _sync_rock_tiles(parent: Control, size: Vector2) -> void:
-	var rock := parent.get_node_or_null("RockTiles") as TextureRect
-	if rock == null:
-		rock = _create_rock_tile_rect()
-		rock.name = "RockTiles"
-		parent.add_child(rock)
-	rock.position = Vector2.ZERO
-	rock.size = size
+func _set_ladder_frame(frame_index: int) -> void:
+	var frames := LavaVisuals.ladder_frames()
+	if frames.is_empty() or _climb_ladder == null:
+		return
+	_ladder_frame_index = clampi(frame_index, 0, frames.size() - 1)
+	_climb_ladder.texture = frames[_ladder_frame_index]
+	_climb_ladder.visible = true
+	_layout_climb_ladder()
+
+
+func _layout_climb_ladder() -> void:
+	if _climb_ladder == null or _climb_ladder.texture == null:
+		return
+	var segment_h := _segment_height_px()
+	if segment_h <= 1.0:
+		return
+	## Source frames share a 91x192 canvas; ladder art sits near x≈71.
+	const LADDER_CANVAS_H := 192.0
+	const LADDER_ART_CENTER_X := 71.0
+	var scale := segment_h / LADDER_CANVAS_H
+	var feet := _witch_ledge_position()
+	_climb_ladder.scale = Vector2(scale, scale)
+	_climb_ladder.position = Vector2(feet.x - LADDER_ART_CENTER_X * scale, feet.y)
+	_climb_ladder.visible = true
+
+
+func _play_ladder_unroll(gen: int) -> void:
+	var frames := LavaVisuals.ladder_frames()
+	if frames.is_empty() or _climb_ladder == null:
+		return
+	_set_ladder_frame(0)
+	var step := LADDER_UNROLL_DURATION / float(maxi(1, frames.size() - 1))
+	for i in range(1, frames.size()):
+		if gen != _pit_generation:
+			return
+		await get_tree().create_timer(step).timeout
+		if gen != _pit_generation:
+			return
+		_set_ladder_frame(i)
 
 
 func _rebuild_climb_shaft_visuals() -> void:
@@ -943,18 +1017,20 @@ func _rebuild_climb_shaft_visuals() -> void:
 	_climb_shaft_layer.size = Vector2(content_w, segment_h)
 	var base := _climb_shaft_layer.get_node_or_null("ShaftBase") as ColorRect
 	if base != null:
-		base.color = _SHAFT_BASE_COLOR
+		base.color = LavaVisuals.ROCK_BG_COLOR
 		base.position = Vector2.ZERO
 		base.size = Vector2(content_w, segment_h)
 	for child in _climb_shaft_pattern.get_children():
 		child.queue_free()
 	var pattern_height := segment_h * 3.0
-	_sync_rock_tiles(_climb_shaft_pattern, Vector2(content_w, pattern_height))
+	_sync_solid_fill(_climb_shaft_pattern, Vector2(content_w, pattern_height))
 	_climb_shaft_pattern.position = Vector2.ZERO
 	_climb_shaft_pattern.size = Vector2(content_w, pattern_height)
 	var rope_x := _play_column_x(_grid_cols - 2) + float(_cell_size) * 0.72
+	_climb_rope_line.visible = false
 	_climb_rope_line.position = Vector2(rope_x, 0.0)
 	_climb_rope_line.size = Vector2(3.0, segment_h)
+	_set_ladder_frame(_ladder_frame_index)
 
 
 func _position_board() -> void:
@@ -983,7 +1059,7 @@ func _position_witch() -> void:
 	var feet := _witch_ledge_position()
 	if _witch_anchor != null:
 		_witch_anchor.position = feet
-	_witch.set_sprite_height(float(_cell_size) * 2.2)
+	_witch.set_sprite_height(float(_cell_size) * WITCH_HEIGHT_CELLS)
 	_witch.set_walking(false)
 	_set_witch_scared(_state == PitState.LOST)
 	_witch.visible = true
@@ -1038,11 +1114,11 @@ func _build_chamber_visuals() -> void:
 					var lava := ColorRect.new()
 					lava.color = _LAVA_COLOR
 					var square := _micro_square_rect(macro_x, macro_y, sub_x, sub_y)
-					lava.position = square.position
-					lava.size = square.size
 					lava.visible = false
 					lava.mouse_filter = Control.MOUSE_FILTER_IGNORE
 					_chamber_layer.add_child(lava)
+					LavaVisuals.style_lava_cell(lava)
+					LavaVisuals.layout_lava_cell(lava, square)
 					micro_views[LavaMicro.sub_index(sub_x, sub_y)] = lava
 			_lava_views[macro_y].append(micro_views)
 			var wall := ColorRect.new()
@@ -1073,8 +1149,8 @@ func _sync_chamber_visuals() -> void:
 						view.visible = has_lava
 						if has_lava:
 							var square := _micro_square_rect(macro_x, macro_y, sub_x, sub_y)
-							view.position = square.position
-							view.size = square.size
+							view.modulate = Color(1.0, 1.0, 1.0, 1.0)
+							LavaVisuals.layout_lava_cell(view, square)
 			if macro_y < _wall_views.size() and macro_x < _wall_views[macro_y].size():
 				_wall_views[macro_y][macro_x].visible = false
 

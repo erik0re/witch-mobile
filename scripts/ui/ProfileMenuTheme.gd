@@ -92,7 +92,7 @@ static func tab_selected_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
 	return style
 
 
-static func tab_unselected_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
+static func tab_unselected_style(_p: MiniGameTheme.Palette) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0)
 	style.content_margin_left = 12
@@ -102,7 +102,7 @@ static func tab_unselected_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
 	return style
 
 
-static func icon_button_style(p: MiniGameTheme.Palette, fill: Color) -> StyleBoxFlat:
+static func icon_button_style(_p: MiniGameTheme.Palette, fill: Color) -> StyleBoxFlat:
 	return MiniGameTheme.button_style(fill, 10)
 
 
@@ -131,7 +131,7 @@ static func apply_to_menu_nodes(
 ) -> void:
 	var p := palette()
 	dimmer.color = p.background
-	MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.PANEL)
+	MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.BRANCHES)
 	if header_bar:
 		header_bar.add_theme_stylebox_override("panel", header_bar_style(p))
 	if stat_card:

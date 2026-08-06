@@ -126,7 +126,7 @@ func _heal_gaps(img: Image, src: Image) -> void:
 	for x in range(w):
 		tmp.append(density[x])
 	tmp.sort()
-	median = tmp[tmp.size() / 2]
+	median = tmp[int(tmp.size() / 2.0)]
 	var threshold: int = maxi(int(median * 0.45), 20)
 	print("heal density median=", median, " threshold=", threshold)
 

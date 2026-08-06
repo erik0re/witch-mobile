@@ -64,13 +64,14 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 tooltip_text = "Grimoire"
-text = "👤"
+text = "G"
 
 [node name="CameraButton" type="Button" parent="TopControlsCanvas/TopBar/TopBarRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
-custom_minimum_size = Vector2(120, 40)
-text = "Camera: Wide"
+tooltip_text = "Camera zoom"
+text = "2x"
 
 [node name="PlayerProfileMenu" parent="UICanvas" instance=ExtResource("3_profile")]
 unique_name_in_owner = true

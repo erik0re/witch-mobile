@@ -66,13 +66,13 @@ func _run() -> void:
 		quit()
 		return
 	print(
-		"Baked %s (%d cells, %d chunks, chunk_size=%d, world_chunks=%d)"
+		"Baked %s (%d cells, %d chunks, chunk_size=%d, world_chunks=%s)"
 		% [
 			STORE_SCRIPT.STORE_PATH,
 			store.cell_count,
 			store.chunks.size(),
 			store.chunk_size_tiles,
-			store.world_chunk_count,
+			store.world_chunks,
 		]
 	)
 	if not _strip_tile_map_data_in_scene_file(SCENE_PATH):

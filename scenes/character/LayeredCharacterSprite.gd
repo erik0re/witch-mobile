@@ -46,14 +46,20 @@ var _sprite_height_px := 32.0
 var _last_transform_key := ""
 var _warm_cache_depth := 0
 var _warm_cache_restore_visible := true
+var _sleepy := false
+var _sleepy_eyes: Sprite2D
 
 
 func _ready() -> void:
+	## Parent (CottagePlayer) owns world Y-sort from the feet; never deep-sort layers.
+	y_sort_enabled = false
+	z_as_relative = true
 	_use_shader_tint = _shader_tint_available()
 	if ground_shadow_enabled:
 		_ensure_ground_shadow()
 	_ensure_outline_root()
 	_build_layers()
+	_ensure_sleepy_eyes()
 	set_process(true)
 	_update_ground_shadow()
 
@@ -171,6 +177,7 @@ func set_human_state(pose: String, stride: String) -> void:
 	next_pose = str(canonical.pose)
 	next_stride = str(canonical.stride)
 	if _human_pose == next_pose and _human_stride == next_stride and _catalog_facing == next_pose:
+		_refresh_sleepy_overlay()
 		return
 	_human_pose = next_pose
 	_human_stride = next_stride
@@ -185,6 +192,58 @@ func set_human_state(pose: String, stride: String) -> void:
 	_head_frame = 1
 	_last_transform_key = ""
 	_apply_layers()
+	_refresh_sleepy_overlay()
+
+
+func set_sleepy(enabled: bool) -> void:
+	if _sleepy == enabled:
+		_refresh_sleepy_overlay()
+		return
+	_sleepy = enabled
+	_refresh_sleepy_overlay()
+
+
+func is_sleepy() -> bool:
+	return _sleepy
+
+
+func _ensure_sleepy_eyes() -> void:
+	if _sleepy_eyes != null:
+		return
+	_sleepy_eyes = Sprite2D.new()
+	_sleepy_eyes.name = "SleepyEyes"
+	_sleepy_eyes.centered = true
+	_sleepy_eyes.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sleepy_eyes.texture = EmoteCatalog.sleepy_eyes_texture()
+	_sleepy_eyes.z_index = 20
+	_sleepy_eyes.visible = false
+	add_child(_sleepy_eyes)
+
+
+func _refresh_sleepy_overlay() -> void:
+	_ensure_sleepy_eyes()
+	var side := CharacterPartCatalog.is_side_facing(_human_pose) or CharacterPartCatalog.is_side_facing(_catalog_facing)
+	if not _sleepy or not _appearance.is_human() or not side:
+		_sleepy_eyes.visible = false
+		## Do not re-enable eyes_rest/iris here — back/NW views intentionally hide them
+		## in _apply_layers, and leftover textures would otherwise show on the hood.
+		return
+	## Closed-eye dashes for SW art; flip for SE.
+	_sleepy_eyes.visible = true
+	_sleepy_eyes.flip_h = _human_pose == CharacterPartCatalog.FACING_SE
+	_sleepy_eyes.position = Vector2(1.0 if _sleepy_eyes.flip_h else -1.0, -_sprite_height_px * 0.58)
+	## Art is a tiny closed-eye dash pair — scale up so it reads on the head.
+	_sleepy_eyes.scale = Vector2(2.0, 2.0)
+	if _layers.has("eyes_rest"):
+		(_layers["eyes_rest"] as Sprite2D).visible = false
+	if _layers.has("iris"):
+		(_layers["iris"] as Sprite2D).visible = false
+	var outline_eyes: Sprite2D = _outline_layers.get("eyes_rest") as Sprite2D
+	if outline_eyes != null:
+		outline_eyes.visible = false
+	var outline_iris: Sprite2D = _outline_layers.get("iris") as Sprite2D
+	if outline_iris != null:
+		outline_iris.visible = false
 
 
 func set_walking(walking: bool) -> void:
@@ -221,8 +280,8 @@ func set_walking(walking: bool) -> void:
 	_update_ground_shadow()
 
 
-func set_walk_speed_scale(scale: float) -> void:
-	_walk_speed_scale = maxf(scale, 0.25)
+func set_walk_speed_scale(speed_scale: float) -> void:
+	_walk_speed_scale = maxf(speed_scale, 0.25)
 
 
 func is_walking() -> bool:
@@ -417,6 +476,7 @@ func _apply_layers() -> void:
 				inactive_outline.visible = false
 	_apply_all_layer_data(layer_data_list)
 	_update_transform()
+	_refresh_sleepy_overlay()
 
 
 func _apply_frame_textures() -> void:
@@ -460,9 +520,11 @@ func _apply_all_layer_data(layer_data_list: Array) -> void:
 		var layer: Sprite2D = _layers.get(layer_id)
 		if layer == null:
 			continue
-		# Keep z_index at 0 so clothing stays inside the player's draw unit for map Y-sort.
+		# Keep z_index at 0 / relative so clothing stays inside the player's feet Y-sort unit.
 		# Stack order comes from child order instead.
 		layer.z_index = 0
+		layer.z_as_relative = true
+		layer.y_sort_enabled = false
 		ordered_layers.append(layer)
 		var texture: Texture2D = layer_data.texture
 		layer.texture = texture
@@ -691,6 +753,7 @@ func _ensure_outline_root() -> void:
 			_outline_material.set_shader_parameter("outline_only", true)
 	_outline_root = Node2D.new()
 	_outline_root.name = OUTLINE_ROOT_NAME
+	_outline_root.y_sort_enabled = false
 	_outline_root.z_index = 0
 	_outline_root.visible = silhouette_outline_enabled
 	add_child(_outline_root)
@@ -703,6 +766,7 @@ func _make_outline_sprite(layer_id: String) -> Sprite2D:
 	outline.name = "outline_%s" % layer_id
 	outline.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	outline.centered = true
+	outline.y_sort_enabled = false
 	outline.z_index = 0
 	outline.material = _outline_material
 	return outline
@@ -734,6 +798,7 @@ func _build_layers() -> void:
 		layer.name = layer_id
 		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		layer.centered = true
+		layer.y_sort_enabled = false
 		layer.z_index = 0
 		var tint_key: String = spec.get("tint", "")
 		if not tint_key.is_empty():

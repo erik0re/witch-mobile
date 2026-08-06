@@ -2,11 +2,17 @@ class_name WoodlandUi
 extends RefCounted
 ## Shared woodland UI textures + StyleBox helpers (cropped from 91×192 sheets).
 
-const PATH_BRANCHES := "res://assets/ui/branches_panel_fullscreen.png"
+const PATH_BRANCHES := "res://assets/ui/branches_panel_fullscreen.png" ## legacy combined
+const PATH_BRANCHES_BG := "res://assets/ui/branches_panel_bg.png"
+const PATH_BRANCHES_BORDER := "res://assets/ui/branches_panel_border.png"
 const PATH_ARROW_SIGN := "res://assets/ui/arrow_sign.png"
 const PATH_SIGNPOST := "res://assets/ui/signpost.png"
 const PATH_WOOD_SMALL := "res://assets/ui/wood_textbox_small.png"
+const PATH_WOOD_MEDIUM := "res://assets/ui/wood_textbox_medium.png"
+const PATH_WOOD_LARGE := "res://assets/ui/wood_textbox_large.png"
 const PATH_PAPER_SMALL := "res://assets/ui/paper_textbox_small.png"
+const PATH_PAPER_MEDIUM := "res://assets/ui/paper_textbox_medium.png"
+const PATH_PAPER_LARGE := "res://assets/ui/paper_textbox_large.png"
 const PATH_CHECK_BOX := "res://assets/ui/check_paper_box.png"
 const PATH_CHECKMARK := "res://assets/ui/checkmark.png"
 const PATH_COUNTER_4 := "res://assets/ui/point_counter_4slot.png"
@@ -19,6 +25,19 @@ const BRANCHES_CREAM_L := 8.0
 const BRANCHES_CREAM_T := 9.0
 const BRANCHES_CREAM_R := 7.0
 const BRANCHES_CREAM_B := 9.0
+
+## Cream hole on cropped paper_textbox_* atlases (dark frame is 4px all around).
+const PAPER_CREAM_L := 4.0
+const PAPER_CREAM_T := 4.0
+const PAPER_CREAM_R := 4.0
+const PAPER_CREAM_B := 4.0
+const PAPER_CREAM_PAD := 2.0
+## Draw paper frames at 2× so the border still reads after 9-slice (cream center stretches).
+const PAPER_DRAW_SCALE := 2.0
+## Wood button/textbox rim used for 9-slice (source px on cropped atlas).
+const WOOD_SLICE := 3.0
+const WOOD_CONTENT_PAD := 2.0
+const WOOD_DRAW_SCALE := 3
 
 static var _atlas_cache: Dictionary = {}
 static var _checked_box: Texture2D
@@ -48,8 +67,18 @@ static func content_atlas(path: String) -> Texture2D:
 
 
 static func branches_texture() -> Texture2D:
-	## Keep full sheet so cream inset ratios stay aligned with stretch.
+	## Legacy combined sheet (kept for fallbacks). Prefer bg + border split.
 	return load(PATH_BRANCHES) as Texture2D
+
+
+static func branches_bg_texture() -> Texture2D:
+	## Cream fill behind content.
+	return load(PATH_BRANCHES_BG) as Texture2D
+
+
+static func branches_border_texture() -> Texture2D:
+	## Branch frame drawn above content so UI can tuck under the vines.
+	return load(PATH_BRANCHES_BORDER) as Texture2D
 
 
 static func arrow_sign_texture() -> Texture2D:
@@ -64,8 +93,24 @@ static func wood_textbox_small() -> Texture2D:
 	return content_atlas(PATH_WOOD_SMALL)
 
 
+static func wood_textbox_medium() -> Texture2D:
+	return content_atlas(PATH_WOOD_MEDIUM)
+
+
+static func wood_textbox_large() -> Texture2D:
+	return content_atlas(PATH_WOOD_LARGE)
+
+
 static func paper_textbox_small() -> Texture2D:
 	return content_atlas(PATH_PAPER_SMALL)
+
+
+static func paper_textbox_medium() -> Texture2D:
+	return content_atlas(PATH_PAPER_MEDIUM)
+
+
+static func paper_textbox_large() -> Texture2D:
+	return content_atlas(PATH_PAPER_LARGE)
 
 
 static func check_box_texture() -> Texture2D:
@@ -142,6 +187,70 @@ static func texture_style(
 	style.content_margin_top = content_margin.y
 	style.content_margin_right = content_margin.z
 	style.content_margin_bottom = content_margin.w
+	return style
+
+
+static func paper_content_margins(extra_right: float = 0.0, extra_pad: float = 0.0) -> Vector4:
+	## Screen-pixel insets into the cream hole (matches 9-slice frame * PAPER_DRAW_SCALE).
+	var pad := PAPER_CREAM_PAD + extra_pad
+	var inset_l := PAPER_CREAM_L * PAPER_DRAW_SCALE + pad
+	var inset_t := PAPER_CREAM_T * PAPER_DRAW_SCALE + pad
+	var inset_r := PAPER_CREAM_R * PAPER_DRAW_SCALE + pad + extra_right
+	var inset_b := PAPER_CREAM_B * PAPER_DRAW_SCALE + pad
+	return Vector4(inset_l, inset_t, inset_r, inset_b)
+
+
+static func paper_textbox_style(
+	tex: Texture2D,
+	extra_right: float = 0.0,
+	modulate: Color = Color.WHITE,
+	extra_pad: float = 0.0,
+) -> StyleBoxTexture:
+	## 9-slice keeps the dark frame fixed; only the cream middle stretches with the control.
+	## StyleBoxTexture has no texture_scale — nearest-neighbor upscale the atlas instead.
+	var scale_i := maxi(1, int(round(PAPER_DRAW_SCALE)))
+	var draw_tex := _scale_texture(tex, scale_i)
+	var frame_l := PAPER_CREAM_L * float(scale_i)
+	var frame_t := PAPER_CREAM_T * float(scale_i)
+	var frame_r := PAPER_CREAM_R * float(scale_i)
+	var frame_b := PAPER_CREAM_B * float(scale_i)
+	var style := StyleBoxTexture.new()
+	style.texture = draw_tex
+	style.modulate_color = modulate
+	style.texture_margin_left = frame_l
+	style.texture_margin_top = frame_t
+	style.texture_margin_right = frame_r
+	style.texture_margin_bottom = frame_b
+	var margins := paper_content_margins(extra_right, extra_pad)
+	style.content_margin_left = margins.x
+	style.content_margin_top = margins.y
+	style.content_margin_right = margins.z
+	style.content_margin_bottom = margins.w
+	return style
+
+
+static func wood_textbox_style(
+	tex: Texture2D,
+	draw_scale: int = WOOD_DRAW_SCALE,
+	content_pad: float = WOOD_CONTENT_PAD,
+	modulate: Color = Color.WHITE,
+) -> StyleBoxTexture:
+	## Proportionally nearest-neighbor scaled wood box with 9-slice rim.
+	var scale_i := maxi(1, draw_scale)
+	var draw_tex := _scale_texture(tex, scale_i)
+	var frame := WOOD_SLICE * float(scale_i)
+	var inset := frame + content_pad
+	var style := StyleBoxTexture.new()
+	style.texture = draw_tex
+	style.modulate_color = modulate
+	style.texture_margin_left = frame
+	style.texture_margin_top = frame
+	style.texture_margin_right = frame
+	style.texture_margin_bottom = frame
+	style.content_margin_left = inset
+	style.content_margin_top = inset
+	style.content_margin_right = inset
+	style.content_margin_bottom = inset
 	return style
 
 

@@ -2,6 +2,10 @@ class_name PlayerProfileMenu
 extends CanvasLayer
 
 signal profile_updated
+signal place_item_requested(item_id: String)
+signal decorate_item_requested(item_id: String)
+signal decorate_mode_closed
+signal emote_requested(emote_id: String)
 
 @onready var _root: Control = %Root
 @onready var _name_value: Label = %NameValue
@@ -20,6 +24,8 @@ signal profile_updated
 @onready var _character_editor: PlayerCharacterEditor = %CharacterEditor
 @onready var _pets_hint: Label = %PetsHint
 @onready var _pets_list: VBoxContainer = %PetsList
+@onready var _emotes_grid: GridContainer = %EmotesGrid
+@onready var _emotes_hint: Label = %EmotesHint
 @onready var _dimmer: ColorRect = $Root/Dimmer
 @onready var _close_button: Button = %CloseButton
 @onready var _title_label: Label = %TitleLabel
@@ -32,6 +38,11 @@ var _editing_name := false
 var _name_before_edit := ""
 var _renaming_uid := ""
 var _pet_row_edits: Dictionary = {}
+var _item_action_panel: PanelContainer
+var _item_action_buttons: VBoxContainer
+var _pending_item_id := ""
+var _decorate_mode := false
+var _default_subtitle := ""
 
 
 func _ready() -> void:
@@ -47,8 +58,11 @@ func _ready() -> void:
 	_bag_grid.slot_pressed.connect(_on_bag_slot_pressed)
 	_dimmer.gui_input.connect(_on_dimmer_input)
 	_character_editor.appearance_saved.connect(_on_appearance_saved)
+	_default_subtitle = _subtitle_label.text if _subtitle_label != null else ""
+	_build_item_action_panel()
+	_build_emotes_tab()
 
-func apply_theme_palette(p: MiniGameTheme.Palette) -> void:
+func apply_theme_palette(_p: MiniGameTheme.Palette) -> void:
 	ProfileMenuTheme.apply_to_menu_nodes(
 		_panel,
 		_header_bar,
@@ -85,9 +99,15 @@ func toggle() -> void:
 		open_menu()
 
 
-func open_menu() -> void:
+func open_menu(filter_tag: String = "") -> void:
 	_cancel_name_edit()
 	_hide_item_tooltip()
+	_hide_item_actions()
+	_decorate_mode = not filter_tag.is_empty()
+	_bag_grid.set_required_tag(filter_tag)
+	if _decorate_mode:
+		_tab_container.current_tab = 1
+		_subtitle_label.text = "Choose a stump decoration"
 	_character_editor.load_saved()
 	_refresh()
 	_root.visible = true
@@ -98,7 +118,15 @@ func close_menu() -> void:
 		_cancel_name_edit()
 	_character_editor.discard_unsaved()
 	_hide_item_tooltip()
+	_hide_item_actions()
+	var was_decorate := _decorate_mode
+	_decorate_mode = false
+	_bag_grid.clear_required_tag()
+	if _subtitle_label != null:
+		_subtitle_label.text = _default_subtitle
 	_root.visible = false
+	if was_decorate:
+		decorate_mode_closed.emit()
 
 
 func _refresh() -> void:
@@ -252,6 +280,50 @@ func _apply_theme() -> void:
 	apply_theme_palette(ProfileMenuTheme.palette())
 
 
+func _build_emotes_tab() -> void:
+	if _emotes_grid == null:
+		return
+	for child in _emotes_grid.get_children():
+		child.queue_free()
+	var palette := ProfileMenuTheme.palette()
+	for emote_id in EmoteCatalog.EMOTE_ORDER:
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, 52)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		MiniGameTheme.style_wood_button(btn, palette)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -10
+		var icon := TextureRect.new()
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.custom_minimum_size = Vector2(36, 36)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.texture = EmoteCatalog.icon(emote_id)
+		row.add_child(icon)
+		var label := Label.new()
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.text = EmoteCatalog.display_name(emote_id)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(label)
+		btn.add_child(row)
+		btn.pressed.connect(_on_emote_pressed.bind(emote_id))
+		_emotes_grid.add_child(btn)
+	if _emotes_hint != null:
+		_emotes_hint.add_theme_color_override("font_color", palette.muted)
+
+
+func _on_emote_pressed(emote_id: String) -> void:
+	close_menu()
+	emote_requested.emit(emote_id)
+
+
 func _on_tab_changed(_tab_index: int) -> void:
 	_hide_item_tooltip()
 	if _tab_container.current_tab == 1:
@@ -263,22 +335,94 @@ func _on_tab_changed(_tab_index: int) -> void:
 
 func _on_bag_slot_pressed(
 	_slot_index: int,
-	_item_id: String,
+	item_id: String,
 	display_name: String,
 	anchor_global_pos: Vector2,
 ) -> void:
-	_tooltip_label.text = display_name
-	_item_tooltip.visible = true
-	_item_tooltip.size = Vector2.ZERO
+	_pending_item_id = item_id
+	if _decorate_mode and DecorCatalog.is_stump_decoration(item_id):
+		## Hub applies the piece; closes on success so we don't cancel decorate mid-apply.
+		decorate_item_requested.emit(item_id)
+		return
+	_show_item_actions(item_id, display_name, anchor_global_pos)
+
+
+func close_after_decorate_success() -> void:
+	## Close decorate inventory without treating it as a cancel.
+	_decorate_mode = false
+	_bag_grid.clear_required_tag()
+	if _subtitle_label != null:
+		_subtitle_label.text = _default_subtitle
+	_hide_item_tooltip()
+	_hide_item_actions()
+	_root.visible = false
+
+
+func _build_item_action_panel() -> void:
+	_item_action_panel = PanelContainer.new()
+	_item_action_panel.name = "ItemActionPanel"
+	_item_action_panel.visible = false
+	_item_action_panel.z_index = 20
+	_root.add_child(_item_action_panel)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	_item_action_panel.add_child(margin)
+	_item_action_buttons = VBoxContainer.new()
+	_item_action_buttons.add_theme_constant_override("separation", 6)
+	margin.add_child(_item_action_buttons)
+
+
+func _show_item_actions(item_id: String, display_name: String, anchor_global_pos: Vector2) -> void:
+	_hide_item_tooltip()
+	for child in _item_action_buttons.get_children():
+		child.queue_free()
+	var title := Label.new()
+	title.text = display_name
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_item_action_buttons.add_child(title)
+	if DecorCatalog.is_placeable(item_id):
+		var place_btn := Button.new()
+		place_btn.text = "Place"
+		place_btn.focus_mode = Control.FOCUS_NONE
+		place_btn.custom_minimum_size = Vector2(120, 36)
+		MiniGameTheme.style_wood_button(place_btn, ProfileMenuTheme.palette())
+		place_btn.pressed.connect(_on_place_pressed)
+		_item_action_buttons.add_child(place_btn)
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.custom_minimum_size = Vector2(120, 32)
+	MiniGameTheme.style_wood_button(close_btn, ProfileMenuTheme.palette())
+	close_btn.pressed.connect(_hide_item_actions)
+	_item_action_buttons.add_child(close_btn)
+	_item_action_panel.visible = true
+	_item_action_panel.size = Vector2.ZERO
 	await get_tree().process_frame
-	var tooltip_size := _item_tooltip.get_minimum_size()
-	_item_tooltip.custom_minimum_size = tooltip_size
-	_item_tooltip.size = tooltip_size
+	var panel_size := _item_action_panel.get_combined_minimum_size()
+	_item_action_panel.size = panel_size
 	var viewport_size := get_viewport().get_visible_rect().size
-	_item_tooltip.global_position = Vector2(
-		clampf(anchor_global_pos.x - tooltip_size.x, 4.0, viewport_size.x - tooltip_size.x - 4.0),
-		clampf(anchor_global_pos.y - tooltip_size.y, 4.0, viewport_size.y - tooltip_size.y - 4.0)
+	_item_action_panel.global_position = Vector2(
+		clampf(anchor_global_pos.x - panel_size.x, 4.0, viewport_size.x - panel_size.x - 4.0),
+		clampf(anchor_global_pos.y, 4.0, viewport_size.y - panel_size.y - 4.0)
 	)
+
+
+func _on_place_pressed() -> void:
+	var item_id := _pending_item_id
+	_hide_item_actions()
+	if item_id.is_empty():
+		return
+	place_item_requested.emit(item_id)
+	close_menu()
+
+
+func _hide_item_actions() -> void:
+	_pending_item_id = ""
+	if _item_action_panel != null:
+		_item_action_panel.visible = false
 
 
 func _hide_item_tooltip() -> void:

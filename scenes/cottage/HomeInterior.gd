@@ -21,9 +21,19 @@ extends Node2D
 
 const TILE_SIZE := 16
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
+const BED_SCRIPT := preload("res://scenes/cottage/HomeInteriorBed.gd")
+const FURNITURE_MANAGER_SCRIPT := preload("res://scenes/cottage/InteriorFurnitureManager.gd")
+const FURNITURE_SCENE_ID := "home_interior"
+## Bed feet near the north wall of the room (away from the exit).
+@export var bed_tile: Vector2i = Vector2i(8, 4)
+## Optional: rebuild floors/walls/borders (off keeps the painted home).
+@export var generate_interior: bool = false
+@export var interior_seed: int = 17
 
 var _transitioning := false
 var _was_in_exit_zone := false
+var _bed: HomeInteriorBed
+var _furniture_manager: InteriorFurnitureManager
 
 
 func _ready() -> void:
@@ -41,8 +51,97 @@ func _ready() -> void:
 	var hub := get_parent() as Control
 	if hub and not hub.resized.is_connected(_fit_to_parent):
 		hub.resized.connect(_fit_to_parent)
+	if generate_interior:
+		_generate_interior_layout()
+	else:
+		_setup_bed()
+	_setup_furniture()
+	_bed = get_bed()
 	_apply_pending_spawn()
 	_sync_exit_zone_state_from_player()
+
+
+func _generate_interior_layout() -> void:
+	var floor_l := get_node_or_null("Floor") as TileMapLayer
+	var walls_l := get_node_or_null("Walls") as TileMapLayer
+	var detail_l := _ensure_wall_detail_layer()
+	var furniture_l := get_node_or_null("Furniture") as TileMapLayer
+	var fg_l := get_node_or_null("Foreground") as TileMapLayer
+	InteriorLayoutGenerator.generate(
+		floor_l,
+		walls_l,
+		fg_l,
+		map_size_tiles,
+		interior_seed,
+		{
+			"floor_y0": 0,
+			"floor_h": map_size_tiles.y,
+			"exit_zone": exit_zone_tiles,
+			"paneling": true,
+			"nooks": false,
+			"window_kind": InteriorLayoutGenerator.WindowKind.WREATH,
+			"window_count": 2,
+			## FurnitureManager owns the bed (move / inventory).
+			"spawn_bed": true,
+			"bed_tile": bed_tile,
+		},
+		detail_l,
+		furniture_l,
+	)
+
+
+func _setup_furniture() -> void:
+	var existing := get_node_or_null("FurnitureManager") as InteriorFurnitureManager
+	if existing != null:
+		_furniture_manager = existing
+	else:
+		_furniture_manager = FURNITURE_MANAGER_SCRIPT.new() as InteriorFurnitureManager
+		_furniture_manager.name = "FurnitureManager"
+		add_child(_furniture_manager)
+	_furniture_manager.setup(self, FURNITURE_SCENE_ID, tile_to_world_center(bed_tile))
+
+
+func get_furniture_manager() -> InteriorFurnitureManager:
+	return _furniture_manager
+
+
+func _ensure_wall_detail_layer() -> TileMapLayer:
+	var existing := get_node_or_null("WallDetail") as TileMapLayer
+	if existing != null:
+		existing.z_index = 3
+		existing.y_sort_enabled = false
+		return existing
+	var created := TileMapLayer.new()
+	created.name = "WallDetail"
+	created.z_index = 3
+	created.y_sort_enabled = false
+	created.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var walls := get_node_or_null("Walls")
+	if walls is TileMapLayer and (walls as TileMapLayer).tile_set != null:
+		created.tile_set = (walls as TileMapLayer).tile_set
+	add_child(created)
+	if walls != null:
+		move_child(created, walls.get_index() + 1)
+	return created
+
+
+func _setup_bed() -> void:
+	var existing := get_node_or_null("HomeBed") as HomeInteriorBed
+	if existing != null:
+		_bed = existing
+		return
+	_bed = BED_SCRIPT.new() as HomeInteriorBed
+	_bed.name = "HomeBed"
+	_bed.position = tile_to_world_center(bed_tile)
+	add_child(_bed)
+
+
+func get_bed() -> HomeInteriorBed:
+	if _furniture_manager != null:
+		var managed := _furniture_manager.get_bed()
+		if managed != null:
+			return managed
+	return get_node_or_null("HomeBed") as HomeInteriorBed
 
 
 func _process(_delta: float) -> void:
@@ -191,6 +290,11 @@ func get_map_size_pixels() -> Vector2:
 
 func get_tile_size() -> int:
 	return TILE_SIZE
+
+
+func get_camera_padding_tiles() -> Vector4:
+	## Walls stack above the floor (6) + raised moon trim (1); a little bottom room too.
+	return Vector4(2.0, 8.0, 2.0, 3.0)
 
 
 func _fit_to_parent() -> void:

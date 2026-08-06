@@ -168,8 +168,8 @@ func _on_level_lost() -> void:
 	_match3_board.set_input_enabled(false)
 	_hud.stop_timer()
 	if _endless_mode:
-		var floor := _lava_pit.get_floor_index()
-		var new_high_score := GameState.record_lava_endless_run(floor, _hud.score)
+		var floor_index := _lava_pit.get_floor_index()
+		var new_high_score := GameState.record_lava_endless_run(floor_index, _hud.score)
 		var best_line := ""
 		if GameState.lava_endless_best_floor > 0:
 			best_line = "\nBest: floor %d · %d pts" % [
@@ -178,7 +178,7 @@ func _on_level_lost() -> void:
 			]
 		_result_label.text = _UI.with_high_score_headline(
 			"The lava reached you!\nFloor: %d\nTime: %s\nMoves: %d\nScore: %d%s" % [
-				floor,
+				floor_index,
 				_hud.get_elapsed_display(),
 				_hud.moves,
 				_hud.score,
@@ -216,3 +216,6 @@ func _apply_ui_theme() -> void:
 		_hint_control.apply_palette(palette)
 		_hint_control.close_hint()
 	_UI.configure_play_chrome(self, "lava", palette)
+	LavaVisuals.ensure_screen_border(self)
+	if _lava_pit != null and _lava_pit.has_node("OuterBorder"):
+		(_lava_pit.get_node("OuterBorder") as CanvasItem).visible = false

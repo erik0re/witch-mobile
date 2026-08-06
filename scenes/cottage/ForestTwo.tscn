@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://foresttwo001"]
 
 [ext_resource type="Script" uid="uid://cu6dgedows5b3" path="res://scenes/cottage/ForestTwo.gd" id="1_script"]
-[ext_resource type="TileSet" uid="uid://bomtt15eqkcii" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" uid="uid://b41rppiw41nii" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://e3shv7wtqed8" path="res://scenes/cottage/CottagePlayer.gd" id="3_player"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="4_character"]
 [ext_resource type="Script" uid="uid://bc1dm6xrh5yjr" path="res://scenes/cottage/ForestZoneGuide.gd" id="5_zone"]
@@ -14,8 +14,14 @@ script = ExtResource("1_script")
 bottom_ui_reserve = 100.0
 show_map_bounds_in_game = false
 map_bounds_fill = Color(0.85882354, 0.98039216, 0, 0.21176471)
-return_zone_tiles = Rect2i(-1, 2, 2, 2)
+map_size_tiles = Vector2i(400, 800)
+world_chunks = Vector2i(40, 80)
+return_zone_tiles = Rect2i(-1, 402, 2, 2)
 forest_home_spawn_tile = Vector2i(18, 3)
+pet_spawn_tile = Vector2i(30, 426)
+ambient_pet_tile = Vector2i(52, 458)
+ambient_pet_count = 6
+east_entry_zone_tiles = Rect2i(399, 402, 2, 2)
 
 [node name="Ground" type="TileMapLayer" parent="." unique_id=1910067823]
 visible = false
@@ -43,7 +49,8 @@ texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="Props" type="TileMapLayer" parent="." unique_id=1812084328]
-z_index = 2
+z_index = 5
+y_sort_enabled = true
 texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
@@ -55,7 +62,7 @@ tile_set = ExtResource("2_tileset")
 [node name="Player" type="Node2D" parent="." unique_id=764680611]
 z_index = 5
 texture_filter = 1
-position = Vector2(56, 136)
+position = Vector2(56, 6536)
 script = ExtResource("3_player")
 
 [node name="FeetShadow" type="Polygon2D" parent="Player" unique_id=17851682]
@@ -81,7 +88,16 @@ z_index = 100
 z_as_relative = false
 texture_filter = 1
 script = ExtResource("5_zone")
-zone_rect = Rect2i(-1, 2, 2, 2)
+zone_rect = Rect2i(-1, 402, 2, 2)
+
+[node name="EastEntryZoneGuide" type="Node2D" parent="."]
+z_index = 100
+z_as_relative = false
+texture_filter = 1
+script = ExtResource("5_zone")
+zone_rect = Rect2i(399, 402, 2, 2)
+outline_color = Color(0.55, 0.4, 0.75, 1)
+fill_color = Color(0.55, 0.4, 0.75, 0.4)
 
 [node name="MapBoundsOverlay" type="Node2D" parent="." unique_id=511784382]
 z_index = 200

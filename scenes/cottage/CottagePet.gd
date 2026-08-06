@@ -25,9 +25,21 @@ var _facing_right := true
 var _map_size_tiles := Vector2i(20, 24)
 var _tile_size := 16
 var _home: Vector2 = Vector2.ZERO
+var _wander_radius := WANDER_RADIUS
+var _tint := Color.WHITE
+var _hangout_stump: Node2D = null
+var _hangout_timer := 0.0
+var _seeking_stump := false
+const HANGOUT_CHANCE := 0.55
+const HANGOUT_MIN := 5.0
+const HANGOUT_MAX := 12.0
+const HANGOUT_SEEK_RADIUS := 96.0
+const HANGOUT_MOUNT_RANGE := 20.0
 
 
 func _ready() -> void:
+	## Feet at position — whole pet sorts as one unit with world props.
+	y_sort_enabled = false
 	z_index = 5
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_feet_shadow = Polygon2D.new()
@@ -63,6 +75,7 @@ func setup(id: String, spawn_pos: Vector2 = Vector2.INF, display_name: String = 
 		visible = false
 		return
 	_apply_visual()
+	_apply_tint()
 	visible = true
 	_refresh_map_bounds()
 	if spawn_pos != Vector2.INF:
@@ -76,12 +89,45 @@ func setup(id: String, spawn_pos: Vector2 = Vector2.INF, display_name: String = 
 	_play_idle()
 
 
+func configure_wander(home: Vector2, radius_px: float) -> void:
+	_home = home
+	_wander_radius = maxf(radius_px, 16.0)
+
+
+func leave_hangout() -> void:
+	_hangout_stump = null
+	_hangout_timer = 0.0
+	_seeking_stump = false
+	_moving = false
+	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
+	_play_idle()
+
+
+func is_hanging_out() -> bool:
+	return _hangout_stump != null and is_instance_valid(_hangout_stump)
+
+
+func set_tint(tint: Color) -> void:
+	_tint = tint
+	_apply_tint()
+
+
+func _apply_tint() -> void:
+	## Tint the body art; keep the ground shadow neutral black.
+	if _anim_sprite != null:
+		_anim_sprite.modulate = _tint
+	if _ball_sprite != null:
+		_ball_sprite.modulate = _tint
+
+
 func clear() -> void:
 	pet_id = ""
 	pet_uid = ""
 	pet_name = ""
 	visible = false
 	_moving = false
+	_hangout_stump = null
+	_seeking_stump = false
 	if _anim_sprite != null:
 		_anim_sprite.stop()
 		_anim_sprite.visible = false
@@ -132,30 +178,45 @@ func _plant_anim_feet() -> void:
 func _physics_process(delta: float) -> void:
 	if not visible or pet_id.is_empty():
 		return
+	if is_hanging_out():
+		_update_hangout(delta)
+		return
 	if _moving:
 		var to_target := _target - position
 		var dist := to_target.length()
 		if dist <= 1.5:
-			position = _target
+			_snap_if_clear(_target)
 			_moving = false
+			if _seeking_stump and _try_mount_nearby_stump(true):
+				return
+			if _try_mount_nearby_stump(false):
+				return
+			_seeking_stump = false
 			_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
 			_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
 			_update_shadow(false)
 			_play_idle()
 			return
 		var step := to_target.normalized() * WANDER_SPEED * delta
+		if step.length() > dist:
+			step = to_target
 		_set_facing(step.x)
 		var map_root := _forest_map_root()
 		var next := ForestTileCollision.resolve_move(map_root, position, step)
 		if next.distance_squared_to(position) < 0.01:
+			## Blocked by world collision — stop and pick a new path.
 			_moving = false
-			_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
+			_seeking_stump = false
+			_idle_timer = randf_range(0.4, 1.2)
 			_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
 			_update_shadow(false)
 			_play_idle()
 			return
 		position = next
 		_clamp_to_map()
+		## If seeking a stump, hop up once close enough (collision blocks the sit point).
+		if _seeking_stump and _try_mount_nearby_stump(true):
+			return
 		_update_shadow(true)
 		_play_move_anim()
 		return
@@ -164,11 +225,140 @@ func _physics_process(delta: float) -> void:
 	_idle_timer -= delta
 	if _idle_timer > 0.0:
 		return
+	if randf() < HANGOUT_CHANCE and _seek_stump_hangout():
+		return
+	_seeking_stump = false
 	_pick_wander_target()
 	_moving = true
 	_set_facing(_target.x - position.x)
 	_update_shadow(true)
 	_play_move_anim()
+
+
+func _snap_if_clear(point: Vector2) -> void:
+	var map_root := _forest_map_root()
+	if map_root != null and ForestTileCollision.is_blocked(map_root, point):
+		return
+	position = point
+
+
+func _update_hangout(delta: float) -> void:
+	_update_idle_anim(delta)
+	_hangout_timer -= delta
+	if _hangout_timer > 0.0:
+		return
+	_dismount_stump()
+	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
+
+
+func _seek_stump_hangout() -> bool:
+	var stump := _find_nearby_stump()
+	if stump == null:
+		return false
+	## Forest-local coords (same space as pet.position / stump.position).
+	var approach := _stump_approach_pos(stump)
+	if position.distance_to(stump.position) <= HANGOUT_MOUNT_RANGE:
+		return _mount_stump(stump)
+	_seeking_stump = true
+	_target = approach
+	_moving = true
+	_set_facing(_target.x - position.x)
+	_update_shadow(true)
+	_play_move_anim()
+	return true
+
+
+func _try_mount_nearby_stump(force: bool = false) -> bool:
+	var stump := _find_nearby_stump()
+	if stump == null:
+		return false
+	if position.distance_to(stump.position) > HANGOUT_MOUNT_RANGE:
+		return false
+	if not force and not _seeking_stump and randf() > HANGOUT_CHANCE:
+		return false
+	return _mount_stump(stump)
+
+
+func _stump_approach_pos(stump: Node2D) -> Vector2:
+	var map_root := _forest_map_root()
+	var base: Vector2 = stump.position + DecorCatalog.PET_APPROACH_OFFSET
+	## Prefer a clear stand point south of the stump collision.
+	var candidates := [
+		base,
+		stump.position + Vector2(14.0, 12.0),
+		stump.position + Vector2(-14.0, 12.0),
+		stump.position + Vector2(0.0, 22.0),
+	]
+	for candidate_v in candidates:
+		var candidate: Vector2 = candidate_v
+		if map_root == null or not ForestTileCollision.is_blocked(map_root, candidate):
+			return _clamp_point(candidate)
+	return _clamp_point(base)
+
+
+func _find_nearby_stump() -> Node2D:
+	var map_root := _forest_map_root()
+	if map_root == null:
+		return null
+	var manager := map_root.get_node_or_null("DecorManager")
+	if manager != null and manager.has_method("get_nearby_sit_stump"):
+		## Use forest-local position — ForestTwo is scaled, so global dist is wrong.
+		return manager.call("get_nearby_sit_stump", position, HANGOUT_SEEK_RADIUS) as Node2D
+	return null
+
+
+func _mount_stump(stump: Node2D) -> bool:
+	if stump == null or not stump.has_method("get_pet_slot"):
+		return false
+	var slot := stump.call("get_pet_slot") as Node2D
+	if slot == null:
+		return false
+	## One pet per stump for now.
+	for child in slot.get_children():
+		if child is CottagePet:
+			return false
+	var parent_node := get_parent()
+	if parent_node != null:
+		parent_node.remove_child(self)
+	slot.add_child(self)
+	## Sit between stem (z3) and topper (z5) via PetSlot (z4), on the light top face.
+	z_as_relative = true
+	z_index = 0
+	position = Vector2.ZERO
+	_hangout_stump = stump
+	_hangout_timer = randf_range(HANGOUT_MIN, HANGOUT_MAX)
+	_seeking_stump = false
+	_moving = false
+	_update_shadow(false)
+	_play_idle()
+	return true
+
+
+func _dismount_stump() -> void:
+	if not is_hanging_out():
+		_hangout_stump = null
+		return
+	var stump := _hangout_stump
+	var map_root := _forest_map_root()
+	var pet_root := map_root.get_node_or_null("CottagePets") if map_root != null else null
+	var slot_parent := get_parent()
+	if slot_parent != null:
+		slot_parent.remove_child(self)
+	if pet_root != null:
+		pet_root.add_child(self)
+	elif map_root != null:
+		map_root.add_child(self)
+	z_as_relative = true
+	z_index = 5
+	var land := _stump_approach_pos(stump) if stump != null else position
+	if map_root != null and ForestTileCollision.is_blocked(map_root, land):
+		land = _clamp_point(stump.position + Vector2(0.0, 24.0)) if stump != null else position
+	position = land
+	_hangout_stump = null
+	_hangout_timer = 0.0
+	_seeking_stump = false
+	_clamp_to_map()
+	_play_idle()
 
 
 func _update_idle_anim(delta: float) -> void:
@@ -222,13 +412,15 @@ func _set_facing(dx: float) -> void:
 
 func _pick_wander_target() -> void:
 	var map_root := _forest_map_root()
-	for _attempt in range(8):
+	for _attempt in range(12):
 		var angle := randf() * TAU
-		var dist := randf_range(12.0, WANDER_RADIUS)
+		var dist := randf_range(12.0, _wander_radius)
 		var candidate := _clamp_point(_home + Vector2(cos(angle), sin(angle)) * dist)
-		if not ForestTileCollision.is_blocked(map_root, candidate):
-			_target = candidate
-			return
+		if map_root != null and ForestTileCollision.is_blocked(map_root, candidate):
+			continue
+		_target = candidate
+		return
+	## Stay put rather than walking into a blocked cell.
 	_target = position
 
 

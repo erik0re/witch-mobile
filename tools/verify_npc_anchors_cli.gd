@@ -9,6 +9,8 @@ const CATALOG := preload("res://scripts/character/CharacterPartCatalog.gd")
 const NPCS: Array[Dictionary] = [
 	{"name": "PetKeeper", "seed": 90210},
 	{"name": "Ash", "seed": 0},
+	{"name": "Indigo", "seed": 0},
+	{"name": "Tess", "seed": 0},
 	{"name": "Mira", "seed": 0},
 	{"name": "Lila", "seed": 0},
 	{"name": "Ren", "seed": 0},

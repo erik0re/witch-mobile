@@ -3,7 +3,7 @@ extends Node2D
 ## Yellow map-bounds guide for Forest Two. Lives in the scene so the 2D editor
 ## can show/select it (same pattern as ReturnZoneGuide).
 
-@export var size_tiles: Vector2i = Vector2i(400, 400):
+@export var size_tiles: Vector2i = Vector2i(400, 800):
 	set(value):
 		size_tiles = Vector2i(maxi(1, value.x), maxi(1, value.y))
 		queue_redraw()

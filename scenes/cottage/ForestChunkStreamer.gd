@@ -1,13 +1,15 @@
 class_name ForestChunkStreamer
 extends Node
-## Streams forest TileMapLayer chunks around the player.
-## Prefers a packed ForestAuthoredStore so ForestTwo.tscn can stay tile-empty and load fast.
-## Spawn neighborhood (radius 1) is restored instantly; the outer ring column-streams after.
+## Streams ground tiles, flowers, trees, plots, and pets around the player.
+## Prefers a packed ForestAuthoredStore so ForestTwo.tscn can stay tile-empty.
+## Only the player's current chunk is bootstrapped sync; everything else streams.
 
 const DEFAULT_CHUNK_SIZE_TILES := 10
 const DEFAULT_WORLD_CHUNKS := 40
-const LOAD_RADIUS_INITIAL := 1
-const LOAD_RADIUS_FULL := 3
+## Keep the ring small — standing still still drains the queue over time.
+const LOAD_RADIUS_CHUNKS := 2
+## One column/frame so idle catch-up doesn't spike CPU/node spawn.
+const COLUMNS_PER_FRAME := 1
 
 var chunk_size_tiles: int = DEFAULT_CHUNK_SIZE_TILES
 var world_chunks: Vector2i = Vector2i(DEFAULT_WORLD_CHUNKS, DEFAULT_WORLD_CHUNKS)
@@ -17,11 +19,13 @@ var _layers: Array[TileMapLayer] = []
 var _layers_by_name: Dictionary = {} ## StringName -> TileMapLayer
 var _ground: TileMapLayer
 var _flower_scatter: ForestFlowerScatter
+var _tree_scatter: ForestTreeScatter
+var _edge_bush_scatter: ForestEdgeBushScatter
+var _plot_manager: ForestPlotManager
 var _player: Node2D
 var _tile_size := 16
 var _current_chunk := Vector2i(99999, 99999)
-var _load_radius := LOAD_RADIUS_INITIAL
-var _expand_to_full := false
+var _load_radius := LOAD_RADIUS_CHUNKS
 var _loaded: Dictionary = {} ## Vector2i -> true when fully loaded
 var _loading: Dictionary = {} ## Vector2i -> next column index to place (0..chunk_size)
 var _streamed_cells: Dictionary = {} ## Vector2i chunk -> Array[Dictionary] {layer, cell}
@@ -50,21 +54,53 @@ func setup(forest: Node2D, player: Node2D, tile_size: int = 16) -> void:
 		## Layer must exist before clear/stream so it participates in unload.
 		_flower_scatter.configure(forest, float(forest.get("filler_ground_seed")) if "filler_ground_seed" in forest else 17.0)
 		_collect_layers()
+	_tree_scatter = forest.get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
+	if _tree_scatter != null:
+		_tree_scatter.configure(forest, float(forest.get("filler_ground_seed")) if "filler_ground_seed" in forest else 17.0)
+	_edge_bush_scatter = forest.get_node_or_null("EdgeBushScatterCtrl") as ForestEdgeBushScatter
+	if _edge_bush_scatter != null:
+		_edge_bush_scatter.configure(forest, float(forest.get("filler_ground_seed")) if "filler_ground_seed" in forest else 17.0)
+	_plot_manager = forest.get_node_or_null("PlotManager") as ForestPlotManager
 	if "chunk_size_tiles" in forest:
 		chunk_size_tiles = maxi(1, int(forest.get("chunk_size_tiles")))
-	if "world_chunk_count" in forest:
+	if "world_chunks" in forest:
+		var wc: Vector2i = forest.get("world_chunks") as Vector2i
+		world_chunks = Vector2i(maxi(1, wc.x), maxi(1, wc.y))
+	elif "world_chunk_count" in forest:
 		var n := maxi(1, int(forest.get("world_chunk_count")))
 		world_chunks = Vector2i(n, n)
 	_apply_world_size()
 	if not _load_authored_store():
 		_capture_authored_cells()
 		_build_ground_palette_from_capture()
+	if _plot_manager != null:
+		_plot_manager.rebind_chunk_size(chunk_size_tiles)
+		_plot_manager.set_chunk_loaded_checker(is_chunk_loaded)
 	_clear_all_layers()
 	_restore_out_of_world_authored()
-	_load_radius = LOAD_RADIUS_INITIAL
-	_instant_load_around_player(_load_radius)
-	_expand_to_full = true
+	_load_radius = LOAD_RADIUS_CHUNKS
+	## Bootstrap only the chunk under the player so they can walk; stream the ring.
+	if _player != null:
+		var center := _tile_to_chunk(_world_to_tile(_player.position))
+		_current_chunk = center
+		_instant_load_chunk(center)
+	_sync_chunks(true)
 	set_process(true)
+
+
+func is_chunk_loaded(chunk: Vector2i) -> bool:
+	return _loaded.has(chunk)
+
+
+func get_current_chunk() -> Vector2i:
+	return _current_chunk
+
+
+func get_loaded_chunks() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for key in _loaded.keys():
+		out.append(key as Vector2i)
+	return out
 
 
 func get_world_size_tiles() -> Vector2i:
@@ -105,17 +141,20 @@ func _load_authored_store() -> bool:
 		return false
 	if int(_store.get("chunk_size_tiles")) > 0:
 		chunk_size_tiles = int(_store.get("chunk_size_tiles"))
-	var world_n := int(_store.get("world_chunk_count"))
-	if world_n > 0:
-		world_chunks = Vector2i(world_n, world_n)
-		_apply_world_size()
+	world_chunks = _STORE_SCRIPT.resolve_world_chunks(_store)
+	_apply_world_size()
 	_ground_palette = _store.call("iter_ground_palette") as Array
 	if _ground_palette.is_empty():
 		_ground_palette.append({"source": 13, "atlas": Vector2i(0, 0), "alt": 0})
 		_ground_palette.append({"source": 0, "atlas": Vector2i(0, 0), "alt": 0})
 	print(
-		"ForestChunkStreamer: loaded authored pack (%d cells, %d chunks)"
-		% [int(_store.get("cell_count")), (_store.get("chunks") as Dictionary).size()]
+		"ForestChunkStreamer: loaded authored pack (%d cells, %d chunks, world=%dx%d)"
+		% [
+			int(_store.get("cell_count")),
+			(_store.get("chunks") as Dictionary).size(),
+			world_chunks.x,
+			world_chunks.y,
+		]
 	)
 	return true
 
@@ -201,10 +240,6 @@ func _parse_cell_key(cell_k: StringName) -> Vector2i:
 func _process(_delta: float) -> void:
 	if _forest == null or _player == null or _layers.is_empty():
 		return
-	if _expand_to_full:
-		_expand_to_full = false
-		_load_radius = LOAD_RADIUS_FULL
-		_sync_chunks(true)
 	_sync_chunks(false)
 	_advance_loading()
 
@@ -216,6 +251,7 @@ func _sync_chunks(force: bool) -> void:
 		return
 	_current_chunk = chunk
 	var needed: Dictionary = {}
+	var to_enqueue: Array[Vector2i] = []
 	for dy in range(-_load_radius, _load_radius + 1):
 		for dx in range(-_load_radius, _load_radius + 1):
 			var c := chunk + Vector2i(dx, dy)
@@ -226,7 +262,15 @@ func _sync_chunks(force: bool) -> void:
 				continue
 			_loading[c] = 0
 			_streamed_cells[c] = []
-			_queue.append(c)
+			to_enqueue.append(c)
+	## Near chunks first so content fills around the player sooner.
+	to_enqueue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := absi(a.x - chunk.x) + absi(a.y - chunk.y)
+		var db := absi(b.x - chunk.x) + absi(b.y - chunk.y)
+		return da < db
+	)
+	for c in to_enqueue:
+		_queue.append(c)
 	var to_unload: Array[Vector2i] = []
 	for c in _loaded.keys():
 		if not needed.has(c):
@@ -236,19 +280,6 @@ func _sync_chunks(force: bool) -> void:
 			to_unload.append(c)
 	for c in to_unload:
 		_unload_chunk(c)
-
-
-func _instant_load_around_player(radius: int) -> void:
-	if _player == null:
-		return
-	var center := _tile_to_chunk(_world_to_tile(_player.position))
-	_current_chunk = center
-	for dy in range(-radius, radius + 1):
-		for dx in range(-radius, radius + 1):
-			var c := center + Vector2i(dx, dy)
-			if not _chunk_in_world(c):
-				continue
-			_instant_load_chunk(c)
 
 
 func _instant_load_chunk(chunk: Vector2i) -> void:
@@ -262,27 +293,42 @@ func _instant_load_chunk(chunk: Vector2i) -> void:
 	for col in range(chunk_size_tiles):
 		_place_chunk_column(chunk, col)
 	_loaded[chunk] = true
+	_on_chunk_fully_loaded(chunk)
 
 
 func _advance_loading() -> void:
-	if _queue.is_empty():
-		return
-	var chunk: Vector2i = _queue[0]
-	if not _loading.has(chunk):
-		_queue.pop_front()
-		return
-	var col: int = int(_loading[chunk])
-	if col >= chunk_size_tiles:
-		_loading.erase(chunk)
-		_loaded[chunk] = true
-		_queue.pop_front()
-		return
-	_place_chunk_column(chunk, col)
-	_loading[chunk] = col + 1
-	if col + 1 >= chunk_size_tiles:
-		_loading.erase(chunk)
-		_loaded[chunk] = true
-		_queue.pop_front()
+	var columns_left := COLUMNS_PER_FRAME
+	while columns_left > 0 and not _queue.is_empty():
+		var chunk: Vector2i = _queue[0]
+		if not _loading.has(chunk):
+			_queue.pop_front()
+			continue
+		var col: int = int(_loading[chunk])
+		if col >= chunk_size_tiles:
+			_loading.erase(chunk)
+			_loaded[chunk] = true
+			_on_chunk_fully_loaded(chunk)
+			_queue.pop_front()
+			continue
+		_place_chunk_column(chunk, col)
+		_loading[chunk] = col + 1
+		columns_left -= 1
+		if col + 1 >= chunk_size_tiles:
+			_loading.erase(chunk)
+			_loaded[chunk] = true
+			_on_chunk_fully_loaded(chunk)
+			_queue.pop_front()
+
+
+func _on_chunk_fully_loaded(chunk: Vector2i) -> void:
+	if _tree_scatter != null:
+		_tree_scatter.scatter_chunk(chunk, chunk_size_tiles)
+	if _edge_bush_scatter != null:
+		_edge_bush_scatter.scatter_chunk(chunk, chunk_size_tiles)
+	if _plot_manager != null:
+		_plot_manager.scatter_chunk(chunk, chunk_size_tiles)
+	if _forest != null and _forest.has_method("on_forest_chunk_loaded"):
+		_forest.call("on_forest_chunk_loaded", chunk)
 
 
 func _place_chunk_column(chunk: Vector2i, local_col: int) -> void:
@@ -375,6 +421,14 @@ func _unload_chunk(chunk: Vector2i) -> void:
 	_loading.erase(chunk)
 	_chunk_column_cache.erase(chunk)
 	_chunk_ground_keys.erase(chunk)
+	if _tree_scatter != null:
+		_tree_scatter.clear_chunk(chunk)
+	if _edge_bush_scatter != null:
+		_edge_bush_scatter.clear_chunk(chunk)
+	if _plot_manager != null:
+		_plot_manager.clear_chunk(chunk)
+	if _forest != null and _forest.has_method("on_forest_chunk_unloaded"):
+		_forest.call("on_forest_chunk_unloaded", chunk)
 	var qi := _queue.find(chunk)
 	if qi >= 0:
 		_queue.remove_at(qi)

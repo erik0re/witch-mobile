@@ -94,14 +94,55 @@ const SHADER := preload("res://shaders/forest_filler_ground.gdshader")
 		sway_strength = v
 		_apply_uniforms()
 
-@export_range(1.0, 8.0, 0.1) var wake_decay: float = 3.4:
+@export_range(0.4, 8.0, 0.05) var wake_decay: float = 1.15:
 	set(v):
 		wake_decay = v
 		_apply_uniforms()
 
-@export_range(4.0, 24.0, 0.5) var wake_freq: float = 13.0:
+@export_range(2.0, 24.0, 0.1) var wake_freq: float = 5.2:
 	set(v):
 		wake_freq = v
+		_apply_uniforms()
+
+@export_range(16.0, 128.0, 1.0) var border_pad_px: float = 56.0:
+	set(v):
+		border_pad_px = v
+		_rebuild_quad()
+		_apply_uniforms()
+
+@export var outer_color: Color = Color(0.537255, 0.482353, 0.352941, 0.72):
+	set(v):
+		outer_color = v
+		_apply_uniforms()
+
+@export_range(0.01, 1.0, 0.01) var outer_edge_darken: float = 0.04:
+	set(v):
+		outer_edge_darken = v
+		_apply_uniforms()
+
+@export_range(4.0, 64.0, 0.5) var outer_darken_distance_px: float = 32.0:
+	set(v):
+		outer_darken_distance_px = v
+		_apply_uniforms()
+
+@export_range(2.0, 48.0, 0.5) var border_blur_px: float = 48.0:
+	set(v):
+		border_blur_px = v
+		_apply_uniforms()
+
+@export_range(0.0, 40.0, 0.5) var border_noise_amp: float = 1.0:
+	set(v):
+		border_noise_amp = v
+		_apply_uniforms()
+
+@export_range(0.08, 2.5, 0.01) var border_tooth_scale: float = 0.50:
+	set(v):
+		border_tooth_scale = v
+		_apply_uniforms()
+
+@export_range(0.0, 40.0, 0.5) var border_tooth_amp: float = 2.0:
+	set(v):
+		border_tooth_amp = v
 		_apply_uniforms()
 
 var _player: Node2D
@@ -117,18 +158,25 @@ func configure(map_size_pixels: Vector2, p_seed: float = 17.0) -> void:
 	z_as_relative = false
 	centered = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	position = Vector2.ZERO
 	var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
 	texture = ImageTexture.create_from_image(img)
-	scale = map_size_pixels
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
 	material = mat
+	_rebuild_quad()
 	_player = get_parent().get_node_or_null("Player") as Node2D if get_parent() != null else null
 	_last_player_pos = Vector2(-99999.0, -99999.0)
 	_apply_uniforms()
 	set_process(true)
+
+
+func _rebuild_quad() -> void:
+	if _map_size_pixels.x <= 0.0 or _map_size_pixels.y <= 0.0:
+		return
+	var pad := border_pad_px
+	position = Vector2(-pad, -pad)
+	scale = _map_size_pixels + Vector2(pad, pad) * 2.0
 
 
 func _process(delta: float) -> void:
@@ -155,6 +203,27 @@ func _process(delta: float) -> void:
 		mat.set_shader_parameter("player_velocity", Vector2.ZERO)
 
 
+func set_wind_state(
+	gust: float,
+	dir: Vector2,
+	front_along: float,
+	band: float,
+	strength: float,
+	lanes: Vector4,
+	lane_half: float,
+) -> void:
+	var mat := material as ShaderMaterial
+	if mat == null:
+		return
+	mat.set_shader_parameter("wind_gust", gust)
+	mat.set_shader_parameter("wind_dir", dir)
+	mat.set_shader_parameter("wind_front_along", front_along)
+	mat.set_shader_parameter("wind_band", band)
+	mat.set_shader_parameter("wind_strength", strength)
+	mat.set_shader_parameter("wind_lanes", lanes)
+	mat.set_shader_parameter("wind_lane_half", lane_half)
+
+
 func _apply_uniforms() -> void:
 	var mat := material as ShaderMaterial
 	if mat == null:
@@ -176,7 +245,21 @@ func _apply_uniforms() -> void:
 	mat.set_shader_parameter("grass_dense_rarity", grass_dense_rarity)
 	mat.set_shader_parameter("grass_outline_darken", grass_outline_darken)
 	mat.set_shader_parameter("map_size_px", _map_size_pixels)
+	mat.set_shader_parameter("border_pad_px", border_pad_px)
+	mat.set_shader_parameter("outer_color", outer_color)
+	mat.set_shader_parameter("outer_edge_darken", outer_edge_darken)
+	mat.set_shader_parameter("outer_darken_distance_px", outer_darken_distance_px)
+	mat.set_shader_parameter("border_blur_px", border_blur_px)
+	mat.set_shader_parameter("border_noise_amp", border_noise_amp)
+	mat.set_shader_parameter("border_tooth_scale", border_tooth_scale)
+	mat.set_shader_parameter("border_tooth_amp", border_tooth_amp)
 	mat.set_shader_parameter("sway_radius", sway_radius)
 	mat.set_shader_parameter("sway_strength", sway_strength)
 	mat.set_shader_parameter("wake_decay", wake_decay)
 	mat.set_shader_parameter("wake_freq", wake_freq)
+	mat.set_shader_parameter("wake_boost", 1.55)
+	mat.set_shader_parameter("wind_wake_decay", 1.05)
+	mat.set_shader_parameter("wind_wake_freq", 3.4)
+	mat.set_shader_parameter("wind_wake_boost", 1.35)
+	## wind_* uniforms are owned by ForestWind — do not zero them here
+	## (export tweaks / reconfigure would kill an active gust).

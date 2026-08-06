@@ -7,11 +7,11 @@ extends Node2D
 ##   1) res://tools/load_forest_two_authored_cli.gd  — unpack into this scene to paint
 ##   2) paint in the editor
 ##   3) res://tools/bake_forest_two_authored_cli.gd — bake pack + clear scene tile data
-@export var map_size_tiles: Vector2i = Vector2i(400, 400)
+@export var map_size_tiles: Vector2i = Vector2i(400, 800)
 ## Modular chunk edge length in tiles (must match the baked authored pack).
 @export_range(4, 64, 1) var chunk_size_tiles: int = 10
-## Square world measured in chunks (world tiles = chunk_size_tiles * world_chunk_count).
-@export_range(4, 128, 1) var world_chunk_count: int = 40
+## World size in chunks (tiles = chunk_size_tiles * world_chunks). Tall 40×80 = two 400×400 blocks.
+@export var world_chunks: Vector2i = Vector2i(40, 80)
 @export_range(24.0, 96.0, 1.0) var screen_tile_size: float = 48.0
 @export var bottom_ui_reserve: float = 120.0
 @export var show_map_bounds: bool = true
@@ -21,43 +21,59 @@ extends Node2D
 @export var map_bounds_fill: Color = Color(1.0, 0.92, 0.35, 0.07)
 
 ## Teal return rectangle on the left. Walk into it to go back to Forest Home.
+## Sits in the lower 400×400 block (Y offset +400 from the northern expansion).
 @export var show_return_zone: bool = true
-@export var return_zone_tiles: Rect2i = Rect2i(0, 7, 2, 3)
+@export var return_zone_tiles: Rect2i = Rect2i(-1, 402, 2, 2)
 @export var return_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
 @export var return_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
 ## Spawn back in Forest Home — must sit OUTSIDE Forest Home's exit zone.
 @export var forest_home_spawn_tile: Vector2i = Vector2i(15, 2)
 
-## Pet keeper stand + pet field spawn (away from the return zone).
-@export var pet_seller_tile: Vector2i = Vector2i(8, 10)
-@export var pet_spawn_tile: Vector2i = Vector2i(11, 12)
-## Extra talkable villager elsewhere in the field.
-@export var forest_npc_tile: Vector2i = Vector2i(15, 7)
+## Owned pets hang out in the witch-shop yard.
+@export var pet_spawn_tile: Vector2i = Vector2i(30, 426)
+## Ambient tinted pets wander the pet-ranch yard (not owned).
+@export var ambient_pet_tile: Vector2i = Vector2i(52, 458)
+@export_range(2, 16, 1) var ambient_pet_count: int = 6
 @export var interact_radius_px: float = 40.0
+## Purple east-edge zone — visitor spawn (mirror of west Forest Home return).
+@export var show_east_entry_zone: bool = true
+@export var east_entry_zone_tiles: Rect2i = Rect2i(399, 402, 2, 2)
 
 ## Procedural filler under authored ground (base green + sin stripes + seeded grass).
 @export var filler_ground_seed: float = 17.0
 
 const TILE_SIZE := 16
 const FOREST_HOME_HUB := "res://scenes/cottage/CottageHub.tscn"
-const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
-const FOREST_NPC_SCRIPT := preload("res://scenes/cottage/ForestNpc.gd")
 const COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
 const CHUNK_STREAMER_SCRIPT := preload("res://scenes/cottage/ForestChunkStreamer.gd")
 const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
 const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
+const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
+const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
+const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
+const NAVIGATION_SCRIPT := preload("res://scripts/cottage/ForestNavigation.gd")
 const BOUNDS_OVERLAY_SCRIPT := preload("res://scenes/cottage/ForestMapBoundsOverlay.gd")
+const PLOT_MANAGER_SCRIPT := preload("res://scripts/cottage/ForestPlotManager.gd")
+const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.gd")
 
 var _transitioning := false
 var _was_in_return_zone := false
 var _pet_seller: Node2D
 var _forest_npcs: Array[Node2D] = []
 var _cottage_pets: Array[Node2D] = []
+var _ambient_pets: Array[Node2D] = []
 var _pet_root: Node2D
+var _ambient_root: Node2D
 var _chunk_streamer: ForestChunkStreamer
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
+var _tree_scatter: ForestTreeScatter
+var _edge_bush_scatter: ForestEdgeBushScatter
+var _wind: ForestWind
+var _navigation: ForestNavigation
 var _bounds_overlay: Node2D
+var _plot_manager: ForestPlotManager
+var _decor_manager: ForestDecorManager
 
 
 func _ready() -> void:
@@ -77,15 +93,23 @@ func _ready() -> void:
 	## Headless bake tools set this so tiles decode without starting streamer/pets.
 	if bool(get_meta("forest_bake_mode", false)):
 		return
-	map_size_tiles = Vector2i(chunk_size_tiles * world_chunk_count, chunk_size_tiles * world_chunk_count)
+	map_size_tiles = Vector2i(
+		chunk_size_tiles * maxi(1, world_chunks.x),
+		chunk_size_tiles * maxi(1, world_chunks.y),
+	)
 	var hub := get_parent() as Control
 	if hub and not hub.resized.is_connected(_fit_to_parent):
 		hub.resized.connect(_fit_to_parent)
 	_apply_pending_spawn()
 	_sync_return_zone_state_from_player()
-	_setup_pet_system()
+	_setup_settlement()
+	_setup_decor()
 	_setup_filler_ground()
 	_setup_flower_scatter()
+	_setup_tree_scatter()
+	_setup_edge_bush_scatter()
+	_setup_wind()
+	_setup_navigation()
 	_setup_chunk_streamer()
 	_refresh_bounds_overlay()
 
@@ -113,6 +137,50 @@ func _setup_flower_scatter() -> void:
 	_flower_scatter.configure(self, filler_ground_seed)
 
 
+func _setup_tree_scatter() -> void:
+	var existing := get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
+	if existing != null:
+		_tree_scatter = existing
+	else:
+		_tree_scatter = TREE_SCATTER_SCRIPT.new() as ForestTreeScatter
+		_tree_scatter.name = "TreeScatterCtrl"
+		add_child(_tree_scatter)
+	_tree_scatter.configure(self, filler_ground_seed)
+
+
+func _setup_edge_bush_scatter() -> void:
+	var existing := get_node_or_null("EdgeBushScatterCtrl") as ForestEdgeBushScatter
+	if existing != null:
+		_edge_bush_scatter = existing
+	else:
+		_edge_bush_scatter = EDGE_BUSH_SCATTER_SCRIPT.new() as ForestEdgeBushScatter
+		_edge_bush_scatter.name = "EdgeBushScatterCtrl"
+		add_child(_edge_bush_scatter)
+	_edge_bush_scatter.configure(self, filler_ground_seed)
+	_edge_bush_scatter.set_gap_rects([return_zone_tiles, east_entry_zone_tiles])
+
+
+func _setup_wind() -> void:
+	var existing := get_node_or_null("ForestWind") as ForestWind
+	if existing != null:
+		_wind = existing
+	else:
+		_wind = WIND_SCRIPT.new() as ForestWind
+		_wind.name = "ForestWind"
+		add_child(_wind)
+	_wind.configure(self)
+
+
+func _setup_navigation() -> void:
+	var existing := get_node_or_null("ForestNavigation") as ForestNavigation
+	if existing != null:
+		_navigation = existing
+	else:
+		_navigation = NAVIGATION_SCRIPT.new() as ForestNavigation
+		_navigation.name = "ForestNavigation"
+		add_child(_navigation)
+
+
 func _setup_chunk_streamer() -> void:
 	var player := get_node_or_null("Player") as Node2D
 	_chunk_streamer = CHUNK_STREAMER_SCRIPT.new() as ForestChunkStreamer
@@ -122,6 +190,48 @@ func _setup_chunk_streamer() -> void:
 	## Keep player clamp in sync with the expanded world.
 	if player != null and player.has_method("refresh_map_bounds"):
 		player.refresh_map_bounds()
+	if _navigation != null:
+		_navigation.configure(
+			self,
+			Callable(_chunk_streamer, "get_loaded_chunks"),
+			chunk_size_tiles,
+			float(TILE_SIZE),
+		)
+
+
+func notify_nav_obstacles_changed() -> void:
+	if _navigation != null:
+		_navigation.mark_dirty()
+
+
+func begin_scene_transition() -> void:
+	_transitioning = true
+
+
+func await_initial_load() -> void:
+	## Keep the SceneManager black screen up until the player's chunk trees exist.
+	if _chunk_streamer == null or _tree_scatter == null:
+		return
+	var chunk := _chunk_streamer.get_current_chunk()
+	var guard := 120
+	while guard > 0 and not _chunk_streamer.is_chunk_loaded(chunk):
+		await get_tree().process_frame
+		guard -= 1
+	await _tree_scatter.await_chunk_spawns(chunk)
+
+
+func blocks_tree_at_cell(cell: Vector2i) -> bool:
+	return _plot_manager != null and _plot_manager.blocks_tree_at(cell)
+
+
+func is_near_plot_sign(player: Node2D) -> bool:
+	return _plot_manager != null and _plot_manager.is_near_sign(player)
+
+
+func get_near_plot_sign_info(player: Node2D) -> Dictionary:
+	if _plot_manager == null:
+		return {}
+	return _plot_manager.get_near_sign_residents(player)
 
 
 func _process(_delta: float) -> void:
@@ -132,6 +242,7 @@ func _process(_delta: float) -> void:
 	if _transitioning:
 		return
 	_check_return_zone()
+	_refresh_talkable_npcs()
 
 
 func _ensure_bounds_overlay() -> void:
@@ -201,7 +312,7 @@ func _apply_pending_spawn() -> void:
 		player.apply_spawn_tile(tile)
 	else:
 		if player.has_method("apply_spawn_tile"):
-			player.apply_spawn_tile(Vector2i(3, 8))
+			player.apply_spawn_tile(Vector2i(3, 408))
 	var facing := GameState.consume_pending_facing()
 	if facing >= 0 and player.has_method("apply_spawn_facing"):
 		player.apply_spawn_facing(facing)
@@ -248,37 +359,74 @@ func tile_to_world_center(tile: Vector2i) -> Vector2:
 	return Vector2(float(tile.x * TILE_SIZE) + half, float(tile.y * TILE_SIZE) + half)
 
 
-func _setup_pet_system() -> void:
-	var seller: Node2D = PET_SELLER_SCRIPT.new()
-	seller.name = "PetSeller"
-	seller.position = tile_to_world_center(pet_seller_tile)
-	add_child(seller)
-	_pet_seller = seller
-
+func _setup_settlement() -> void:
+	## Plot records only — houses/NPCs stream in with their house chunk.
+	_plot_manager = PLOT_MANAGER_SCRIPT.new() as ForestPlotManager
+	_plot_manager.name = "PlotManager"
+	add_child(_plot_manager)
+	_plot_manager.setup(self, chunk_size_tiles)
+	_pet_seller = null
 	_forest_npcs.clear()
-	_spawn_forest_npc("Ash", "Hi!", forest_npc_tile)
-	_spawn_forest_npc("Mira", "Hi!", Vector2i(4, 5))
-	_spawn_forest_npc("Lila", "Hi!", Vector2i(17, 11))
-	_spawn_forest_npc("Ren", "Hi!", Vector2i(6, 18))
-	_spawn_forest_npc("Nova", "Hi!", Vector2i(14, 16))
-	_spawn_forest_npc("Elara", "Hi!", Vector2i(10, 4))
 
 	var pet_root := Node2D.new()
 	pet_root.name = "CottagePets"
 	add_child(pet_root)
 	_pet_root = pet_root
-	refresh_pet_from_save()
+	var ambient_root := Node2D.new()
+	ambient_root.name = "AmbientPets"
+	add_child(ambient_root)
+	_ambient_root = ambient_root
 
 
-func _spawn_forest_npc(npc_name: String, line: String, tile: Vector2i) -> void:
-	var npc: ForestNpc = FOREST_NPC_SCRIPT.new() as ForestNpc
-	npc.name = "NPC_%s" % npc_name
-	npc.speaker_name = npc_name
-	npc.talk_line = line
-	npc.appearance_seed = int(hash(npc_name))
-	npc.position = tile_to_world_center(tile)
-	add_child(npc)
-	_forest_npcs.append(npc)
+func _setup_decor() -> void:
+	var existing := get_node_or_null("DecorManager") as ForestDecorManager
+	if existing != null:
+		_decor_manager = existing
+	else:
+		_decor_manager = DECOR_MANAGER_SCRIPT.new() as ForestDecorManager
+		_decor_manager.name = "DecorManager"
+		add_child(_decor_manager)
+	_decor_manager.setup(self)
+
+
+func get_decor_manager() -> ForestDecorManager:
+	return _decor_manager
+
+
+func _refresh_talkable_npcs() -> void:
+	_forest_npcs.clear()
+	if _plot_manager == null:
+		return
+	for npc in _plot_manager.get_local_npcs():
+		if npc != null and is_instance_valid(npc):
+			_forest_npcs.append(npc)
+	for npc in _plot_manager.get_visitors():
+		if npc != null and is_instance_valid(npc):
+			_forest_npcs.append(npc)
+	_pet_seller = _plot_manager.get_pet_seller()
+
+
+func on_forest_chunk_loaded(chunk: Vector2i) -> void:
+	if _tile_to_chunk(pet_spawn_tile) == chunk:
+		refresh_pet_from_save()
+	if _tile_to_chunk(ambient_pet_tile) == chunk:
+		_spawn_ambient_pets()
+	_refresh_talkable_npcs()
+	notify_nav_obstacles_changed()
+
+
+func on_forest_chunk_unloaded(chunk: Vector2i) -> void:
+	if _tile_to_chunk(pet_spawn_tile) == chunk:
+		_clear_pet_nodes()
+	if _tile_to_chunk(ambient_pet_tile) == chunk:
+		_clear_ambient_pets()
+	_refresh_talkable_npcs()
+	notify_nav_obstacles_changed()
+
+
+func _tile_to_chunk(tile: Vector2i) -> Vector2i:
+	var size := float(maxi(1, chunk_size_tiles))
+	return Vector2i(int(floor(float(tile.x) / size)), int(floor(float(tile.y) / size)))
 
 
 func refresh_pet_from_save() -> void:
@@ -286,6 +434,11 @@ func refresh_pet_from_save() -> void:
 	var owned := GameState.get_owned_pets()
 	if owned.is_empty() or _pet_root == null:
 		return
+	## Owned pets live by the witch shop — only while that chunk is loaded.
+	if _chunk_streamer != null and not _chunk_streamer.is_chunk_loaded(_tile_to_chunk(pet_spawn_tile)):
+		return
+	var home := tile_to_world_center(pet_spawn_tile)
+	var yard_r := ForestPlotCatalog.yard_radius_px(ForestPlotCatalog.YardSize.MEDIUM) * 0.7
 	for i in owned.size():
 		var entry: Dictionary = owned[i]
 		var pet: CottagePet = COTTAGE_PET_SCRIPT.new() as CottagePet
@@ -293,15 +446,56 @@ func refresh_pet_from_save() -> void:
 		_pet_root.add_child(pet)
 		var offset := Vector2(
 			float((i % 3) - 1) * float(TILE_SIZE) * 1.5,
-			float(i / 3) * float(TILE_SIZE) * 1.5
+			float(int(float(i) / 3.0)) * float(TILE_SIZE) * 1.5
 		)
 		pet.setup(
 			str(entry.get("type", "")),
-			tile_to_world_center(pet_spawn_tile) + offset,
+			home + offset,
 			str(entry.get("name", "")),
 			str(entry.get("uid", ""))
 		)
+		pet.configure_wander(home, yard_r)
 		_cottage_pets.append(pet)
+
+
+func _spawn_ambient_pets() -> void:
+	_clear_ambient_pets()
+	if _ambient_root == null:
+		return
+	if _chunk_streamer != null and not _chunk_streamer.is_chunk_loaded(_tile_to_chunk(ambient_pet_tile)):
+		return
+	var home := tile_to_world_center(ambient_pet_tile)
+	var yard_r := ForestPlotCatalog.yard_radius_px(ForestPlotCatalog.YardSize.XL) * 0.55
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(ambient_pet_tile.x, ambient_pet_tile.y, int(filler_ground_seed) ^ 0xA71C))
+	## Prefer sprite pets so color tints read clearly; sprinkle a crow ball.
+	var roster: Array[String] = [
+		PetCatalog.PET_CAT,
+		PetCatalog.PET_TOAD,
+		PetCatalog.PET_CAT,
+		PetCatalog.PET_TOAD,
+		PetCatalog.PET_CROW,
+	]
+	for i in ambient_pet_count:
+		var pet: CottagePet = COTTAGE_PET_SCRIPT.new() as CottagePet
+		pet.name = "AmbientPet_%d" % i
+		_ambient_root.add_child(pet)
+		var pet_type := roster[i % roster.size()]
+		var ang := TAU * (float(i) + 0.35) / float(maxi(ambient_pet_count, 1))
+		var dist := yard_r * rng.randf_range(0.2, 0.85)
+		var spawn := home + Vector2(cos(ang), sin(ang)) * dist
+		pet.setup(pet_type, spawn, "Visitor %s" % PetCatalog.display_name(pet_type), "ambient_%d" % i)
+		pet.configure_wander(home, yard_r)
+		pet.set_tint(_random_pet_tint(rng))
+		_ambient_pets.append(pet)
+
+
+func _random_pet_tint(rng: RandomNumberGenerator) -> Color:
+	## Soft HSV washes — readable on cat/toad pixels without neon blowouts.
+	var h := rng.randf()
+	var s := rng.randf_range(0.22, 0.58)
+	var v := rng.randf_range(0.82, 1.08)
+	return Color.from_hsv(h, s, v)
 
 
 func _clear_pet_nodes() -> void:
@@ -309,6 +503,13 @@ func _clear_pet_nodes() -> void:
 		if is_instance_valid(pet):
 			pet.queue_free()
 	_cottage_pets.clear()
+
+
+func _clear_ambient_pets() -> void:
+	for pet in _ambient_pets:
+		if is_instance_valid(pet):
+			pet.queue_free()
+	_ambient_pets.clear()
 
 
 func adopt_pet(pet_type: String, pet_name: String) -> bool:
@@ -336,14 +537,21 @@ func get_forest_npc() -> Node2D:
 	return _forest_npcs[0]
 
 
+func get_talkable_npcs() -> Array[Node2D]:
+	var alive: Array[Node2D] = []
+	for npc in _forest_npcs:
+		if npc != null and is_instance_valid(npc):
+			alive.append(npc)
+	_forest_npcs = alive
+	return _forest_npcs
+
+
 func get_nearest_forest_npc(player: Node2D) -> Node2D:
 	if player == null:
 		return null
 	var best: Node2D = null
 	var best_d := interact_radius_px
-	for npc in _forest_npcs:
-		if not is_instance_valid(npc):
-			continue
+	for npc in get_talkable_npcs():
 		var d := player.position.distance_to(npc.position)
 		if d <= best_d:
 			best_d = d

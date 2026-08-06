@@ -3,12 +3,16 @@ extends Resource
 ## Packed authored tiles for Forest Two streaming.
 ## Cells are stored per chunk so runtime can load without scanning a full TileMap.
 
-const STORE_PATH := "res://assets/home/craftpix/forest_two_authored.res"
+const STORE_PATH := "res://assets/home/craftpix/forest_two_authored.tres"
+const LEGACY_STORE_PATH := "res://assets/home/craftpix/forest_two_authored.res"
 ## Each authored cell: layer_index, x, y, source, atlas_x, atlas_y, alt
 const INTS_PER_CELL := 7
 
 @export var chunk_size_tiles: int = 10
+## Square legacy field — prefer world_chunks when non-zero.
 @export var world_chunk_count: int = 40
+## World size in chunks (width × height). Supports tall maps (e.g. 40×80).
+@export var world_chunks: Vector2i = Vector2i(40, 40)
 ## TileMapLayer node names in paint order (index used in packed cell data).
 @export var layer_names: PackedStringArray = PackedStringArray()
 ## "cx,cy" -> PackedInt32Array of authored cells in that chunk.
@@ -22,13 +26,27 @@ const INTS_PER_CELL := 7
 
 
 static func store_exists() -> bool:
-	return ResourceLoader.exists(STORE_PATH)
+	return ResourceLoader.exists(STORE_PATH) or ResourceLoader.exists(LEGACY_STORE_PATH)
 
 
 static func load_store() -> Resource:
-	if not store_exists():
-		return null
-	return load(STORE_PATH)
+	if ResourceLoader.exists(STORE_PATH):
+		return load(STORE_PATH)
+	if ResourceLoader.exists(LEGACY_STORE_PATH):
+		return load(LEGACY_STORE_PATH)
+	return null
+
+
+static func resolve_world_chunks(store: Resource) -> Vector2i:
+	if store == null:
+		return Vector2i(40, 40)
+	var wc := Vector2i.ZERO
+	if store.get("world_chunks") != null:
+		wc = store.get("world_chunks") as Vector2i
+	if wc.x > 0 and wc.y > 0:
+		return wc
+	var n := maxi(1, int(store.get("world_chunk_count")))
+	return Vector2i(n, n)
 
 
 static func bake_from_forest(forest: Node2D) -> Resource:
@@ -36,7 +54,15 @@ static func bake_from_forest(forest: Node2D) -> Resource:
 	if forest == null:
 		return store
 	store.chunk_size_tiles = maxi(1, int(forest.get("chunk_size_tiles")) if "chunk_size_tiles" in forest else 10)
-	store.world_chunk_count = maxi(1, int(forest.get("world_chunk_count")) if "world_chunk_count" in forest else 40)
+	var wc := Vector2i(40, 40)
+	if "world_chunks" in forest:
+		wc = forest.get("world_chunks") as Vector2i
+	elif "world_chunk_count" in forest:
+		var n := maxi(1, int(forest.get("world_chunk_count")))
+		wc = Vector2i(n, n)
+	wc = Vector2i(maxi(1, wc.x), maxi(1, wc.y))
+	store.world_chunks = wc
+	store.world_chunk_count = maxi(wc.x, wc.y)
 	var layers: Array[TileMapLayer] = []
 	for child in forest.get_children():
 		if child is TileMapLayer:
@@ -59,7 +85,7 @@ static func bake_from_forest(forest: Node2D) -> Resource:
 			var packed := PackedInt32Array([
 				layer_index, cell.x, cell.y, sid, atlas.x, atlas.y, alt,
 			])
-			if _chunk_in_world(chunk, store.world_chunk_count):
+			if _chunk_in_world(chunk, store.world_chunks):
 				var key := _chunk_key(chunk)
 				if not store.chunks.has(key):
 					store.chunks[key] = PackedInt32Array()
@@ -147,5 +173,11 @@ static func _tile_to_chunk(tile: Vector2i, chunk_size: int) -> Vector2i:
 	return Vector2i(int(floor(float(tile.x) / size)), int(floor(float(tile.y) / size)))
 
 
-static func _chunk_in_world(chunk: Vector2i, world_n: int) -> bool:
-	return chunk.x >= 0 and chunk.y >= 0 and chunk.x < world_n and chunk.y < world_n
+static func _chunk_in_world(chunk: Vector2i, world: Variant) -> bool:
+	var wc := Vector2i(40, 40)
+	if world is Vector2i:
+		wc = world as Vector2i
+	elif world is int:
+		var n := maxi(1, world as int)
+		wc = Vector2i(n, n)
+	return chunk.x >= 0 and chunk.y >= 0 and chunk.x < wc.x and chunk.y < wc.y

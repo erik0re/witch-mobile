@@ -15,13 +15,41 @@ uniform vec2 player_world_pos = vec2(-99999.0, -99999.0);
 uniform vec2 player_velocity = vec2(0.0);
 uniform vec2 player_facing = vec2(1.0, 0.0);
 uniform vec2 map_size_px = vec2(320.0, 384.0);
+/// Extra pixels of filler drawn past the playable map (soft outer rim).
+uniform float border_pad_px = 56.0;
+/// Dirt / outside color beyond the grass (#897b5a).
+uniform vec4 outer_color : source_color = vec4(0.537255, 0.482353, 0.352941, 0.72);
+/// Multiplier applied to outer_color as distance grows past the grass rim (darker far edge).
+uniform float outer_edge_darken = 0.04;
+/// How quickly (in px past the grass rim) the outer color reaches full darken.
+uniform float outer_darken_distance_px = 32.0;
+/// Soft falloff width of the grass→outer blend (px). Keep modest so teeth stay crisp.
+uniform float border_blur_px = 10.0;
+/// Large-lobe rim warp (px) — bigger bites in the silhouette.
+uniform float border_noise_amp = 14.0;
+/// Tooth scale / amp on the map rim (lower scale = larger teeth).
+uniform float border_tooth_scale = 0.28;
+uniform float border_tooth_amp = 18.0;
 /// Foot-contact radius in map pixels (~character feet / one tile).
 uniform float sway_radius = 12.0;
 uniform float sway_strength = 5.5;
-/// Wake spring: higher decay = settles faster; higher freq = quicker wobble.
-uniform float wake_decay = 3.4;
-uniform float wake_freq = 13.0;
-uniform float wake_boost = 1.2;
+/// Foot-wake spring: lower decay = longer settle; lower freq = slower swings.
+uniform float wake_decay = 1.15;
+uniform float wake_freq = 5.2;
+uniform float wake_boost = 1.55;
+/// Ambient wind gust: moving diagonal band with a few staggered lanes (map-local px).
+uniform float wind_gust = 0.0;
+uniform vec2 wind_dir = vec2(0.7071068, -0.7071068);
+uniform float wind_front_along = 0.0;
+uniform float wind_band = 48.0;
+uniform float wind_strength = 2.4;
+/// Perpendicular lane centers (across-axis) for broken wind segments.
+uniform vec4 wind_lanes = vec4(-99999.0);
+uniform float wind_lane_half = 16.0;
+/// Wind wake behind the gust front (same feel as tree settle / foot wake).
+uniform float wind_wake_decay = 1.05;
+uniform float wind_wake_freq = 3.4;
+uniform float wind_wake_boost = 1.35;
 
 uniform float seed = 17.0;
 /// World-space frequency of the diagonal stripe wave (lower = wider stripes).
@@ -75,6 +103,31 @@ float dist_to_segment(vec2 p, vec2 a, vec2 b) {
 	return length(pa - ba * h);
 }
 
+float wind_lane_mask(float across) {
+	float lane = 0.0;
+	lane = max(lane, 1.0 - smoothstep(0.0, max(wind_lane_half, 1.0), abs(across - wind_lanes.x)));
+	lane = max(lane, 1.0 - smoothstep(0.0, max(wind_lane_half, 1.0), abs(across - wind_lanes.y)));
+	lane = max(lane, 1.0 - smoothstep(0.0, max(wind_lane_half, 1.0), abs(across - wind_lanes.z)));
+	lane = max(lane, 1.0 - smoothstep(0.0, max(wind_lane_half, 1.0), abs(across - wind_lanes.w)));
+	/// Keep a base wash across the whole front so wind isn't only thin strips.
+	return max(lane, 0.45);
+}
+
+float wind_mask_at(vec2 base) {
+	if (wind_gust <= 0.001) {
+		return 0.0;
+	}
+	vec2 dir = length(wind_dir) > 0.001 ? normalize(wind_dir) : vec2(0.7071068, -0.7071068);
+	vec2 perp = vec2(-dir.y, dir.x);
+	float along = dot(base, dir);
+	float across = dot(base, perp);
+	/// Soft wide falloff so the breeze rolls instead of snapping.
+	float band = 1.0 - smoothstep(0.0, max(wind_band, 1.0), abs(along - wind_front_along));
+	band *= band;
+	float flutter = 0.82 + 0.18 * sin(TIME * 3.6 + base.x * 0.08 + base.y * 0.06);
+	return band * wind_lane_mask(across) * wind_gust * flutter;
+}
+
 /// Push in move direction on contact; behind the player, damped spring wobble.
 vec2 blade_sway(vec2 base) {
 	float spd = length(player_velocity);
@@ -89,20 +142,37 @@ vec2 blade_sway(vec2 base) {
 	float d = length(to_blade);
 	float along = dot(to_blade, fwd); /// >0 ahead of feet, <0 behind
 	float across = abs(dot(to_blade, vec2(-fwd.y, fwd.x)));
+	float phase = hash21(floor(base) + vec2(3.1, 7.7)) * 6.2831853;
 
 	float contact = 1.0 - smoothstep(sway_radius * 0.2, max(sway_radius, 1.0), d);
-	/// While standing/walking on the blade: tip leans along movement.
-	vec2 displace = fwd * contact * sway_strength;
+	/// Contact lean plus a little ongoing flutter while feet are on the blade.
+	float contact_flutter = sin(TIME * wake_freq * 0.85 + phase);
+	vec2 displace = fwd * contact * sway_strength * (0.85 + 0.25 * contact_flutter);
 
-	/// After the character passes: spring back and wobble out.
-	float corridor = 1.0 - smoothstep(sway_radius * 0.4, sway_radius * 1.2, across);
+	/// After the character passes: long decaying swings (tree-like settle).
+	float corridor = 1.0 - smoothstep(sway_radius * 0.45, sway_radius * 1.45, across);
 	float behind = step(along, 0.0);
 	float dist_behind = max(-along, 0.0);
-	float t = min(dist_behind / max(spd, 18.0), 1.7);
-	float phase = hash21(floor(base) + vec2(3.1, 7.7)) * 6.2831853;
-	float envelope = behind * corridor * (1.0 - contact * 0.9) * exp(-wake_decay * t);
+	float t = min(dist_behind / max(spd, 14.0), 3.4);
+	float envelope = behind * corridor * (1.0 - contact * 0.85) * exp(-wake_decay * t);
 	float osc = sin(wake_freq * t + phase);
 	displace += fwd * (envelope * osc * sway_strength * wake_boost);
+
+	/// Wind: lean with the front, then wobble back as it passes (same settle feel).
+	if (wind_gust > 0.001) {
+		vec2 wdir = length(wind_dir) > 0.001 ? normalize(wind_dir) : vec2(0.7071068, -0.7071068);
+		vec2 wind_push = normalize(vec2(wdir.x, wdir.y * 0.35) + vec2(0.15, -0.05));
+		float gust = wind_mask_at(base);
+		float along_w = dot(base, wdir);
+		float passed = max(wind_front_along - along_w, 0.0);
+		float wake_t = min(passed / max(wind_band * 1.1, 1.0), 3.2);
+		float wake_env = exp(-wind_wake_decay * wake_t) * wind_gust;
+		wake_env *= smoothstep(0.0, wind_band * 0.25, passed);
+		float wake_osc = sin(wind_wake_freq * wake_t * 6.2831853 + phase);
+		/// Front lean + decaying opposite swings behind the front.
+		displace += wind_push * gust * wind_strength;
+		displace += wind_push * wake_env * wake_osc * wind_strength * wind_wake_boost;
+	}
 	return displace;
 }
 
@@ -151,8 +221,9 @@ bool has_blade(vec2 q) {
 }
 
 void vertex() {
-	/// Map-local pixels (matches player.position). UV spans the full filler quad.
-	world_xy = UV * map_size_px;
+	/// Map-local pixels (matches player.position). UV spans map + border pad.
+	vec2 full = map_size_px + vec2(border_pad_px * 2.0);
+	world_xy = UV * full - vec2(border_pad_px);
 }
 
 void fragment() {
@@ -188,5 +259,33 @@ void fragment() {
 		col = outline ? blade * grass_outline_darken : blade;
 	}
 
-	COLOR = vec4(col, 1.0);
+	/// Soft noisy rim: grass → outer dirt (#897b5a), slightly translucent.
+	vec2 half_map = map_size_px * 0.5;
+	vec2 d_box = abs(world_xy - half_map) - half_map;
+	float sd = max(d_box.x, d_box.y); /// <0 inside map, >0 outside
+	/// Extra high-frequency octaves for small grass-strip-like teeth.
+	float n_tooth = value_noise(p * border_tooth_scale + vec2(seed * 0.63, 19.7)) * 2.0 - 1.0;
+	float n_tooth2 = value_noise(p * (border_tooth_scale * 2.1) + vec2(3.1, seed * 0.29)) * 2.0 - 1.0;
+	float rim_n = n_big * border_noise_amp
+		+ n_fine * (border_noise_amp * 0.55)
+		+ n_tooth * border_tooth_amp
+		+ n_tooth2 * (border_tooth_amp * 0.45);
+	sd += rim_n;
+	float blur = max(border_blur_px, 0.001);
+	/// Fairly hard falloff so the bigger teeth stay obvious.
+	float outer_m = smoothstep(-blur, blur * 0.25, sd);
+	outer_m = clamp(outer_m, 0.0, 1.0);
+	/// Darken soon after leaving the grass so the fade stays in camera view.
+	float darken_span = max(outer_darken_distance_px, 1.0);
+	float deep = smoothstep(-blur * 0.35, darken_span, sd);
+	deep = clamp(deep, 0.0, 1.0);
+	vec3 out_near = outer_color.rgb;
+	vec3 out_far = outer_color.rgb * clamp(outer_edge_darken, 0.0, 1.0);
+	vec3 out_rgb = mix(out_near, out_far, deep);
+	float out_a = clamp(outer_color.a, 0.0, 1.0);
+	/// Far rim goes fully opaque so it matches the hub backdrop color.
+	float rim_a = mix(out_a, 1.0, deep);
+	vec3 blended = mix(col, out_rgb, outer_m * mix(out_a, 1.0, deep * 0.5));
+	float alpha = mix(1.0, rim_a, outer_m);
+	COLOR = vec4(blended, alpha);
 }

@@ -16,10 +16,11 @@ extends Node2D
 @export var exit_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
 @export var exit_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
 ## Spawn in Forest Two — must sit OUTSIDE that scene's return zone.
-@export var forest_two_spawn_tile: Vector2i = Vector2i(3, 8)
+@export var forest_two_spawn_tile: Vector2i = Vector2i(1, 403)
 
 ## Orange door zone over the hobbit house door. Walk in to enter Home Interior.
 @export var show_door_zone: bool = true
+## Legacy tile fallback; runtime prefers the pixel door sill from the house art.
 @export var door_zone_tiles: Rect2i = Rect2i(7, 11, 3, 2)
 @export var door_zone_color: Color = Color(0.85, 0.55, 0.2, 1.0)
 @export var door_zone_fill: Color = Color(0.85, 0.55, 0.2, 0.4)
@@ -34,13 +35,20 @@ const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
 const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
 const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
 const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
+const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
+const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
+const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
 
 var _transitioning := false
 ## Edge-trigger: only fire when stepping onto the zone (not while standing in it).
 var _was_in_exit_zone := false
 var _was_in_door_zone := false
+var _door_zone_world: Rect2 = Rect2()
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
+var _tree_scatter: ForestTreeScatter
+var _edge_bush_scatter: ForestEdgeBushScatter
+var _wind: ForestWind
 
 
 func _ready() -> void:
@@ -64,6 +72,23 @@ func _ready() -> void:
 	_sync_door_zone_state_from_player()
 	_setup_filler_ground()
 	_setup_flower_scatter()
+	_setup_tree_scatter()
+	_setup_edge_bush_scatter()
+	_setup_wind()
+	_upgrade_buildings_house()
+
+
+func _upgrade_buildings_house() -> void:
+	## TileMap houses can't y-sort as one unit with the player. Promote the
+	## painted Buildings hobbit house to a feet-anchored sprite + stump collider.
+	var buildings := get_node_or_null("Buildings") as TileMapLayer
+	if buildings == null:
+		return
+	var house := ForestHouseProp.upgrade_tile_layer(self, buildings)
+	if house != null and house.has_meta("door_entry_zone"):
+		_door_zone_world = house.get_meta("door_entry_zone") as Rect2
+		_sync_door_guide()
+		_sync_door_zone_state_from_player()
 
 
 func _setup_filler_ground() -> void:
@@ -92,6 +117,51 @@ func _setup_flower_scatter() -> void:
 		add_child(_flower_scatter)
 	_flower_scatter.configure(self, filler_ground_seed)
 	_flower_scatter.scatter_map(map_size_tiles)
+
+
+func _setup_tree_scatter() -> void:
+	var existing := get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
+	if existing != null:
+		_tree_scatter = existing
+	else:
+		_tree_scatter = TREE_SCATTER_SCRIPT.new() as ForestTreeScatter
+		_tree_scatter.name = "TreeScatterCtrl"
+		add_child(_tree_scatter)
+	_tree_scatter.configure(self, filler_ground_seed)
+	_tree_scatter.scatter_map(map_size_tiles)
+
+
+func _setup_edge_bush_scatter() -> void:
+	var existing := get_node_or_null("EdgeBushScatterCtrl") as ForestEdgeBushScatter
+	if existing != null:
+		_edge_bush_scatter = existing
+	else:
+		_edge_bush_scatter = EDGE_BUSH_SCATTER_SCRIPT.new() as ForestEdgeBushScatter
+		_edge_bush_scatter.name = "EdgeBushScatterCtrl"
+		add_child(_edge_bush_scatter)
+	_edge_bush_scatter.configure(self, filler_ground_seed)
+	## Only leave a bush gap at the Forest Two exit (door is interior, not an edge).
+	_edge_bush_scatter.set_gap_rects([exit_zone_tiles])
+	_edge_bush_scatter.scatter_map(map_size_tiles)
+
+
+func _setup_wind() -> void:
+	var existing := get_node_or_null("ForestWind") as ForestWind
+	if existing != null:
+		_wind = existing
+	else:
+		_wind = WIND_SCRIPT.new() as ForestWind
+		_wind.name = "ForestWind"
+		add_child(_wind)
+	_wind.configure(self)
+
+
+func await_initial_load() -> void:
+	## Full-map tree / edge-bush queues drain under the loading screen.
+	if _tree_scatter != null:
+		await _tree_scatter.await_spawn_queue_idle()
+	if _edge_bush_scatter != null:
+		await _edge_bush_scatter.await_spawn_queue_idle()
 
 
 func _process(_delta: float) -> void:
@@ -137,7 +207,11 @@ func _sync_door_guide() -> void:
 	var guide := get_node_or_null("DoorZoneGuide") as Node2D
 	if guide == null:
 		return
-	if guide.has_method("set_zone_rect"):
+	## World-pixel zones are drawn in local space — keep guide at map origin.
+	guide.position = Vector2.ZERO
+	if _door_zone_world.size.x > 0.0 and guide.has_method("set_zone_world_rect"):
+		guide.call("set_zone_world_rect", _door_zone_world)
+	elif guide.has_method("set_zone_rect"):
 		guide.set_zone_rect(door_zone_tiles)
 	if "outline_color" in guide:
 		guide.outline_color = door_zone_color
@@ -176,7 +250,7 @@ func _sync_door_zone_state_from_player() -> void:
 	if player == null:
 		_was_in_door_zone = false
 		return
-	_was_in_door_zone = _tile_in_door_zone(_world_to_tile(player.position))
+	_was_in_door_zone = _player_in_door_zone(player.position)
 
 
 func _check_exit_zone() -> void:
@@ -198,7 +272,7 @@ func _check_door_zone() -> void:
 	var player := get_node_or_null("Player") as Node2D
 	if player == null:
 		return
-	var in_zone := _tile_in_door_zone(_world_to_tile(player.position))
+	var in_zone := _player_in_door_zone(player.position)
 	var entered := in_zone and not _was_in_door_zone
 	_was_in_door_zone = in_zone
 	if not entered:
@@ -213,8 +287,10 @@ func _tile_in_exit_zone(tile: Vector2i) -> bool:
 	return exit_zone_tiles.has_point(tile)
 
 
-func _tile_in_door_zone(tile: Vector2i) -> bool:
-	return door_zone_tiles.has_point(tile)
+func _player_in_door_zone(world_pos: Vector2) -> bool:
+	if _door_zone_world.size.x > 0.0 and _door_zone_world.size.y > 0.0:
+		return _door_zone_world.has_point(world_pos)
+	return door_zone_tiles.has_point(_world_to_tile(world_pos))
 
 
 func _world_to_tile(world_pos: Vector2) -> Vector2i:

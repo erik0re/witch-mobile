@@ -10,11 +10,11 @@ static func sub_index(sub_x: int, sub_y: int) -> int:
 
 
 static func sub_coords(sub_index_value: int) -> Vector2i:
-	return Vector2i(sub_index_value % STRIDE, sub_index_value / STRIDE)
+	return Vector2i(sub_index_value % STRIDE, int(sub_index_value / float(STRIDE)))
 
 
 static func macro_cell(micro: Vector2i) -> Vector2i:
-	return Vector2i(micro.x / STRIDE, micro.y / STRIDE)
+	return Vector2i(int(micro.x / float(STRIDE)), int(micro.y / float(STRIDE)))
 
 
 static func micro_cell(macro: Vector2i, sub_x: int, sub_y: int) -> Vector2i:

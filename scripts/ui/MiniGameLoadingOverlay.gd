@@ -3,7 +3,7 @@ extends Control
 
 const FADE_IN_DURATION := 0.22
 const FADE_OUT_DURATION := 0.30
-const MIN_DISPLAY_TIME := 0.75
+const MIN_DISPLAY_TIME := 0.2
 
 var _dim: ColorRect
 var _label: Label

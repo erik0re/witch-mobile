@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ForestAuthoredStore" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cottage/ForestAuthoredStore.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+chunk_size_tiles = 10
+world_chunk_count = 80
+world_chunks = Vector2i(40, 80)
+layer_names = PackedStringArray("Ground", "Paths", "GroundDetail2", "Foliage 1", "GroundDetail", "Props", "Foreground", "Foliage 2")
+chunks = {}
+out_of_world = PackedInt32Array()
+ground_palette = PackedInt32Array(13, 0, 0, 0, 0, 0, 0, 0)
+ground_layer_name = "Ground"
+cell_count = 0

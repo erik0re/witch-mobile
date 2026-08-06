@@ -13,8 +13,8 @@ const BLOCK_LAYER_NAMES: Array[StringName] = [
 	&"Paths", &"Buildings", &"Props", &"Foliage 1", &"Foliage 2",
 ]
 
-@export_range(0.0, 0.5, 0.005) var density_min: float = 0.008
-@export_range(0.0, 0.5, 0.005) var density_max: float = 0.1
+@export_range(0.0, 0.5, 0.005) var density_min: float = 0.003
+@export_range(0.0, 0.5, 0.005) var density_max: float = 0.04
 ## Multiplier on grass patch scale (< 1 = larger, smoother flower clumps).
 @export_range(0.1, 1.0, 0.05) var grass_freq_mult: float = 0.35
 @export var outline_color: Color = OUTLINE_COLOR:

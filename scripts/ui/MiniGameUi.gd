@@ -147,7 +147,7 @@ static func make_world_map_card(
 ) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 52
+	card.custom_minimum_size.y = 56
 	MiniGameTheme.style_paper_card(card, palette)
 	var _accent := accent
 	var row := HBoxContainer.new()

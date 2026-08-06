@@ -5,9 +5,12 @@ const DEFAULT_TILE_SIZE := 16
 const SHADOW_SEGMENTS := 20
 ## How far past the walkable map edge the camera may show (in tiles).
 const CAMERA_BORDER_PADDING_TILES := 2
+## Same z as Buildings / Foliage 2 / y-sorted props so feet Y decides front/behind.
+const WORLD_Y_SORT_Z := 5
 
+## 1x = closest, 2x = default, 3x = farthest. Cycle: 2x → 3x → 1x → 2x.
 const CAMERA_ZOOM_LEVELS: Array[float] = [1.0, 0.75, 0.5]
-const CAMERA_ZOOM_LABELS: Array[String] = ["Near", "Wide", "Wider"]
+const CAMERA_ZOOM_LABELS: Array[String] = ["1x", "2x", "3x"]
 const FACING_SWITCH_BIAS := 1.35
 ## Harder to leave forward/back for a side facing (stops diagonal flicker into left/right art).
 const FACING_KEEP_BIAS := 1.85
@@ -35,9 +38,16 @@ var _camera_zoom_index := 1
 var _idle_time := 0.0
 var _is_moving := false
 var movement_enabled := true
+## Touch joystick / external stick; takes priority over keyboard when non-zero.
+var _external_move := Vector2.ZERO
+var _bed_idle_timer := 0.0
+var _in_bed_sleep := false
+var _emote_bubble: NpcSpeechBubble
+const BED_SLEEP_DELAY := 1.0
 
 
 func _ready() -> void:
+	_configure_feet_y_sort()
 	var clearing := get_parent()
 	if clearing.has_method("get_map_size_tiles"):
 		_map_size_tiles = clearing.get_map_size_tiles()
@@ -56,6 +66,35 @@ func _ready() -> void:
 	_character.set_walking(false)
 	_setup_feet_shadow()
 	_update_feet_shadow()
+	_setup_emote_bubble()
+
+
+func _setup_emote_bubble() -> void:
+	_emote_bubble = NpcSpeechBubble.new()
+	_emote_bubble.name = "EmoteBubble"
+	_emote_bubble.visible = false
+	_emote_bubble.set_anchor_y(-38.0)
+	add_child(_emote_bubble)
+
+
+func show_emote(emote_id: String, duration_sec: float = 5.0) -> void:
+	if _emote_bubble == null:
+		_setup_emote_bubble()
+	_emote_bubble.position.x = 10.0
+	_emote_bubble.show_emote(emote_id, duration_sec)
+
+
+func _configure_feet_y_sort() -> void:
+	## position = feet. Keep the whole body as one sort unit so if the head
+	## overlaps a canopy/roof but the feet are in front, the character draws in front.
+	y_sort_enabled = false
+	z_index = WORLD_Y_SORT_Z
+	if _character != null:
+		_character.y_sort_enabled = false
+		_character.z_as_relative = true
+		_character.z_index = 0
+	if _feet_shadow != null:
+		_feet_shadow.z_as_relative = true
 
 
 func apply_spawn_tile(tile: Vector2i) -> void:
@@ -94,11 +133,16 @@ func is_moving() -> bool:
 func set_movement_enabled(enabled: bool) -> void:
 	movement_enabled = enabled
 	if not enabled:
+		_external_move = Vector2.ZERO
 		_is_moving = false
 		_idle_time = 0.0
 		if _character:
 			_character.set_walking(false)
 		_update_feet_shadow()
+
+
+func set_external_move_direction(direction: Vector2) -> void:
+	_external_move = direction
 
 
 func refresh_appearance() -> void:
@@ -208,10 +252,14 @@ func _update_camera_limits() -> void:
 		return
 	var map_w := float(_map_size_tiles.x * _tile_size)
 	var map_h := float(_map_size_tiles.y * _tile_size)
-	var pad := float(CAMERA_BORDER_PADDING_TILES * _tile_size)
+	var pad := _camera_padding_tiles()
+	var pad_l := float(pad.x * _tile_size)
+	var pad_t := float(pad.y * _tile_size)
+	var pad_r := float(pad.z * _tile_size)
+	var pad_b := float(pad.w * _tile_size)
 	var map_node := get_parent() as Node2D
-	var top_left := Vector2(-pad, -pad)
-	var bottom_right := Vector2(map_w + pad, map_h + pad)
+	var top_left := Vector2(-pad_l, -pad_t)
+	var bottom_right := Vector2(map_w + pad_r, map_h + pad_b)
 	if map_node != null:
 		top_left = map_node.to_global(top_left)
 		bottom_right = map_node.to_global(bottom_right)
@@ -220,6 +268,23 @@ func _update_camera_limits() -> void:
 	_camera.limit_right = int(ceilf(maxf(top_left.x, bottom_right.x)))
 	_camera.limit_bottom = int(ceilf(maxf(top_left.y, bottom_right.y)))
 	_camera.limit_enabled = true
+
+
+func _camera_padding_tiles() -> Vector4:
+	## left, top, right, bottom — tiles past the walkable map the camera may show.
+	var map_node := get_parent()
+	if map_node != null and map_node.has_method("get_camera_padding_tiles"):
+		var custom: Variant = map_node.call("get_camera_padding_tiles")
+		if custom is Vector4:
+			return custom as Vector4
+		if custom is Vector2i:
+			var v := custom as Vector2i
+			return Vector4(float(v.x), float(v.y), float(v.x), float(v.y))
+		if custom is Vector2:
+			var v2 := custom as Vector2
+			return Vector4(v2.x, v2.y, v2.x, v2.y)
+	var d := float(CAMERA_BORDER_PADDING_TILES)
+	return Vector4(d, d, d, d)
 
 
 func _physics_process(delta: float) -> void:
@@ -233,6 +298,7 @@ func _physics_process(delta: float) -> void:
 	var direction := _read_move_direction()
 	if direction != Vector2.ZERO:
 		_idle_time = 0.0
+		_wake_from_bed_sleep()
 		direction = direction.normalized()
 		var motion := direction * move_speed * delta
 		var map_root := get_parent() as Node2D
@@ -249,12 +315,66 @@ func _physics_process(delta: float) -> void:
 			_character.set_walking(false)
 			# Idle keeps the last move's pose (front/back/SE/SW/NE/NW).
 			_apply_render_facing()
+	else:
+		_update_bed_sleep(delta)
 
 	_clamp_to_map()
 	_update_feet_shadow()
 
 
+func _update_bed_sleep(delta: float) -> void:
+	var bed := _get_bed()
+	if bed == null or not bed.contains_feet(position):
+		_bed_idle_timer = 0.0
+		if _in_bed_sleep:
+			_wake_from_bed_sleep()
+		return
+	if _in_bed_sleep:
+		return
+	_bed_idle_timer += delta
+	if _bed_idle_timer < BED_SLEEP_DELAY:
+		return
+	_enter_bed_sleep()
+
+
+func _enter_bed_sleep() -> void:
+	_in_bed_sleep = true
+	## Face SE or SW so sleepy eyes show (flip handled on the overlay).
+	if _human_pose != CharacterPartCatalog.FACING_SE and _human_pose != CharacterPartCatalog.FACING_SW:
+		_human_pose = CharacterPartCatalog.FACING_SW if _facing == Facing.LEFT else CharacterPartCatalog.FACING_SE
+	_human_stride = "idle"
+	_facing = Facing.LEFT if _human_pose == CharacterPartCatalog.FACING_SW else Facing.RIGHT
+	_apply_render_facing()
+	if _character != null:
+		_character.set_sleepy(true)
+	## Persist until they move / leave the bed.
+	show_emote(EmoteCatalog.EMOTE_SLEEP, -1.0)
+
+
+func _wake_from_bed_sleep() -> void:
+	_bed_idle_timer = 0.0
+	if not _in_bed_sleep:
+		return
+	_in_bed_sleep = false
+	if _character != null:
+		_character.set_sleepy(false)
+	if _emote_bubble != null:
+		_emote_bubble.visible = false
+		_emote_bubble.clear_content()
+
+
+func _get_bed() -> HomeInteriorBed:
+	var map_root := get_parent()
+	if map_root == null:
+		return null
+	if map_root.has_method("get_bed"):
+		return map_root.call("get_bed") as HomeInteriorBed
+	return map_root.get_node_or_null("HomeBed") as HomeInteriorBed
+
+
 func _read_move_direction() -> Vector2:
+	if _external_move.length_squared() > 0.0001:
+		return _external_move
 	var direction := Vector2.ZERO
 	if Input.is_action_pressed("ui_right"):
 		direction.x += 1.0
