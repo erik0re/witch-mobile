@@ -1,9 +1,12 @@
 class_name CharacterColorPalettes
 extends RefCounted
 
-const PALETTE_COLUMNS := 10
+## Columns: gray | warm skin | oranges | then rainbow hues.
+const PALETTE_COLUMNS := 11
 const PALETTE_ROWS := 10
 const COLOR_COUNT := PALETTE_COLUMNS * PALETTE_ROWS
+## Pre-oranges layout (10 cols) — used to remap saved color indices.
+const LEGACY_PALETTE_COLUMNS := 10
 
 static var _master_palette: PackedColorArray = _generate_palette()
 
@@ -25,15 +28,41 @@ static func _gradient_color(column: int, row_t: float) -> Color:
 		var gray := lerpf(0.98, 0.08, row_t)
 		return Color(gray, gray, gray)
 	if column == 1:
-		return Color(
-			lerpf(1.0, 0.26, row_t),
-			lerpf(0.93, 0.18, row_t),
-			lerpf(0.86, 0.14, row_t),
+		## Warm skin: bright peach → rich tan → deep brown (more chroma, less dusty).
+		return Color.from_hsv(
+			lerpf(0.075, 0.045, row_t),
+			lerpf(0.32, 0.78, row_t),
+			lerpf(0.99, 0.30, row_t),
 		)
-	var hue := float(column - 2) / float(PALETTE_COLUMNS - 2)
+	if column == 2:
+		## Oranges: pale apricot → deep burnt orange.
+		return Color.from_hsv(
+			lerpf(0.08, 0.035, row_t),
+			lerpf(0.42, 0.96, row_t),
+			lerpf(0.98, 0.22, row_t),
+		)
+	var hue := float(column - 3) / float(PALETTE_COLUMNS - 3)
 	var saturation := lerpf(0.40, 0.96, row_t)
 	var value := lerpf(0.98, 0.20, row_t)
 	return Color.from_hsv(hue, saturation, value)
+
+
+## Shift rainbow columns right after inserting oranges (col 2).
+static func migrate_legacy_color_index(index: int) -> int:
+	var old_col := posmod(index, LEGACY_PALETTE_COLUMNS)
+	var old_row := int(index / LEGACY_PALETTE_COLUMNS)
+	var new_col := old_col if old_col < 2 else old_col + 1
+	return old_row * PALETTE_COLUMNS + new_col
+
+
+## NPC skin: warm-skin column (1) or oranges column (2) only.
+const NPC_SKIN_COLUMNS: Array[int] = [1, 2]
+
+
+static func random_npc_skin_color_index(rng: RandomNumberGenerator) -> int:
+	var col: int = NPC_SKIN_COLUMNS[rng.randi_range(0, NPC_SKIN_COLUMNS.size() - 1)]
+	var row := rng.randi_range(0, PALETTE_ROWS - 1)
+	return row * PALETTE_COLUMNS + col
 
 
 static func palette_color(index: int) -> Color:

@@ -986,10 +986,10 @@ func _layout_climb_ladder() -> void:
 	## Source frames share a 91x192 canvas; ladder art sits near x≈71.
 	const LADDER_CANVAS_H := 192.0
 	const LADDER_ART_CENTER_X := 71.0
-	var scale := segment_h / LADDER_CANVAS_H
+	var ladder_scale := segment_h / LADDER_CANVAS_H
 	var feet := _witch_ledge_position()
-	_climb_ladder.scale = Vector2(scale, scale)
-	_climb_ladder.position = Vector2(feet.x - LADDER_ART_CENTER_X * scale, feet.y)
+	_climb_ladder.scale = Vector2(ladder_scale, ladder_scale)
+	_climb_ladder.position = Vector2(feet.x - LADDER_ART_CENTER_X * ladder_scale, feet.y)
 	_climb_ladder.visible = true
 
 

@@ -614,7 +614,7 @@ func _endless_active_hill_max_at_column(x: int) -> int:
 	const METERS_PER_COLUMN := 10
 	var start_max := HILL_MAX_CAP - HILL_MAX_START_OFFSET
 	var meters := maxi(0, x) * METERS_PER_COLUMN
-	var step := meters / STEP_METERS
+	var step := int(float(meters) / float(STEP_METERS))
 	var ramp_steps := HILL_MAX_CAP - start_max
 	if step <= ramp_steps:
 		return clampi(start_max + step, start_max, HILL_MAX_CAP)
@@ -1794,7 +1794,7 @@ func _animate_refill_spawns(spawns: Array, generation: int) -> void:
 		if not _is_generation_current(generation):
 			return
 	if not lava_spawns.is_empty():
-		await _animate_lava_refill_spawns(lava_spawns, generation)
+		_animate_lava_refill_spawns(lava_spawns, generation)
 
 
 func _animate_gem_refill_spawns(spawns: Array, generation: int) -> void:
@@ -2767,10 +2767,10 @@ func _position_shuffle_label() -> void:
 	_shuffle_label.set_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _set_shuffle_label_visible(visible: bool) -> void:
+func _set_shuffle_label_visible(is_visible: bool) -> void:
 	if _shuffle_label == null or not is_instance_valid(_shuffle_label):
 		return
-	_shuffle_label.visible = visible
+	_shuffle_label.visible = is_visible
 
 
 func _random_gem_type() -> int:
@@ -2783,7 +2783,6 @@ func _random_gem_type() -> int:
 func _active_gem_type_indices() -> Array[int]:
 	var active: Array[int] = []
 	var want := clampi(gem_type_count, 0, GEM_PATHS.size())
-	const SPIRIT_GEM_TYPE := 3
 	for gem_type in range(GEM_PATHS.size()):
 		if gem_type == SPIRIT_GEM_TYPE and want < MATCH_GEM_TYPES:
 			continue
@@ -2803,7 +2802,7 @@ func get_cell_foot_center(grid_pos: Vector2i) -> Vector2:
 
 ## Walkable floor row for chase actors when a column has no gems.
 ## Empty columns are elevation 0 — always the bottom grid row (not cached hill height).
-func get_chase_walk_row(x: int) -> int:
+func get_chase_walk_row(_x: int) -> int:
 	return maxi(0, grid_height - 1)
 
 
@@ -3532,7 +3531,7 @@ func settle_lava_in_column(x: int) -> void:
 		settle_lava_column(x)
 
 
-func animate_lava_drain(pos: Vector2i, extra_cells: int = 2) -> void:
+func animate_lava_drain(pos: Vector2i, _extra_cells: int = 2) -> void:
 	await animate_lava_fall_out(pos)
 
 
@@ -3638,7 +3637,6 @@ func _apply_potion_texture(gem: Sprite2D, special: int) -> void:
 
 
 func _set_gem_visual_type(gem: Sprite2D, gem_type: int) -> void:
-	var gem_size: float = gem.get_meta("gem_size")
 	var pos: Vector2i = gem.get_meta("grid_pos")
 	## Safety: if this cell is a potion, never fall through to spirit-rune art.
 	if _is_in_bounds(pos) and _is_special_bomb(_get_special(pos)):
@@ -4260,11 +4258,11 @@ func _is_mushroom_cell_visible(pos: Vector2i) -> bool:
 
 
 func _filter_visible_mushroom_cells(cells: Array[Vector2i]) -> Array[Vector2i]:
-	var visible: Array[Vector2i] = []
+	var visible_cells: Array[Vector2i] = []
 	for pos in cells:
 		if _is_mushroom_cell_visible(pos):
-			visible.append(pos)
-	return visible
+			visible_cells.append(pos)
+	return visible_cells
 
 
 func _filter_offscreen_mushroom_cells(cells: Array[Vector2i]) -> Array[Vector2i]:

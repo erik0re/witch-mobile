@@ -80,10 +80,10 @@ func _make_entry_card(entry: Dictionary, palette: MiniGameTheme.Palette) -> Pane
 	return card
 
 
-func _set_overlay_open(open: bool) -> void:
+func _set_overlay_open(should_open: bool) -> void:
 	if _fade_tween != null and _fade_tween.is_valid():
 		_fade_tween.kill()
-	if open:
+	if should_open:
 		_overlay_root.visible = true
 		_dimmer.modulate = Color(1, 1, 1, 0)
 		_fade_tween = create_tween()

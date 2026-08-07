@@ -233,7 +233,8 @@ func _setup_speech_bubble() -> void:
 	_speech_bubble.name = "SpeechBubble"
 	add_child(_speech_bubble)
 	_speech_bubble.set_anchor_y(-SPRITE_HEIGHT_PX - 6.0)
-	_speech_bubble.position.x = 0.0
+	## Sit right of the head so the left-facing tip points at them.
+	_speech_bubble.position.x = 10.0
 	_speech_bubble.visible = false
 
 
@@ -276,14 +277,13 @@ static func make_appearance_from_seed(seed_value: int, hair_style_override: int 
 	appearance.art_style = CharacterAppearance.ART_STYLE_HUMAN
 	## Spread looks across the palette so villagers don't clone each other.
 	appearance.set_index("body_type", 1 if rng.randf() < 0.4 else 0)
-	appearance.set_index("skin_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
+	appearance.set_index("skin_color", CharacterColorPalettes.random_npc_skin_color_index(rng))
 	appearance.set_index("hair_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	appearance.set_index("eye_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	var hair_style := rng.randi_range(0, maxi(0, CharacterPartCatalog.HUMAN_HAIR_STYLE_COUNT - 1))
 	if hair_style_override >= 0:
 		hair_style = clampi(hair_style_override, 0, CharacterPartCatalog.HUMAN_HAIR_STYLE_COUNT - 1)
 	appearance.set_index("bangs", hair_style)
-	appearance.set_index("hair", hair_style)
 	appearance.set_index("top", rng.randi())
 	appearance.set_index("top_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	appearance.set_index("bottoms", rng.randi())

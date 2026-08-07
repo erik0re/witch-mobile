@@ -97,7 +97,7 @@ func _make_appearance_from_seed(seed_value: int) -> CharacterAppearance:
 	var appearance := CharacterAppearance.defaults()
 	appearance.art_style = CharacterAppearance.ART_STYLE_HUMAN
 	appearance.set_index("body_type", 1 if rng.randf() < 0.4 else 0)
-	appearance.set_index("skin_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
+	appearance.set_index("skin_color", CharacterColorPalettes.random_npc_skin_color_index(rng))
 	appearance.set_index("hair_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	appearance.set_index("eye_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	var hair_style := rng.randi_range(0, maxi(0, CharacterPartCatalog.HUMAN_HAIR_STYLE_COUNT - 1))

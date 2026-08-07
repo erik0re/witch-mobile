@@ -1,10 +1,9 @@
-[gd_scene load_steps=12 format=3 uid="uid://forestchase001"]
+[gd_scene load_steps=11 format=3 uid="uid://forestchase001"]
 
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.gd" id="1_level"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/ForestChaseController.gd" id="4_chase"]
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/ChaseActor.gd" id="5_actor"]
-[ext_resource type="SpriteFrames" uid="uid://djie8qevkik15" path="res://assets/characters/walk/witch_walk.tres" id="6_walk"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="7_pause"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="8_layered"]
 [ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="10_header"]
@@ -157,10 +156,9 @@ unique_name_in_owner = true
 z_index = 8
 script = ExtResource("5_actor")
 
-[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/WolfActor"]
+[node name="LayeredCharacterSprite" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/ForestChaseArea/WolfActor"]
 modulate = Color(0.55, 0.18, 0.14, 1)
-sprite_frames = ExtResource("6_walk")
-animation = &"idle_left"
+script = ExtResource("8_layered")
 
 [node name="ResultPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

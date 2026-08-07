@@ -14,7 +14,6 @@ var _running := false
 var _show_distance := false
 var _show_floor := false
 
-@onready var _hud_root: Control = $HudRoot
 @onready var _stats_label: Label = %StatsLabel
 @onready var _restart_button: Button = %RestartButton
 @onready var _skip_button: Button = find_child("SkipButton", true, false) as Button

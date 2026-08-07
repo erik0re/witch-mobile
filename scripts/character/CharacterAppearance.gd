@@ -49,25 +49,41 @@ static func from_dict(data: Dictionary) -> CharacterAppearance:
 	var appearance := CharacterAppearance.new()
 	appearance.art_style = _normalize_art_style(str(data.get("art_style", ART_STYLE_HUMAN)))
 	appearance.body_type = _normalize_body_type(str(data.get("body_type", BODY_TYPE_SHORT)))
-	appearance.bangs_index = _clamp_option_index("bangs", int(data.get("bangs", 0)), appearance)
-	appearance.hair_index = _clamp_option_index("hair", int(data.get("hair", 0)), appearance)
+	## Legacy bangs/hair: 0=Style1, 1=Curly, 2=Buns, 3=Swoop, 4=Long.
+	## After Style1 removal: 0=Curly, 1=Buns, 2=Swoop, 3=Long.
+	## Hair is one style picker now; hair_index mirrors bangs_index.
+	var bangs_raw := int(data.get("bangs", data.get("hair", 0)))
+	if not bool(data.get("hair_styles_v2", false)):
+		bangs_raw = maxi(0, bangs_raw - 1)
+	appearance.bangs_index = _clamp_option_index("bangs", bangs_raw, appearance)
+	appearance.hair_index = appearance.bangs_index
 	appearance.hair_highlights_enabled = bool(data.get("hair_highlights", false))
-	appearance.hair_color_index = _clamp_option_index("hair_color", int(data.get("hair_color", 0)), appearance)
-	appearance.hair_highlight_color_index = _clamp_option_index(
+	var palette_v2 := bool(data.get("color_palette_v2", false))
+	appearance.hair_color_index = _load_color_index(
+		"hair_color", int(data.get("hair_color", 0)), appearance, palette_v2
+	)
+	appearance.hair_highlight_color_index = _load_color_index(
 		"hair_highlight_color",
 		int(data.get("hair_highlight_color", appearance.hair_color_index)),
 		appearance,
+		palette_v2,
 	)
-	appearance.skin_color_index = _clamp_option_index("skin_color", int(data.get("skin_color", 0)), appearance)
-	appearance.eye_color_index = _clamp_option_index("eye_color", int(data.get("eye_color", 0)), appearance)
-	appearance.shoes_color_index = _clamp_option_index("shoes_color", int(data.get("shoes_color", 0)), appearance)
+	appearance.skin_color_index = _load_color_index(
+		"skin_color", int(data.get("skin_color", 0)), appearance, palette_v2
+	)
+	appearance.eye_color_index = _load_color_index(
+		"eye_color", int(data.get("eye_color", 0)), appearance, palette_v2
+	)
+	appearance.shoes_color_index = _load_color_index(
+		"shoes_color", int(data.get("shoes_color", 0)), appearance, palette_v2
+	)
 	appearance.top_index = _clamp_option_index("top", int(data.get("top", 0)), appearance)
-	appearance.top_color_index = _clamp_option_index("top_color", int(data.get("top_color", 0)), appearance)
+	appearance.top_color_index = _load_color_index(
+		"top_color", int(data.get("top_color", 0)), appearance, palette_v2
+	)
 	appearance.bottoms_index = _clamp_option_index("bottoms", int(data.get("bottoms", 0)), appearance)
-	appearance.bottoms_color_index = _clamp_option_index(
-		"bottoms_color",
-		int(data.get("bottoms_color", 0)),
-		appearance,
+	appearance.bottoms_color_index = _load_color_index(
+		"bottoms_color", int(data.get("bottoms_color", 0)), appearance, palette_v2
 	)
 	return appearance
 
@@ -80,14 +96,9 @@ static func option_label(key: String, index: int, appearance: CharacterAppearanc
 	return CharacterPartCatalog.option_label(key, index, appearance)
 
 
-static func _normalize_art_style(value: String) -> String:
-	match value:
-		ART_STYLE_HUMAN, "v3", "body", "human_body":
-			return ART_STYLE_HUMAN
-		ART_STYLE_LEGACY, "classic", "old":
-			return ART_STYLE_LEGACY
-		_:
-			return ART_STYLE_V2
+static func _normalize_art_style(_value: String) -> String:
+	## Only human (v3) bodies ship now — migrate any old v2/legacy saves.
+	return ART_STYLE_HUMAN
 
 
 static func _normalize_body_type(value: String) -> String:
@@ -103,6 +114,18 @@ static func _clamp_option_index(key: String, index: int, appearance: CharacterAp
 	if count <= 0:
 		return 0
 	return posmod(index, count)
+
+
+static func _load_color_index(
+	key: String,
+	raw_index: int,
+	appearance: CharacterAppearance,
+	palette_v2: bool,
+) -> int:
+	var index := raw_index
+	if not palette_v2:
+		index = CharacterColorPalettes.migrate_legacy_color_index(index)
+	return _clamp_option_index(key, index, appearance)
 
 
 func is_human() -> bool:
@@ -129,8 +152,11 @@ func to_dict() -> Dictionary:
 	return {
 		"art_style": art_style,
 		"body_type": body_type,
+		"hair_styles_v2": true,
+		"color_palette_v2": true,
 		"bangs": bangs_index,
-		"hair": hair_index,
+		## Kept for older readers; always mirrors bangs_index.
+		"hair": bangs_index,
 		"hair_highlights": hair_highlights_enabled,
 		"hair_color": hair_color_index,
 		"hair_highlight_color": hair_highlight_color_index,
@@ -151,10 +177,8 @@ func get_index(key: String) -> int:
 			return 0 if is_human() else 1
 		"body_type":
 			return 1 if body_type == BODY_TYPE_TALL else 0
-		"bangs":
+		"bangs", "hair":
 			return bangs_index
-		"hair":
-			return hair_index
 		"hair_highlights":
 			return 1 if hair_highlights_enabled else 0
 		"hair_color":
@@ -181,11 +205,9 @@ func get_index(key: String) -> int:
 
 func set_index(key: String, index: int) -> void:
 	if key == "art_style":
-		art_style = ART_STYLE_HUMAN if posmod(index, 2) == 0 else ART_STYLE_V2
-		if not is_human():
-			body_type = BODY_TYPE_SHORT
-		hair_index = _clamp_option_index("hair", hair_index, self)
+		art_style = ART_STYLE_HUMAN
 		bangs_index = _clamp_option_index("bangs", bangs_index, self)
+		hair_index = bangs_index
 		return
 	if key == "body_type":
 		body_type = BODY_TYPE_TALL if posmod(index, 2) == 1 else BODY_TYPE_SHORT
@@ -199,9 +221,8 @@ func set_index(key: String, index: int) -> void:
 		return
 	var clamped := _clamp_option_index(key, index, self)
 	match key:
-		"bangs":
+		"bangs", "hair":
 			bangs_index = clamped
-		"hair":
 			hair_index = clamped
 		"hair_color":
 			hair_color_index = clamped

@@ -3,10 +3,9 @@ extends Node2D
 
 const FILL_TINT_MATERIAL := preload("res://shaders/fill_tint_material.tres")
 const PIXEL_OUTLINE_MATERIAL := preload("res://shaders/pixel_outline_material.tres")
-const WALK_FRAMES := [1, 2, 3, 2]
-const WALK_CYCLE_HZ := 12.0
 const HUMAN_IDLE_HZ := 2.5
 const HUMAN_WALK_HZ := 10.0
+const HUMAN_WAND_WAVE_HZ := 8.0
 const GROUND_SHADOW_NODE_NAME := "ground_shadow"
 const OUTLINE_ROOT_NAME := "silhouette_outline"
 const GROUND_SHADOW_TEX_SIZE := Vector2(32.0, 12.0)
@@ -48,6 +47,10 @@ var _warm_cache_depth := 0
 var _warm_cache_restore_visible := true
 var _sleepy := false
 var _sleepy_eyes: Sprite2D
+var _wand_wave_playing := false
+var _wand_wave_step := 0
+var _wand_wave_resume_pose := CharacterPartCatalog.FACING_SE
+var _wand_wave_finished: Callable = Callable()
 
 
 func _ready() -> void:
@@ -140,22 +143,13 @@ func _reset_anim_state_for_style() -> void:
 	_walk_timer = 0.0
 	_head_index = 0
 	_head_timer = 0.0
-	if _appearance.is_human():
-		_human_pose = CharacterPartCatalog.normalize_facing(_human_pose, _appearance)
-		_catalog_facing = _human_pose
-		if not _is_walking:
-			_human_stride = "idle"
-		_anim = CharacterPartCatalog.human_body_anim(_human_stride)
-		_frame = 1
-		_head_frame = 1
-	else:
-		_catalog_facing = CharacterPartCatalog.normalize_facing(
-			_catalog_facing if not CharacterPartCatalog.is_diagonal_facing(_catalog_facing)
-			else CharacterPartCatalog.FACING_FRONT,
-			_appearance,
-		)
-		_anim = CharacterPartCatalog.ANIM_IDLE
-		_frame = CharacterPartCatalog.PREVIEW_FRAME if not _is_walking else WALK_FRAMES[0]
+	_human_pose = CharacterPartCatalog.normalize_facing(_human_pose, _appearance)
+	_catalog_facing = _human_pose
+	if not _is_walking:
+		_human_stride = "idle"
+	_anim = CharacterPartCatalog.human_body_anim(_human_stride)
+	_frame = 1
+	_head_frame = 1
 
 
 func set_sprite_height(height_px: float) -> void:
@@ -170,6 +164,8 @@ func set_sprite_height(height_px: float) -> void:
 
 func set_human_state(pose: String, stride: String) -> void:
 	if not _appearance.is_human():
+		return
+	if _wand_wave_playing and stride != CharacterPartCatalog.ANIM_WAND_WAVE:
 		return
 	var next_pose := CharacterPartCatalog.normalize_facing(pose, _appearance)
 	var next_stride := stride if not stride.is_empty() else "idle"
@@ -247,6 +243,8 @@ func _refresh_sleepy_overlay() -> void:
 
 
 func set_walking(walking: bool) -> void:
+	if _wand_wave_playing:
+		return
 	if _is_walking == walking:
 		return
 	_is_walking = walking
@@ -254,30 +252,60 @@ func set_walking(walking: bool) -> void:
 	_walk_timer = 0.0
 	_head_index = 0
 	_head_timer = 0.0
-	if _appearance.is_human():
-		if not walking:
-			_human_stride = "idle"
-		_anim = CharacterPartCatalog.human_body_anim(_human_stride)
-		_frame = 1
-		_head_frame = 1
-		_last_transform_key = ""
-		# When starting to walk, pose/stride is applied just before via set_human_state.
-		if walking and _human_stride == "idle":
-			_update_ground_shadow()
-			return
-		_apply_layers()
+	if not walking:
+		_human_stride = "idle"
+	_anim = CharacterPartCatalog.human_body_anim(_human_stride)
+	_frame = 1
+	_head_frame = 1
+	_last_transform_key = ""
+	# When starting to walk, pose/stride is applied just before via set_human_state.
+	if walking and _human_stride == "idle":
 		_update_ground_shadow()
 		return
-	if walking:
-		if _frame == CharacterPartCatalog.PREVIEW_FRAME:
-			_frame = WALK_FRAMES[0]
-			_apply_frame_textures()
-		_update_ground_shadow()
-		return
-	if _frame != CharacterPartCatalog.PREVIEW_FRAME:
-		_frame = CharacterPartCatalog.PREVIEW_FRAME
-		_apply_frame_textures()
+	_apply_layers()
 	_update_ground_shadow()
+
+
+func is_playing_wand_wave() -> bool:
+	return _wand_wave_playing
+
+
+## One-shot wand wave (1-2-3-4-3-2-1). Short body only; no-ops for tall.
+func play_wand_wave(on_finished: Callable = Callable()) -> bool:
+	if not _appearance.is_human() or _appearance.is_tall_body():
+		return false
+	if _wand_wave_playing:
+		return false
+	_wand_wave_finished = on_finished
+	_wand_wave_resume_pose = _human_pose
+	_wand_wave_playing = true
+	_wand_wave_step = 0
+	_is_walking = false
+	_walk_timer = 0.0
+	_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
+	_catalog_facing = _human_pose
+	_anim = CharacterPartCatalog.ANIM_WAND_WAVE
+	_frame = CharacterPartCatalog.HUMAN_WAND_WAVE_PLAYBACK[0]
+	_head_frame = 1
+	_last_transform_key = ""
+	_apply_layers()
+	return true
+
+
+func _finish_wand_wave() -> void:
+	_wand_wave_playing = false
+	_wand_wave_step = 0
+	_human_pose = _wand_wave_resume_pose
+	_human_stride = "idle"
+	_anim = CharacterPartCatalog.ANIM_IDLE
+	_frame = 1
+	_head_frame = 1
+	_last_transform_key = ""
+	_apply_layers()
+	var cb := _wand_wave_finished
+	_wand_wave_finished = Callable()
+	if cb.is_valid():
+		cb.call()
 
 
 func set_walk_speed_scale(speed_scale: float) -> void:
@@ -292,52 +320,31 @@ func get_walk_frame() -> int:
 	return _frame
 
 
-func set_render_facing(catalog_facing: String, flip_h: bool = false) -> void:
+func set_render_facing(catalog_facing: String, _flip_h: bool = false) -> void:
 	var next_facing := CharacterPartCatalog.normalize_facing(catalog_facing, _appearance)
-	## Never remap front → left. Callers that need a mirrored front can pass
-	## a real side facing or use texture flip explicitly.
-	var use_flip := flip_h and not CharacterPartCatalog.is_side_facing(next_facing)
-	if _appearance.is_human():
-		var mapped := CharacterPartCatalog.human_pose_stride_from_facing_anim(
-			next_facing,
-			CharacterPartCatalog.ANIM_WALK if _is_walking else CharacterPartCatalog.ANIM_IDLE,
-		)
-		set_human_state(str(mapped.pose), str(mapped.stride))
-		return
-	if _catalog_facing == next_facing and _flip_h == use_flip:
-		return
-	_catalog_facing = next_facing
-	_flip_h = use_flip
-	_last_transform_key = ""
-	_apply_layers()
+	## _flip_h is ignored for human packs (SW/SE sheets are authored).
+	var mapped := CharacterPartCatalog.human_pose_stride_from_facing_anim(
+		next_facing,
+		CharacterPartCatalog.ANIM_WALK if _is_walking else CharacterPartCatalog.ANIM_IDLE,
+	)
+	set_human_state(str(mapped.pose), str(mapped.stride))
 
 
 func _human_should_flip() -> bool:
-	if not _appearance.is_human():
-		return false
 	return CharacterPartCatalog.human_needs_flip(_human_pose, _human_stride)
 
 
 func _process(delta: float) -> void:
-	if _appearance.is_human():
-		_process_human_anim(delta)
-	elif _is_walking:
-		var frame_duration := 1.0 / (WALK_CYCLE_HZ * _walk_speed_scale)
-		_walk_timer += delta
-		if _walk_timer >= frame_duration:
-			_walk_timer = fmod(_walk_timer, frame_duration)
-			_walk_index = (_walk_index + 1) % WALK_FRAMES.size()
-			var next_frame: int = WALK_FRAMES[_walk_index]
-			if next_frame != _frame:
-				_frame = next_frame
-				_apply_frame_textures()
+	_process_human_anim(delta)
 	if _should_draw_ground_shadow():
 		_update_ground_shadow()
 
 
 func _process_human_anim(delta: float) -> void:
+	if _wand_wave_playing:
+		_process_wand_wave(delta)
+		return
 	var body_anim := CharacterPartCatalog.human_body_anim(_human_stride)
-	var head_anim := CharacterPartCatalog.human_head_anim(_human_stride)
 	var composite := CharacterPartCatalog.human_is_composite_stride(_human_stride)
 	if body_anim != _anim:
 		_anim = body_anim
@@ -351,7 +358,7 @@ func _process_human_anim(delta: float) -> void:
 		_apply_layers()
 		return
 	var body_hz := HUMAN_WALK_HZ if body_anim == CharacterPartCatalog.ANIM_WALK else HUMAN_IDLE_HZ
-	var body_count := CharacterPartCatalog.human_frame_count(body_anim)
+	var body_count := CharacterPartCatalog.human_frame_count(body_anim, _human_stride)
 	var body_duration := 1.0 / (body_hz * _walk_speed_scale)
 	var dirty := false
 	_walk_timer += delta
@@ -362,20 +369,30 @@ func _process_human_anim(delta: float) -> void:
 		if next_body != _frame:
 			_frame = next_body
 			dirty = true
-		if not composite:
+		if composite:
+			## Pin walk heads to idle frame 1 — bob comes from anchors, not eye swaps.
+			_head_frame = 1
+		else:
 			_head_frame = _frame
-	if composite:
-		var head_count := CharacterPartCatalog.human_frame_count(head_anim)
-		var head_duration := 1.0 / (HUMAN_IDLE_HZ * _walk_speed_scale)
-		_head_timer += delta
-		if _head_timer >= head_duration:
-			_head_timer = fmod(_head_timer, head_duration)
-			_head_index = (_head_index + 1) % head_count
-			var next_head := _head_index + 1
-			if next_head != _head_frame:
-				_head_frame = next_head
-				dirty = true
 	if dirty:
+		_apply_frame_textures()
+
+
+func _process_wand_wave(delta: float) -> void:
+	var playback: Array[int] = CharacterPartCatalog.HUMAN_WAND_WAVE_PLAYBACK
+	var step_duration := 1.0 / (HUMAN_WAND_WAVE_HZ * _walk_speed_scale)
+	_walk_timer += delta
+	if _walk_timer < step_duration:
+		return
+	_walk_timer = fmod(_walk_timer, step_duration)
+	_wand_wave_step += 1
+	if _wand_wave_step >= playback.size():
+		_finish_wand_wave()
+		return
+	var next_frame: int = playback[_wand_wave_step]
+	if next_frame != _frame:
+		_frame = next_frame
+		_head_frame = 1
 		_apply_frame_textures()
 
 
@@ -454,16 +471,10 @@ func _update_ground_shadow() -> void:
 func _apply_layers() -> void:
 	if _layers.is_empty():
 		_build_layers()
-	var layer_data_list: Array
-	if _appearance.is_human():
-		_anim = CharacterPartCatalog.human_body_anim(_human_stride)
-		layer_data_list = CharacterPartCatalog.resolve_human_state_layers(
-			_appearance, _human_pose, _human_stride, _frame, _head_frame
-		)
-	else:
-		layer_data_list = CharacterPartCatalog.resolve_layers(
-			_appearance, _catalog_facing, _frame, _anim
-		)
+	_anim = CharacterPartCatalog.human_body_anim(_human_stride)
+	var layer_data_list: Array = CharacterPartCatalog.resolve_human_state_layers(
+		_appearance, _human_pose, _human_stride, _frame, _head_frame
+	)
 	var active_ids: Dictionary = {}
 	for layer_data in layer_data_list:
 		active_ids[layer_data.id] = true
@@ -480,36 +491,7 @@ func _apply_layers() -> void:
 
 
 func _apply_frame_textures() -> void:
-	if _appearance.is_human():
-		_apply_layers()
-		return
-	if _layers.is_empty():
-		_build_layers()
-	var specs: Array = CharacterPartCatalog.layer_specs_for_facing(_catalog_facing, _appearance, _anim)
-	var active_ids: Dictionary = {}
-	for spec in specs:
-		active_ids[str(spec.id)] = true
-		if not CharacterPartCatalog.is_frame_dependent_kind(spec.kind):
-			continue
-		var layer_id: String = spec.id
-		var layer: Sprite2D = _layers.get(layer_id)
-		if layer == null:
-			continue
-		var path := CharacterPartCatalog.resolve_layer_path(
-			_appearance, _catalog_facing, _frame, spec, _anim
-		)
-		var texture := CharacterPartCatalog.load_texture(path, _appearance)
-		layer.texture = texture
-		layer.visible = texture != null
-	# Hide leftover layers from a previous facing (e.g. side-only pieces).
-	for layer_id: String in _layers:
-		if not active_ids.has(layer_id):
-			(_layers[layer_id] as Sprite2D).visible = false
-			var leftover_outline: Sprite2D = _outline_layers.get(layer_id) as Sprite2D
-			if leftover_outline != null:
-				leftover_outline.visible = false
-	_update_layer_offsets()
-	_update_transform()
+	_apply_layers()
 
 
 func _apply_all_layer_data(layer_data_list: Array) -> void:
@@ -534,8 +516,11 @@ func _apply_all_layer_data(layer_data_list: Array) -> void:
 			_apply_layer_tint(layer, layer_id, tint, layer_data.get("tint_mode", _tint_modes.get(layer_id, "shader")))
 		var hair_mirror := bool(layer_data.get("hair_mirror", false))
 		var parent_flip := _flip_h or _human_should_flip()
+		var wand_mirror := bool(layer_data.get("wand_mirror", false))
 		if CharacterPartCatalog.human_is_hair_layer(layer_id):
 			layer.flip_h = hair_mirror != parent_flip
+		elif CharacterPartCatalog.human_is_wand_layer(layer_id):
+			layer.flip_h = wand_mirror != parent_flip
 		elif (
 			_appearance.is_human()
 			and CharacterPartCatalog.human_is_composite_stride(_human_stride)
@@ -642,41 +627,26 @@ func _is_fill_tint_shader(shader: Shader) -> bool:
 
 func _update_transform() -> void:
 	var anchor_frame := _frame
-	if not _appearance.is_human() and CharacterPartCatalog.is_side_facing(_catalog_facing) and not _appearance.is_v2():
-		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
 	var flip := _flip_h or _human_should_flip()
-	var frame_key := _frame if CharacterPartCatalog.is_side_facing(_catalog_facing) or _appearance.is_human() else 0
-	var facing_key := _human_pose if _appearance.is_human() else _catalog_facing
-	var stride_key := _human_stride if _appearance.is_human() else _anim
-	var body_key := _appearance.body_type if _appearance.is_human() else ""
 	var transform_key := "%s|%s|%d|%d|%s|%.1f|%s|%s" % [
-		facing_key, stride_key, anchor_frame, frame_key, str(flip), _sprite_height_px, _appearance.art_style, body_key,
+		_human_pose, _human_stride, anchor_frame, _frame, str(flip), _sprite_height_px, _appearance.art_style, _appearance.body_type,
 	]
 	if transform_key == _last_transform_key:
 		return
 	_last_transform_key = transform_key
 
-	var reference: Texture2D
-	if _appearance.is_human():
-		reference = CharacterPartCatalog.reference_texture_human(
-			_human_pose, _human_stride, anchor_frame, _appearance
-		)
-	else:
-		reference = CharacterPartCatalog.reference_texture(
-			_catalog_facing, anchor_frame, _appearance, _anim
-		)
+	var reference := CharacterPartCatalog.reference_texture_human(
+		_human_pose, _human_stride, anchor_frame, _appearance
+	)
 	if reference == null:
 		return
 	var tex_height := float(reference.get_height())
 	if tex_height <= 0.0:
 		return
-	var scale_basis := tex_height
-	var bottom_pad := 0.0
-	if _appearance.is_human():
-		# Canvas is 32x64 with large empty margins; plant from opaque feet, scale from
-		# short-body content size so Tall (+4px) actually appears taller in world.
-		scale_basis = CharacterPartCatalog.HUMAN_CONTENT_HEIGHT_PX
-		bottom_pad = CharacterPartCatalog.texture_bottom_pad(reference)
+	# Canvas is 32x64 with large empty margins; plant from opaque feet, scale from
+	# short-body content size so Tall (+4px) actually appears taller in world.
+	var scale_basis := CharacterPartCatalog.HUMAN_CONTENT_HEIGHT_PX
+	var bottom_pad := CharacterPartCatalog.texture_bottom_pad(reference)
 	var scale_factor := _sprite_height_px / scale_basis
 	scale = Vector2(scale_factor, scale_factor)
 	if flip:
@@ -699,40 +669,33 @@ func _apply_layer_offsets(tex_height: float, bottom_pad: float = 0.0) -> void:
 			_appearance, _catalog_facing, _frame, layer_id, _anim, _human_stride
 		)
 		layer.offset = foot_offset + clothing_nudge
-		if _appearance.is_human():
-			if CharacterPartCatalog.human_is_hair_layer(layer_id):
-				var hair_mirror := CharacterPartCatalog.human_hair_wants_mirror(_human_pose, _human_stride)
-				layer.flip_h = hair_mirror != parent_flip
-			elif (
-				CharacterPartCatalog.human_is_composite_stride(_human_stride)
-				and parent_flip
-				and CharacterPartCatalog.human_is_head_layer(layer_id)
-			):
-				layer.flip_h = true
-			else:
-				layer.flip_h = false
+		if CharacterPartCatalog.human_is_hair_layer(layer_id):
+			var hair_mirror := CharacterPartCatalog.human_hair_wants_mirror(_human_pose, _human_stride)
+			layer.flip_h = hair_mirror != parent_flip
+		elif CharacterPartCatalog.human_is_wand_layer(layer_id):
+			var wand_mirror := CharacterPartCatalog.human_hair_wants_mirror(_human_pose, _human_stride)
+			layer.flip_h = wand_mirror != parent_flip
+		elif (
+			CharacterPartCatalog.human_is_composite_stride(_human_stride)
+			and parent_flip
+			and CharacterPartCatalog.human_is_head_layer(layer_id)
+		):
+			layer.flip_h = true
+		else:
+			layer.flip_h = false
 		_sync_outline_layer(layer_id, layer)
 
 
 func _update_layer_offsets() -> void:
-	var anchor_frame := _frame
-	if not _appearance.is_human() and CharacterPartCatalog.is_side_facing(_catalog_facing) and not _appearance.is_v2():
-		anchor_frame = CharacterPartCatalog.PREVIEW_FRAME
-	var reference: Texture2D
-	if _appearance.is_human():
-		reference = CharacterPartCatalog.reference_texture_human(
-			_human_pose, _human_stride, anchor_frame, _appearance
-		)
-	else:
-		reference = CharacterPartCatalog.reference_texture(
-			_catalog_facing, anchor_frame, _appearance, _anim
-		)
+	var reference := CharacterPartCatalog.reference_texture_human(
+		_human_pose, _human_stride, _frame, _appearance
+	)
 	if reference == null:
 		return
 	var tex_height := float(reference.get_height())
 	if tex_height <= 0.0:
 		return
-	var bottom_pad := CharacterPartCatalog.texture_bottom_pad(reference) if _appearance.is_human() else 0.0
+	var bottom_pad := CharacterPartCatalog.texture_bottom_pad(reference)
 	_apply_layer_offsets(tex_height, bottom_pad)
 
 
@@ -839,61 +802,47 @@ func _warm_render_cache() -> void:
 		_warm_cache_restore_visible = visible
 		visible = false
 	_warm_cache_depth += 1
-	if _appearance.is_human():
-		_is_walking = false
-		for pose: String in [
-			CharacterPartCatalog.FACING_HUMAN_FRONT,
-			CharacterPartCatalog.FACING_HUMAN_BACK,
-			CharacterPartCatalog.FACING_SE,
-			CharacterPartCatalog.FACING_SW,
-		]:
-			_human_pose = pose
-			_human_stride = "idle"
-			_catalog_facing = pose
-			_flip_h = false
-			_frame = 1
+	_is_walking = false
+	for pose: String in [
+		CharacterPartCatalog.FACING_HUMAN_FRONT,
+		CharacterPartCatalog.FACING_HUMAN_BACK,
+		CharacterPartCatalog.FACING_SE,
+		CharacterPartCatalog.FACING_SW,
+	]:
+		_human_pose = pose
+		_human_stride = "idle"
+		_catalog_facing = pose
+		_flip_h = false
+		_frame = 1
+		_head_frame = 1
+		_last_transform_key = ""
+		_apply_layers()
+		for frame: int in range(1, CharacterPartCatalog.HUMAN_IDLE_FRAME_COUNT + 1):
+			_frame = frame
+			_head_frame = frame
+			_apply_frame_textures()
+	_is_walking = true
+	for entry: Dictionary in [
+		{"pose": CharacterPartCatalog.FACING_HUMAN_FRONT, "stride": "front"},
+		{"pose": CharacterPartCatalog.FACING_HUMAN_BACK, "stride": "back"},
+		{"pose": CharacterPartCatalog.FACING_SE, "stride": "side_r"},
+		{"pose": CharacterPartCatalog.FACING_SW, "stride": "side_l"},
+	]:
+		_human_pose = str(entry.pose)
+		_human_stride = str(entry.stride)
+		_catalog_facing = _human_pose
+		_flip_h = false
+		_frame = 1
+		_head_frame = 1
+		_last_transform_key = ""
+		_apply_layers()
+		var walk_frames := CharacterPartCatalog.human_frame_count(
+			CharacterPartCatalog.ANIM_WALK, _human_stride
+		)
+		for frame: int in range(1, walk_frames + 1):
+			_frame = frame
 			_head_frame = 1
-			_last_transform_key = ""
-			_apply_layers()
-			for frame: int in range(1, CharacterPartCatalog.HUMAN_IDLE_FRAME_COUNT + 1):
-				_frame = frame
-				_head_frame = frame
-				_apply_frame_textures()
-		_is_walking = true
-		for entry: Dictionary in [
-			{"pose": CharacterPartCatalog.FACING_HUMAN_FRONT, "stride": "front"},
-			{"pose": CharacterPartCatalog.FACING_HUMAN_BACK, "stride": "back"},
-			{"pose": CharacterPartCatalog.FACING_SE, "stride": "side_r"},
-			{"pose": CharacterPartCatalog.FACING_SW, "stride": "side_l"},
-		]:
-			_human_pose = str(entry.pose)
-			_human_stride = str(entry.stride)
-			_catalog_facing = _human_pose
-			_flip_h = false
-			_frame = 1
-			_head_frame = 1
-			_last_transform_key = ""
-			_apply_layers()
-			for frame: int in range(1, CharacterPartCatalog.HUMAN_WALK_FRAME_COUNT + 1):
-				_frame = frame
-				_head_frame = 1
-				_apply_frame_textures()
-	else:
-		var facings: Array[String] = [
-			CharacterPartCatalog.FACING_FRONT,
-			CharacterPartCatalog.FACING_BACK,
-			CharacterPartCatalog.FACING_LEFT,
-			CharacterPartCatalog.FACING_RIGHT,
-		]
-		for facing: String in facings:
-			_catalog_facing = facing
-			_flip_h = false
-			_frame = CharacterPartCatalog.PREVIEW_FRAME
-			_last_transform_key = ""
-			_apply_layers()
-			for frame: int in [1, 2, 3]:
-				_frame = frame
-				_apply_frame_textures()
+			_apply_frame_textures()
 	_catalog_facing = saved_facing
 	_human_pose = saved_pose
 	_human_stride = saved_stride

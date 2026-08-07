@@ -60,8 +60,8 @@ func play_invalid_swap(gem_a: Sprite2D, gem_b: Sprite2D) -> void:
 		for entry in entries:
 			var gem: Sprite2D = entry.gem
 			var base_pos: Vector2 = entry.base_pos
-			var sign := 1.0 if cycle % 2 == 0 else -1.0
-			var wiggle_pos := base_pos + Vector2(INVALID_WIGGLE_OFFSET * sign, 0.0)
+			var dir := 1.0 if cycle % 2 == 0 else -1.0
+			var wiggle_pos := base_pos + Vector2(INVALID_WIGGLE_OFFSET * dir, 0.0)
 			_wiggle_tween.tween_property(gem, "position", wiggle_pos, INVALID_WIGGLE_STEP)
 		for entry in entries:
 			var gem: Sprite2D = entry.gem

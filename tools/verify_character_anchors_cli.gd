@@ -8,7 +8,9 @@ const CATALOG := preload("res://scripts/character/CharacterPartCatalog.gd")
 
 const STATES: Array[Dictionary] = [
 	{"pose": "front", "stride": "idle", "anim": "idle", "frames": 2},
-	{"pose": "front", "stride": "front", "anim": "walk", "frames": 7},
+	{"pose": "front", "stride": "front", "anim": "walk", "frames": 6},
+	{"pose": "back", "stride": "idle", "anim": "idle", "frames": 2},
+	{"pose": "back", "stride": "back", "anim": "walk", "frames": 6},
 	{"pose": "se", "stride": "idle", "anim": "idle", "frames": 2},
 	{"pose": "sw", "stride": "idle", "anim": "idle", "frames": 2},
 	{"pose": "se", "stride": "side_r", "anim": "walk", "frames": 7},
@@ -42,7 +44,8 @@ func _run() -> void:
 				var frames: int = int(state.frames)
 				for frame in range(1, frames + 1):
 					## Eyes (style-independent; check once per body when bangs=0).
-					if bangs_index == 0:
+					## Back views have no face sheets.
+					if bangs_index == 0 and pose != "back":
 						var face: Vector2 = CATALOG.human_face_anchor(
 							appearance, pose, stride, frame
 						)
@@ -82,19 +85,17 @@ func _run() -> void:
 					var hair_got: Vector2 = CATALOG.side_clothing_layer_offset(
 						appearance, pose, frame, "hair_top_medium", anim, stride
 					)
-					## Also confirm legacy seed still matches for this bake.
-					CATALOG.use_face_anchors = false
-					var legacy: Vector2 = CATALOG.side_clothing_layer_offset(
-						appearance, pose, frame, "hair_top_medium", anim, stride
-					)
-					CATALOG.use_face_anchors = true
 					checked += 1
-					var ok := hair_got.is_equal_approx(hair_expected) and hair_got.is_equal_approx(legacy)
+					## Zero-seed bake → runtime offset should be ~0 (scalp == hair center).
+					var ok := (
+						hair_got.is_equal_approx(hair_expected)
+						and hair_got.is_equal_approx(Vector2.ZERO)
+					)
 					if not ok:
 						failures += 1
 						print(
-							"FAIL hair %s %s/%s frame %d style %d: legacy=%s anchored=%s"
-							% [body, pose, stride, frame, style, legacy, hair_got]
+							"FAIL hair %s %s/%s frame %d style %d: expected=%s got=%s"
+							% [body, pose, stride, frame, style, hair_expected, hair_got]
 						)
 					elif frame == 1 and stride == "idle":
 						print(

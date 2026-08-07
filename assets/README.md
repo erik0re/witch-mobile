@@ -7,7 +7,7 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 
 | Folder | Contents |
 |---|---|
-| `characters/` | Witch poses (`witch_idle.png`, `witch_scared.png`) |
+| `characters/` | Layered human body (`customization_v3/`, `customization_v3_tall/`) + face anchors |
 | `tiles/` | Top-down world tiles (grass, dirt, paths, trees) |
 | `match3/` | Gem sprites (`earth_sign.png`, etc.), potions in `match3/potions/` |
 | `adventure/` | Pit backgrounds, lava overlays, hazard props |
@@ -26,7 +26,7 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 
 - **World tiles:** 48×48 or 64×64 px, seamless where tiles repeat
 - **Match-3 gems:** 128×128 px square, transparent background (`gem_red`, `gem_blue`, `gem_green`, `gem_yellow`, `gem_purple`)
-- **Witch character:** 256×320 px (`witch_idle`, `witch_scared`)
+- **Human character layers:** 32×64 px PNGs under `characters/customization_v3/`
 - **UI buttons:** 2× display size (e.g. 240 px wide for a 120 pt button)
 - **Full backgrounds:** export at 780×1688 px or larger for Retina (390×844 logical ×2)
 

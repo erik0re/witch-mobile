@@ -2,8 +2,8 @@ class_name NpcSpeechBubble
 extends Node2D
 ## Speech-bubble prompt above an NPC (or player emote). Uses the interior bubble art.
 
-const BOB_PX := 1.2
-const BOB_HZ := 2.2
+const BOB_PX := 0.7
+const BOB_HZ := 1.5
 const DEFAULT_ANCHOR_Y := -34.0
 
 var _bubble: Sprite2D

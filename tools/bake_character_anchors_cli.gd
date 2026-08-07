@@ -1,13 +1,9 @@
 extends SceneTree
 ## Bake face + scalp anchors for the layered human character.
 ##
-## Face/scalp points in human_anchors.tres are the source of truth. Runtime
-## places eyes as (face - eye center) and hair as (scalp - hair center) with
-## no catalog nudge for states that have anchors.
-##
-## Seed values come from today's shipping placement (legacy offset path with
-## anchors disabled). Edit points in human_anchors.tres by hand to tune;
-## re-running this bake overwrites hand edits.
+## Idle / front walk: Y body-bob within the stride (no X slide from legs).
+## Side walks: place idle head art using torso-center X (stable — legs don't
+## pull it sideways) and skin-top Y (intentional vertical bob).
 ##
 ## Godot_v4.x.exe --headless --path . -s res://tools/bake_character_anchors_cli.gd
 
@@ -15,30 +11,134 @@ const CATALOG := preload("res://scripts/character/CharacterPartCatalog.gd")
 const STORE_SCRIPT := preload("res://scripts/character/CharacterAnchorStore.gd")
 
 const STATES: Array[Dictionary] = [
-	{"pose": "front", "stride": "idle", "anim": "idle", "frames": 2},
-	{"pose": "front", "stride": "front", "anim": "walk", "frames": 7},
-	{"pose": "se", "stride": "idle", "anim": "idle", "frames": 2},
-	{"pose": "sw", "stride": "idle", "anim": "idle", "frames": 2},
-	{"pose": "se", "stride": "side_r", "anim": "walk", "frames": 7},
-	{"pose": "sw", "stride": "side_l", "anim": "walk", "frames": 7},
+	{"pose": "front", "stride": "idle", "frames": 2},
+	{"pose": "front", "stride": "front", "frames": 6},
+	{"pose": "back", "stride": "idle", "frames": 2},
+	{"pose": "back", "stride": "back", "frames": 6},
+	{"pose": "se", "stride": "idle", "frames": 2},
+	{"pose": "sw", "stride": "idle", "frames": 2},
+	{"pose": "se", "stride": "side_r", "frames": 7},
+	{"pose": "sw", "stride": "side_l", "frames": 7},
 ]
 
 const BODY_TYPES: Array[String] = ["short", "tall"]
-## 0-based bangs_index values to bake scalp for (style folders 1–4).
 const HAIR_STYLE_INDICES: Array[int] = [0, 1, 2, 3]
+## Top fraction of opaque body used as the stable torso landmark for side X.
+const TORSO_HEIGHT_FRACTION := 0.5
 
 
 func _init() -> void:
 	call_deferred("_run")
 
 
+func _content_center(texture: Texture2D) -> Vector2:
+	var bounds: Vector4i = CATALOG.texture_content_bounds(texture)
+	if bounds.z < bounds.x:
+		return Vector2.INF
+	return Vector2(
+		float(bounds.x + bounds.z + 1) * 0.5,
+		float(bounds.y + bounds.w + 1) * 0.5,
+	)
+
+
+## Bottom-center of opaque eye pixels — sits ~1px lower than midpoint.
+func _eye_face_point(texture: Texture2D) -> Vector2:
+	var bounds: Vector4i = CATALOG.texture_content_bounds(texture)
+	if bounds.z < bounds.x:
+		return Vector2.INF
+	return Vector2(
+		float(bounds.x + bounds.z + 1) * 0.5,
+		float(bounds.w) + 0.5,
+	)
+
+
+func _skin_top(appearance: CharacterAppearance, pose: String, stride: String, frame: int) -> float:
+	var tex: Texture2D = CATALOG.reference_texture_human(pose, stride, frame, appearance)
+	if tex == null:
+		return 0.0
+	var bounds: Vector4i = CATALOG.texture_content_bounds(tex)
+	if bounds.z < bounds.x:
+		return 0.0
+	return float(bounds.y)
+
+
+## Center X of the upper body only — ignores swinging legs on side walks.
+func _torso_center_x(
+	appearance: CharacterAppearance,
+	pose: String,
+	stride: String,
+	frame: int,
+) -> float:
+	var tex: Texture2D = CATALOG.reference_texture_human(pose, stride, frame, appearance)
+	if tex == null:
+		return 0.0
+	var img := tex.get_image()
+	if img == null:
+		return 0.0
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img = img.duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	var min_y := h
+	var max_y := -1
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y).a > 0.01:
+				min_y = mini(min_y, y)
+				max_y = maxi(max_y, y)
+				break
+	if max_y < min_y:
+		return 0.0
+	var cut := min_y + int(ceil(float(max_y - min_y + 1) * TORSO_HEIGHT_FRACTION))
+	var min_x := w
+	var max_x := -1
+	for y in range(min_y, cut):
+		for x in w:
+			if img.get_pixel(x, y).a > 0.01:
+				min_x = mini(min_x, x)
+				max_x = maxi(max_x, x)
+	if max_x < min_x:
+		return 0.0
+	return float(min_x + max_x + 1) * 0.5
+
+
+func _is_side_walk(stride: String) -> bool:
+	return (
+		stride == "side_l"
+		or stride == "side_r"
+		or stride == "up_l"
+		or stride == "up_r"
+	)
+
+
+## Foot-aligned world Y for a texture-space anchor (matches LayeredCharacterSprite).
+func _anchor_world_y(
+	appearance: CharacterAppearance,
+	pose: String,
+	stride: String,
+	frame: int,
+	anchor_y: float,
+) -> float:
+	var tex: Texture2D = CATALOG.reference_texture_human(pose, stride, frame, appearance)
+	if tex == null:
+		return anchor_y
+	var h := float(tex.get_height())
+	var pad := CATALOG.texture_bottom_pad(tex)
+	return anchor_y - h + pad
+
+
 func _run() -> void:
+	## Preserve hand anchors if present (baked separately).
+	var existing = STORE_SCRIPT.load_store()
 	var store = STORE_SCRIPT.new()
+	if existing != null:
+		store.hand = existing.hand.duplicate()
 	var face_baked := 0
 	var scalp_baked := 0
 	var skipped := 0
-	## Seed from legacy placement; do not leave catalog anchors enabled while seeding.
 	CATALOG.use_face_anchors = false
+	CATALOG.clear_texture_cache()
 	for body: String in BODY_TYPES:
 		var appearance := CharacterAppearance.from_dict({
 			"art_style": "human",
@@ -49,38 +149,64 @@ func _run() -> void:
 		for state in STATES:
 			var pose: String = state.pose
 			var stride: String = state.stride
-			var anim: String = state.anim
 			var frames: int = int(state.frames)
 			var head_side: String = CATALOG.human_head_sheet_side(pose, stride)
 			var head_anim: String = CATALOG.human_head_anim(stride)
+			var head_frame_count: int = CATALOG.human_frame_count(head_anim, stride)
+			var baseline_skin_top := _skin_top(appearance, pose, stride, 1)
+			var baseline_eye_y := 0.0
+			var baseline_eye_ready := false
+			var side_walk := _is_side_walk(stride)
+			var idle_torso_cx := _torso_center_x(appearance, pose, "idle", 1)
+			var idle_skin_top := _skin_top(appearance, pose, "idle", 1)
 			for frame in range(1, frames + 1):
+				## Walks pin head art to idle frame 1. Idle uses its own frame.
+				var head_frame: int = 1
+				if stride == "idle":
+					head_frame = clampi(frame, 1, head_frame_count)
+				## Side views: 1px lift so idle + walk share the same head height.
+				## (Previously only SW walk had this; SE idle/walk and SW idle sat 1px low
+				## and eyes read as thick / double-layered against hair.)
+				var height_dy := -1.0 if (pose == "se" or pose == "sw") else 0.0
+				var reg := Vector2.ZERO
+				if side_walk:
+					## X from stable torso; Y from skin bob — matches idle without leg sway.
+					reg = Vector2(
+						_torso_center_x(appearance, pose, stride, frame) - idle_torso_cx,
+						_skin_top(appearance, pose, stride, frame) - idle_skin_top,
+					)
+				else:
+					var body_bob := _skin_top(appearance, pose, stride, frame) - baseline_skin_top
+					reg = Vector2(0.0, body_bob)
+				## Face needs eyes; back views have none — still bake scalp from body bob.
 				var eyes_path := "%s%s/%s/frame_%d/eyes_rest.png" % [
-					root, head_side, head_anim, frame,
+					root, head_side, head_anim, head_frame,
 				]
-				if not ResourceLoader.exists(eyes_path):
-					print("  skip face %s %s/%s frame %d (missing art)" % [body, pose, stride, frame])
-					skipped += 1
-					continue
-				var eyes := load(eyes_path) as Texture2D
-				var eye_bounds: Vector4i = CATALOG.texture_content_bounds(eyes)
-				if eye_bounds.z < eye_bounds.x:
-					print("  skip face %s %s/%s frame %d (empty art)" % [body, pose, stride, frame])
-					skipped += 1
-					continue
-				var eye_center := Vector2(
-					float(eye_bounds.x + eye_bounds.z + 1) * 0.5,
-					float(eye_bounds.y + eye_bounds.w + 1) * 0.5,
-				)
-				var eye_seed: Vector2 = CATALOG.side_clothing_layer_offset(
-					appearance, pose, frame, "eyes_rest", anim, stride
-				)
-				var face := eye_center + eye_seed
-				store.set_face_anchor(body, pose, stride, frame, face)
-				face_baked += 1
-				print(
-					"  face %s %s/%s frame %d: eye=%s seed=%s -> %s"
-					% [body, pose, stride, frame, eye_center, eye_seed, face]
-				)
+				if ResourceLoader.exists(eyes_path):
+					var eyes := load(eyes_path) as Texture2D
+					var face_base := _eye_face_point(eyes)
+					if face_base.is_finite():
+						if not baseline_eye_ready:
+							baseline_eye_y = face_base.y
+							baseline_eye_ready = true
+						var face_reg := reg
+						if not side_walk:
+							## Cancel eye-sheet bob so only body bob moves the face.
+							var eye_bob := face_base.y - baseline_eye_y
+							face_reg = Vector2(0.0, reg.y - eye_bob)
+						var face: Vector2 = face_base + face_reg
+						face.y += height_dy
+						store.set_face_anchor(body, pose, stride, frame, face)
+						face_baked += 1
+						print(
+							"  face %s %s/%s frame %d: base=%s reg=%s height_dy=%.1f -> %s"
+							% [body, pose, stride, frame, face_base, face_reg, height_dy, face]
+						)
+					else:
+						print("  skip face %s %s/%s frame %d (empty art)" % [body, pose, stride, frame])
+						skipped += 1
+				else:
+					print("  skip face %s %s/%s frame %d (no eyes)" % [body, pose, stride, frame])
 				for bangs_index in HAIR_STYLE_INDICES:
 					appearance.bangs_index = bangs_index
 					var style: int = CATALOG.human_hair_style_id(appearance)
@@ -94,16 +220,18 @@ func _run() -> void:
 						)
 						skipped += 1
 						continue
-					var hair_seed: Vector2 = CATALOG.side_clothing_layer_offset(
-						appearance, pose, frame, "hair_top_medium", anim, stride
-					)
-					var scalp := hair_center + hair_seed
+					var scalp_base := hair_center
+					if CATALOG.human_hair_wants_mirror(pose, stride):
+						scalp_base = hair_center + Vector2(-1.0, 1.0)
+					var scalp: Vector2 = scalp_base + reg
+					scalp.y += height_dy
 					store.set_scalp_anchor(body, pose, stride, frame, style, scalp)
 					scalp_baked += 1
-					print(
-						"  scalp %s %s/%s frame %d style %d: hair=%s seed=%s -> %s"
-						% [body, pose, stride, frame, style, hair_center, hair_seed, scalp]
-					)
+					if bangs_index == 0:
+						print(
+							"  scalp %s %s/%s frame %d style %d: base=%s -> %s"
+							% [body, pose, stride, frame, style, scalp_base, scalp]
+						)
 	CATALOG.use_face_anchors = true
 	if face_baked == 0 and scalp_baked == 0:
 		push_error("bake_character_anchors: nothing baked — refusing to save.")

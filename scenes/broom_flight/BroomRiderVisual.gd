@@ -219,7 +219,7 @@ func _process(delta: float) -> void:
 	):
 		_hair_timer = fmod(_hair_timer, hair_duration)
 		_hair_index = (_hair_index + 1) % HAIR_CYCLE.size()
-		if _hair != null and CharacterPartCatalog.is_v2_appearance(_appearance):
+		if _hair != null and _hair.visible:
 			_hair.texture = TEX_HAIR_FRAMES[HAIR_CYCLE[_hair_index]]
 
 	_update_ground_shadow()
@@ -251,52 +251,34 @@ func _apply_face_textures() -> void:
 			sprite.queue_free()
 	_extra_face_layers.clear()
 
-	var hair_facing := (
-		CharacterPartCatalog.FACING_RIGHT
+	var pose := (
+		CharacterPartCatalog.FACING_SE
 		if _use_right_idle_hair
-		else CharacterPartCatalog.FACING_LEFT
+		else CharacterPartCatalog.FACING_SW
 	)
-	## Eyes stay on left sheets + opposite flip (riding head alignment).
-	var eye_facing := CharacterPartCatalog.FACING_LEFT
-	var frame := CharacterPartCatalog.PREVIEW_FRAME
-
-	if CharacterPartCatalog.is_v2_appearance(_appearance):
-		_eyes_outline.texture = CharacterPartCatalog.load_texture(
-			"base/%s/frame_%d/eyes_outline.png" % [eye_facing, frame], _appearance
-		)
-		_eyes_fill.texture = CharacterPartCatalog.load_texture(
-			"base/%s/frame_%d/eyes_fill.png" % [eye_facing, frame], _appearance
-		)
-		_eyes_outline.visible = _eyes_outline.texture != null
-		_eyes_fill.visible = _eyes_fill.texture != null
-		if _use_right_idle_hair:
-			var style := clampi(_appearance.hair_index, 0, CharacterPartCatalog.V2_HAIR_STYLE_COUNT - 1) + 1
-			_hair.texture = CharacterPartCatalog.load_texture(
-				"hair/%d/right.png" % style, _appearance
-			)
-			_hair.visible = _hair.texture != null
-		else:
-			_hair.texture = TEX_HAIR_FRAMES[HAIR_CYCLE[_hair_index]]
-			_hair.visible = true
-		_tint_eye_fill()
-		_update_flips()
-		_update_transform()
-		return
+	var frame := CharacterPartCatalog.HUMAN_PREVIEW_FRAME
+	var layers := CharacterPartCatalog.resolve_human_state_layers(
+		_appearance, pose, "idle", frame, frame
+	)
 
 	_eyes_outline.visible = false
 	_hair.visible = false
-	_eyes_fill.texture = CharacterPartCatalog.load_texture(
-		"base/%s/frame_%d/eyes_fill.png" % [eye_facing, frame], _appearance
-	)
-	_eyes_fill.visible = _eyes_fill.texture != null
-	_tint_eye_fill()
-	var layers := CharacterPartCatalog.resolve_layers(_appearance, hair_facing, frame)
+	_eyes_fill.visible = false
 	for layer_data in layers:
 		var layer_id := String(layer_data.id)
-		if layer_id != "base_hair_fill" and not layer_id.begins_with("hair_") and layer_id != "style_hair":
-			continue
 		var tex: Texture2D = layer_data.texture
 		if tex == null:
+			continue
+		if layer_id == "eyes_rest":
+			_eyes_outline.texture = tex
+			_eyes_outline.visible = true
+			continue
+		if layer_id == "iris":
+			_eyes_fill.texture = tex
+			_eyes_fill.visible = true
+			_tint_eye_fill()
+			continue
+		if not layer_id.begins_with("hair_"):
 			continue
 		var sprite := _make_sprite("Face_%s" % layer_id, 4)
 		sprite.texture = tex
@@ -306,6 +288,7 @@ func _apply_face_textures() -> void:
 		if tint != Color.WHITE:
 			_apply_tint(sprite, tint)
 		_extra_face_layers.append(sprite)
+	_update_flips()
 	_update_transform()
 
 

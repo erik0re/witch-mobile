@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://charcreate001"]
 
 [ext_resource type="Script" path="res://scenes/character_creation/CharacterCreation.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/characters/witch_idle.png" id="2_witch"]
+[ext_resource type="Script" path="res://scenes/character/LayeredCharacterSprite.gd" id="2_layered"]
 
 [node name="CharacterCreation" type="Control"]
 layout_mode = 3
@@ -44,13 +44,14 @@ theme_override_font_sizes/font_size = 28
 text = "Create Your Witch"
 horizontal_alignment = 1
 
-[node name="WitchPreview" type="TextureRect" parent="MarginContainer/VBoxContainer"]
+[node name="WitchPreviewHost" type="Control" parent="MarginContainer/VBoxContainer"]
 custom_minimum_size = Vector2(160, 200)
 layout_mode = 2
 size_flags_horizontal = 4
-texture = ExtResource("2_witch")
-expand_mode = 1
-stretch_mode = 5
+
+[node name="LayeredCharacterSprite" type="Node2D" parent="MarginContainer/VBoxContainer/WitchPreviewHost"]
+position = Vector2(80, 180)
+script = ExtResource("2_layered")
 
 [node name="PreviewCaption" type="Label" parent="MarginContainer/VBoxContainer"]
 layout_mode = 2

@@ -29,7 +29,7 @@ enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
 var _tile_size: int = DEFAULT_TILE_SIZE
 var _facing: Facing = Facing.FORWARD
-## Idle pose after the last move: front/back/se/sw/ne/nw.
+## Idle pose after the last move: front/back/se/sw.
 var _human_pose := CharacterPartCatalog.FACING_SE
 ## Active walk stride while moving: idle|front|back|side_l|side_r.
 var _human_stride := "idle"
@@ -43,6 +43,7 @@ var _external_move := Vector2.ZERO
 var _bed_idle_timer := 0.0
 var _in_bed_sleep := false
 var _emote_bubble: NpcSpeechBubble
+var _f_key_latched := false
 const BED_SLEEP_DELAY := 1.0
 
 
@@ -287,7 +288,40 @@ func _camera_padding_tiles() -> Vector4:
 	return Vector4(d, d, d, d)
 
 
+func play_wand_wave() -> bool:
+	if _character == null or not _uses_human_body():
+		return false
+	if _character.is_playing_wand_wave():
+		return false
+	_wake_from_bed_sleep()
+	_is_moving = false
+	_idle_time = 0.0
+	_character.set_walking(false)
+	_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
+	var started := _character.play_wand_wave(Callable(self, "_on_wand_wave_finished"))
+	if started:
+		movement_enabled = false
+	else:
+		_human_stride = "idle"
+	return started
+
+
+func _on_wand_wave_finished() -> void:
+	_human_stride = "idle"
+	movement_enabled = true
+	_apply_render_facing()
+
+
 func _physics_process(delta: float) -> void:
+	if _character != null and _character.is_playing_wand_wave():
+		_update_feet_shadow()
+		return
+	if Input.is_physical_key_pressed(KEY_F):
+		if not _f_key_latched:
+			_f_key_latched = true
+			play_wand_wave()
+	else:
+		_f_key_latched = false
 	if not movement_enabled:
 		if _is_moving:
 			_is_moving = false
@@ -418,39 +452,41 @@ func _uses_human_body() -> bool:
 
 
 func _update_human_facing(direction: Vector2) -> void:
-	var left := direction.x < -0.01
-	var right := direction.x > 0.01
-	var up := direction.y < -0.01
-	var down := direction.y > 0.01
-	if up and left:
-		_human_pose = CharacterPartCatalog.FACING_SW
-		_human_stride = "side_l"
-	elif up and right:
-		_human_pose = CharacterPartCatalog.FACING_SE
-		_human_stride = "side_r"
-	elif down and left:
-		_human_pose = CharacterPartCatalog.FACING_SW
-		_human_stride = "side_l"
-	elif down and right:
-		_human_pose = CharacterPartCatalog.FACING_SE
-		_human_stride = "side_r"
-	elif left:
-		_human_pose = CharacterPartCatalog.FACING_SW
-		_human_stride = "side_l"
-	elif right:
-		_human_pose = CharacterPartCatalog.FACING_SE
-		_human_stride = "side_r"
-	elif up:
-		_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
-		_human_stride = "back"
-	elif down:
-		_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
-		_human_stride = "front"
+	## Dominant axis (not "any diagonal") so joystick up/down can use front/back
+	## walk — analog sticks almost always have a little X even when aiming vertical.
+	var abs_x := absf(direction.x)
+	var abs_y := absf(direction.y)
+	var prefer_horizontal := abs_x > abs_y * FACING_SWITCH_BIAS
+	var prefer_vertical := abs_y > abs_x * FACING_SWITCH_BIAS
+	if _facing == Facing.FORWARD or _facing == Facing.BACKWARD:
+		prefer_horizontal = abs_x > abs_y * FACING_KEEP_BIAS
+		prefer_vertical = not prefer_horizontal
+	elif _facing == Facing.LEFT or _facing == Facing.RIGHT:
+		prefer_vertical = abs_y > abs_x * FACING_KEEP_BIAS
+		prefer_horizontal = not prefer_vertical
+	elif not prefer_horizontal and not prefer_vertical:
+		prefer_horizontal = abs_x >= abs_y
+		prefer_vertical = not prefer_horizontal
+
+	if prefer_horizontal:
+		if direction.x < 0.0:
+			_human_pose = CharacterPartCatalog.FACING_SW
+			_human_stride = "side_l"
+			_facing = Facing.LEFT
+		else:
+			_human_pose = CharacterPartCatalog.FACING_SE
+			_human_stride = "side_r"
+			_facing = Facing.RIGHT
+	else:
+		if direction.y < 0.0:
+			_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
+			_human_stride = "back"
+			_facing = Facing.BACKWARD
+		else:
+			_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
+			_human_stride = "front"
+			_facing = Facing.FORWARD
 	_character.set_human_state(_human_pose, _human_stride)
-	if left or right:
-		_facing = Facing.RIGHT if right else Facing.LEFT
-	elif up or down:
-		_facing = Facing.FORWARD if down else Facing.BACKWARD
 
 
 func _apply_render_facing() -> void:

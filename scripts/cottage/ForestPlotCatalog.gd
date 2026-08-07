@@ -69,8 +69,8 @@ static func all_plots() -> Array[Dictionary]:
 					"name": "Indigo",
 					"line": "Need a beam squared? We're your builders.",
 					"pet_seller": false,
-					## Short Swoop (CharacterPartCatalog.HUMAN_HAIR_LABELS index 3).
-					"hair_style": 3,
+					## Short Swoop (CharacterPartCatalog.HUMAN_HAIR_LABELS index 2).
+					"hair_style": 2,
 					"schedule": [
 						{"start": "06:00", "end": "07:30", "action": "home"},
 						{"start": "07:30", "end": "12:00", "action": "wander"},

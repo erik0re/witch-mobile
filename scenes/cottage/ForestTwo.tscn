@@ -14,14 +14,7 @@ script = ExtResource("1_script")
 bottom_ui_reserve = 100.0
 show_map_bounds_in_game = false
 map_bounds_fill = Color(0.85882354, 0.98039216, 0, 0.21176471)
-map_size_tiles = Vector2i(400, 800)
-world_chunks = Vector2i(40, 80)
-return_zone_tiles = Rect2i(-1, 402, 2, 2)
 forest_home_spawn_tile = Vector2i(18, 3)
-pet_spawn_tile = Vector2i(30, 426)
-ambient_pet_tile = Vector2i(52, 458)
-ambient_pet_count = 6
-east_entry_zone_tiles = Rect2i(399, 402, 2, 2)
 
 [node name="Ground" type="TileMapLayer" parent="." unique_id=1910067823]
 visible = false
@@ -90,7 +83,7 @@ texture_filter = 1
 script = ExtResource("5_zone")
 zone_rect = Rect2i(-1, 402, 2, 2)
 
-[node name="EastEntryZoneGuide" type="Node2D" parent="."]
+[node name="EastEntryZoneGuide" type="Node2D" parent="." unique_id=1570760953]
 z_index = 100
 z_as_relative = false
 texture_filter = 1
@@ -102,5 +95,6 @@ fill_color = Color(0.55, 0.4, 0.75, 0.4)
 [node name="MapBoundsOverlay" type="Node2D" parent="." unique_id=511784382]
 z_index = 200
 z_as_relative = false
+texture_filter = 1
 script = ExtResource("6_bounds")
 fill_color = Color(0.85882354, 0.98039216, 0, 0.21176471)

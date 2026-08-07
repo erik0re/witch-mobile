@@ -108,7 +108,7 @@ func _append_custom_rows() -> void:
 	pass
 
 
-func _level_accent_color(challenge: LevelDefinition, list_index: int) -> Color:
+func _level_accent_color(_challenge: LevelDefinition, list_index: int) -> Color:
 	var palette_index := list_index % DEFAULT_ACCENTS.size()
 	return DEFAULT_ACCENTS[palette_index]
 
@@ -215,8 +215,8 @@ func _make_standard_level_row(
 
 func _make_collapsible_level_row(
 	challenge: LevelDefinition,
-	list_index: int,
-	accent: Color,
+	_list_index: int,
+	_accent: Color,
 	completed: bool,
 	subtitle: String,
 	palette: MiniGameTheme.Palette,
