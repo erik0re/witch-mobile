@@ -143,7 +143,7 @@ static func generate(
 	)
 
 	if bool(opts.get("spawn_bed", false)):
-		var bed_tile: Vector2i = opts.get("bed_tile", Vector2i(8, 4)) as Vector2i
+		var bed_tile: Vector2i = opts.get("bed_tile", Vector2i(12, 4)) as Vector2i
 		_spawn_bed(floor_layer.get_parent() as Node2D, furniture, bed_tile)
 
 

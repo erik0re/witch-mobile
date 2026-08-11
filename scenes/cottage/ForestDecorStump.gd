@@ -2,22 +2,34 @@ class_name ForestDecorStump
 extends Node2D
 ## Placeable hangout stump with optional garland / mushroom / stem+topper layers.
 
-signal tapped(stump: ForestDecorStump)
+signal tapped(stump: Node2D)
 
 const TRUNK_GROUP := &"forest_trunk"
 const EDIT_OK := Color(1.0, 1.0, 1.0, 0.55)
 const EDIT_BAD := Color(1.0, 0.35, 0.35, 0.65)
 const HIT_RADIUS := 36.0
+## Absolute z when a character stands south of the stump (WORLD_Y_SORT_Z = 5).
+const Z_BEHIND_CHARACTER := 4
+## Feet south of this local Y → whole stump (base+decor) draws behind that character.
+const FRONT_SORT_LOCAL_Y := 2.0
+## Resting relative z inside the stump (decor stays painted on the stump face).
+const Z_REL_BASE := 0
+const Z_REL_GARLAND := 1
+const Z_REL_MUSHROOM := 2
+const Z_REL_STEM := 3
+const Z_REL_PET_SLOT := 4
+const Z_REL_TOPPER := 5
 
 var decor_uid: String = ""
-var item_id: String = DecorCatalog.ITEM_STUMP
+var item_id: String = "decor_stump"
 var decorations: Dictionary = {
-	DecorCatalog.SLOT_GARLAND: "",
-	DecorCatalog.SLOT_MUSHROOM: "",
-	DecorCatalog.SLOT_STEM: "",
+	"garland": "",
+	"mushroom": "",
+	"stem": "",
 }
 
 var _base: Sprite2D
+var _decor_sway: Node2D
 var _garland: Sprite2D
 var _mushroom: Sprite2D
 var _stem: Sprite2D
@@ -31,6 +43,8 @@ var _drag_grab_offset := Vector2.ZERO
 var _pressing := false
 var _press_start := Vector2.ZERO
 var _moved_while_press := false
+var _decor_tween: Tween
+var _decor_breeze_finished: Callable = Callable()
 
 
 func _ready() -> void:
@@ -40,8 +54,14 @@ func _ready() -> void:
 	_build_layers()
 	_apply_collision_meta()
 	add_to_group(String(TRUNK_GROUP))
+	## Wind tips decor layers only — stump base stays planted (see play_wind_breeze).
 	_refresh_visuals()
+	set_process(true)
 	set_process_unhandled_input(true)
+
+
+func _process(_delta: float) -> void:
+	_update_front_decor_sort()
 
 
 func configure(uid: String, world_pos: Vector2, decor: Dictionary = {}) -> void:
@@ -137,19 +157,24 @@ func _forest_scale() -> float:
 func _build_layers() -> void:
 	_base = _make_layer_sprite("Base", DecorCatalog.TEX_STUMP, 0)
 	add_child(_base)
+	## Pivot at stump feet so wind can tip attachments without moving the stump.
+	_decor_sway = Node2D.new()
+	_decor_sway.name = "DecorSway"
+	add_child(_decor_sway)
 	_garland = _make_layer_sprite("Garland", DecorCatalog.TEX_GARLAND, 1)
-	add_child(_garland)
+	_decor_sway.add_child(_garland)
 	_mushroom = _make_layer_sprite("Mushroom", DecorCatalog.TEX_MUSHROOM, 2)
-	add_child(_mushroom)
+	_decor_sway.add_child(_mushroom)
 	_stem = _make_layer_sprite("Stem", DecorCatalog.TEX_STEM, 3)
-	add_child(_stem)
+	_decor_sway.add_child(_stem)
 	_pet_slot = Node2D.new()
 	_pet_slot.name = "PetSlot"
-	_pet_slot.z_index = 4
+	_pet_slot.z_as_relative = true
+	_pet_slot.z_index = Z_REL_PET_SLOT
 	_pet_slot.position = DecorCatalog.PET_SIT_OFFSET
 	add_child(_pet_slot)
-	_topper = _make_layer_sprite("Topper", "", 5)
-	add_child(_topper)
+	_topper = _make_layer_sprite("Topper", "", Z_REL_TOPPER)
+	_decor_sway.add_child(_topper)
 	_arrows = Node2D.new()
 	_arrows.name = "EditArrows"
 	_arrows.z_index = 10
@@ -158,10 +183,52 @@ func _build_layers() -> void:
 	_build_arrows()
 
 
+## Called by ForestWind instead of rotating this whole node.
+func play_wind_breeze(
+	peak_deg: float = 0.7,
+	seconds: float = 5.0,
+	on_finished: Callable = Callable(),
+) -> void:
+	_decor_breeze_finished = on_finished
+	if _decor_sway == null or not is_instance_valid(_decor_sway):
+		_finish_decor_breeze()
+		return
+	if _decor_tween != null and is_instance_valid(_decor_tween):
+		_decor_tween.kill()
+	_decor_sway.rotation = 0.0
+	var amp := deg_to_rad(peak_deg) * randf_range(0.85, 1.1)
+	var beats: Array[Dictionary] = [
+		{"to": amp, "t": 0.12},
+		{"to": -amp * 0.72, "t": 0.16},
+		{"to": amp * 0.48, "t": 0.18},
+		{"to": -amp * 0.28, "t": 0.20},
+		{"to": amp * 0.12, "t": 0.18},
+		{"to": 0.0, "t": 0.16},
+	]
+	_decor_tween = create_tween()
+	_decor_tween.set_parallel(false)
+	for beat in beats:
+		var target := float(beat["to"])
+		var dur := seconds * float(beat["t"])
+		_decor_tween.tween_property(_decor_sway, "rotation", target, dur)\
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_decor_tween.finished.connect(_finish_decor_breeze, CONNECT_ONE_SHOT)
+
+
+func _finish_decor_breeze() -> void:
+	if _decor_sway != null and is_instance_valid(_decor_sway):
+		_decor_sway.rotation = 0.0
+	var cb := _decor_breeze_finished
+	_decor_breeze_finished = Callable()
+	if cb.is_valid():
+		cb.call()
+
+
 func _make_layer_sprite(layer_name: String, path: String, z: int) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.name = layer_name
 	sprite.centered = false
+	sprite.z_as_relative = true
 	sprite.z_index = z
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.position = -DecorCatalog.FEET_TEX_PX
@@ -169,6 +236,81 @@ func _make_layer_sprite(layer_name: String, path: String, z: int) -> Sprite2D:
 		sprite.texture = DecorCatalog.load_texture(path)
 	sprite.visible = sprite.texture != null
 	return sprite
+
+
+func _update_front_decor_sort() -> void:
+	## Characters in front of the stump should draw over base+decor.
+	## Keep decor's relative stack on the stump face — never drop decor under the wood.
+	if _any_character_south_of_stump():
+		_apply_behind_character_stack()
+	else:
+		_apply_default_stump_stack()
+
+
+func _apply_default_stump_stack() -> void:
+	## Root at world Y-sort band; layers relative so decor paints on the stump front.
+	z_as_relative = true
+	z_index = 5
+	_set_layer_relative(_base, Z_REL_BASE)
+	_set_layer_relative(_garland, Z_REL_GARLAND)
+	_set_layer_relative(_mushroom, Z_REL_MUSHROOM)
+	_set_layer_relative(_stem, Z_REL_STEM)
+	_set_layer_relative(_topper, Z_REL_TOPPER)
+	if _pet_slot != null:
+		_pet_slot.z_as_relative = true
+		_pet_slot.z_index = Z_REL_PET_SLOT
+
+
+func _apply_behind_character_stack() -> void:
+	## Flatten the whole stump under the character (z 4). Relative 0 children keep
+	## tree draw order, so garland/mushroom/stem still sit on the stump face.
+	z_as_relative = false
+	z_index = Z_BEHIND_CHARACTER
+	_set_layer_relative(_base, 0)
+	_set_layer_relative(_garland, 0)
+	_set_layer_relative(_mushroom, 0)
+	_set_layer_relative(_stem, 0)
+	_set_layer_relative(_topper, 0)
+	if _pet_slot != null:
+		_pet_slot.z_as_relative = true
+		_pet_slot.z_index = 0
+
+
+func _set_layer_relative(layer: CanvasItem, z: int) -> void:
+	if layer == null:
+		return
+	layer.z_as_relative = true
+	layer.z_index = z
+
+
+func _any_character_south_of_stump() -> bool:
+	var map_root := get_parent() as Node2D
+	if map_root == null:
+		return false
+	for actor in _iter_sort_actors(map_root):
+		if actor == null or not is_instance_valid(actor):
+			continue
+		if actor == self or is_ancestor_of(actor):
+			continue
+		if actor.position.y - position.y > FRONT_SORT_LOCAL_Y:
+			return true
+	return false
+
+
+func _iter_sort_actors(map_root: Node2D) -> Array[Node2D]:
+	var actors: Array[Node2D] = []
+	var player := map_root.get_node_or_null("Player") as Node2D
+	if player != null:
+		actors.append(player)
+	var pets := map_root.get_node_or_null("CottagePets")
+	if pets != null:
+		for child in pets.get_children():
+			if child is Node2D:
+				actors.append(child as Node2D)
+	for child in map_root.get_children():
+		if child is ForestNpc:
+			actors.append(child as Node2D)
+	return actors
 
 
 func _build_arrows() -> void:

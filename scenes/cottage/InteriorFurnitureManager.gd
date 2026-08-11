@@ -34,6 +34,8 @@ func setup(map_root: Node2D, scene_id: String, default_bed_world: Vector2) -> vo
 	z_index = 5
 	if _action_layer == null:
 		_build_action_ui()
+	## Covers already-running sessions that loaded before the migrate ran.
+	GameState.migrate_interior_beds_right_wall_once()
 	_bootstrap_bed()
 
 

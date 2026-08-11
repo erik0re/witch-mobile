@@ -2,7 +2,7 @@ shader_type canvas_item;
 // 1px nearest-neighbor outline from texture alpha.
 // outline_only: draw just the rim (for silhouette twins behind a layered stack).
 
-uniform vec4 outline_color : source_color = vec4(0.28, 0.16, 0.08, 1.0);
+uniform vec4 outline_color : source_color = vec4(0.16, 0.09, 0.04, 1.0);
 uniform float alpha_threshold : hint_range(0.0, 1.0) = 0.1;
 uniform bool outline_only = true;
 

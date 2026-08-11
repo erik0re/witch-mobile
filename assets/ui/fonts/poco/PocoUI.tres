@@ -1,0 +1,9 @@
+[gd_resource type="FontVariation" format=3 uid="uid://y221mcev175j"]
+
+[ext_resource type="FontFile" uid="uid://dc55v7ag1wjgr" path="res://assets/ui/fonts/poco/Poco.ttf" id="1_base"]
+
+[resource]
+base_font = ExtResource("1_base")
+spacing_top = -5
+spacing_bottom = -1
+baseline_offset = -0.09

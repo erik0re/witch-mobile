@@ -1,7 +1,23 @@
 [gd_resource type="Theme" format=3 uid="uid://c6uwuaq5t3obu"]
 
-[ext_resource type="FontFile" uid="uid://d2txstkuimnnh" path="res://assets/ui/witch_pixel_font.fnt" id="1_font"]
+[ext_resource type="FontVariation" path="res://assets/ui/fonts/poco/PocoUI.tres" id="1_font"]
 
 [resource]
 default_font = ExtResource("1_font")
-default_font_size = 16
+default_font_size = 20
+Button/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+Button/colors/font_disabled_color = Color(0.9608, 0.9608, 0.8706, 0.55)
+Button/colors/font_hover_color = Color(0.9608, 0.9608, 0.8706, 1)
+Button/colors/font_pressed_color = Color(0.903152, 0.903152, 0.818364, 1)
+CheckBox/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+CheckButton/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+Label/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+LineEdit/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+MenuButton/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+MenuButton/colors/font_disabled_color = Color(0.9608, 0.9608, 0.8706, 0.55)
+MenuButton/colors/font_hover_color = Color(0.9608, 0.9608, 0.8706, 1)
+MenuButton/colors/font_pressed_color = Color(0.903152, 0.903152, 0.818364, 1)
+OptionButton/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+RichTextLabel/colors/default_color = Color(0.9608, 0.9608, 0.8706, 1)
+RichTextLabel/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
+TextEdit/colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)

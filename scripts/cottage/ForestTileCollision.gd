@@ -10,6 +10,13 @@ const DEFAULT_RADIUS := 4.0
 const DEFAULT_RADIUS_Y := 2.0
 const TRUNK_GROUP := &"forest_trunk"
 const HOUSE_GROUP := &"forest_house"
+## Layers that should block only on opaque texels (not empty atlas padding).
+const OPAQUE_OCCUPANCY_LAYERS := ["Furniture"]
+const OPAQUE_ALPHA := 0.04
+## "source_id|atlas_x|atlas_y" -> Rect2i in tile-local pixels (empty = fully transparent).
+static var _tile_opaque_bounds_cache: Dictionary = {}
+## texture.resource_path -> Image
+static var _tile_image_cache: Dictionary = {}
 
 
 static func resolve_move(
@@ -49,6 +56,8 @@ static func is_blocked(
 	if _trunk_blocks(map_root, feet_pos, radius, radius_y, exclude):
 		return true
 	if _house_blocks(map_root, feet_pos, radius, exclude):
+		return true
+	if _occupancy_blocks(map_root, feet_pos, radius, radius_y):
 		return true
 	for child in map_root.get_children():
 		if child is TileMapLayer:
@@ -152,6 +161,195 @@ static func _house_blocks(
 			if _circle_hits_polygon(feet_pos, radius, world_poly):
 				return true
 	return false
+
+
+## Maps may expose get_blocking_tile_layer_names() -> PackedStringArray / Array.
+## Walls: any painted cell is a full-tile blocker.
+## Furniture: only opaque texels inside the atlas tile block.
+static func _occupancy_blocks(
+	map_root: Node2D,
+	feet_pos: Vector2,
+	radius: float,
+	radius_y: float,
+) -> bool:
+	if map_root == null or not map_root.has_method("get_blocking_tile_layer_names"):
+		return false
+	var names_v: Variant = map_root.call("get_blocking_tile_layer_names")
+	if names_v == null:
+		return false
+	for name_v in names_v:
+		var layer_name := String(name_v)
+		var layer := map_root.get_node_or_null(layer_name) as TileMapLayer
+		if layer_name in OPAQUE_OCCUPANCY_LAYERS:
+			if _occupancy_layer_blocks_opaque(layer, feet_pos, radius, radius_y):
+				return true
+		elif _occupancy_layer_blocks(layer, feet_pos, radius, radius_y):
+			return true
+	return false
+
+
+static func _occupancy_layer_blocks(
+	layer: TileMapLayer,
+	pos: Vector2,
+	radius: float,
+	radius_y: float,
+) -> bool:
+	if layer == null or not is_instance_valid(layer):
+		return false
+	if not layer.visible or not layer.collision_enabled:
+		return false
+	var half := 8.0
+	if layer.tile_set != null:
+		half = float(layer.tile_set.tile_size.x) * 0.5
+	var center_cell := layer.local_to_map(pos)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var cell := center_cell + Vector2i(dx, dy)
+			if layer.get_cell_source_id(cell) < 0:
+				continue
+			## map_to_local returns the cell center for TileMapLayer.
+			var origin := layer.map_to_local(cell)
+			var delta := pos - origin
+			if absf(delta.x) <= half + radius and absf(delta.y) <= half + radius_y:
+				return true
+	return false
+
+
+static func _occupancy_layer_blocks_opaque(
+	layer: TileMapLayer,
+	pos: Vector2,
+	radius: float,
+	radius_y: float,
+) -> bool:
+	if layer == null or not is_instance_valid(layer) or layer.tile_set == null:
+		return false
+	if not layer.visible or not layer.collision_enabled:
+		return false
+	var tile_size: Vector2i = layer.tile_set.tile_size
+	var half := Vector2(tile_size) * 0.5
+	var center_cell := layer.local_to_map(pos)
+	var samples := _feet_samples(pos, radius, radius_y)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var cell := center_cell + Vector2i(dx, dy)
+			var source_id := layer.get_cell_source_id(cell)
+			if source_id < 0 or not layer.tile_set.has_source(source_id):
+				continue
+			var atlas_coords := layer.get_cell_atlas_coords(cell)
+			var opaque := _tile_opaque_bounds(layer.tile_set, source_id, atlas_coords)
+			if opaque.size.x <= 0 or opaque.size.y <= 0:
+				continue
+			var origin := layer.map_to_local(cell)
+			var top_left := origin - half
+			## Quick reject against opaque AABB (tile-local px → layer local).
+			var opaque_min := top_left + Vector2(opaque.position)
+			var opaque_max := opaque_min + Vector2(opaque.size)
+			var expanded_min := opaque_min - Vector2(radius, radius_y)
+			var expanded_max := opaque_max + Vector2(radius, radius_y)
+			if (
+				pos.x < expanded_min.x
+				or pos.x > expanded_max.x
+				or pos.y < expanded_min.y
+				or pos.y > expanded_max.y
+			):
+				continue
+			var image := _tile_atlas_image(layer.tile_set, source_id)
+			if image == null:
+				## Fallback: opaque AABB only.
+				return true
+			var source := layer.tile_set.get_source(source_id) as TileSetAtlasSource
+			if source == null:
+				return true
+			var region: Rect2i = source.get_tile_texture_region(atlas_coords)
+			for sample_v in samples:
+				var sample: Vector2 = sample_v
+				var local_px := sample - top_left
+				var px := Vector2i(floori(local_px.x), floori(local_px.y))
+				if px.x < 0 or px.y < 0 or px.x >= tile_size.x or px.y >= tile_size.y:
+					continue
+				var atlas_px := region.position + px
+				if (
+					atlas_px.x < 0
+					or atlas_px.y < 0
+					or atlas_px.x >= image.get_width()
+					or atlas_px.y >= image.get_height()
+				):
+					continue
+				if image.get_pixel(atlas_px.x, atlas_px.y).a > OPAQUE_ALPHA:
+					return true
+	return false
+
+
+static func _feet_samples(pos: Vector2, radius: float, radius_y: float) -> Array[Vector2]:
+	var samples: Array[Vector2] = [pos]
+	if radius <= 0.0 and radius_y <= 0.0:
+		return samples
+	const RING := 4
+	for i in range(RING):
+		var angle := TAU * float(i) / float(RING)
+		samples.append(pos + Vector2(cos(angle) * radius, sin(angle) * radius_y))
+	return samples
+
+
+static func _tile_opaque_bounds(
+	tile_set: TileSet,
+	source_id: int,
+	atlas_coords: Vector2i,
+) -> Rect2i:
+	var key := "%d|%d|%d" % [source_id, atlas_coords.x, atlas_coords.y]
+	if _tile_opaque_bounds_cache.has(key):
+		return _tile_opaque_bounds_cache[key] as Rect2i
+	var empty := Rect2i()
+	var source := tile_set.get_source(source_id) as TileSetAtlasSource
+	if source == null or not source.has_tile(atlas_coords):
+		_tile_opaque_bounds_cache[key] = empty
+		return empty
+	var image := _tile_atlas_image(tile_set, source_id)
+	if image == null:
+		## Unknown art — treat the whole tile as solid.
+		var full := Rect2i(Vector2i.ZERO, tile_set.tile_size)
+		_tile_opaque_bounds_cache[key] = full
+		return full
+	var region: Rect2i = source.get_tile_texture_region(atlas_coords)
+	var min_x := region.size.x
+	var min_y := region.size.y
+	var max_x := -1
+	var max_y := -1
+	for y in range(region.size.y):
+		for x in range(region.size.x):
+			var atlas_px := region.position + Vector2i(x, y)
+			if (
+				atlas_px.x < 0
+				or atlas_px.y < 0
+				or atlas_px.x >= image.get_width()
+				or atlas_px.y >= image.get_height()
+			):
+				continue
+			if image.get_pixel(atlas_px.x, atlas_px.y).a > OPAQUE_ALPHA:
+				min_x = mini(min_x, x)
+				min_y = mini(min_y, y)
+				max_x = maxi(max_x, x)
+				max_y = maxi(max_y, y)
+	var bounds := empty if max_x < 0 else Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
+	_tile_opaque_bounds_cache[key] = bounds
+	return bounds
+
+
+static func _tile_atlas_image(tile_set: TileSet, source_id: int) -> Image:
+	var source := tile_set.get_source(source_id) as TileSetAtlasSource
+	if source == null or source.texture == null:
+		return null
+	var path := source.texture.resource_path
+	var cache_key := path if not path.is_empty() else str(source.texture.get_instance_id())
+	if _tile_image_cache.has(cache_key):
+		return _tile_image_cache[cache_key] as Image
+	var image := source.texture.get_image()
+	if image == null or image.is_empty():
+		return null
+	if image.is_compressed():
+		image.decompress()
+	_tile_image_cache[cache_key] = image
+	return image
 
 
 static func _layer_blocks(layer: TileMapLayer, pos: Vector2, radius: float) -> bool:

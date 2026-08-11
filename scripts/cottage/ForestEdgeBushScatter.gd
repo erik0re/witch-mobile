@@ -27,7 +27,7 @@ const SIDE_SOUTH := 8
 ## How far the bush's inner edge pokes into walkable space (px).
 @export_range(0.0, 48.0, 1.0) var inward_cover_px: float = 6.0
 @export_range(0, 8, 1) var gap_pad_tiles: int = 2
-@export_range(1, 48, 1) var bushes_per_frame: int = 8
+@export_range(1, 48, 1) var bushes_per_frame: int = 16
 
 var _forest: Node2D
 var _seed: int = 91

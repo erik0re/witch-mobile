@@ -55,6 +55,7 @@ const NAVIGATION_SCRIPT := preload("res://scripts/cottage/ForestNavigation.gd")
 const BOUNDS_OVERLAY_SCRIPT := preload("res://scenes/cottage/ForestMapBoundsOverlay.gd")
 const PLOT_MANAGER_SCRIPT := preload("res://scripts/cottage/ForestPlotManager.gd")
 const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.gd")
+const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
 var _was_in_return_zone := false
@@ -74,6 +75,7 @@ var _navigation: ForestNavigation
 var _bounds_overlay: Node2D
 var _plot_manager: ForestPlotManager
 var _decor_manager: ForestDecorManager
+var _farm_tillage: FarmPlotTillage
 
 
 func _ready() -> void:
@@ -111,6 +113,7 @@ func _ready() -> void:
 	_setup_wind()
 	_setup_navigation()
 	_setup_chunk_streamer()
+	_setup_farm_tillage()
 	_refresh_bounds_overlay()
 
 
@@ -199,6 +202,20 @@ func _setup_chunk_streamer() -> void:
 		)
 
 
+func _setup_farm_tillage() -> void:
+	var existing := get_node_or_null("FarmPlotTillage") as FarmPlotTillage
+	if existing != null:
+		_farm_tillage = existing
+	else:
+		_farm_tillage = FARM_TILLAGE_SCRIPT.new() as FarmPlotTillage
+		add_child(_farm_tillage)
+	## Stream visuals with chunks; GameState keeps till progress across unload.
+	_farm_tillage.setup(self, "forest_two", chunk_size_tiles)
+	if _chunk_streamer != null:
+		for chunk in _chunk_streamer.get_loaded_chunks():
+			_farm_tillage.scatter_chunk(chunk, chunk_size_tiles)
+
+
 func notify_nav_obstacles_changed() -> void:
 	if _navigation != null:
 		_navigation.mark_dirty()
@@ -209,15 +226,30 @@ func begin_scene_transition() -> void:
 
 
 func await_initial_load() -> void:
-	## Keep the SceneManager black screen up until the player's chunk trees exist.
+	## Keep the black screen up until the bootstrap ring (not just the center) has trees.
 	if _chunk_streamer == null or _tree_scatter == null:
 		return
-	var chunk := _chunk_streamer.get_current_chunk()
-	var guard := 120
-	while guard > 0 and not _chunk_streamer.is_chunk_loaded(chunk):
+	var center := _chunk_streamer.get_current_chunk()
+	var bootstrap_r := ForestChunkStreamer.BOOTSTRAP_RADIUS_CHUNKS
+	var ring: Array[Vector2i] = []
+	for dy in range(-bootstrap_r, bootstrap_r + 1):
+		for dx in range(-bootstrap_r, bootstrap_r + 1):
+			var c := center + Vector2i(dx, dy)
+			if _chunk_streamer.is_chunk_in_world(c):
+				ring.append(c)
+	var guard := 180
+	while guard > 0:
+		var ready := true
+		for c in ring:
+			if not _chunk_streamer.is_chunk_loaded(c):
+				ready = false
+				break
+		if ready:
+			break
 		await get_tree().process_frame
 		guard -= 1
-	await _tree_scatter.await_chunk_spawns(chunk)
+	for c in ring:
+		await _tree_scatter.await_chunk_spawns(c)
 
 
 func blocks_tree_at_cell(cell: Vector2i) -> bool:
@@ -407,6 +439,8 @@ func _refresh_talkable_npcs() -> void:
 
 
 func on_forest_chunk_loaded(chunk: Vector2i) -> void:
+	if _farm_tillage != null:
+		_farm_tillage.scatter_chunk(chunk, chunk_size_tiles)
 	if _tile_to_chunk(pet_spawn_tile) == chunk:
 		refresh_pet_from_save()
 	if _tile_to_chunk(ambient_pet_tile) == chunk:
@@ -416,6 +450,8 @@ func on_forest_chunk_loaded(chunk: Vector2i) -> void:
 
 
 func on_forest_chunk_unloaded(chunk: Vector2i) -> void:
+	if _farm_tillage != null:
+		_farm_tillage.clear_chunk(chunk, chunk_size_tiles)
 	if _tile_to_chunk(pet_spawn_tile) == chunk:
 		_clear_pet_nodes()
 	if _tile_to_chunk(ambient_pet_tile) == chunk:

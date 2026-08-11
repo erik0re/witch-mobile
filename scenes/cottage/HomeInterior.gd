@@ -24,8 +24,8 @@ const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
 const BED_SCRIPT := preload("res://scenes/cottage/HomeInteriorBed.gd")
 const FURNITURE_MANAGER_SCRIPT := preload("res://scenes/cottage/InteriorFurnitureManager.gd")
 const FURNITURE_SCENE_ID := "home_interior"
-## Bed feet near the north wall of the room (away from the exit).
-@export var bed_tile: Vector2i = Vector2i(8, 4)
+## Bed feet near the north wall, biased toward the right wall (away from exit).
+@export var bed_tile: Vector2i = Vector2i(12, 4)
 ## Optional: rebuild floors/walls/borders (off keeps the painted home).
 @export var generate_interior: bool = false
 @export var interior_seed: int = 17
@@ -290,6 +290,10 @@ func get_map_size_pixels() -> Vector2:
 
 func get_tile_size() -> int:
 	return TILE_SIZE
+
+
+func get_blocking_tile_layer_names() -> PackedStringArray:
+	return PackedStringArray(["Walls", "Furniture"])
 
 
 func get_camera_padding_tiles() -> Vector4:

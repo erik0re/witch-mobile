@@ -4,12 +4,16 @@ extends Node2D
 const FILL_TINT_MATERIAL := preload("res://shaders/fill_tint_material.tres")
 const PIXEL_OUTLINE_MATERIAL := preload("res://shaders/pixel_outline_material.tres")
 const HUMAN_IDLE_HZ := 2.5
-const HUMAN_WALK_HZ := 10.0
-const HUMAN_WAND_WAVE_HZ := 8.0
+## Breath cycle step rate (playback list is ~21 steps ≈ 2.6s at 8 Hz).
+const HUMAN_IDLE_BREATH_HZ := 8.0
+const HUMAN_IDLE_BREATH_GAP_MIN := 0.9
+const HUMAN_IDLE_BREATH_GAP_MAX := 2.6
+const HUMAN_WALK_HZ := 20.0
+const HUMAN_WAND_WAVE_HZ := 16.0
 const GROUND_SHADOW_NODE_NAME := "ground_shadow"
 const OUTLINE_ROOT_NAME := "silhouette_outline"
 const GROUND_SHADOW_TEX_SIZE := Vector2(32.0, 12.0)
-const DEFAULT_OUTLINE_COLOR := Color(0.28, 0.16, 0.08, 1.0)
+const DEFAULT_OUTLINE_COLOR := Color(0.16, 0.09, 0.04, 1.0)
 
 @export var ground_shadow_enabled := true
 @export var ground_shadow_walk_only := false
@@ -51,6 +55,9 @@ var _wand_wave_playing := false
 var _wand_wave_step := 0
 var _wand_wave_resume_pose := CharacterPartCatalog.FACING_SE
 var _wand_wave_finished: Callable = Callable()
+var _idle_breathing := false
+var _idle_breath_step := 0
+var _idle_breath_gap := 0.0
 
 
 func _ready() -> void:
@@ -86,10 +93,8 @@ func set_silhouette_outline_color(color: Color) -> void:
 
 
 func _sync_outline_color_from_skin() -> void:
-	if _appearance == null:
-		return
-	var outline := CharacterColorPalettes.skin_outline_color(_appearance.skin_color_index)
-	set_silhouette_outline_color(outline)
+	## Fixed dark-brown rim for every skin tone (not derived from palette).
+	set_silhouette_outline_color(DEFAULT_OUTLINE_COLOR)
 
 
 func set_ground_shadow_enabled(enabled: bool) -> void:
@@ -150,6 +155,9 @@ func _reset_anim_state_for_style() -> void:
 	_anim = CharacterPartCatalog.human_body_anim(_human_stride)
 	_frame = 1
 	_head_frame = 1
+	_idle_breathing = false
+	_idle_breath_step = 0
+	_schedule_idle_breath_gap()
 
 
 func set_sprite_height(height_px: float) -> void:
@@ -186,6 +194,9 @@ func set_human_state(pose: String, stride: String) -> void:
 	_head_timer = 0.0
 	_frame = 1
 	_head_frame = 1
+	_idle_breathing = false
+	_idle_breath_step = 0
+	_schedule_idle_breath_gap()
 	_last_transform_key = ""
 	_apply_layers()
 	_refresh_sleepy_overlay()
@@ -224,14 +235,33 @@ func _refresh_sleepy_overlay() -> void:
 		## Do not re-enable eyes_rest/iris here — back/NW views intentionally hide them
 		## in _apply_layers, and leftover textures would otherwise show on the hood.
 		return
-	## Closed-eye dashes for SW art; flip for SE.
+	## Closed-eye dashes are a tight opaque crop (not a 32×64 sheet). Pin their
+	## center to the face anchor in the same texture-local space as body layers.
+	## Parent scale already sizes the character — no extra 2× / display-height math.
 	_sleepy_eyes.visible = true
+	_sleepy_eyes.position = Vector2.ZERO
+	_sleepy_eyes.scale = Vector2.ONE
 	_sleepy_eyes.flip_h = _human_pose == CharacterPartCatalog.FACING_SE
-	_sleepy_eyes.position = Vector2(1.0 if _sleepy_eyes.flip_h else -1.0, -_sprite_height_px * 0.58)
-	## Art is a tiny closed-eye dash pair — scale up so it reads on the head.
-	_sleepy_eyes.scale = Vector2(2.0, 2.0)
-	if _layers.has("eyes_rest"):
-		(_layers["eyes_rest"] as Sprite2D).visible = false
+	var reference := CharacterPartCatalog.reference_texture_human(
+		_human_pose, _human_stride, _frame, _appearance
+	)
+	var tex_w := float(reference.get_width()) if reference != null else 32.0
+	var tex_h := float(reference.get_height()) if reference != null else 64.0
+	var bottom_pad := CharacterPartCatalog.texture_bottom_pad(reference) if reference != null else 0.0
+	var foot_offset := Vector2(0.0, -tex_h * 0.5 + bottom_pad)
+	var canvas_center := Vector2(tex_w * 0.5, tex_h * 0.5)
+	var anchor := CharacterPartCatalog.human_face_anchor(
+		_appearance, _human_pose, _human_stride, _frame
+	)
+	if anchor.is_finite():
+		_sleepy_eyes.offset = foot_offset + (anchor - canvas_center)
+	else:
+		var eyes_rest_fallback := _layers.get("eyes_rest") as Sprite2D
+		_sleepy_eyes.offset = eyes_rest_fallback.offset if eyes_rest_fallback != null else foot_offset
+	var eyes_rest := _layers.get("eyes_rest") as Sprite2D
+	if eyes_rest != null:
+		_sleepy_eyes.z_index = maxi(eyes_rest.z_index + 1, 20)
+		eyes_rest.visible = false
 	if _layers.has("iris"):
 		(_layers["iris"] as Sprite2D).visible = false
 	var outline_eyes: Sprite2D = _outline_layers.get("eyes_rest") as Sprite2D
@@ -270,9 +300,9 @@ func is_playing_wand_wave() -> bool:
 	return _wand_wave_playing
 
 
-## One-shot wand wave (1-2-3-4-3-2-1). Short body only; no-ops for tall.
+## One-shot wand wave (1-2-3-4-3-2-1).
 func play_wand_wave(on_finished: Callable = Callable()) -> bool:
-	if not _appearance.is_human() or _appearance.is_tall_body():
+	if not _appearance.is_human():
 		return false
 	if _wand_wave_playing:
 		return false
@@ -320,9 +350,9 @@ func get_walk_frame() -> int:
 	return _frame
 
 
-func set_render_facing(catalog_facing: String, _flip_h: bool = false) -> void:
+func set_render_facing(catalog_facing: String, _unused_flip_h: bool = false) -> void:
 	var next_facing := CharacterPartCatalog.normalize_facing(catalog_facing, _appearance)
-	## _flip_h is ignored for human packs (SW/SE sheets are authored).
+	## Flip arg kept for call-site compat; human packs use authored SW/SE sheets.
 	var mapped := CharacterPartCatalog.human_pose_stride_from_facing_anim(
 		next_facing,
 		CharacterPartCatalog.ANIM_WALK if _is_walking else CharacterPartCatalog.ANIM_IDLE,
@@ -354,11 +384,19 @@ func _process_human_anim(delta: float) -> void:
 		_head_timer = 0.0
 		_frame = 1
 		_head_frame = 1
+		_idle_breathing = false
+		_idle_breath_step = 0
+		_schedule_idle_breath_gap()
 		_last_transform_key = ""
 		_apply_layers()
 		return
+	if body_anim != CharacterPartCatalog.ANIM_WALK and _supports_idle_breath():
+		_process_idle_breath(delta)
+		return
 	var body_hz := HUMAN_WALK_HZ if body_anim == CharacterPartCatalog.ANIM_WALK else HUMAN_IDLE_HZ
-	var body_count := CharacterPartCatalog.human_frame_count(body_anim, _human_stride)
+	var body_count := CharacterPartCatalog.human_frame_count(
+		body_anim, _human_stride, _human_pose, _appearance
+	)
 	var body_duration := 1.0 / (body_hz * _walk_speed_scale)
 	var dirty := false
 	_walk_timer += delta
@@ -375,6 +413,56 @@ func _process_human_anim(delta: float) -> void:
 		else:
 			_head_frame = _frame
 	if dirty:
+		_apply_frame_textures()
+
+
+func _supports_idle_breath() -> bool:
+	return CharacterPartCatalog.human_supports_idle_breath(_human_pose, _appearance)
+
+
+func _schedule_idle_breath_gap() -> void:
+	_idle_breath_gap = randf_range(HUMAN_IDLE_BREATH_GAP_MIN, HUMAN_IDLE_BREATH_GAP_MAX)
+
+
+func _process_idle_breath(delta: float) -> void:
+	## Stand on frame 1 most of the time; fairly often play one breath cycle.
+	if not _idle_breathing:
+		_idle_breath_gap -= delta
+		if _frame != 1:
+			_frame = 1
+			_head_frame = 1
+			_apply_frame_textures()
+		if _idle_breath_gap > 0.0:
+			return
+		_idle_breathing = true
+		_idle_breath_step = 0
+		_walk_timer = 0.0
+		var playback_start: Array[int] = CharacterPartCatalog.human_idle_breath_playback(_human_pose)
+		var first: int = playback_start[0]
+		if first != _frame:
+			_frame = first
+			_head_frame = first
+			_apply_frame_textures()
+		return
+	var step_duration := 1.0 / (HUMAN_IDLE_BREATH_HZ * _walk_speed_scale)
+	_walk_timer += delta
+	if _walk_timer < step_duration:
+		return
+	_walk_timer = fmod(_walk_timer, step_duration)
+	_idle_breath_step += 1
+	var playback: Array[int] = CharacterPartCatalog.human_idle_breath_playback(_human_pose)
+	if _idle_breath_step >= playback.size():
+		_idle_breathing = false
+		_idle_breath_step = 0
+		_frame = 1
+		_head_frame = 1
+		_schedule_idle_breath_gap()
+		_apply_frame_textures()
+		return
+	var next_frame: int = playback[_idle_breath_step]
+	if next_frame != _frame:
+		_frame = next_frame
+		_head_frame = next_frame
 		_apply_frame_textures()
 
 
@@ -419,23 +507,12 @@ func _ensure_ground_shadow() -> void:
 
 
 func _make_ground_shadow_texture() -> ImageTexture:
-	var size := Vector2i(32, 12)
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var center := Vector2(float(size.x) * 0.5, float(size.y) * 0.5)
-	var radius_x := float(size.x) * 0.5 - 1.0
-	var radius_y := float(size.y) * 0.5 - 1.0
-	for y in size.y:
-		for x in size.x:
-			var dx := (float(x) - center.x) / radius_x
-			var dy := (float(y) - center.y) / radius_y
-			var dist_sq := dx * dx + dy * dy
-			if dist_sq > 1.0:
-				continue
-			var alpha := 1.0 - sqrt(dist_sq)
-			image.set_pixel(x, y, Color(0.0, 0.0, 0.0, alpha * alpha))
-	var texture := ImageTexture.create_from_image(image)
-	return texture
+	return GroundShadow2D.make_texture(
+		GROUND_SHADOW_TEX_SIZE.x,
+		GROUND_SHADOW_TEX_SIZE.y,
+		Color(0.0, 0.0, 0.0, 1.0),
+		GroundShadow2D.DEFAULT_SMOOTHING,
+	)
 
 
 func _ground_shadow_world_size() -> Vector2:
@@ -644,7 +721,7 @@ func _update_transform() -> void:
 	if tex_height <= 0.0:
 		return
 	# Canvas is 32x64 with large empty margins; plant from opaque feet, scale from
-	# short-body content size so Tall (+4px) actually appears taller in world.
+	# typical opaque content height for stable world size.
 	var scale_basis := CharacterPartCatalog.HUMAN_CONTENT_HEIGHT_PX
 	var bottom_pad := CharacterPartCatalog.texture_bottom_pad(reference)
 	var scale_factor := _sprite_height_px / scale_basis
@@ -817,7 +894,8 @@ func _warm_render_cache() -> void:
 		_head_frame = 1
 		_last_transform_key = ""
 		_apply_layers()
-		for frame: int in range(1, CharacterPartCatalog.HUMAN_IDLE_FRAME_COUNT + 1):
+		var idle_frames := CharacterPartCatalog.human_idle_frame_count(pose, _appearance)
+		for frame: int in range(1, idle_frames + 1):
 			_frame = frame
 			_head_frame = frame
 			_apply_frame_textures()
@@ -837,7 +915,7 @@ func _warm_render_cache() -> void:
 		_last_transform_key = ""
 		_apply_layers()
 		var walk_frames := CharacterPartCatalog.human_frame_count(
-			CharacterPartCatalog.ANIM_WALK, _human_stride
+			CharacterPartCatalog.ANIM_WALK, _human_stride, _human_pose, _appearance
 		)
 		for frame: int in range(1, walk_frames + 1):
 			_frame = frame

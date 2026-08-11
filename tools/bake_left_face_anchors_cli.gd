@@ -1,6 +1,7 @@
 extends SceneTree
 ## Rebake face anchors for left-facing states only (SW idle + side_l walk).
 ## Merges into the existing human_anchors.tres. Zero seed / art centers only.
+## Prefer the full bake (bake_character_anchors_cli.gd) after side art changes.
 ##
 ## Godot_v4.x.exe --headless --path . -s res://tools/bake_left_face_anchors_cli.gd
 
@@ -8,11 +9,11 @@ const CATALOG := preload("res://scripts/character/CharacterPartCatalog.gd")
 const STORE_SCRIPT := preload("res://scripts/character/CharacterAnchorStore.gd")
 
 const STATES: Array[Dictionary] = [
-	{"pose": "sw", "stride": "idle", "frames": 2},
-	{"pose": "sw", "stride": "side_l", "frames": 7},
+	{"pose": "sw", "stride": "idle", "frames": 8},
+	{"pose": "sw", "stride": "side_l", "frames": 19},
 ]
 
-const BODY_TYPES: Array[String] = ["short", "tall"]
+const BODY_TYPES: Array[String] = ["short"]
 
 
 func _init() -> void:
@@ -42,11 +43,18 @@ func _run() -> void:
 			var pose: String = state.pose
 			var stride: String = state.stride
 			var frames: int = int(state.frames)
+			if stride == "idle":
+				frames = CATALOG.human_idle_frame_count(pose, appearance)
+			else:
+				frames = CATALOG.human_frame_count(
+					CATALOG.ANIM_WALK, stride, pose, appearance
+				)
 			var head_side: String = CATALOG.human_head_sheet_side(pose, stride)
 			var head_anim: String = CATALOG.human_head_anim(stride)
 			for frame in range(1, frames + 1):
+				var head_frame := 1 if stride != "idle" else frame
 				var eyes_path := "%s%s/%s/frame_%d/eyes_rest.png" % [
-					root, head_side, head_anim, frame,
+					root, head_side, head_anim, head_frame,
 				]
 				if not ResourceLoader.exists(eyes_path):
 					print("  skip face %s %s/%s frame %d (missing art)" % [body, pose, stride, frame])

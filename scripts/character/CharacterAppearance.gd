@@ -5,12 +5,11 @@ const ART_STYLE_HUMAN := "human"
 const ART_STYLE_V2 := "v2"
 const ART_STYLE_LEGACY := "legacy"
 
+## Kept for save compatibility / anchor keys; only short ships now.
 const BODY_TYPE_SHORT := "short"
-const BODY_TYPE_TALL := "tall"
 
 const OPTION_KEYS := [
 	"art_style",
-	"body_type",
 	"bangs",
 	"hair",
 	"hair_highlights",
@@ -48,7 +47,8 @@ static func defaults() -> CharacterAppearance:
 static func from_dict(data: Dictionary) -> CharacterAppearance:
 	var appearance := CharacterAppearance.new()
 	appearance.art_style = _normalize_art_style(str(data.get("art_style", ART_STYLE_HUMAN)))
-	appearance.body_type = _normalize_body_type(str(data.get("body_type", BODY_TYPE_SHORT)))
+	## Legacy tall saves migrate to short (tall assets removed).
+	appearance.body_type = BODY_TYPE_SHORT
 	## Legacy bangs/hair: 0=Style1, 1=Curly, 2=Buns, 3=Swoop, 4=Long.
 	## After Style1 removal: 0=Curly, 1=Buns, 2=Swoop, 3=Long.
 	## Hair is one style picker now; hair_index mirrors bangs_index.
@@ -101,14 +101,6 @@ static func _normalize_art_style(_value: String) -> String:
 	return ART_STYLE_HUMAN
 
 
-static func _normalize_body_type(value: String) -> String:
-	match value:
-		BODY_TYPE_TALL, "taller", "tall_body":
-			return BODY_TYPE_TALL
-		_:
-			return BODY_TYPE_SHORT
-
-
 static func _clamp_option_index(key: String, index: int, appearance: CharacterAppearance = null) -> int:
 	var count := CharacterPartCatalog.option_count(key, appearance)
 	if count <= 0:
@@ -140,10 +132,6 @@ func is_legacy() -> bool:
 	return art_style == ART_STYLE_LEGACY
 
 
-func is_tall_body() -> bool:
-	return is_human() and body_type == BODY_TYPE_TALL
-
-
 func duplicate_appearance() -> CharacterAppearance:
 	return CharacterAppearance.from_dict(to_dict())
 
@@ -151,7 +139,7 @@ func duplicate_appearance() -> CharacterAppearance:
 func to_dict() -> Dictionary:
 	return {
 		"art_style": art_style,
-		"body_type": body_type,
+		"body_type": BODY_TYPE_SHORT,
 		"hair_styles_v2": true,
 		"color_palette_v2": true,
 		"bangs": bangs_index,
@@ -175,8 +163,6 @@ func get_index(key: String) -> int:
 		"art_style":
 			# Toggle is Human body <-> Pixel dress (v2). Legacy saves show as pixel dress.
 			return 0 if is_human() else 1
-		"body_type":
-			return 1 if body_type == BODY_TYPE_TALL else 0
 		"bangs", "hair":
 			return bangs_index
 		"hair_highlights":
@@ -208,9 +194,6 @@ func set_index(key: String, index: int) -> void:
 		art_style = ART_STYLE_HUMAN
 		bangs_index = _clamp_option_index("bangs", bangs_index, self)
 		hair_index = bangs_index
-		return
-	if key == "body_type":
-		body_type = BODY_TYPE_TALL if posmod(index, 2) == 1 else BODY_TYPE_SHORT
 		return
 	if key == "hair_highlights":
 		var was_on := hair_highlights_enabled

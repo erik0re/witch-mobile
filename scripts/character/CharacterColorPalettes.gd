@@ -50,7 +50,7 @@ static func _gradient_color(column: int, row_t: float) -> Color:
 ## Shift rainbow columns right after inserting oranges (col 2).
 static func migrate_legacy_color_index(index: int) -> int:
 	var old_col := posmod(index, LEGACY_PALETTE_COLUMNS)
-	var old_row := int(index / LEGACY_PALETTE_COLUMNS)
+	var old_row := int(floor(float(index) / float(LEGACY_PALETTE_COLUMNS)))
 	var new_col := old_col if old_col < 2 else old_col + 1
 	return old_row * PALETTE_COLUMNS + new_col
 

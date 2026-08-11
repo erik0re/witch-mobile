@@ -2,7 +2,6 @@ class_name CottagePlayer
 extends Node2D
 
 const DEFAULT_TILE_SIZE := 16
-const SHADOW_SEGMENTS := 20
 ## How far past the walkable map edge the camera may show (in tiles).
 const CAMERA_BORDER_PADDING_TILES := 2
 ## Same z as Buildings / Foliage 2 / y-sorted props so feet Y decides front/behind.
@@ -24,8 +23,9 @@ enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 
 @onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
 @onready var _camera: Camera2D = $Camera2D
-@onready var _feet_shadow: Polygon2D = $FeetShadow
+var _feet_shadow: GroundShadow2D
 
+var _map_origin_tiles: Vector2i = Vector2i.ZERO
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
 var _tile_size: int = DEFAULT_TILE_SIZE
 var _facing: Facing = Facing.FORWARD
@@ -43,19 +43,23 @@ var _external_move := Vector2.ZERO
 var _bed_idle_timer := 0.0
 var _in_bed_sleep := false
 var _emote_bubble: NpcSpeechBubble
-var _f_key_latched := false
+var _wand_mode := false
+var _wand_tool := "hoe"
+var _wand_marker: Node2D
+var _wand_hud: CanvasLayer
 const BED_SLEEP_DELAY := 1.0
+const WAND_MODE_HUD_SCRIPT := preload("res://scripts/ui/WandModeHud.gd")
+## 3×3 cells centered on the player's feet tile.
+const WAND_NEIGHBOR_OFFSETS: Array[Vector2i] = [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
 
 
 func _ready() -> void:
 	_configure_feet_y_sort()
-	var clearing := get_parent()
-	if clearing.has_method("get_map_size_tiles"):
-		_map_size_tiles = clearing.get_map_size_tiles()
-	elif "map_size_tiles" in clearing:
-		_map_size_tiles = clearing.map_size_tiles
-	if clearing.has_method("get_tile_size"):
-		_tile_size = int(clearing.get_tile_size())
+	_refresh_map_bounds_from_parent()
 	_sprite_height_px = sprite_height_tiles * float(_tile_size)
 	_character.setup(GameState.get_character_appearance())
 	_character.set_sprite_height(_sprite_height_px)
@@ -68,6 +72,7 @@ func _ready() -> void:
 	_setup_feet_shadow()
 	_update_feet_shadow()
 	_setup_emote_bubble()
+	call_deferred("_setup_wand_mode")
 
 
 func _setup_emote_bubble() -> void:
@@ -149,45 +154,32 @@ func set_external_move_direction(direction: Vector2) -> void:
 func refresh_appearance() -> void:
 	if _character:
 		_character.refresh_appearance()
+	if not can_use_wand() and _wand_mode:
+		set_wand_mode(false)
 
 
 func _setup_feet_shadow() -> void:
-	if _feet_shadow == null:
-		return
 	var stale_sprite_shadow := get_node_or_null("ground_shadow")
 	if stale_sprite_shadow != null:
 		stale_sprite_shadow.queue_free()
-	var stale_map_shadow := get_parent().get_node_or_null("PlayerGroundShadow")
+	var stale_map_shadow := get_parent().get_node_or_null("PlayerGroundShadow") if get_parent() != null else null
 	if stale_map_shadow != null:
 		stale_map_shadow.queue_free()
-	_feet_shadow.z_index = -1
-	_feet_shadow.antialiased = true
-	_feet_shadow.visible = true
-
-
-func _shadow_polygon(radius_x: float, radius_y: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	points.resize(SHADOW_SEGMENTS)
-	for i in SHADOW_SEGMENTS:
-		var angle := TAU * float(i) / float(SHADOW_SEGMENTS)
-		points[i] = Vector2(cos(angle) * radius_x, sin(angle) * radius_y)
-	return points
+	_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
 
 
 func _update_feet_shadow() -> void:
 	if _feet_shadow == null:
+		_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
+	if _feet_shadow == null:
 		return
-	var radius_x := _sprite_height_px * 0.157
-	var radius_y := _sprite_height_px * 0.04
-	if _character.is_walking():
-		var frame: int = _character.get_walk_frame()
-		var step_weight := 1.0 if frame == 1 or frame == 3 else 0.35
-		radius_x *= 1.0 + step_weight * 0.06
-		radius_y *= 1.0 - step_weight * 0.04
-	_feet_shadow.position = Vector2.ZERO
-	_feet_shadow.polygon = _shadow_polygon(radius_x, radius_y)
-	var alpha := 0.48 if _character.is_walking() else 0.42
-	_feet_shadow.color = Color(0.0, 0.0, 0.0, alpha)
+	var walking := _character != null and _character.is_walking()
+	var frame := 0
+	if walking and _character.has_method("get_walk_frame"):
+		frame = int(_character.get_walk_frame())
+	var size := GroundShadow2D.human_size(_sprite_height_px, walking, frame)
+	var alpha := GroundShadow2D.walk_alpha() if walking else GroundShadow2D.idle_alpha()
+	_feet_shadow.apply_size(size, alpha)
 
 
 func get_camera_zoom_index() -> int:
@@ -251,6 +243,10 @@ func _apply_camera_zoom() -> void:
 func _update_camera_limits() -> void:
 	if _camera == null:
 		return
+	var origin := Vector2(
+		float(_map_origin_tiles.x * _tile_size),
+		float(_map_origin_tiles.y * _tile_size),
+	)
 	var map_w := float(_map_size_tiles.x * _tile_size)
 	var map_h := float(_map_size_tiles.y * _tile_size)
 	var pad := _camera_padding_tiles()
@@ -259,8 +255,8 @@ func _update_camera_limits() -> void:
 	var pad_r := float(pad.z * _tile_size)
 	var pad_b := float(pad.w * _tile_size)
 	var map_node := get_parent() as Node2D
-	var top_left := Vector2(-pad_l, -pad_t)
-	var bottom_right := Vector2(map_w + pad_r, map_h + pad_b)
+	var top_left := origin + Vector2(-pad_l, -pad_t)
+	var bottom_right := origin + Vector2(map_w + pad_r, map_h + pad_b)
 	if map_node != null:
 		top_left = map_node.to_global(top_left)
 		bottom_right = map_node.to_global(bottom_right)
@@ -288,6 +284,114 @@ func _camera_padding_tiles() -> Vector4:
 	return Vector4(d, d, d, d)
 
 
+func can_use_wand() -> bool:
+	return _uses_human_body()
+
+
+func is_wand_mode() -> bool:
+	return _wand_mode
+
+
+func get_wand_tool() -> String:
+	return _wand_tool
+
+
+func set_wand_tool(tool_id: String) -> void:
+	if tool_id.is_empty():
+		return
+	_wand_tool = tool_id
+
+
+func toggle_wand_mode() -> void:
+	set_wand_mode(not _wand_mode)
+
+
+func set_wand_mode(enabled: bool) -> void:
+	if not can_use_wand():
+		enabled = false
+	if _wand_mode == enabled:
+		_update_wand_marker()
+		return
+	_wand_mode = enabled
+	_update_wand_marker()
+
+
+func get_wand_feet_tile() -> Vector2i:
+	return _world_to_tile(position)
+
+
+func get_wand_neighbor_tiles() -> Array[Vector2i]:
+	var feet := get_wand_feet_tile()
+	var out: Array[Vector2i] = []
+	for off in WAND_NEIGHBOR_OFFSETS:
+		out.append(feet + off)
+	return out
+
+
+## Legacy helper: tile in front of the player (facing direction).
+func get_wand_target_tile() -> Vector2i:
+	return get_wand_feet_tile() + _facing_tile_offset()
+
+
+func try_wand_target_tap(screen_pos: Vector2) -> bool:
+	if not _wand_mode or not can_use_wand():
+		return false
+	if _character != null and _character.is_playing_wand_wave():
+		return true
+	var tile_v: Variant = _resolve_wand_tap_tile(screen_pos)
+	if tile_v == null:
+		return false
+	var tile: Vector2i = tile_v
+	_face_toward_tile(tile)
+	if play_wand_wave():
+		_apply_wand_tool_at(tile)
+	return true
+
+
+func _apply_wand_tool_at(tile: Vector2i) -> void:
+	if _wand_tool != "hoe":
+		return
+	var map_root := get_parent()
+	if map_root == null:
+		return
+	var tillage := map_root.get_node_or_null("FarmPlotTillage")
+	if tillage != null and tillage.has_method("toggle_at_tile"):
+		tillage.call("toggle_at_tile", tile)
+
+
+func _resolve_wand_tap_tile(screen_pos: Vector2) -> Variant:
+	var feet := get_wand_feet_tile()
+	## Prefer marker-local hit tests (handles forest scale / camera).
+	if _wand_marker != null and is_instance_valid(_wand_marker) and _wand_marker.visible:
+		var local := _wand_marker.get_global_transform_with_canvas().affine_inverse() * screen_pos
+		var s := float(_tile_size)
+		var pad := 3.0
+		for off in WAND_NEIGHBOR_OFFSETS:
+			var origin := Vector2(off) * s
+			var r := Rect2(origin - Vector2(pad, pad), Vector2(s + pad * 2.0, s + pad * 2.0))
+			if r.has_point(local):
+				return feet + off
+		return null
+	var map_root := get_parent() as Node2D
+	if map_root == null:
+		return null
+	var world := _screen_to_map_local(screen_pos, map_root)
+	var tapped := _world_to_tile(world)
+	for off in WAND_NEIGHBOR_OFFSETS:
+		if feet + off == tapped:
+			return tapped
+	return null
+
+
+func _face_toward_tile(tile: Vector2i) -> void:
+	var feet := get_wand_feet_tile()
+	var delta := Vector2(tile - feet)
+	if delta == Vector2.ZERO:
+		## Digging underfoot — keep current facing.
+		return
+	_update_facing(delta.normalized())
+
+
 func play_wand_wave() -> bool:
 	if _character == null or not _uses_human_body():
 		return false
@@ -310,18 +414,112 @@ func _on_wand_wave_finished() -> void:
 	_human_stride = "idle"
 	movement_enabled = true
 	_apply_render_facing()
+	_update_wand_marker()
+
+
+func _setup_wand_mode() -> void:
+	_ensure_wand_marker()
+	_ensure_wand_hud()
+	_update_wand_marker()
+
+
+func _ensure_wand_marker() -> void:
+	var map_root := get_parent() as Node2D
+	if map_root == null:
+		return
+	if _wand_marker != null and is_instance_valid(_wand_marker):
+		return
+	_wand_marker = Node2D.new()
+	_wand_marker.name = "WandTargetMarker"
+	_wand_marker.z_index = 3
+	_wand_marker.y_sort_enabled = false
+	_wand_marker.visible = false
+	_wand_marker.z_as_relative = false
+	map_root.add_child(_wand_marker)
+	_wand_marker.draw.connect(_draw_wand_marker)
+
+
+func _ensure_wand_hud() -> void:
+	if _wand_hud != null and is_instance_valid(_wand_hud):
+		return
+	var hub := _find_hub_control()
+	if hub == null:
+		return
+	_wand_hud = WAND_MODE_HUD_SCRIPT.new() as CanvasLayer
+	_wand_hud.name = "WandModeHud"
+	hub.add_child(_wand_hud)
+	if _wand_hud.has_method("bind_player"):
+		_wand_hud.call("bind_player", self)
+
+
+func _find_hub_control() -> Control:
+	var n: Node = get_parent()
+	while n != null:
+		if n is Control and (
+			n.get_node_or_null("VirtualJoystick") != null
+			or n.get_node_or_null("UICanvas") != null
+			or n.get_node_or_null("TopControlsCanvas") != null
+		):
+			return n as Control
+		n = n.get_parent()
+	return get_parent().get_parent() as Control if get_parent() != null else null
+
+
+func _facing_tile_offset() -> Vector2i:
+	match _facing:
+		Facing.BACKWARD:
+			return Vector2i(0, -1)
+		Facing.LEFT:
+			return Vector2i(-1, 0)
+		Facing.RIGHT:
+			return Vector2i(1, 0)
+		_:
+			return Vector2i(0, 1)
+
+
+func _world_to_tile(world_pos: Vector2) -> Vector2i:
+	return Vector2i(
+		int(floor(world_pos.x / float(_tile_size))),
+		int(floor(world_pos.y / float(_tile_size))),
+	)
+
+
+func _screen_to_map_local(screen_pos: Vector2, map_root: Node2D) -> Vector2:
+	## Include map scale/position (forest fit), not just the viewport canvas.
+	return map_root.get_global_transform_with_canvas().affine_inverse() * screen_pos
+
+
+func _update_wand_marker() -> void:
+	_ensure_wand_marker()
+	if _wand_marker == null:
+		return
+	var show_marker := _wand_mode and can_use_wand()
+	_wand_marker.visible = show_marker
+	if not show_marker:
+		return
+	## Anchor at the player's feet cell; neighbors draw around it.
+	var feet := get_wand_feet_tile()
+	_wand_marker.position = Vector2(float(feet.x * _tile_size), float(feet.y * _tile_size))
+	_wand_marker.queue_redraw()
+
+
+func _draw_wand_marker() -> void:
+	if _wand_marker == null:
+		return
+	var s := float(_tile_size)
+	var fill := Color(1.0, 0.92, 0.55, 0.28)
+	var edge := Color(1.0, 0.95, 0.7, 0.95)
+	for off in WAND_NEIGHBOR_OFFSETS:
+		var origin := Vector2(off) * s
+		var rect := Rect2(origin, Vector2(s, s))
+		_wand_marker.draw_rect(rect, fill, true)
+		_wand_marker.draw_rect(rect, edge, false, 1.5)
 
 
 func _physics_process(delta: float) -> void:
 	if _character != null and _character.is_playing_wand_wave():
 		_update_feet_shadow()
 		return
-	if Input.is_physical_key_pressed(KEY_F):
-		if not _f_key_latched:
-			_f_key_latched = true
-			play_wand_wave()
-	else:
-		_f_key_latched = false
 	if not movement_enabled:
 		if _is_moving:
 			_is_moving = false
@@ -354,6 +552,8 @@ func _physics_process(delta: float) -> void:
 
 	_clamp_to_map()
 	_update_feet_shadow()
+	if _wand_mode:
+		_update_wand_marker()
 
 
 func _update_bed_sleep(delta: float) -> void:
@@ -506,11 +706,13 @@ func _apply_render_facing() -> void:
 
 func _clamp_to_map() -> void:
 	_refresh_map_bounds_from_parent()
+	var origin_x := float(_map_origin_tiles.x * _tile_size)
+	var origin_y := float(_map_origin_tiles.y * _tile_size)
 	var map_w := float(_map_size_tiles.x * _tile_size)
 	var map_h := float(_map_size_tiles.y * _tile_size)
 	var margin := _sprite_height_px * 0.35
-	position.x = clampf(position.x, margin, map_w - margin)
-	position.y = clampf(position.y, margin, map_h - margin)
+	position.x = clampf(position.x, origin_x + margin, origin_x + map_w - margin)
+	position.y = clampf(position.y, origin_y + margin, origin_y + map_h - margin)
 
 
 func refresh_map_bounds() -> void:
@@ -522,9 +724,17 @@ func _refresh_map_bounds_from_parent() -> void:
 	var clearing := get_parent()
 	if clearing == null:
 		return
-	if clearing.has_method("get_map_size_tiles"):
-		_map_size_tiles = clearing.get_map_size_tiles()
-	elif "map_size_tiles" in clearing:
-		_map_size_tiles = clearing.map_size_tiles
+	if clearing.has_method("get_walkable_rect_tiles"):
+		var rect: Rect2i = clearing.call("get_walkable_rect_tiles") as Rect2i
+		_map_origin_tiles = rect.position
+		_map_size_tiles = rect.size
+	else:
+		_map_origin_tiles = Vector2i.ZERO
+		if clearing.has_method("get_map_origin_tiles"):
+			_map_origin_tiles = clearing.call("get_map_origin_tiles") as Vector2i
+		if clearing.has_method("get_map_size_tiles"):
+			_map_size_tiles = clearing.get_map_size_tiles()
+		elif "map_size_tiles" in clearing:
+			_map_size_tiles = clearing.map_size_tiles
 	if clearing.has_method("get_tile_size"):
 		_tile_size = int(clearing.get_tile_size())

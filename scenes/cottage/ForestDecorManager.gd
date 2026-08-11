@@ -8,8 +8,6 @@ signal decorate_requested(stump_uid: String)
 signal inventory_should_open(filter_tag: String)
 signal gold_or_bag_changed
 
-const STUMP_SCRIPT := preload("res://scenes/cottage/ForestDecorStump.gd")
-
 var _forest: Node2D
 var _stumps: Dictionary = {} ## uid -> ForestDecorStump
 var _edit_stump: ForestDecorStump = null
@@ -20,6 +18,7 @@ var _action_panel: PanelContainer
 var _action_buttons: VBoxContainer
 var _action_target: ForestDecorStump = null
 var _edit_pad: Control
+var _menu_dismiss_pad: Control
 var _edit_dragging := false
 var _edit_pressing := false
 var _edit_moved := false
@@ -120,6 +119,15 @@ func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDe
 		var stump := stump_v as ForestDecorStump
 		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
 			continue
+		var slot := stump.get_pet_slot()
+		if slot != null:
+			var occupied := false
+			for child in slot.get_children():
+				if child is CottagePet:
+					occupied = true
+					break
+			if occupied:
+				continue
 		var d := forest_pos.distance_to(stump.position)
 		if d <= best_d:
 			best_d = d
@@ -318,6 +326,7 @@ func _show_actions(stump: ForestDecorStump, actions: PackedStringArray) -> void:
 		_action_buttons.add_child(btn)
 	_action_panel.visible = true
 	_action_panel.reset_size()
+	_sync_menu_dismiss_pad()
 	## Defer so min size is valid before positioning.
 	call_deferred("_position_action_panel", stump)
 
@@ -326,6 +335,7 @@ func _hide_actions() -> void:
 	_action_target = null
 	if _action_panel != null:
 		_action_panel.visible = false
+	_sync_menu_dismiss_pad()
 
 
 func _on_action_pressed(action: String) -> void:
@@ -377,6 +387,13 @@ func _build_action_ui() -> void:
 	_edit_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_edit_pad.gui_input.connect(_on_edit_pad_gui_input)
 	_action_layer.add_child(_edit_pad)
+	## Catches taps outside the stump action menu (pick up / move / decorate).
+	_menu_dismiss_pad = Control.new()
+	_menu_dismiss_pad.name = "MenuDismissPad"
+	_menu_dismiss_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu_dismiss_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_dismiss_pad.gui_input.connect(_on_menu_dismiss_pad_gui_input)
+	_action_layer.add_child(_menu_dismiss_pad)
 	_action_panel = PanelContainer.new()
 	_action_panel.visible = false
 	_action_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -424,6 +441,36 @@ func _set_edit_pad_active(active: bool) -> void:
 		_edit_dragging = false
 		_edit_pressing = false
 		_edit_moved = false
+	_sync_menu_dismiss_pad()
+
+
+func _sync_menu_dismiss_pad() -> void:
+	if _menu_dismiss_pad == null:
+		return
+	## While moving, the edit pad already closes the menu on outside press.
+	var menu_open := _action_panel != null and _action_panel.visible
+	var editing := _edit_stump != null
+	_menu_dismiss_pad.mouse_filter = (
+		Control.MOUSE_FILTER_STOP if menu_open and not editing else Control.MOUSE_FILTER_IGNORE
+	)
+
+
+func _on_menu_dismiss_pad_gui_input(event: InputEvent) -> void:
+	if _action_panel == null or not _action_panel.visible:
+		return
+	var pressed := false
+	if event is InputEventScreenTouch:
+		pressed = (event as InputEventScreenTouch).pressed
+	elif event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		pressed = mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
+	if not pressed:
+		return
+	var screen := _event_screen_pos(event)
+	if screen != Vector2.INF and _action_panel.get_global_rect().has_point(screen):
+		return
+	_hide_actions()
+	_menu_dismiss_pad.accept_event()
 
 
 func _on_edit_pad_gui_input(event: InputEvent) -> void:
@@ -536,7 +583,7 @@ func _make_uid() -> String:
 
 
 func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary) -> ForestDecorStump:
-	var stump: ForestDecorStump = STUMP_SCRIPT.new() as ForestDecorStump
+	var stump := ForestDecorStump.new()
 	stump.name = "DecorStump_%s" % uid
 	## Must be a direct ForestTwo child so trunk collision / nav see it.
 	_forest.add_child(stump)

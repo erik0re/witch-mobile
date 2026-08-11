@@ -2,14 +2,18 @@ class_name ForestChunkStreamer
 extends Node
 ## Streams ground tiles, flowers, trees, plots, and pets around the player.
 ## Prefers a packed ForestAuthoredStore so ForestTwo.tscn can stay tile-empty.
-## Only the player's current chunk is bootstrapped sync; everything else streams.
+## Bootstraps a small sync ring under the player; the outer ring streams ahead.
 
 const DEFAULT_CHUNK_SIZE_TILES := 10
 const DEFAULT_WORLD_CHUNKS := 40
-## Keep the ring small — standing still still drains the queue over time.
-const LOAD_RADIUS_CHUNKS := 2
-## One column/frame so idle catch-up doesn't spike CPU/node spawn.
-const COLUMNS_PER_FRAME := 1
+## Prefetch ring so foliage finishes before it hits the camera edge.
+const LOAD_RADIUS_CHUNKS := 3
+## Keep unloaded farther out than load so boundary churn doesn't flip trees.
+const UNLOAD_RADIUS_CHUNKS := 4
+## Sync-load this Chebyshev ring at setup / scene enter (rest streams).
+const BOOTSTRAP_RADIUS_CHUNKS := 1
+## Columns per frame — high enough that the prefetch ring stays ahead of walk.
+const COLUMNS_PER_FRAME := 3
 
 var chunk_size_tiles: int = DEFAULT_CHUNK_SIZE_TILES
 var world_chunks: Vector2i = Vector2i(DEFAULT_WORLD_CHUNKS, DEFAULT_WORLD_CHUNKS)
@@ -26,6 +30,7 @@ var _player: Node2D
 var _tile_size := 16
 var _current_chunk := Vector2i(99999, 99999)
 var _load_radius := LOAD_RADIUS_CHUNKS
+var _unload_radius := UNLOAD_RADIUS_CHUNKS
 var _loaded: Dictionary = {} ## Vector2i -> true when fully loaded
 var _loading: Dictionary = {} ## Vector2i -> next column index to place (0..chunk_size)
 var _streamed_cells: Dictionary = {} ## Vector2i chunk -> Array[Dictionary] {layer, cell}
@@ -79,17 +84,26 @@ func setup(forest: Node2D, player: Node2D, tile_size: int = 16) -> void:
 	_clear_all_layers()
 	_restore_out_of_world_authored()
 	_load_radius = LOAD_RADIUS_CHUNKS
-	## Bootstrap only the chunk under the player so they can walk; stream the ring.
+	_unload_radius = maxi(UNLOAD_RADIUS_CHUNKS, LOAD_RADIUS_CHUNKS)
+	## Sync-load a tight ring under the player; stream the outer prefetch ring.
 	if _player != null:
 		var center := _tile_to_chunk(_world_to_tile(_player.position))
 		_current_chunk = center
-		_instant_load_chunk(center)
+		for dy in range(-BOOTSTRAP_RADIUS_CHUNKS, BOOTSTRAP_RADIUS_CHUNKS + 1):
+			for dx in range(-BOOTSTRAP_RADIUS_CHUNKS, BOOTSTRAP_RADIUS_CHUNKS + 1):
+				var c := center + Vector2i(dx, dy)
+				if _chunk_in_world(c):
+					_instant_load_chunk(c)
 	_sync_chunks(true)
 	set_process(true)
 
 
 func is_chunk_loaded(chunk: Vector2i) -> bool:
 	return _loaded.has(chunk)
+
+
+func is_chunk_in_world(chunk: Vector2i) -> bool:
+	return _chunk_in_world(chunk)
 
 
 func get_current_chunk() -> Vector2i:
@@ -119,6 +133,9 @@ func _collect_layers() -> void:
 	for child in _forest.get_children():
 		if child is TileMapLayer:
 			var layer := child as TileMapLayer
+			## Player-tilled dirt overlays persist outside the authored stream.
+			if layer.name == "FarmPlots":
+				continue
 			_layers.append(layer)
 			_layers_by_name[StringName(layer.name)] = layer
 
@@ -271,12 +288,19 @@ func _sync_chunks(force: bool) -> void:
 	)
 	for c in to_enqueue:
 		_queue.append(c)
+	## Unload uses a wider ring so chunks don't thrash at the load boundary.
+	var keep: Dictionary = {}
+	for dy in range(-_unload_radius, _unload_radius + 1):
+		for dx in range(-_unload_radius, _unload_radius + 1):
+			var c := chunk + Vector2i(dx, dy)
+			if _chunk_in_world(c):
+				keep[c] = true
 	var to_unload: Array[Vector2i] = []
 	for c in _loaded.keys():
-		if not needed.has(c):
+		if not keep.has(c):
 			to_unload.append(c)
 	for c in _loading.keys():
-		if not needed.has(c) and not to_unload.has(c):
+		if not keep.has(c) and not to_unload.has(c):
 			to_unload.append(c)
 	for c in to_unload:
 		_unload_chunk(c)

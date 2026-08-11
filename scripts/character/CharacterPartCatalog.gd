@@ -2,17 +2,29 @@ class_name CharacterPartCatalog
 extends RefCounted
 
 const ROOT_HUMAN := "res://assets/characters/customization_v3/"
-const ROOT_HUMAN_TALL := "res://assets/characters/customization_v3_tall/"
 const HUMAN_PREVIEW_FRAME := 1
+## Fallback idle frame count (unused when breath packs apply).
 const HUMAN_IDLE_FRAME_COUNT := 2
-const HUMAN_WALK_FRAME_COUNT := 7
+## Front/back idle breath art (customization_v3/{front,back}/idle/frame_1..9).
+const HUMAN_IDLE_BREATH_FRAME_COUNT := 9
+## One breath: hold stand, inhale, hold peak, exhale, hold stand.
+const HUMAN_IDLE_BREATH_PLAYBACK: Array[int] = [
+	1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1,
+]
+## SE/SW idle breath art (customization_v3/{se,sw}/idle/frame_1..8).
+const HUMAN_IDLE_BREATH_SIDE_FRAME_COUNT := 8
+const HUMAN_IDLE_BREATH_SIDE_PLAYBACK: Array[int] = [
+	1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1,
+]
+## SE/SW walk sheets (customization_v3/{se,sw}/walk/frame_1..19).
+const HUMAN_WALK_FRAME_COUNT := 19
 ## Front/back walk sheets (customization_v3/{front,back}/walk). Back has no eyes.
-const HUMAN_FRONT_WALK_FRAME_COUNT := 6
+## Back disk frames are the forward pack reversed (frame 1 = source 14).
+const HUMAN_FRONT_WALK_FRAME_COUNT := 14
 ## Typical opaque body height inside the 64px human canvas (used for stable world scale).
 const HUMAN_CONTENT_HEIGHT_PX := 38.0
 const HUMAN_HAIR_STYLE_COUNT := 4
 const HUMAN_HAIR_LABELS := ["Curly", "Hair Buns", "Short Swoop", "Long Hair"]
-const HUMAN_BODY_TYPE_LABELS := ["Short", "Tall"]
 ## Styles with only a top hair PNG (no layered bottom piece).
 ## Curly (1): bottom+top on front; top-only on se/back (missing bottoms skipped).
 ## Long Hair (4): bottom+top on front/se; top-only on back.
@@ -110,9 +122,7 @@ static func is_human_appearance(appearance: CharacterAppearance) -> bool:
 	return appearance != null and appearance.is_human()
 
 
-static func asset_root(appearance: CharacterAppearance) -> String:
-	if appearance != null and appearance.is_tall_body():
-		return ROOT_HUMAN_TALL
+static func asset_root(_appearance: CharacterAppearance = null) -> String:
 	return ROOT_HUMAN
 
 
@@ -139,8 +149,6 @@ static func option_count(key: String, _appearance: CharacterAppearance = null) -
 	match key:
 		"art_style":
 			return 1
-		"body_type":
-			return 2
 		"hair_highlights":
 			return 2
 		"bangs", "hair":
@@ -157,8 +165,6 @@ static func option_label(key: String, index: int, _appearance: CharacterAppearan
 			return "Human body"
 		"hair_highlights":
 			return "Custom" if posmod(index, 2) == 1 else "Auto"
-		"body_type":
-			return str(HUMAN_BODY_TYPE_LABELS[posmod(index, HUMAN_BODY_TYPE_LABELS.size())])
 		"bangs", "hair":
 			return str(HUMAN_HAIR_LABELS[posmod(index, HUMAN_HAIR_LABELS.size())])
 		_:
@@ -350,7 +356,7 @@ static func human_wand_grip_point(pose: String, stride: String) -> Vector2:
 	return grip
 
 
-static func human_wand_wave_stride_for_pose(pose: String) -> String:
+static func human_wand_wave_stride_for_pose(_pose: String) -> String:
 	return ANIM_WAND_WAVE
 
 
@@ -411,11 +417,57 @@ static func human_is_hair_layer(layer_id: String) -> bool:
 	return layer_id.begins_with("hair_bottom_") or layer_id.begins_with("hair_top_")
 
 
-static func human_frame_count(anim: String, stride: String = "") -> int:
+static func human_supports_idle_breath(pose: String, _appearance: CharacterAppearance = null) -> bool:
+	## Front/back (9) and SE/SW (8) idle use breath packs.
+	return (
+		pose == FACING_HUMAN_FRONT
+		or pose == FACING_HUMAN_BACK
+		or pose == FACING_SE
+		or pose == FACING_SW
+	)
+
+
+static func human_idle_uses_side_breath(pose: String) -> bool:
+	return pose == FACING_SE or pose == FACING_SW
+
+
+static func human_idle_breath_playback(pose: String = "") -> Array[int]:
+	if human_idle_uses_side_breath(pose):
+		return HUMAN_IDLE_BREATH_SIDE_PLAYBACK
+	return HUMAN_IDLE_BREATH_PLAYBACK
+
+
+static func human_idle_frame_count(pose: String = "", appearance: CharacterAppearance = null) -> int:
+	if not human_supports_idle_breath(pose, appearance):
+		return HUMAN_IDLE_FRAME_COUNT
+	if human_idle_uses_side_breath(pose):
+		return HUMAN_IDLE_BREATH_SIDE_FRAME_COUNT
+	return HUMAN_IDLE_BREATH_FRAME_COUNT
+
+
+static func human_frame_count(
+	anim: String,
+	stride: String = "",
+	pose: String = "",
+	appearance: CharacterAppearance = null,
+) -> int:
 	if anim == ANIM_WAND_WAVE or stride == ANIM_WAND_WAVE:
 		return HUMAN_WAND_WAVE_FRAME_COUNT
 	if anim != ANIM_WALK:
-		return HUMAN_IDLE_FRAME_COUNT
+		var idle_pose := pose
+		if idle_pose.is_empty():
+			match stride:
+				"front", FACING_HUMAN_FRONT:
+					idle_pose = FACING_HUMAN_FRONT
+				"back", FACING_HUMAN_BACK:
+					idle_pose = FACING_HUMAN_BACK
+				"side_r", FACING_SE:
+					idle_pose = FACING_SE
+				"side_l", FACING_SW:
+					idle_pose = FACING_SW
+				_:
+					idle_pose = pose
+		return human_idle_frame_count(idle_pose, appearance)
 	if stride == "front" or stride == "back":
 		return HUMAN_FRONT_WALK_FRAME_COUNT
 	return HUMAN_WALK_FRAME_COUNT
@@ -479,7 +531,7 @@ static func reload_anchor_store() -> void:
 
 
 static func human_face_anchor(
-	appearance: CharacterAppearance,
+	_appearance: CharacterAppearance,
 	pose: String,
 	stride: String,
 	frame: int,
@@ -489,11 +541,7 @@ static func human_face_anchor(
 	var store := _get_anchor_store()
 	if store == null:
 		return Vector2.INF
-	var body := (
-		CharacterAppearance.BODY_TYPE_TALL
-		if appearance != null and appearance.is_tall_body()
-		else CharacterAppearance.BODY_TYPE_SHORT
-	)
+	var body := CharacterAppearance.BODY_TYPE_SHORT
 	var point := store.call("face_anchor", body, pose, stride, frame) as Vector2
 	## Wand wave reuses idle face placement (composite head).
 	if not point.is_finite() and stride == ANIM_WAND_WAVE:
@@ -540,11 +588,7 @@ static func human_scalp_anchor(
 	var store := _get_anchor_store()
 	if store == null:
 		return Vector2.INF
-	var body := (
-		CharacterAppearance.BODY_TYPE_TALL
-		if appearance != null and appearance.is_tall_body()
-		else CharacterAppearance.BODY_TYPE_SHORT
-	)
+	var body := CharacterAppearance.BODY_TYPE_SHORT
 	var style := human_hair_style_id(appearance)
 	var point := store.call("scalp_anchor", body, pose, stride, frame, style) as Vector2
 	if not point.is_finite() and stride == ANIM_WAND_WAVE:
@@ -553,7 +597,7 @@ static func human_scalp_anchor(
 
 
 static func human_hand_anchor(
-	appearance: CharacterAppearance,
+	_appearance: CharacterAppearance,
 	pose: String,
 	stride: String,
 	frame: int,
@@ -561,11 +605,7 @@ static func human_hand_anchor(
 	var store := _get_anchor_store()
 	if store == null:
 		return Vector2.INF
-	var body := (
-		CharacterAppearance.BODY_TYPE_TALL
-		if appearance != null and appearance.is_tall_body()
-		else CharacterAppearance.BODY_TYPE_SHORT
-	)
+	var body := CharacterAppearance.BODY_TYPE_SHORT
 	return store.call("hand_anchor", body, pose, stride, frame) as Vector2
 
 
@@ -577,7 +617,6 @@ static func human_hair_content_center(
 	var style := human_hair_style_id(appearance)
 	var folder := human_hair_folder(pose, stride)
 	var path := "hair/%d/%s/top_medium.png" % [style, folder]
-	## Hair art always lives under customization_v3/ (tall reuses it).
 	var texture := _load_texture(ROOT_HUMAN, path)
 	if texture == null:
 		return Vector2.INF
@@ -687,7 +726,7 @@ static func preload_appearance(appearance: CharacterAppearance) -> void:
 		FACING_SE,
 		FACING_SW,
 	]:
-		for frame: int in range(1, HUMAN_IDLE_FRAME_COUNT + 1):
+		for frame: int in range(1, human_idle_frame_count(pose, resolved) + 1):
 			resolve_human_state_layers(resolved, pose, "idle", frame, frame)
 	for entry: Dictionary in [
 		{"pose": FACING_HUMAN_FRONT, "stride": "front"},
@@ -696,8 +735,9 @@ static func preload_appearance(appearance: CharacterAppearance) -> void:
 		{"pose": FACING_SW, "stride": "side_l"},
 	]:
 		var stride := str(entry.stride)
-		for frame: int in range(1, human_frame_count(ANIM_WALK, stride) + 1):
-			resolve_human_state_layers(resolved, str(entry.pose), stride, frame, 1)
+		var pose_name := str(entry.pose)
+		for frame: int in range(1, human_frame_count(ANIM_WALK, stride, pose_name, resolved) + 1):
+			resolve_human_state_layers(resolved, pose_name, stride, frame, 1)
 
 
 static func resolve_preview_layers(
@@ -726,11 +766,11 @@ static func resolve_human_state_layers(
 	var body_anim := human_body_anim(stride)
 	var head_side := human_head_sheet_side(pose, stride)
 	var head_anim := human_head_anim(stride)
-	var bf := clampi(body_frame, 1, human_frame_count(body_anim, stride))
+	var bf := clampi(body_frame, 1, human_frame_count(body_anim, stride, pose, resolved))
 	var hf := clampi(
 		head_frame if head_frame > 0 else body_frame,
 		1,
-		human_frame_count(head_anim, stride)
+		human_frame_count(head_anim, stride, pose, resolved)
 	)
 	var layers: Array = []
 	for spec in specs:
@@ -747,7 +787,7 @@ static func resolve_human_state_layers(
 			path = _resolve_human_layer_path(spec, body_side, bf, body_anim)
 		var tint_key: String = spec.get("tint", "")
 		var tint_mode: String = spec.get("tint_mode", "shader")
-		# Hair + wand props live under customization_v3/; tall reuses them.
+		# Hair + wand props live under customization_v3/.
 		var texture_root := ROOT_HUMAN if (is_hair or is_wand) else root
 		var texture := _load_texture(texture_root, path)
 		if texture == null:
@@ -784,7 +824,7 @@ static func reference_texture_human(
 ) -> Texture2D:
 	var body_side := human_body_sheet_side(pose, stride)
 	var body_anim := human_body_anim(stride)
-	var clamped := clampi(frame, 1, human_frame_count(body_anim, stride))
+	var clamped := clampi(frame, 1, human_frame_count(body_anim, stride, pose, appearance))
 	return _load_texture(
 		asset_root(appearance),
 		"%s/%s/frame_%d/skin_medium.png" % [body_side, body_anim, clamped],

@@ -90,7 +90,7 @@ func try_tap_at_screen(screen_pos: Vector2) -> bool:
 
 
 func _refresh_player_labels() -> void:
-	_welcome_label.text = "Home interior"
+	_welcome_label.text = "One room home"
 	_gold_label.text = "Gold: %d" % GameState.gold
 
 

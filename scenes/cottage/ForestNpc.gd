@@ -4,7 +4,6 @@ extends Node2D
 ## Layered human NPC. Uses NavigationAgent2D when a forest navmesh exists,
 ## with ForestTileCollision as a safety slide so trunks still feel solid.
 
-const SHADOW_SEGMENTS := 20
 const SPRITE_HEIGHT_PX := 28.0
 const WANDER_SPEED := 34.0
 const WANDER_RADIUS := 36.0
@@ -32,7 +31,7 @@ const SPEECH_BUBBLE_SCRIPT := preload("res://scripts/cottage/NpcSpeechBubble.gd"
 
 enum VisitPhase { NONE, TO_SHOP, BROWSING, LEAVING }
 
-var _feet_shadow: Polygon2D
+var _feet_shadow: GroundShadow2D
 var _character: LayeredCharacterSprite
 var _appearance: CharacterAppearance
 var _portrait: ImageTexture
@@ -64,6 +63,8 @@ var _schedule_move_delay := 0.0
 var _schedule_pending_target := Vector2.ZERO
 var _schedule_has_pending := false
 const SCHEDULE_ARRIVE_PX := 18.0
+## Min distance between idle/stand spots so NPCs don't stack on the same point.
+const IDLE_OCCUPY_PX := 14.0
 
 
 func _ready() -> void:
@@ -160,7 +161,7 @@ func _apply_schedule_for_now(snap: bool) -> void:
 		"stand", "home":
 			_schedule_hold = true
 			_wander_enabled = true
-			var target := _clamp_point(_home + offset)
+			var target := _resolve_unoccupied_idle(_clamp_point(_home + offset))
 			_schedule_has_pending = false
 			_schedule_move_delay = 0.0
 			if snap or position.distance_to(target) <= SCHEDULE_ARRIVE_PX:
@@ -206,10 +207,29 @@ func get_portrait_texture() -> Texture2D:
 	return _portrait
 
 
+func get_talk_daily_id() -> String:
+	var key := speaker_name.strip_edges().to_lower().replace(" ", "_")
+	if key.is_empty():
+		key = "npc"
+	if appearance_seed != 0:
+		return "talk_npc_%s_%d" % [key, appearance_seed]
+	return "talk_npc_%s" % key
+
+
+func mark_talked_today() -> void:
+	GameClock.try_fire_daily(get_talk_daily_id())
+
+
+func has_talked_today() -> bool:
+	return GameClock.has_fired_daily(get_talk_daily_id())
+
+
 func set_talk_prompt_visible(show_prompt: bool) -> void:
 	_talk_prompt_visible = show_prompt
 	if _speech_bubble != null:
 		_speech_bubble.visible = show_prompt
+		## Already chatted today → keep the hover bubble, but fade it.
+		_speech_bubble.modulate.a = 0.5 if show_prompt and has_talked_today() else 1.0
 
 
 func is_talk_prompt_visible() -> bool:
@@ -245,11 +265,7 @@ func set_wander_enabled(enabled: bool) -> void:
 
 
 func _build_visual() -> void:
-	_feet_shadow = Polygon2D.new()
-	_feet_shadow.name = "FeetShadow"
-	_feet_shadow.z_index = -1
-	_feet_shadow.antialiased = true
-	add_child(_feet_shadow)
+	_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
 
 	## Shared player pipeline: LayeredCharacterSprite + baked face/scalp anchors.
 	CharacterPartCatalog.reload_anchor_store()
@@ -276,7 +292,6 @@ static func make_appearance_from_seed(seed_value: int, hair_style_override: int 
 	var appearance := CharacterAppearance.defaults()
 	appearance.art_style = CharacterAppearance.ART_STYLE_HUMAN
 	## Spread looks across the palette so villagers don't clone each other.
-	appearance.set_index("body_type", 1 if rng.randf() < 0.4 else 0)
 	appearance.set_index("skin_color", CharacterColorPalettes.random_npc_skin_color_index(rng))
 	appearance.set_index("hair_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
 	appearance.set_index("eye_color", rng.randi_range(0, CharacterColorPalettes.COLOR_COUNT - 1))
@@ -482,15 +497,70 @@ func _stop_walk() -> void:
 
 func _pick_wander_target() -> void:
 	var map_root := get_parent() as Node2D
-	for _attempt in range(8):
+	for _attempt in range(12):
 		var angle := randf() * TAU
 		var dist := randf_range(10.0, _wander_radius)
 		var candidate := _clamp_point(_home + Vector2(cos(angle), sin(angle)) * dist)
-		if not ForestTileCollision.is_blocked(map_root, candidate):
-			_start_move_to(candidate)
-			return
+		if ForestTileCollision.is_blocked(map_root, candidate):
+			continue
+		if _idle_spot_taken(candidate):
+			continue
+		_start_move_to(candidate)
+		return
 	_target = position
 	_stop_walk()
+
+
+## Point another NPC is occupying or currently heading toward.
+func _npc_claim_point(npc: ForestNpc) -> Vector2:
+	if npc._schedule_has_pending:
+		return npc._schedule_pending_target
+	if npc._moving:
+		return npc._target
+	return npc.position
+
+
+func _idle_spot_taken(point: Vector2) -> bool:
+	var parent := get_parent()
+	if parent == null:
+		return false
+	for child in parent.get_children():
+		if child == self or not (child is ForestNpc):
+			continue
+		var other := child as ForestNpc
+		if point.distance_to(_npc_claim_point(other)) < IDLE_OCCUPY_PX:
+			return true
+	return false
+
+
+## Prefer the scheduled idle spot; if taken, fan out around it, then the yard.
+func _resolve_unoccupied_idle(preferred: Vector2) -> Vector2:
+	var map_root := get_parent() as Node2D
+	if not _idle_spot_taken(preferred):
+		if map_root == null or not ForestTileCollision.is_blocked(map_root, preferred):
+			return preferred
+	for radius in [16.0, 24.0, 32.0, 40.0]:
+		var base_angle := randf() * TAU
+		for i in 8:
+			var ang := base_angle + TAU * float(i) / 8.0
+			var candidate := _clamp_point(
+				preferred + Vector2(cos(ang), sin(ang)) * radius
+			)
+			if _idle_spot_taken(candidate):
+				continue
+			if map_root != null and ForestTileCollision.is_blocked(map_root, candidate):
+				continue
+			return candidate
+	for _attempt in 12:
+		var angle := randf() * TAU
+		var dist := randf_range(10.0, _wander_radius)
+		var candidate := _clamp_point(_home + Vector2(cos(angle), sin(angle)) * dist)
+		if _idle_spot_taken(candidate):
+			continue
+		if map_root != null and ForestTileCollision.is_blocked(map_root, candidate):
+			continue
+		return candidate
+	return preferred
 
 
 func _apply_walk_direction(direction: Vector2) -> void:
@@ -540,26 +610,15 @@ func _clamp_point(point: Vector2) -> Vector2:
 
 func _update_feet_shadow(walking: bool) -> void:
 	if _feet_shadow == null:
+		_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
+	if _feet_shadow == null:
 		return
-	var radius_x := SPRITE_HEIGHT_PX * 0.157
-	var radius_y := SPRITE_HEIGHT_PX * 0.04
+	var frame := 0
 	if walking and _character != null and _character.has_method("get_walk_frame"):
-		var frame: int = _character.get_walk_frame()
-		var step_weight := 1.0 if frame == 1 or frame == 3 else 0.35
-		radius_x *= 1.0 + step_weight * 0.06
-		radius_y *= 1.0 - step_weight * 0.04
-	_feet_shadow.position = Vector2.ZERO
-	_feet_shadow.polygon = _ellipse(radius_x, radius_y)
-	_feet_shadow.color = Color(0.0, 0.0, 0.0, 0.48 if walking else 0.42)
-
-
-func _ellipse(radius_x: float, radius_y: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	points.resize(SHADOW_SEGMENTS)
-	for i in SHADOW_SEGMENTS:
-		var angle := TAU * float(i) / float(SHADOW_SEGMENTS)
-		points[i] = Vector2(cos(angle) * radius_x, sin(angle) * radius_y)
-	return points
+		frame = int(_character.get_walk_frame())
+	var size := GroundShadow2D.human_size(SPRITE_HEIGHT_PX, walking, frame)
+	var alpha := GroundShadow2D.walk_alpha() if walking else GroundShadow2D.idle_alpha()
+	_feet_shadow.apply_size(size, alpha)
 
 
 func _make_portrait_texture() -> ImageTexture:

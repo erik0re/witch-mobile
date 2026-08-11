@@ -19,6 +19,8 @@ const VISITOR_HOURS_END := "20:00"
 const VISITOR_PORTAL_TILE := Vector2i(399, 403)
 
 const SHOP_INTERIOR_HUB := "res://scenes/cottage/ShopInteriorHub.tscn"
+## Painted Ash shop (Shop home variant). Other plots keep the generated one-room hub.
+const SHOP_HOME_HUB := "res://scenes/cottage/ShopHomeHub.tscn"
 const HOUSE_WITCH := preload("res://assets/home/craftpix/sprites/hobbit_house_2.png")
 const HOUSE_PLANT := preload("res://assets/home/craftpix/sprites/hobbit_house_1.png")
 const HOUSE_PET := preload("res://assets/home/craftpix/sprites/hobbit_house_3.png")
@@ -37,6 +39,9 @@ static func all_plots() -> Array[Dictionary]:
 		{
 			"id": &"witch_shop",
 			"display_name": "Witch Shop",
+			"home_variant": "shop_home",
+			"interior_hub": SHOP_HOME_HUB,
+			"interior_spawn": Vector2i(8, 20),
 			"yard_size": YardSize.MEDIUM,
 			"center_tile": Vector2i(28, 422),
 			"house_texture": HOUSE_WITCH,

@@ -8,13 +8,13 @@ const SHOW_FPS_OVERLAY := true
 
 @onready var _adventure_button: Button = %AdventureButton
 @onready var _gold_label: Label = %GoldLabel
-@onready var _welcome_label: Label = %WelcomeLabel
 @onready var _camera_button: Button = %CameraButton
 @onready var _profile_button: Button = %ProfileButton
 @onready var _map_button: Button = %MapButton
 @onready var _profile_menu: PlayerProfileMenu = %PlayerProfileMenu
 @onready var _forest_map: Node2D = $ForestTwo
 @onready var _bottom_bar: MarginContainer = $UICanvas/BottomBar
+@onready var _top_bar: MarginContainer = $TopControlsCanvas/TopBar
 
 var _player: CottagePlayer = null
 var _dialogue: CanvasLayer
@@ -36,15 +36,11 @@ func _ready() -> void:
 	MiniGameTheme.style_wood_button(_adventure_button, MiniGameTheme.map_palette())
 	_adventure_button.pressed.connect(func() -> void: SceneManager.go_to_world_map())
 	_player = _forest_map.get_node_or_null("Player") as CottagePlayer
-	var wood := MiniGameTheme.map_palette()
 	if _camera_button:
-		MiniGameTheme.style_wood_button(_camera_button, wood)
 		_camera_button.pressed.connect(_on_camera_button_pressed)
 	if _profile_button:
-		MiniGameTheme.style_wood_button(_profile_button, wood)
 		_profile_button.pressed.connect(_on_profile_button_pressed)
 	if _map_button:
-		MiniGameTheme.style_wood_button(_map_button, wood)
 		_map_button.pressed.connect(_on_map_button_pressed)
 	if _profile_menu:
 		_profile_menu.profile_updated.connect(_on_profile_updated)
@@ -54,8 +50,7 @@ func _ready() -> void:
 		_profile_menu.emote_requested.connect(_on_emote_requested)
 	_setup_dialogue()
 	_setup_talk_button()
-	_setup_fps_overlay()
-	_setup_clock_label()
+	_setup_top_hud()
 	_setup_forest_map_overlay()
 	_setup_joystick()
 	call_deferred("_connect_decor_manager")
@@ -96,11 +91,14 @@ func _setup_joystick() -> void:
 		_joystick.call("set_press_filter", Callable(self, "try_talk_at_screen"))
 
 
-func _setup_clock_label() -> void:
-	var top_bar := get_node_or_null("TopControlsCanvas/TopBar/TopBarRow") as HBoxContainer
-	## Sit after the FPS label when that overlay is enabled.
-	var insert_at := 1 if SHOW_FPS_OVERLAY and _fps_label != null else 0
-	ForestHudClock.attach(top_bar, insert_at)
+func _setup_top_hud() -> void:
+	var hud := ForestTopHud.setup(
+		_top_bar,
+		_gold_label,
+		[_profile_button, _map_button, _camera_button],
+		{"show_fps": SHOW_FPS_OVERLAY, "fps_label": _fps_label},
+	)
+	_fps_label = hud.get("fps_label", null) as Label
 
 
 func _setup_forest_map_overlay() -> void:
@@ -147,24 +145,6 @@ func _sync_joystick_input() -> void:
 		_joystick.call("set_input_enabled", not blocked)
 
 
-func _setup_fps_overlay() -> void:
-	if not SHOW_FPS_OVERLAY:
-		return
-	var top_bar := get_node_or_null("TopControlsCanvas/TopBar/TopBarRow") as HBoxContainer
-	if top_bar == null:
-		return
-	_fps_label = Label.new()
-	_fps_label.name = "FpsLabel"
-	_fps_label.text = "FPS --"
-	_fps_label.add_theme_font_size_override("font_size", 16)
-	_fps_label.add_theme_color_override("font_color", Color(0.92, 0.96, 0.88, 1.0))
-	_fps_label.add_theme_color_override("font_outline_color", Color(0.05, 0.08, 0.05, 0.85))
-	_fps_label.add_theme_constant_override("outline_size", 3)
-	_fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top_bar.add_child(_fps_label)
-	top_bar.move_child(_fps_label, 0)
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if _busy or (_dialogue != null and _dialogue.is_open()):
 		return
@@ -174,8 +154,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh_player_labels() -> void:
-	_welcome_label.text = "Welcome home, %s!" % GameState.player_name
-	_gold_label.text = "Gold: %d" % GameState.gold
+	if _gold_label != null:
+		_gold_label.text = "Gold: %d" % GameState.gold
+		ForestTopHud.style_cream_label(_gold_label)
 
 
 func _on_profile_updated() -> void:
@@ -449,9 +430,15 @@ func _seller_name() -> String:
 	return "Pet Keeper"
 
 
+func _mark_npc_talked_today(npc: Node2D) -> void:
+	if npc != null and npc.has_method("mark_talked_today"):
+		npc.call("mark_talked_today")
+
+
 func _start_seller_flow() -> void:
 	_busy = true
 	_set_player_locked(true)
+	_mark_npc_talked_today(_get_pet_seller())
 	_pending_pet_type = ""
 	_pending_trade_uid = ""
 	_mode = ""
@@ -502,6 +489,7 @@ func _start_forest_npc_hi(npc: Node2D = null) -> void:
 	_flow_step = "forest_npc_hi"
 	if npc == null:
 		npc = _get_forest_npc()
+	_mark_npc_talked_today(npc)
 	var speaker := "NPC"
 	var line := "Hi!"
 	var portrait: Texture2D = null
@@ -712,6 +700,7 @@ func _start_ash_shop_flow(npc: Node2D = null) -> void:
 	_busy = true
 	_set_player_locked(true)
 	_ash_npc = npc
+	_mark_npc_talked_today(npc if npc != null else _ash_npc)
 	_flow_step = "ash_menu"
 	var choices: Array[Dictionary] = [
 		{"id": "shop", "label": "Browse décor"},

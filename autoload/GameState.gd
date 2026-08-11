@@ -22,6 +22,10 @@ var bag_slots: Array[Dictionary] = []
 var placed_decor: Array[Dictionary] = []
 ## Scenes that have applied default interior furniture (so pick-up stays empty).
 var interior_furniture_ready: Array[String] = []
+## One-shot: snap saved interior beds to the right-wall default tile.
+var beds_right_wall_migrated: bool = false
+## Hoe-tilled farm cells: "scene|x|y" -> true.
+var farm_tilled: Dictionary = {}
 
 var current_location: LocationDefinition = null
 var current_level: LevelDefinition = null
@@ -215,6 +219,63 @@ func remove_placed_decor(uid: String) -> Dictionary:
 
 func clear_placed_decor() -> void:
 	placed_decor.clear()
+	save()
+
+
+func farm_till_key(scene_id: String, cell: Vector2i) -> String:
+	return "%s|%d|%d" % [scene_id, cell.x, cell.y]
+
+
+func get_farm_tilled_cells(scene_id: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var prefix := "%s|" % scene_id
+	for key_v in farm_tilled.keys():
+		var key := str(key_v)
+		if not key.begins_with(prefix):
+			continue
+		var parts := key.split("|")
+		if parts.size() < 3:
+			continue
+		out.append(Vector2i(int(parts[1]), int(parts[2])))
+	return out
+
+
+func has_farm_till(scene_id: String, cell: Vector2i) -> bool:
+	return farm_tilled.has(farm_till_key(scene_id, cell))
+
+
+func set_farm_till(scene_id: String, cell: Vector2i) -> void:
+	if scene_id.is_empty():
+		return
+	farm_tilled[farm_till_key(scene_id, cell)] = true
+	save()
+
+
+func clear_farm_till(scene_id: String, cell: Vector2i) -> void:
+	var key := farm_till_key(scene_id, cell)
+	if farm_tilled.erase(key):
+		save()
+
+
+## One-time: move every saved interior bed to tile (12, 4) world space.
+func migrate_interior_beds_right_wall_once() -> void:
+	if beds_right_wall_migrated:
+		return
+	beds_right_wall_migrated = true
+	const TILE := 16.0
+	const BED_TILE := Vector2i(12, 4)
+	var half := TILE * 0.5
+	var pos := Vector2(float(BED_TILE.x) * TILE + half, float(BED_TILE.y) * TILE + half)
+	for i in placed_decor.size():
+		var entry: Dictionary = placed_decor[i]
+		if str(entry.get("item_id", "")) != "decor_bed":
+			continue
+		if str(entry.get("scene", "")).is_empty():
+			continue
+		entry = entry.duplicate(true)
+		entry["x"] = pos.x
+		entry["y"] = pos.y
+		placed_decor[i] = entry
 	save()
 
 
@@ -733,6 +794,8 @@ func save() -> void:
 		"bag_slots": _serialize_bag_slots(),
 		"placed_decor": _serialize_placed_decor(),
 		"interior_furniture_ready": _serialize_interior_furniture_ready(),
+		"beds_right_wall_migrated": beds_right_wall_migrated,
+		"farm_tilled": farm_tilled.duplicate(true),
 		"wolf_chase_endless_best_distance": wolf_chase_endless_best_distance,
 		"wolf_chase_endless_best_score": wolf_chase_endless_best_score,
 		"broom_endless_best_obstacles": broom_endless_best_obstacles,
@@ -799,3 +862,7 @@ func load_save() -> void:
 	_load_bag_slots(data.get("bag_slots", []))
 	_load_placed_decor(data.get("placed_decor", []))
 	_load_interior_furniture_ready(data.get("interior_furniture_ready", []))
+	beds_right_wall_migrated = bool(data.get("beds_right_wall_migrated", false))
+	var farm_raw: Variant = data.get("farm_tilled", {})
+	farm_tilled = farm_raw.duplicate(true) if typeof(farm_raw) == TYPE_DICTIONARY else {}
+	migrate_interior_beds_right_wall_once()

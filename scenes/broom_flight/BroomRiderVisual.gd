@@ -120,22 +120,12 @@ func set_shadow_strength(strength: float) -> void:
 
 
 static func make_ground_shadow_texture() -> ImageTexture:
-	var size := GROUND_SHADOW_TEX_SIZE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var center := Vector2(float(size.x) * 0.5, float(size.y) * 0.5)
-	var radius_x := float(size.x) * 0.5 - 1.0
-	var radius_y := float(size.y) * 0.5 - 1.0
-	for y in size.y:
-		for x in size.x:
-			var dx := (float(x) - center.x) / radius_x
-			var dy := (float(y) - center.y) / radius_y
-			var dist_sq := dx * dx + dy * dy
-			if dist_sq > 1.0:
-				continue
-			var alpha := 1.0 - sqrt(dist_sq)
-			image.set_pixel(x, y, Color(0.0, 0.0, 0.0, alpha * alpha))
-	return ImageTexture.create_from_image(image)
+	return GroundShadow2D.make_texture(
+		float(GROUND_SHADOW_TEX_SIZE.x),
+		float(GROUND_SHADOW_TEX_SIZE.y),
+		Color(0.0, 0.0, 0.0, 1.0),
+		GroundShadow2D.DEFAULT_SMOOTHING,
+	)
 
 
 func _build_sprites() -> void:

@@ -248,9 +248,10 @@ static func wood_textbox_style(
 	style.texture_margin_right = frame
 	style.texture_margin_bottom = frame
 	style.content_margin_left = inset
-	style.content_margin_top = inset
+	## Mild top/bottom bias so chip text optically centers with Poco metrics.
+	style.content_margin_top = maxf(0.0, inset - 1.0)
 	style.content_margin_right = inset
-	style.content_margin_bottom = inset
+	style.content_margin_bottom = inset + 1.0
 	return style
 
 

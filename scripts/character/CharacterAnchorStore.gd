@@ -7,7 +7,7 @@ extends Resource
 ## are placed from anchors only — no catalog pixel nudges.
 ## Rebuild face/scalp with tools/bake_character_anchors_cli.gd.
 ## Rebuild hand with tools/bake_hand_anchors_cli.gd.
-## Coverage: front/back + SE/SW idle and walks (short/tall); face + scalp.
+## Coverage: front/back + SE/SW idle and walks; face + scalp.
 ## Hand: short wand_wave (front/back/se/sw).
 
 const STORE_PATH := "res://assets/characters/anchors/human_anchors.tres"

@@ -45,6 +45,21 @@ func set_press_filter(filter: Callable) -> void:
 	_press_filter = filter
 
 
+func get_press_filter() -> Callable:
+	return _press_filter
+
+
+## Prepend a filter; if it returns true the press is consumed before older filters / stick.
+func chain_press_filter(filter: Callable) -> void:
+	var prev := _press_filter
+	_press_filter = func(screen_pos: Vector2) -> bool:
+		if filter.is_valid() and bool(filter.call(screen_pos)):
+			return true
+		if prev.is_valid():
+			return bool(prev.call(screen_pos))
+		return false
+
+
 func set_input_enabled(enabled: bool) -> void:
 	_input_enabled = enabled
 	## Full-screen STOP pad eats clicks even when we early-return — ignore so
@@ -133,6 +148,10 @@ func _on_pad_gui_input(event: InputEvent) -> void:
 
 
 func _try_press_filter(screen_pos: Vector2) -> bool:
+	## Wand target taps must win over the stick even if HUD filter chaining was lost.
+	if _player != null and _player.has_method("try_wand_target_tap"):
+		if bool(_player.call("try_wand_target_tap", screen_pos)):
+			return true
 	if not _press_filter.is_valid():
 		return false
 	return bool(_press_filter.call(screen_pos))

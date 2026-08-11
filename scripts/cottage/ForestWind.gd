@@ -263,6 +263,15 @@ func _play_tree_breeze(tree: Node2D) -> void:
 	if _active_wobbles >= max_tree_wobbles:
 		return
 	_active_wobbles += 1
+	## Decor stumps tip attachments only — stump base stays planted.
+	if tree.has_method("play_wind_breeze"):
+		tree.call(
+			"play_wind_breeze",
+			tree_wobble_deg * 0.7,
+			tree_wobble_seconds,
+			Callable(self, "_on_wobble_finished"),
+		)
+		return
 	var base_rot := tree.rotation
 	var amp := deg_to_rad(tree_wobble_deg) * randf_range(0.85, 1.1)
 	var total := tree_wobble_seconds

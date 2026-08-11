@@ -31,8 +31,8 @@ const FEET_TEX_PX := Vector2(172.0, 293.0)
 ## Collision around the stump body (world px at 1:1 art scale).
 const STUMP_COLLISION_SIZE := Vector2(32.0, 20.0)
 ## Pet sit point relative to stump feet — light circular cut face (tex ~171,272).
-const PET_SIT_OFFSET := Vector2(0.0, -21.0)
-## Stand just south of the collision box to approach before hopping up.
+const PET_SIT_OFFSET := Vector2(0.0, -17.0)
+## Fallback stand south of the stump (prefer side arc starts in CottagePet).
 const PET_APPROACH_OFFSET := Vector2(0.0, 16.0)
 
 const SLOT_GARLAND := "garland"

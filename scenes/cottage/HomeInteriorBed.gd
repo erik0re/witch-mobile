@@ -22,6 +22,8 @@ const EDIT_BAD := Color(1.0, 0.35, 0.35, 0.65)
 ## Footprint for placement samples (covers head + foot bars).
 const PLACE_HALF := Vector2(24.0, 30.0)
 const PLACE_OFFSET := Vector2(0.0, -28.0)
+## How far each frame bar grows into the mattress (local px).
+const FRAME_INSET := 15.0
 
 
 var decor_uid: String = ""
@@ -180,18 +182,23 @@ func _build_arrows() -> void:
 
 
 func _apply_collision() -> void:
-	## Thin bars at the head (top) and foot (bottom). Open left/right.
+	## Head/foot frame rectangles: rim outside + inset into the mattress.
+	## Sides stay open so you can still walk onto the bed left/right.
+	var foot_outer_y := 1.0
+	var foot_inner_y := -3.0 - FRAME_INSET
+	var head_outer_y := -58.0
+	var head_inner_y := -54.0 + FRAME_INSET
 	var foot := PackedVector2Array([
-		Vector2(-24.0, -3.0),
-		Vector2(24.0, -3.0),
-		Vector2(24.0, 1.0),
-		Vector2(-24.0, 1.0),
+		Vector2(-24.0, foot_inner_y),
+		Vector2(24.0, foot_inner_y),
+		Vector2(24.0, foot_outer_y),
+		Vector2(-24.0, foot_outer_y),
 	])
 	var head := PackedVector2Array([
-		Vector2(-24.0, -58.0),
-		Vector2(24.0, -58.0),
-		Vector2(24.0, -54.0),
-		Vector2(-24.0, -54.0),
+		Vector2(-24.0, head_outer_y),
+		Vector2(24.0, head_outer_y),
+		Vector2(24.0, head_inner_y),
+		Vector2(-24.0, head_inner_y),
 	])
 	set_meta("trunk_polygons", [foot, head])
 

@@ -38,8 +38,10 @@ const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatte
 const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
 const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
+const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
+var _farm_tillage: FarmPlotTillage
 ## Edge-trigger: only fire when stepping onto the zone (not while standing in it).
 var _was_in_exit_zone := false
 var _was_in_door_zone := false
@@ -75,7 +77,18 @@ func _ready() -> void:
 	_setup_tree_scatter()
 	_setup_edge_bush_scatter()
 	_setup_wind()
+	_setup_farm_tillage()
 	_upgrade_buildings_house()
+
+
+func _setup_farm_tillage() -> void:
+	var existing := get_node_or_null("FarmPlotTillage") as FarmPlotTillage
+	if existing != null:
+		_farm_tillage = existing
+	else:
+		_farm_tillage = FARM_TILLAGE_SCRIPT.new() as FarmPlotTillage
+		add_child(_farm_tillage)
+	_farm_tillage.setup(self, "forest_home")
 
 
 func _upgrade_buildings_house() -> void:

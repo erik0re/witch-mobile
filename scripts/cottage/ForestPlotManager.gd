@@ -175,6 +175,9 @@ func _build_plot_data() -> void:
 		var plot := {
 			"id": def["id"],
 			"display_name": def["display_name"],
+			"home_variant": str(def.get("home_variant", "one_room_home")),
+			"interior_hub": str(def.get("interior_hub", SHOP_INTERIOR_HUB)),
+			"interior_spawn": def.get("interior_spawn", Vector2i(8, 8)) as Vector2i,
 			"center_tile": center,
 			"yard_radius_tiles": radius_tiles,
 			"yard_radius_px": ForestPlotCatalog.yard_radius_px(size),
@@ -406,9 +409,15 @@ func _enter_shop(plot: Dictionary) -> void:
 		_forest.call("begin_scene_transition")
 	GameState.set_pending_return(FOREST_TWO_HUB, plot["return_tile"] as Vector2i)
 	GameState.set_pending_shop_name(str(plot.get("display_name", "Shop")))
-	GameState.set_pending_spawn(Vector2i(8, 8))
+	var spawn := Vector2i(8, 8)
+	if plot.has("interior_spawn"):
+		spawn = plot["interior_spawn"] as Vector2i
+	GameState.set_pending_spawn(spawn)
 	GameState.set_pending_facing(CottagePlayer.Facing.BACKWARD)
-	SceneManager.go_to(SHOP_INTERIOR_HUB)
+	var hub := str(plot.get("interior_hub", SHOP_INTERIOR_HUB)).strip_edges()
+	if hub.is_empty():
+		hub = SHOP_INTERIOR_HUB
+	SceneManager.go_to(hub)
 
 
 func _tick_visitors(delta: float) -> void:

@@ -90,9 +90,12 @@ func try_tap_at_screen(screen_pos: Vector2) -> bool:
 
 
 func _refresh_player_labels() -> void:
-	var title := "Shop"
+	## Generated shop interiors share the One room home layout variant.
+	var title := "One room home"
 	if _interior_map != null and _interior_map.has_method("get_shop_title"):
-		title = str(_interior_map.call("get_shop_title"))
+		var shop_name := str(_interior_map.call("get_shop_title")).strip_edges()
+		if not shop_name.is_empty() and shop_name != "Shop":
+			title = "One room home — %s" % shop_name
 	_welcome_label.text = title
 	_gold_label.text = "Gold: %d" % GameState.gold
 

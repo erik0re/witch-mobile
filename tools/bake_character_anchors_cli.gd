@@ -11,17 +11,17 @@ const CATALOG := preload("res://scripts/character/CharacterPartCatalog.gd")
 const STORE_SCRIPT := preload("res://scripts/character/CharacterAnchorStore.gd")
 
 const STATES: Array[Dictionary] = [
-	{"pose": "front", "stride": "idle", "frames": 2},
-	{"pose": "front", "stride": "front", "frames": 6},
-	{"pose": "back", "stride": "idle", "frames": 2},
-	{"pose": "back", "stride": "back", "frames": 6},
-	{"pose": "se", "stride": "idle", "frames": 2},
-	{"pose": "sw", "stride": "idle", "frames": 2},
-	{"pose": "se", "stride": "side_r", "frames": 7},
-	{"pose": "sw", "stride": "side_l", "frames": 7},
+	{"pose": "front", "stride": "idle", "frames": 9},
+	{"pose": "front", "stride": "front", "frames": 14},
+	{"pose": "back", "stride": "idle", "frames": 9},
+	{"pose": "back", "stride": "back", "frames": 14},
+	{"pose": "se", "stride": "idle", "frames": 8},
+	{"pose": "sw", "stride": "idle", "frames": 8},
+	{"pose": "se", "stride": "side_r", "frames": 19},
+	{"pose": "sw", "stride": "side_l", "frames": 19},
 ]
 
-const BODY_TYPES: Array[String] = ["short", "tall"]
+const BODY_TYPES: Array[String] = ["short"]
 const HAIR_STYLE_INDICES: Array[int] = [0, 1, 2, 3]
 ## Top fraction of opaque body used as the stable torso landmark for side X.
 const TORSO_HEIGHT_FRACTION := 0.5
@@ -150,9 +150,17 @@ func _run() -> void:
 			var pose: String = state.pose
 			var stride: String = state.stride
 			var frames: int = int(state.frames)
+			if stride == "idle":
+				frames = CATALOG.human_idle_frame_count(pose, appearance)
+			elif stride != "idle":
+				frames = CATALOG.human_frame_count(
+					CATALOG.ANIM_WALK, stride, pose, appearance
+				)
 			var head_side: String = CATALOG.human_head_sheet_side(pose, stride)
 			var head_anim: String = CATALOG.human_head_anim(stride)
-			var head_frame_count: int = CATALOG.human_frame_count(head_anim, stride)
+			var head_frame_count: int = CATALOG.human_frame_count(
+				head_anim, stride, pose, appearance
+			)
 			var baseline_skin_top := _skin_top(appearance, pose, stride, 1)
 			var baseline_eye_y := 0.0
 			var baseline_eye_ready := false
@@ -164,10 +172,6 @@ func _run() -> void:
 				var head_frame: int = 1
 				if stride == "idle":
 					head_frame = clampi(frame, 1, head_frame_count)
-				## Side views: 1px lift so idle + walk share the same head height.
-				## (Previously only SW walk had this; SE idle/walk and SW idle sat 1px low
-				## and eyes read as thick / double-layered against hair.)
-				var height_dy := -1.0 if (pose == "se" or pose == "sw") else 0.0
 				var reg := Vector2.ZERO
 				if side_walk:
 					## X from stable torso; Y from skin bob — matches idle without leg sway.
@@ -178,13 +182,19 @@ func _run() -> void:
 				else:
 					var body_bob := _skin_top(appearance, pose, stride, frame) - baseline_skin_top
 					reg = Vector2(0.0, body_bob)
+				## Side idle/walk: seed face/scalp from current eye/hair art centers only
+				## (no legacy 1px lift / mirror nudge — those fought the new side faces).
+				var side_view := pose == "se" or pose == "sw"
 				## Face needs eyes; back views have none — still bake scalp from body bob.
 				var eyes_path := "%s%s/%s/frame_%d/eyes_rest.png" % [
 					root, head_side, head_anim, head_frame,
 				]
 				if ResourceLoader.exists(eyes_path):
 					var eyes := load(eyes_path) as Texture2D
-					var face_base := _eye_face_point(eyes)
+					## Side: opaque midpoint. Front: bottom-center (existing front contract).
+					var face_base := (
+						_content_center(eyes) if side_view else _eye_face_point(eyes)
+					)
 					if face_base.is_finite():
 						if not baseline_eye_ready:
 							baseline_eye_y = face_base.y
@@ -195,12 +205,16 @@ func _run() -> void:
 							var eye_bob := face_base.y - baseline_eye_y
 							face_reg = Vector2(0.0, reg.y - eye_bob)
 						var face: Vector2 = face_base + face_reg
-						face.y += height_dy
+						## SW eye sheets sit 1px out (left) and 1px low vs the new left face.
+						if pose == "sw":
+							face += Vector2(1.0, -1.0)
+						## Sit eyes 1px higher on the head (all facings).
+						face.y -= 1.0
 						store.set_face_anchor(body, pose, stride, frame, face)
 						face_baked += 1
 						print(
-							"  face %s %s/%s frame %d: base=%s reg=%s height_dy=%.1f -> %s"
-							% [body, pose, stride, frame, face_base, face_reg, height_dy, face]
+							"  face %s %s/%s frame %d: base=%s reg=%s -> %s"
+							% [body, pose, stride, frame, face_base, face_reg, face]
 						)
 					else:
 						print("  skip face %s %s/%s frame %d (empty art)" % [body, pose, stride, frame])
@@ -220,17 +234,19 @@ func _run() -> void:
 						)
 						skipped += 1
 						continue
-					var scalp_base := hair_center
-					if CATALOG.human_hair_wants_mirror(pose, stride):
-						scalp_base = hair_center + Vector2(-1.0, 1.0)
-					var scalp: Vector2 = scalp_base + reg
-					scalp.y += height_dy
+					var scalp: Vector2 = hair_center + reg
+					## Side hair sheets sit too low on the new SE/SW heads.
+					if side_view:
+						scalp.y -= 3.0
+					## Front/back: nudge hair 2px up on the head.
+					elif pose == "front" or pose == "back":
+						scalp.y -= 2.0
 					store.set_scalp_anchor(body, pose, stride, frame, style, scalp)
 					scalp_baked += 1
 					if bangs_index == 0:
 						print(
 							"  scalp %s %s/%s frame %d style %d: base=%s -> %s"
-							% [body, pose, stride, frame, style, scalp_base, scalp]
+							% [body, pose, stride, frame, style, hair_center, scalp]
 						)
 	CATALOG.use_face_anchors = true
 	if face_baked == 0 and scalp_baked == 0:

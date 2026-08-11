@@ -45,7 +45,7 @@ const BLOCK_LAYER_NAMES: Array[StringName] = [
 @export var trunk_collision_size: Vector2 = Vector2(10.0, 4.0)
 @export_range(0.0, 1.0, 0.05) var position_jitter: float = 0.65
 @export_range(0, 16, 1) var edge_margin_tiles: int = 2
-@export_range(1, 64, 1) var trees_per_frame: int = 2
+@export_range(1, 64, 1) var trees_per_frame: int = 12
 ## Extra alpha multiply on the shadow layer (1 = keep the PNG’s own alpha).
 @export_range(0.1, 1.0, 0.05) var shadow_alpha: float = 1.0
 

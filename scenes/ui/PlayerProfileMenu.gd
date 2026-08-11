@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_item_action_panel()
 	_build_emotes_tab()
 
+
 func apply_theme_palette(_p: MiniGameTheme.Palette) -> void:
 	ProfileMenuTheme.apply_to_menu_nodes(
 		_panel,

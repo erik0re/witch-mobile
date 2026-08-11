@@ -77,7 +77,7 @@ func _setup_furniture() -> void:
 		_furniture_manager = FURNITURE_MANAGER_SCRIPT.new() as InteriorFurnitureManager
 		_furniture_manager.name = "FurnitureManager"
 		add_child(_furniture_manager)
-	_furniture_manager.setup(self, _furniture_scene_id(), tile_to_world_center(Vector2i(8, 4)))
+	_furniture_manager.setup(self, _furniture_scene_id(), tile_to_world_center(Vector2i(12, 4)))
 
 
 func _generate_interior_layout() -> void:
@@ -103,7 +103,7 @@ func _generate_interior_layout() -> void:
 			"window_kind": window_kind,
 			"window_count": 1 + (absi(seed_value) % 2),
 			"spawn_bed": true,
-			"bed_tile": Vector2i(8, 4),
+			"bed_tile": Vector2i(12, 4),
 		},
 		detail_l,
 		furniture_l,
@@ -250,6 +250,10 @@ func get_map_size_tiles() -> Vector2i:
 
 func get_tile_size() -> int:
 	return TILE_SIZE
+
+
+func get_blocking_tile_layer_names() -> PackedStringArray:
+	return PackedStringArray(["Walls", "Furniture"])
 
 
 func get_camera_padding_tiles() -> Vector4:

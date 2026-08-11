@@ -6,7 +6,6 @@ signal appearance_saved
 const OPTION_ROW_SCENE := preload("res://scenes/ui/CharacterOptionRow.tscn")
 
 const STYLE_ROW_SPECS := [
-	{"key": "body_type", "title": "Body height"},
 	{"key": "bangs", "title": "Hair"},
 	{"key": "hair_highlights", "title": "Highlights"},
 ]
@@ -64,9 +63,7 @@ func _build_style_rows() -> void:
 
 func _on_row_arrow(key: String, direction: int) -> void:
 	_draft.cycle(key, direction)
-	if key == "body_type":
-		CharacterPartCatalog.clear_texture_cache()
-	elif key == "hair_highlights":
+	if key == "hair_highlights":
 		_sync_style_ui()
 		if not _draft.hair_highlights_enabled and _active_color_part == HUMAN_HIGHLIGHT_COLOR_PART:
 			_active_color_part = "hair_color"
