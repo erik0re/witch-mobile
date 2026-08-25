@@ -1,11 +1,15 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://shaders/pixel_outline_lib.gdshaderinc"
 
 /// Flower tiles: half-size mesh (bottom-anchored) + tip sway on foot contact.
 /// Uses atlas UVs as-is (TileMap UVs are not 0..1 per tile).
 
-uniform vec4 outline_color : source_color = vec4(0.30, 0.52, 0.34, 1.0);
+uniform vec4 outline_color : source_color = vec4(0.28, 0.42, 0.28, 0.5);
 uniform float alpha_threshold : hint_range(0.0, 1.0) = 0.1;
+uniform float outline_shade : hint_range(0.2, 1.0) = 0.62;
+uniform float outline_mix : hint_range(0.0, 1.0) = 0.12;
+uniform float inner_edge : hint_range(0.0, 1.0) = 0.18;
 uniform vec2 player_world_pos = vec2(-99999.0, -99999.0);
 /// Foot-contact radius in map pixels (~one tile).
 uniform float sway_radius = 12.0;
@@ -43,24 +47,17 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
-	float a = tex.a;
 	vec2 px = TEXTURE_PIXEL_SIZE;
-	float neighbor = max(
-		max(
-			texture(TEXTURE, UV + vec2(0.0, -px.y)).a,
-			texture(TEXTURE, UV + vec2(0.0, px.y)).a
-		),
-		max(
-			texture(TEXTURE, UV + vec2(-px.x, 0.0)).a,
-			texture(TEXTURE, UV + vec2(px.x, 0.0)).a
-		)
-	);
-	bool is_outline = a < alpha_threshold && neighbor >= alpha_threshold;
+	vec4 neighbor = outline_best_neighbor(TEXTURE, UV, px);
+	bool is_outline = tex.a < alpha_threshold && neighbor.a >= alpha_threshold;
 	if (is_outline) {
-		COLOR = outline_color;
-	} else if (a < alpha_threshold) {
+		COLOR = soften_outline(neighbor, outline_color, outline_shade, outline_mix);
+	} else if (tex.a < alpha_threshold) {
 		discard;
 	} else {
 		COLOR = tex;
+		if (inner_edge > 0.001 && outline_min_neighbor_alpha(TEXTURE, UV, px) < alpha_threshold) {
+			COLOR.rgb *= mix(1.0, outline_shade, inner_edge);
+		}
 	}
 }

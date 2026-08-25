@@ -19,6 +19,11 @@ const SHADER := preload("res://shaders/forest_filler_ground.gdshader")
 		stripe_thickness = v
 		_apply_uniforms()
 
+@export_range(0.0, 0.45, 0.01) var stripe_edge_soft: float = 0.15:
+	set(v):
+		stripe_edge_soft = v
+		_apply_uniforms()
+
 @export_range(0.0, 90.0, 1.0) var stripe_angle_deg: float = 12.0:
 	set(v):
 		stripe_angle_deg = v
@@ -39,7 +44,7 @@ const SHADER := preload("res://shaders/forest_filler_ground.gdshader")
 		edge_noise_scale = v
 		_apply_uniforms()
 
-@export_range(0.0, 0.4, 0.01) var edge_noise_amp: float = 0.58:
+@export_range(0.0, 0.4, 0.01) var edge_noise_amp: float = 0.1:
 	set(v):
 		edge_noise_amp = v
 		_apply_uniforms()
@@ -59,12 +64,13 @@ const SHADER := preload("res://shaders/forest_filler_ground.gdshader")
 		grass_cell_px = v
 		_apply_uniforms()
 
-@export_range(0.0, 1.0, 0.01) var grass_density_min: float = 0.12:
+## Procedural grass blades off by default (base + stripe filler still draws).
+@export_range(0.0, 1.0, 0.01) var grass_density_min: float = 0.0:
 	set(v):
 		grass_density_min = v
 		_apply_uniforms()
 
-@export_range(0.0, 1.0, 0.01) var grass_density_max: float = 1.0:
+@export_range(0.0, 1.0, 0.01) var grass_density_max: float = 0.0:
 	set(v):
 		grass_density_max = v
 		_apply_uniforms()
@@ -203,6 +209,28 @@ func _process(delta: float) -> void:
 		mat.set_shader_parameter("player_velocity", Vector2.ZERO)
 
 
+func apply_pattern_to(mat: ShaderMaterial) -> void:
+	if mat == null:
+		return
+	var src := material as ShaderMaterial
+	if src != null:
+		for key in ["base_color", "stripe_color"]:
+			var val: Variant = src.get_shader_parameter(key)
+			if val != null:
+				mat.set_shader_parameter(key, val)
+	mat.set_shader_parameter("seed", ground_seed)
+	mat.set_shader_parameter("stripe_freq", stripe_freq)
+	mat.set_shader_parameter("stripe_thickness", stripe_thickness)
+	mat.set_shader_parameter("stripe_edge_soft", stripe_edge_soft)
+	mat.set_shader_parameter("stripe_angle_deg", stripe_angle_deg)
+	mat.set_shader_parameter("stripe_bend_freq", stripe_bend_freq)
+	mat.set_shader_parameter("stripe_bend_amp", stripe_bend_amp)
+	mat.set_shader_parameter("edge_noise_scale", edge_noise_scale)
+	mat.set_shader_parameter("edge_noise_amp", edge_noise_amp)
+	mat.set_shader_parameter("edge_noise_fine_scale", edge_noise_fine_scale)
+	mat.set_shader_parameter("edge_noise_fine_amp", edge_noise_fine_amp)
+
+
 func set_wind_state(
 	gust: float,
 	dir: Vector2,
@@ -231,6 +259,7 @@ func _apply_uniforms() -> void:
 	mat.set_shader_parameter("seed", ground_seed)
 	mat.set_shader_parameter("stripe_freq", stripe_freq)
 	mat.set_shader_parameter("stripe_thickness", stripe_thickness)
+	mat.set_shader_parameter("stripe_edge_soft", stripe_edge_soft)
 	mat.set_shader_parameter("stripe_angle_deg", stripe_angle_deg)
 	mat.set_shader_parameter("stripe_bend_freq", stripe_bend_freq)
 	mat.set_shader_parameter("stripe_bend_amp", stripe_bend_amp)

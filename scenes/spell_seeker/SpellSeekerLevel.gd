@@ -7,8 +7,9 @@ const DEFAULT_SCORE_GOAL := 2000
 
 @export var score_goal := DEFAULT_SCORE_GOAL
 
+@onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
 @onready var _title_label: Label = $MarginContainer/MainVBox/TitleLabel
-@onready var _hint_control: MiniGameHintControl = %MiniGameHintControl
+@onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 @onready var _board: SpellSeekerBoard = %SpellSeekerBoard
 @onready var _scroll_bar: ProgressBar = %ScrollBar
 @onready var _scroll_label: Label = %ScrollLabel
@@ -34,6 +35,7 @@ var _loading: MiniGameLoadingOverlay
 func _ready() -> void:
 	_apply_ui_theme()
 	_loading = _UI.attach_loading_overlay(self, _THEME.spell_palette())
+	_hud.restart_pressed.connect(_restart_level)
 	_board.selection_changed.connect(_on_selection_changed)
 	_board.chain_submitted.connect(_on_chain_submitted)
 	_board.curse_defeat_triggered.connect(_on_curse_defeat)
@@ -105,6 +107,7 @@ func _start_level_async() -> void:
 	_round_active = true
 	_score = 0
 	_result_panel.visible = false
+	_hud.start_round()
 	_board.set_input_enabled(false)
 	_board.reset_board()
 	_cast_button.disabled = true
@@ -180,6 +183,7 @@ func _on_chain_submitted(_tile_count: int, points: int, gold_tile_count: int) ->
 	if not _round_active:
 		return
 	_score += points
+	_hud.add_move()
 	if gold_tile_count > 0:
 		var multiplier := _board.gold_score_multiplier_for_count(gold_tile_count)
 		_mentor_label.text = "Gold multiplier: ×%d!" % multiplier
@@ -195,14 +199,17 @@ func _on_curse_defeat() -> void:
 
 
 func _update_hud() -> void:
+	_hud.set_score(_score)
 	if _endless_mode:
 		_scroll_bar.visible = false
 		_scroll_label.text = "Score: %d" % _score
+		_hud.set_stats_suffix("+%d per tile" % _board.get_points_per_tile())
 	else:
 		_scroll_bar.visible = true
 		_scroll_bar.max_value = _goal
 		_scroll_bar.value = mini(_score, _goal)
 		_scroll_label.text = "Goal: %d / %d pts" % [_score, _goal]
+		_hud.set_stats_suffix("Goal %d / %d" % [_score, _goal])
 	_score_label.text = "+%d per tile" % _board.get_points_per_tile()
 
 
@@ -210,6 +217,7 @@ func _on_level_won() -> void:
 	if not _round_active:
 		return
 	_round_active = false
+	_hud.stop_timer()
 	_board.set_input_enabled(false)
 	_cast_button.disabled = true
 	_shuffle_button.disabled = true
@@ -224,6 +232,7 @@ func _on_level_won() -> void:
 
 func _on_level_lost() -> void:
 	_round_active = false
+	_hud.stop_timer()
 	_board.set_input_enabled(false)
 	_cast_button.disabled = true
 	_shuffle_button.disabled = true
@@ -249,6 +258,18 @@ func _on_level_lost() -> void:
 	_result_panel.visible = true
 
 
+func settle_run_from_pause() -> void:
+	if _round_active:
+		_round_active = false
+		_board.set_input_enabled(false)
+		var level := GameState.current_level
+		if level != null:
+			GameState.record_spell_seeker_run(level.id, _score)
+			if not GameState.is_level_completed(level.id):
+				GameState.complete_level(level)
+	SceneManager.go_to_level_selection()
+
+
 func _on_continue_pressed() -> void:
 	var level := GameState.current_level
 	if level != null and level.location_id == "spell_seeker_hub":
@@ -263,7 +284,4 @@ func _apply_ui_theme() -> void:
 	_UI.decorate_result_panel(_result_panel, palette)
 	_cast_button.custom_minimum_size = Vector2(132, 44)
 	_shuffle_button.custom_minimum_size = Vector2(112, 44)
-	if _hint_control != null:
-		_hint_control.apply_palette(palette)
-		_hint_control.close_hint()
 	_UI.configure_play_chrome(self, "spell", palette)

@@ -1,8 +1,12 @@
 extends Node
 
 const SAVE_PATH := "user://save.json"
-const BAG_ROWS := 10
-const BAG_COLS := 6
+const SAVE_TMP_PATH := "user://save.json.tmp"
+const SAVES_DIR := "user://saves"
+const SAVES_INDEX_PATH := "user://saves/index.json"
+const AUTOSAVE_SECONDS := 60.0
+const BAG_ROWS := 15
+const BAG_COLS := 4
 const BAG_SLOT_COUNT := BAG_ROWS * BAG_COLS
 const MAX_BAG_STACK := 999
 
@@ -12,7 +16,7 @@ var character_customization: Dictionary = {}
 var gold: int = 0
 ## Legacy single-pet id (kept in sync with owned_pets[0]).
 var pet_id: String = ""
-## Owned companions: [{ "uid": String, "type": String, "name": String }, ...]
+## Owned companions: [{ "uid": String, "type": String, "name": String, "hat": String }, ...]
 var owned_pets: Array[Dictionary] = []
 var completed_level_ids: Array[String] = []
 var bonus_claimed_location_ids: Array[String] = []
@@ -41,6 +45,8 @@ var witchy_wings_hill_fill_mode: int = 0
 var witchy_wings_cloud_ride_layer: bool = true
 var lava_endless_best_floor: int = 0
 var lava_endless_best_score: int = 0
+var potion_pipes_best_level: int = 0
+var potion_pipes_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
 var pending_spawn_tile: Vector2i = Vector2i(-1, -1)
 var pending_spawn_facing: int = -1
@@ -48,19 +54,42 @@ var pending_spawn_facing: int = -1
 var pending_return_hub: String = ""
 var pending_return_spawn: Vector2i = Vector2i(-1, -1)
 var pending_shop_name: String = ""
+## DoorLink currently in use (so shared shop interiors know which end to return through).
+var active_door_link_id: String = ""
+## After arriving or tapping Stay, ignore the zone until the player walks out.
+var door_ignore_until_exit: bool = false
 ## Cottage exploration camera: 0=1x, 1=2x, 2=3x. Persists across forest scenes.
 var cottage_camera_zoom_index: int = 1
+## Settings cheat: shops, pets, and other buys cost 0 gold.
+var everything_free: bool = false
 ## GameClock daily one-shots (device-local calendar day). Clock itself is not saved.
 var schedule_daily_key: String = ""
 var schedule_fired_ids: Array[String] = []
 
 var _loaded := false
+var active_slot_id: String = ""
+var _in_session := false
+var _autosave_elapsed := 0.0
+var _slot_index: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	load_save()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_saves_dir()
+	_load_slot_index()
+	_migrate_legacy_save()
 	ensure_bag_initialized()
-	_preload_character_textures()
+	_purge_legacy_bag_filler()
+
+
+func _process(delta: float) -> void:
+	if not _in_session or active_slot_id.is_empty():
+		return
+	_autosave_elapsed += delta
+	if _autosave_elapsed < AUTOSAVE_SECONDS:
+		return
+	_autosave_elapsed = 0.0
+	save()
 
 
 func set_pending_spawn(tile: Vector2i) -> void:
@@ -262,7 +291,7 @@ func migrate_interior_beds_right_wall_once() -> void:
 	if beds_right_wall_migrated:
 		return
 	beds_right_wall_migrated = true
-	const TILE := 16.0
+	const TILE := TileMath.TILE_PX_F
 	const BED_TILE := Vector2i(12, 4)
 	var half := TILE * 0.5
 	var pos := Vector2(float(BED_TILE.x) * TILE + half, float(BED_TILE.y) * TILE + half)
@@ -337,10 +366,18 @@ func _empty_slot() -> Dictionary:
 
 
 func _seed_starter_items_if_empty() -> void:
-	if count_used_bag_slots() > 0:
-		return
-	bag_slots[0] = {"item_id": "wood", "quantity": 24}
-	bag_slots[1] = {"item_id": "stone", "quantity": 8}
+	## Legacy wood/stone seeds removed — bag starts empty (or from save).
+	pass
+
+
+func _purge_legacy_bag_filler() -> void:
+	## Drop old placeholder wood/stone stacks from early satchel seeds.
+	ensure_bag_initialized()
+	for i in BAG_SLOT_COUNT:
+		var slot := bag_slots[i]
+		var item_id := str(slot.get("item_id", ""))
+		if item_id == "wood" or item_id == "stone":
+			bag_slots[i] = _empty_slot()
 
 
 func _serialize_placed_decor() -> Array:
@@ -414,6 +451,7 @@ func _load_bag_slots(data: Variant) -> void:
 	ensure_bag_initialized()
 	if typeof(data) != TYPE_ARRAY:
 		_seed_starter_items_if_empty()
+		_purge_legacy_bag_filler()
 		return
 	var saved: Array = data
 	for i in BAG_SLOT_COUNT:
@@ -429,10 +467,69 @@ func _load_bag_slots(data: Variant) -> void:
 			continue
 		bag_slots[i] = {"item_id": item_id, "quantity": quantity}
 	_seed_starter_items_if_empty()
+	_purge_legacy_bag_filler()
 
 
 func has_save() -> bool:
-	return player_name.strip_edges().length() > 0
+	return not list_save_slots().is_empty()
+
+
+func is_in_session() -> bool:
+	return _in_session and not active_slot_id.is_empty()
+
+
+func list_save_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in _slot_index:
+		out.append(entry.duplicate(true))
+	return out
+
+
+func load_slot(slot_id: String) -> bool:
+	var path := _slot_path(slot_id)
+	var data := _read_json_dict(path)
+	if data.is_empty():
+		return false
+	_reset_game_data()
+	_apply_save_data(data)
+	active_slot_id = slot_id
+	_in_session = true
+	_autosave_elapsed = 0.0
+	ensure_bag_initialized()
+	_purge_legacy_bag_filler()
+	_preload_character_textures()
+	return true
+
+
+func create_new_slot(p_name: String, appearance: CharacterAppearance) -> String:
+	var cleaned := p_name.strip_edges()
+	if cleaned.is_empty():
+		cleaned = "Witch"
+	_reset_game_data()
+	active_slot_id = "slot_%d_%d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_msec()]
+	player_name = cleaned
+	if appearance != null:
+		character_customization = appearance.to_dict()
+		player_appearance = "custom"
+	ensure_bag_initialized()
+	_seed_starter_items_if_empty()
+	_purge_legacy_bag_filler()
+	_preload_character_textures()
+	_in_session = true
+	_autosave_elapsed = 0.0
+	_index_upsert_active()
+	save()
+	return active_slot_id
+
+
+func save_and_return_to_title() -> void:
+	if _in_session:
+		save()
+	_in_session = false
+	active_slot_id = ""
+	_autosave_elapsed = 0.0
+	_reset_game_data()
+	ensure_bag_initialized()
 
 
 func is_level_completed(level_id: String) -> bool:
@@ -472,6 +569,31 @@ func complete_level(level: LevelDefinition) -> void:
 	completed_level_ids.append(level.id)
 	add_gold(level.gold_reward)
 	save()
+
+
+func award_current_level_gold_if_needed() -> void:
+	var level := current_level
+	if level == null or level.gold_reward <= 0:
+		return
+	complete_level(level)
+
+
+func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
+	var new_high_score := run_score > potion_pipes_best_score
+	var changed := false
+	if level_reached > potion_pipes_best_level:
+		potion_pipes_best_level = level_reached
+		changed = true
+	if new_high_score:
+		potion_pipes_best_score = run_score
+		changed = true
+	if "potion_pipes" not in completed_level_ids:
+		completed_level_ids.append("potion_pipes")
+		add_gold(50)
+		return new_high_score
+	if changed:
+		save()
+	return new_high_score
 
 
 func record_lava_endless_run(floor_reached: int, run_score: int) -> bool:
@@ -588,12 +710,29 @@ func add_gold(amount: int) -> void:
 	save()
 
 
+func buy_price(amount: int) -> int:
+	if amount < 0:
+		return amount
+	if everything_free:
+		return 0
+	return amount
+
+
 func try_spend_gold(amount: int) -> bool:
-	if amount < 0 or gold < amount:
+	var cost := buy_price(amount)
+	if cost < 0 or gold < cost:
 		return false
-	gold -= amount
-	save()
+	if cost > 0:
+		gold -= cost
+		save()
 	return true
+
+
+func set_everything_free(enabled: bool) -> void:
+	if everything_free == enabled:
+		return
+	everything_free = enabled
+	save()
 
 
 func set_pet_id(id: String) -> void:
@@ -622,7 +761,7 @@ func get_owned_pets() -> Array[Dictionary]:
 
 
 func next_adopt_price() -> int:
-	return PetCatalog.adopt_price_for_slot(owned_pets.size())
+	return buy_price(PetCatalog.adopt_price_for_slot(owned_pets.size()))
 
 
 func can_adopt_more() -> bool:
@@ -686,7 +825,53 @@ func _make_pet_entry(pet_type: String, pet_name: String) -> Dictionary:
 		"uid": "%s_%d" % [pet_type, Time.get_ticks_msec() + owned_pets.size()],
 		"type": pet_type,
 		"name": pet_name,
+		"hat": "",
 	}
+
+
+func get_pet_hat(uid: String) -> String:
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return ""
+	return str(owned_pets[idx].get("hat", "")).strip_edges()
+
+
+func try_equip_pet_hat(uid: String, hat_id: String) -> bool:
+	if not PetHatCatalog.is_hat(hat_id):
+		return false
+	var idx := _find_pet_index(uid)
+	if idx < 0 or count_item(hat_id) <= 0:
+		return false
+	var current := str(owned_pets[idx].get("hat", "")).strip_edges()
+	if current == hat_id:
+		return true
+	if remove_item(hat_id, 1) < 1:
+		return false
+	if not current.is_empty() and PetHatCatalog.is_hat(current):
+		var leftover := add_item(current, 1)
+		if leftover > 0:
+			add_item(hat_id, 1)
+			return false
+	owned_pets[idx]["hat"] = hat_id
+	save()
+	return true
+
+
+func try_unequip_pet_hat(uid: String) -> bool:
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return false
+	var current := str(owned_pets[idx].get("hat", "")).strip_edges()
+	if current.is_empty():
+		return true
+	if remaining_bag_slots() <= 0 and count_item(current) <= 0:
+		return false
+	var leftover := add_item(current, 1)
+	if leftover > 0:
+		return false
+	owned_pets[idx]["hat"] = ""
+	save()
+	return true
 
 
 func _find_pet_index(uid: String) -> int:
@@ -719,7 +904,10 @@ func _load_owned_pets(data: Dictionary) -> void:
 			var uid := str(entry.get("uid", "")).strip_edges()
 			if uid.is_empty():
 				uid = "%s_%d" % [pet_type, owned_pets.size()]
-			owned_pets.append({"uid": uid, "type": pet_type, "name": pet_name})
+			var hat_id := str(entry.get("hat", "")).strip_edges()
+			if not hat_id.is_empty() and not PetHatCatalog.is_hat(hat_id):
+				hat_id = ""
+			owned_pets.append({"uid": uid, "type": pet_type, "name": pet_name, "hat": hat_id})
 			if owned_pets.size() >= PetCatalog.MAX_OWNED_PETS:
 				break
 	## Migrate legacy single pet_id.
@@ -806,38 +994,45 @@ func save() -> void:
 		"witchy_wings_cloud_ride_layer": witchy_wings_cloud_ride_layer,
 		"lava_endless_best_floor": lava_endless_best_floor,
 		"lava_endless_best_score": lava_endless_best_score,
+		"potion_pipes_best_level": potion_pipes_best_level,
+		"potion_pipes_best_score": potion_pipes_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
 		"schedule_daily_key": schedule_daily_key,
 		"schedule_fired_ids": schedule_fired_ids.duplicate(),
+		"everything_free": everything_free,
+		"active_door_link_id": active_door_link_id,
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(data, "\t"))
-		file.close()
+	if active_slot_id.is_empty():
+		return
+	_write_json_file(_slot_path(active_slot_id), JSON.stringify(data, "\t"))
+	_index_upsert_active()
 
 
 func load_save() -> void:
+	## Kept for older callers; slots now load via load_slot().
 	if _loaded:
 		return
 	_loaded = true
 	if not FileAccess.file_exists(SAVE_PATH):
 		ensure_bag_initialized()
 		_seed_starter_items_if_empty()
+		_purge_legacy_bag_filler()
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
+	var data := _read_json_dict(SAVE_PATH)
+	if data.is_empty():
 		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
-	var data: Dictionary = parsed
+	_apply_save_data(data)
+
+
+func _apply_save_data(data: Dictionary) -> void:
 	player_name = str(data.get("player_name", ""))
 	player_appearance = str(data.get("player_appearance", "default"))
 	character_customization = CharacterAppearance.from_dict(
 		data.get("character_customization", {})
 	).to_dict()
 	gold = int(data.get("gold", 0))
+	everything_free = bool(data.get("everything_free", false))
+	active_door_link_id = str(data.get("active_door_link_id", ""))
 	_load_owned_pets(data)
 	completed_level_ids.assign(data.get("completed_level_ids", []))
 	bonus_claimed_location_ids.assign(data.get("bonus_claimed_location_ids", []))
@@ -851,6 +1046,8 @@ func load_save() -> void:
 	witchy_wings_cloud_ride_layer = true
 	lava_endless_best_floor = int(data.get("lava_endless_best_floor", 0))
 	lava_endless_best_score = int(data.get("lava_endless_best_score", 0))
+	potion_pipes_best_level = int(data.get("potion_pipes_best_level", 0))
+	potion_pipes_best_score = int(data.get("potion_pipes_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})
 	spell_seeker_best_scores = saved_spell_scores if typeof(saved_spell_scores) == TYPE_DICTIONARY else {}
 	schedule_daily_key = str(data.get("schedule_daily_key", ""))
@@ -866,3 +1063,176 @@ func load_save() -> void:
 	var farm_raw: Variant = data.get("farm_tilled", {})
 	farm_tilled = farm_raw.duplicate(true) if typeof(farm_raw) == TYPE_DICTIONARY else {}
 	migrate_interior_beds_right_wall_once()
+
+
+func _reset_game_data() -> void:
+	player_name = ""
+	player_appearance = "default"
+	character_customization = {}
+	gold = 0
+	pet_id = ""
+	owned_pets.clear()
+	completed_level_ids.clear()
+	bonus_claimed_location_ids.clear()
+	bag_slots.clear()
+	placed_decor.clear()
+	interior_furniture_ready.clear()
+	beds_right_wall_migrated = false
+	farm_tilled.clear()
+	current_location = null
+	current_level = null
+	wolf_chase_endless_best_distance = 0
+	wolf_chase_endless_best_score = 0
+	broom_endless_best_obstacles = 0
+	broom_endless_best_distance = 0
+	broom_endless_best_score = 0
+	witchy_wings_endless_best_distance = 0
+	witchy_wings_hill_fill_mode = 0
+	witchy_wings_cloud_ride_layer = true
+	lava_endless_best_floor = 0
+	lava_endless_best_score = 0
+	potion_pipes_best_level = 0
+	potion_pipes_best_score = 0
+	spell_seeker_best_scores.clear()
+	pending_spawn_tile = Vector2i(-1, -1)
+	pending_spawn_facing = -1
+	pending_return_hub = ""
+	pending_return_spawn = Vector2i(-1, -1)
+	pending_shop_name = ""
+	active_door_link_id = ""
+	door_ignore_until_exit = false
+	everything_free = false
+	schedule_daily_key = ""
+	schedule_fired_ids.clear()
+
+
+func _slot_path(slot_id: String) -> String:
+	return "%s/%s.json" % [SAVES_DIR, slot_id]
+
+
+func _ensure_saves_dir() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVES_DIR))
+
+
+func _load_slot_index() -> void:
+	_slot_index.clear()
+	var data := _read_json_dict(SAVES_INDEX_PATH)
+	var raw: Variant = data.get("slots", [])
+	if raw is Array:
+		for entry_v in raw:
+			if typeof(entry_v) != TYPE_DICTIONARY:
+				continue
+			_slot_index.append((entry_v as Dictionary).duplicate(true))
+
+
+func _write_slot_index() -> void:
+	var slots: Array = []
+	for entry in _slot_index:
+		slots.append(entry)
+	_write_json_file(SAVES_INDEX_PATH, JSON.stringify({"slots": slots}, "\t"))
+
+
+func _index_upsert_active() -> void:
+	if active_slot_id.is_empty():
+		return
+	var found := false
+	for i in _slot_index.size():
+		if str(_slot_index[i].get("id", "")) == active_slot_id:
+			_slot_index[i] = _slot_summary_from_state()
+			found = true
+			break
+	if not found:
+		_slot_index.append(_slot_summary_from_state())
+	_write_slot_index()
+
+
+func _slot_summary_from_state() -> Dictionary:
+	return {
+		"id": active_slot_id,
+		"name": player_name,
+		"updated_unix": int(Time.get_unix_time_from_system()),
+		"appearance": character_customization.duplicate(true),
+	}
+
+
+func _migrate_legacy_save() -> void:
+	if not _slot_index.is_empty():
+		return
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var data := _read_json_dict(SAVE_PATH)
+	if data.is_empty() or str(data.get("player_name", "")).strip_edges().is_empty():
+		return
+	_apply_save_data(data)
+	active_slot_id = "slot_legacy"
+	_index_upsert_active()
+	_write_json_file(_slot_path(active_slot_id), JSON.stringify(data, "\t"))
+	_reset_game_data()
+	active_slot_id = ""
+	ensure_bag_initialized()
+
+
+func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var raw_text := file.get_as_text()
+	file.close()
+	var extracted := _extract_first_json_object(raw_text)
+	if extracted.is_empty():
+		return {}
+	var json := JSON.new()
+	if json.parse(extracted) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return {}
+	return json.data as Dictionary
+
+
+func _write_json_file(path: String, text: String) -> void:
+	_ensure_saves_dir()
+	var tmp_path := path + ".tmp"
+	var tmp := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if tmp == null:
+		return
+	tmp.store_string(text)
+	tmp.flush()
+	tmp.close()
+	var dir_path := path.get_base_dir()
+	var file_name := path.get_file()
+	var tmp_name := tmp_path.get_file()
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	if dir.file_exists(file_name):
+		dir.remove(file_name)
+	dir.rename(tmp_name, file_name)
+
+
+func _extract_first_json_object(text: String) -> String:
+	var start := text.find("{")
+	if start < 0:
+		return ""
+	var depth := 0
+	var in_string := false
+	var escape := false
+	for i in range(start, text.length()):
+		var ch := text[i]
+		if in_string:
+			if escape:
+				escape = false
+			elif ch == "\\":
+				escape = true
+			elif ch == "\"":
+				in_string = false
+			continue
+		if ch == "\"":
+			in_string = true
+			continue
+		if ch == "{":
+			depth += 1
+		elif ch == "}":
+			depth -= 1
+			if depth == 0:
+				return text.substr(start, i - start + 1)
+	return ""

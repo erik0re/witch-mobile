@@ -14,7 +14,7 @@ script = ExtResource("1_script")
 bottom_ui_reserve = 100.0
 show_map_bounds_in_game = false
 map_bounds_fill = Color(0.85882354, 0.98039216, 0, 0.21176471)
-forest_home_spawn_tile = Vector2i(18, 3)
+forest_home_spawn_tile = Vector2i(36, 3)
 
 [node name="Ground" type="TileMapLayer" parent="." unique_id=1910067823]
 visible = false

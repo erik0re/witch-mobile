@@ -5,11 +5,11 @@ extends Node
 ## loaded chunks are painted onto the FarmPlots layer; unload clears visuals only.
 
 const LAYER_NAME := &"FarmPlots"
-const FARM_PLOTS_TEX := "res://assets/home/craftpix/sprites/farm_plots.png"
-## Authored atlas cell in farm_plots.png (32×32 regions).
-const SOURCE_ATLAS := Vector2i(5, 7)
-const SOURCE_REGION_PX := 32
-const MAP_TILE_PX := 16
+const FARM_PLOTS_TEX := "res://assets/home/craftpix/sprites/paths_small.png"
+## Isolated dirt blob on the small sheet (16×16 cells).
+const SOURCE_ATLAS := Vector2i(14, 6)
+const SOURCE_REGION_PX := 16
+const MAP_TILE_PX := TileMath.TILE_PX
 ## Local FarmPlots TileSet uses a single 16×16 source tile.
 const LOCAL_SOURCE_ID := 0
 const LOCAL_ATLAS := Vector2i(0, 0)
@@ -98,15 +98,11 @@ func _should_paint_tile(tile: Vector2i) -> bool:
 
 
 func _tile_to_chunk(tile: Vector2i) -> Vector2i:
-	var size := float(_chunk_size)
-	return Vector2i(
-		int(floor(float(tile.x) / size)),
-		int(floor(float(tile.y) / size)),
-	)
+	return TileMath.tile_to_chunk(tile, _chunk_size)
 
 
 func _cell_key(cell: Vector2i) -> StringName:
-	return StringName("%d,%d" % [cell.x, cell.y])
+	return TileMath.cell_key(cell)
 
 
 func _rebuild_index_from_save() -> void:
@@ -180,11 +176,11 @@ func _build_dirt_tileset() -> TileSet:
 	tileset.tile_size = Vector2i(MAP_TILE_PX, MAP_TILE_PX)
 	var full := load(FARM_PLOTS_TEX) as Texture2D
 	if full == null:
-		push_warning("FarmPlotTillage: missing farm_plots texture")
+		push_warning("FarmPlotTillage: missing paths_small texture")
 		return tileset
 	var img := full.get_image()
 	if img == null:
-		push_warning("FarmPlotTillage: could not read farm_plots image")
+		push_warning("FarmPlotTillage: could not read paths_small image")
 		return tileset
 	if img.is_compressed():
 		img.decompress()

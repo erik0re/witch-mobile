@@ -1,23 +1,28 @@
 class_name WandModeHud
 extends CanvasLayer
-## Right-side "W" wood button for mobile wand targeting.
-## Active state draws a light ring; tap toggles wand mode on CottagePlayer.
-## When wand mode is on, a small tool button (hoe) appears above W.
+## Right-side wood buttons: wand (W) with optional hoe above, map (M), then
+## the broom adventure button below the map. Active wand state draws a light
+## ring; tap toggles wand mode on CottagePlayer.
 
 const BUTTON_SIZE := Vector2(56, 52)
 const TOOL_BUTTON_SIZE := Vector2(44, 36)
 const RING_PAD := 8.0
 const TOOL_GAP := 8.0
+const STACK_MARGIN_R := 16.0
+const STACK_MARGIN_B := 16.0
 
 var _player: CottagePlayer
 var _root: Control
 var _ring: Panel
 var _button: Button
+var _map_button: Button
+var _adventure_button: Button
 var _hoe_button: Button
 
 
 func _ready() -> void:
-	layer = 6
+	## Above UICanvas (10) so the broom sits on top of the empty bottom bar.
+	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	set_process(true)
@@ -68,28 +73,59 @@ func _build() -> void:
 	MiniGameTheme.style_wood_button(_button, MiniGameTheme.map_palette())
 	_button.pressed.connect(_on_wand_pressed)
 	_root.add_child(_button)
+
+	_map_button = Button.new()
+	_map_button.name = "MapButton"
+	_map_button.text = "M"
+	_map_button.tooltip_text = "Forest map"
+	_map_button.focus_mode = Control.FOCUS_NONE
+	_map_button.custom_minimum_size = BUTTON_SIZE
+	_map_button.add_theme_font_size_override("font_size", ForestTopHud.LABEL_FONT_SIZE)
+	MiniGameTheme.style_wood_button(_map_button, MiniGameTheme.map_palette())
+	_map_button.pressed.connect(_on_map_pressed)
+	_root.add_child(_map_button)
+
+	_adventure_button = Button.new()
+	_adventure_button.name = "AdventureButton"
+	_adventure_button.tooltip_text = "Go on an adventure"
+	_adventure_button.focus_mode = Control.FOCUS_NONE
+	_adventure_button.custom_minimum_size = BUTTON_SIZE
+	MiniGameTheme.style_wood_button(_adventure_button, MiniGameTheme.map_palette())
+	ForestTopHud.fill_broom_adventure_button(_adventure_button)
+	_adventure_button.pressed.connect(_on_adventure_pressed)
+	_root.add_child(_adventure_button)
+
 	_layout_button()
 	if not _root.resized.is_connected(_layout_button):
 		_root.resized.connect(_layout_button)
 
 
+func refresh_adventure_icon() -> void:
+	ForestTopHud.refresh_broom_adventure_button(_adventure_button)
+
+
 func _layout_button() -> void:
-	if _root == null or _button == null:
+	if _root == null:
 		return
-	var margin_r := 16.0
-	var margin_b := 148.0
-	var pos := Vector2(
-		_root.size.x - BUTTON_SIZE.x - margin_r,
-		_root.size.y - BUTTON_SIZE.y - margin_b,
-	)
-	_button.position = pos
-	_button.size = BUTTON_SIZE
-	if _ring != null:
-		_ring.position = pos - Vector2(RING_PAD, RING_PAD)
+	var col_x := _root.size.x - BUTTON_SIZE.x - STACK_MARGIN_R
+	var adventure_y := _root.size.y - BUTTON_SIZE.y - STACK_MARGIN_B
+	var map_y := adventure_y - BUTTON_SIZE.y - TOOL_GAP
+	var wand_y := map_y - BUTTON_SIZE.y - TOOL_GAP
+	if _button != null:
+		_button.position = Vector2(col_x, wand_y)
+		_button.size = BUTTON_SIZE
+	if _map_button != null:
+		_map_button.position = Vector2(col_x, map_y)
+		_map_button.size = BUTTON_SIZE
+	if _adventure_button != null:
+		_adventure_button.position = Vector2(col_x, adventure_y)
+		_adventure_button.size = BUTTON_SIZE
+	if _ring != null and _button != null:
+		_ring.position = _button.position - Vector2(RING_PAD, RING_PAD)
 		_ring.size = BUTTON_SIZE + Vector2(RING_PAD * 2.0, RING_PAD * 2.0)
-	if _hoe_button != null:
-		var hoe_x := pos.x + (BUTTON_SIZE.x - TOOL_BUTTON_SIZE.x) * 0.5
-		var hoe_y := pos.y - TOOL_BUTTON_SIZE.y - TOOL_GAP
+	if _hoe_button != null and _button != null:
+		var hoe_x := col_x + (BUTTON_SIZE.x - TOOL_BUTTON_SIZE.x) * 0.5
+		var hoe_y := wand_y - TOOL_BUTTON_SIZE.y - TOOL_GAP
 		_hoe_button.position = Vector2(hoe_x, hoe_y)
 		_hoe_button.size = TOOL_BUTTON_SIZE
 
@@ -98,7 +134,9 @@ func _process(_delta: float) -> void:
 	_refresh_active_visual()
 	if _button != null:
 		var show_wand := _player != null and is_instance_valid(_player) and _player.can_use_wand()
-		_button.visible = show_wand
+		if _button.visible != show_wand:
+			_button.visible = show_wand
+			_layout_button()
 		if _ring != null and not show_wand:
 			_ring.visible = false
 	_refresh_tool_buttons()
@@ -139,6 +177,16 @@ func _on_hoe_pressed() -> void:
 		return
 	_player.set_wand_tool("hoe")
 	_refresh_tool_buttons()
+
+
+func _on_map_pressed() -> void:
+	var hub := get_parent()
+	if hub != null and hub.has_method("open_forest_map"):
+		hub.call("open_forest_map")
+
+
+func _on_adventure_pressed() -> void:
+	SceneManager.go_to_world_map()
 
 
 func _hook_joystick_filter() -> void:

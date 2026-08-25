@@ -182,7 +182,7 @@ static func decorate_play_screen(root: Node, palette: MiniGameTheme.Palette) -> 
 		background.color = palette.background
 	ensure_play_layout_helper(root)
 	apply_play_shell_layout(root as Control)
-	var hud := root.find_child("Match3Hud", true, false) as Match3Hud
+	var hud := find_play_hud(root)
 	if hud != null:
 		hud.apply_theme(palette)
 	var board_panel := root.find_child("BoardPanel", true, false) as PanelContainer
@@ -219,14 +219,14 @@ static func decorate_pause_overlay(overlay: CanvasLayer, palette: MiniGameTheme.
 static func decorate_play_header(header: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
 	var panel := header.get_node_or_null("HeaderRoot/HeaderPanel") as PanelContainer
 	if panel != null:
-		panel.add_theme_stylebox_override("panel", MiniGameTheme.hud_style(palette))
+		MiniGameTheme.style_paper_hud_bar(panel)
 	var pause_button := header.get_node_or_null("%PauseButton") as Button
 	var book_button := header.get_node_or_null("%EncyclopediaButton") as Button
 	for button in [pause_button, book_button]:
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(72, 34)
-		MiniGameTheme.style_wood_button(button, palette)
+		MiniGameTheme.style_paper_button(button, palette)
 
 
 static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
@@ -245,7 +245,7 @@ static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGam
 static func configure_play_chrome(root: Node, theme_id: String, palette: MiniGameTheme.Palette) -> void:
 	ensure_play_layout_helper(root)
 	var header := root.find_child("MiniGamePlayHeader", true, false) as CanvasLayer
-	if header != null:
+	if header != null and find_play_hud(root) == null:
 		header.theme_id = theme_id
 		decorate_play_header(header, palette)
 		apply_play_header_layout(header)
@@ -257,7 +257,7 @@ static func configure_play_chrome(root: Node, theme_id: String, palette: MiniGam
 	if pause != null:
 		pause.theme_id = theme_id
 		decorate_pause_overlay(pause, palette)
-	var hud := root.find_child("Match3Hud", true, false) as Match3Hud
+	var hud := find_play_hud(root)
 	if hud != null:
 		hud.apply_theme(palette)
 		apply_play_hud_layout(hud)
@@ -326,7 +326,20 @@ static func apply_play_header_layout(header: CanvasLayer) -> void:
 	header_root.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 
+static func find_play_hud(root: Node) -> MiniGamePlayHud:
+	if root == null:
+		return null
+	for name in ["MiniGamePlayHud", "Match3Hud"]:
+		var node := root.find_child(name, true, false)
+		if node is MiniGamePlayHud:
+			return node as MiniGamePlayHud
+	return null
+
+
 static func apply_play_hud_layout(hud: CanvasLayer) -> void:
+	if hud == null:
+		return
+	apply_play_header_layout(hud)
 	var hud_root := hud.get_node_or_null("HudRoot") as Control
 	if hud_root == null:
 		return
@@ -361,11 +374,8 @@ static func apply_broom_shell_layout(root: Control) -> void:
 	top_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 
-static func broom_play_top_inset(viewport: Viewport, endless_mode: bool) -> float:
-	var inset := float(chrome_top_inset(viewport))
-	if endless_mode:
-		inset += float(BROOM_HUD_STRIP_HEIGHT)
-	return inset
+static func broom_play_top_inset(viewport: Viewport, _endless_mode: bool) -> float:
+	return float(play_content_top_inset(viewport))
 
 
 static func _tune_play_layout(root: Control) -> void:

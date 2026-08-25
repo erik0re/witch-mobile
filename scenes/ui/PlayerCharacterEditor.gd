@@ -42,6 +42,21 @@ func load_saved() -> void:
 	_refresh_all()
 
 
+func configure_for_creation() -> void:
+	_saved_snapshot = CharacterAppearance.defaults()
+	_draft = _saved_snapshot.duplicate_appearance()
+	_active_color_part = DEFAULT_COLOR_PART
+	if _save_button != null:
+		_save_button.visible = false
+	if _unsaved_hint != null:
+		_unsaved_hint.visible = false
+	_refresh_all()
+
+
+func get_draft() -> CharacterAppearance:
+	return _draft.duplicate_appearance()
+
+
 func discard_unsaved() -> void:
 	_draft = _saved_snapshot.duplicate_appearance()
 	_refresh_all()

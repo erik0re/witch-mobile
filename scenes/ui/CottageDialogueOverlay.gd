@@ -28,6 +28,7 @@ var _body_label: Label
 var _continue_button: Button
 var _continue_row: HBoxContainer
 var _choices_row: VBoxContainer
+var _choices_scroll: ScrollContainer
 var _choice_buttons: Array[Button] = []
 var _open := false
 var _awaiting_continue := false
@@ -62,6 +63,8 @@ func show_line(speaker: String, text: String, portrait: Texture2D = null) -> voi
 	_set_portrait(portrait)
 	_set_continue_visible(true)
 	_choices_row.visible = false
+	if _choices_scroll != null:
+		_choices_scroll.visible = false
 	_name_row.visible = false
 	_clear_choices()
 	_fit_panel_to_viewport()
@@ -80,6 +83,10 @@ func show_choices(speaker: String, prompt: String, choices: Array[Dictionary], p
 	_set_continue_visible(false)
 	_name_row.visible = false
 	_choices_row.visible = true
+	if _choices_scroll != null:
+		_choices_scroll.visible = true
+		var want_h := float(choices.size()) * 56.0
+		_choices_scroll.custom_minimum_size = Vector2(0.0, clampf(want_h, 56.0, 280.0))
 	_clear_choices()
 	var palette := ProfileMenuTheme.palette()
 	for choice in choices:
@@ -113,6 +120,8 @@ func show_name_prompt(speaker: String, prompt: String, placeholder: String = "",
 	_set_portrait(portrait)
 	_set_continue_visible(false)
 	_choices_row.visible = false
+	if _choices_scroll != null:
+		_choices_scroll.visible = false
 	_clear_choices()
 	_name_row.visible = true
 	_name_edit.text = placeholder
@@ -387,8 +396,16 @@ func _build_ui() -> void:
 	_name_confirm.pressed.connect(_on_name_confirm_pressed)
 	_name_row.add_child(_name_confirm)
 
+	_choices_scroll = ScrollContainer.new()
+	_choices_scroll.visible = false
+	_choices_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_choices_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_choices_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choices_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_body.add_child(_choices_scroll)
+
 	_choices_row = VBoxContainer.new()
 	_choices_row.add_theme_constant_override("separation", 8)
 	_choices_row.visible = false
 	_choices_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content_body.add_child(_choices_row)
+	_choices_scroll.add_child(_choices_row)

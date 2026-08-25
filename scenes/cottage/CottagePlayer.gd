@@ -1,7 +1,7 @@
 class_name CottagePlayer
 extends Node2D
 
-const DEFAULT_TILE_SIZE := 16
+const DEFAULT_TILE_SIZE := TileMath.TILE_PX
 ## How far past the walkable map edge the camera may show (in tiles).
 const CAMERA_BORDER_PADDING_TILES := 2
 ## Same z as Buildings / Foliage 2 / y-sorted props so feet Y decides front/behind.
@@ -24,6 +24,8 @@ enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 @onready var _character: LayeredCharacterSprite = $LayeredCharacterSprite
 @onready var _camera: Camera2D = $Camera2D
 var _feet_shadow: GroundShadow2D
+var _footsteps: AudioStreamPlayer
+var _footsteps_indoor := false
 
 var _map_origin_tiles: Vector2i = Vector2i.ZERO
 var _map_size_tiles: Vector2i = Vector2i(20, 28)
@@ -45,10 +47,14 @@ var _in_bed_sleep := false
 var _emote_bubble: NpcSpeechBubble
 var _wand_mode := false
 var _wand_tool := "hoe"
+## Tile waiting for the wand upswing peak (hoe applies then).
+var _pending_hoe_tile: Variant = null
 var _wand_marker: Node2D
 var _wand_hud: CanvasLayer
 const BED_SLEEP_DELAY := 1.0
 const WAND_MODE_HUD_SCRIPT := preload("res://scripts/ui/WandModeHud.gd")
+const FOOTSTEPS_GRASS_PATH := "res://assets/audio/sfx/footsteps_grass.wav"
+const FOOTSTEPS_INDOOR_PATH := "res://assets/audio/sfx/footsteps_mattress.wav"
 ## 3×3 cells centered on the player's feet tile.
 const WAND_NEIGHBOR_OFFSETS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
@@ -69,6 +75,7 @@ func _ready() -> void:
 	_setup_camera()
 	_apply_render_facing()
 	_character.set_walking(false)
+	_setup_footsteps()
 	_setup_feet_shadow()
 	_update_feet_shadow()
 	_setup_emote_bubble()
@@ -104,8 +111,7 @@ func _configure_feet_y_sort() -> void:
 
 
 func apply_spawn_tile(tile: Vector2i) -> void:
-	var half := float(_tile_size) * 0.5
-	position = Vector2(float(tile.x * _tile_size) + half, float(tile.y * _tile_size) + half)
+	position = TileMath.tile_to_world_center(tile, _tile_size)
 
 
 func apply_spawn_facing(facing: int) -> void:
@@ -144,6 +150,7 @@ func set_movement_enabled(enabled: bool) -> void:
 		_idle_time = 0.0
 		if _character:
 			_character.set_walking(false)
+		_sync_footstep_audio()
 		_update_feet_shadow()
 
 
@@ -156,6 +163,70 @@ func refresh_appearance() -> void:
 		_character.refresh_appearance()
 	if not can_use_wand() and _wand_mode:
 		set_wand_mode(false)
+
+
+func _setup_footsteps() -> void:
+	_footsteps = AudioStreamPlayer.new()
+	_footsteps.name = "Footsteps"
+	_footsteps.bus = &"Master"
+	_footsteps.volume_db = -8.0
+	add_child(_footsteps)
+	_apply_footstep_stream(_is_indoors())
+
+
+func _is_indoors() -> bool:
+	var n: Node = get_parent()
+	while n != null:
+		if n is InteriorMapBase:
+			return true
+		n = n.get_parent()
+	return false
+
+
+func _looped_wav_stream(path: String) -> AudioStream:
+	var stream := load(path)
+	if stream is AudioStreamWAV:
+		## Duplicate uncompressed PCM only — duplicating QOA/IMA streams can play silence.
+		var src := stream as AudioStreamWAV
+		if src.format == AudioStreamWAV.FORMAT_16_BITS:
+			var wav := src.duplicate() as AudioStreamWAV
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			if wav.loop_end <= 0:
+				var bytes := wav.data.size()
+				var stride := 2
+				if wav.stereo:
+					stride *= 2
+				if bytes >= stride:
+					wav.loop_end = int(float(bytes) / float(stride))
+			return wav
+		src.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return stream
+
+
+func _apply_footstep_stream(indoor: bool) -> void:
+	if _footsteps == null:
+		return
+	_footsteps_indoor = indoor
+	## Mattress source is much quieter than grass; keep indoor steps audible.
+	_footsteps.volume_db = -10.0 if indoor else -8.0
+	var path := FOOTSTEPS_INDOOR_PATH if indoor else FOOTSTEPS_GRASS_PATH
+	_footsteps.stream = _looped_wav_stream(path)
+
+
+func _sync_footstep_audio() -> void:
+	if _footsteps == null:
+		return
+	var indoor := _is_indoors()
+	if indoor != _footsteps_indoor or _footsteps.stream == null:
+		var was_playing := _footsteps.playing
+		_apply_footstep_stream(indoor)
+		if was_playing and _is_moving:
+			_footsteps.play()
+	if _is_moving:
+		if not _footsteps.playing:
+			_footsteps.play()
+	elif _footsteps.playing:
+		_footsteps.stop()
 
 
 func _setup_feet_shadow() -> void:
@@ -336,15 +407,27 @@ func get_wand_target_tile() -> Vector2i:
 func try_wand_target_tap(screen_pos: Vector2) -> bool:
 	if not _wand_mode or not can_use_wand():
 		return false
-	if _character != null and _character.is_playing_wand_wave():
-		return true
 	var tile_v: Variant = _resolve_wand_tap_tile(screen_pos)
 	if tile_v == null:
-		return false
+		## Still consume taps during a swing so they don't fall through to walk.
+		return _character != null and _character.is_playing_wand_wave()
 	var tile: Vector2i = tile_v
+
+	## Mid-swing: after the peak, reverse back up and hoe the new tile at the
+	## next peak. During the required upswing, ignore extra taps.
+	if _character != null and _character.is_playing_wand_wave():
+		if _character.is_wand_wave_ascending() and (
+			_character.get_wand_wave_frame() < _character.get_wand_wave_peak_frame()
+		):
+			return true
+		_face_toward_tile_while_wanding(tile)
+		_pending_hoe_tile = tile
+		_character.retrigger_wand_wave()
+		return true
+
 	_face_toward_tile(tile)
-	if play_wand_wave():
-		_apply_wand_tool_at(tile)
+	_pending_hoe_tile = tile
+	play_wand_wave()
 	return true
 
 
@@ -392,6 +475,28 @@ func _face_toward_tile(tile: Vector2i) -> void:
 	_update_facing(delta.normalized())
 
 
+func _face_toward_tile_while_wanding(tile: Vector2i) -> void:
+	## Update facing mid-swing without resetting the wand frame via set_human_state.
+	var feet := get_wand_feet_tile()
+	var delta := Vector2(tile - feet)
+	if delta == Vector2.ZERO or _character == null:
+		return
+	var direction := delta.normalized()
+	if _uses_human_body():
+		var state := CharacterPartCatalog.human_walk_state(
+			direction, absf(direction.x) >= absf(direction.y)
+		)
+		_human_pose = str(state.pose)
+		_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
+		if absf(direction.x) >= absf(direction.y):
+			_facing = Facing.LEFT if direction.x < 0.0 else Facing.RIGHT
+		else:
+			_facing = Facing.BACKWARD if direction.y < 0.0 else Facing.FORWARD
+		_character.set_wand_wave_pose(_human_pose)
+		return
+	_update_facing(direction)
+
+
 func play_wand_wave() -> bool:
 	if _character == null or not _uses_human_body():
 		return false
@@ -401,16 +506,30 @@ func play_wand_wave() -> bool:
 	_is_moving = false
 	_idle_time = 0.0
 	_character.set_walking(false)
+	_sync_footstep_audio()
 	_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
-	var started := _character.play_wand_wave(Callable(self, "_on_wand_wave_finished"))
+	var started := _character.play_wand_wave(
+		Callable(self, "_on_wand_wave_finished"),
+		Callable(self, "_on_wand_wave_peak"),
+	)
 	if started:
 		movement_enabled = false
 	else:
 		_human_stride = "idle"
+		_pending_hoe_tile = null
 	return started
 
 
+func _on_wand_wave_peak() -> void:
+	if _pending_hoe_tile == null:
+		return
+	var tile: Vector2i = _pending_hoe_tile
+	_pending_hoe_tile = null
+	_apply_wand_tool_at(tile)
+
+
 func _on_wand_wave_finished() -> void:
+	_pending_hoe_tile = null
 	_human_stride = "idle"
 	movement_enabled = true
 	_apply_render_facing()
@@ -478,15 +597,12 @@ func _facing_tile_offset() -> Vector2i:
 
 
 func _world_to_tile(world_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		int(floor(world_pos.x / float(_tile_size))),
-		int(floor(world_pos.y / float(_tile_size))),
-	)
+	return TileMath.world_to_tile(world_pos, _tile_size)
 
 
 func _screen_to_map_local(screen_pos: Vector2, map_root: Node2D) -> Vector2:
 	## Include map scale/position (forest fit), not just the viewport canvas.
-	return map_root.get_global_transform_with_canvas().affine_inverse() * screen_pos
+	return TileMath.screen_to_local(map_root, screen_pos)
 
 
 func _update_wand_marker() -> void:
@@ -525,6 +641,7 @@ func _physics_process(delta: float) -> void:
 			_is_moving = false
 			_character.set_walking(false)
 			_apply_render_facing()
+			_sync_footstep_audio()
 		_update_feet_shadow()
 		return
 	var direction := _read_move_direction()
@@ -539,6 +656,7 @@ func _physics_process(delta: float) -> void:
 		if not _is_moving:
 			_is_moving = true
 			_character.set_walking(true)
+			_sync_footstep_audio()
 		_update_facing(direction)
 	elif _is_moving:
 		_idle_time += delta
@@ -547,6 +665,7 @@ func _physics_process(delta: float) -> void:
 			_character.set_walking(false)
 			# Idle keeps the last move's pose (front/back/SE/SW/NE/NW).
 			_apply_render_facing()
+			_sync_footstep_audio()
 	else:
 		_update_bed_sleep(delta)
 
@@ -668,24 +787,13 @@ func _update_human_facing(direction: Vector2) -> void:
 		prefer_horizontal = abs_x >= abs_y
 		prefer_vertical = not prefer_horizontal
 
+	var state := CharacterPartCatalog.human_walk_state(direction, prefer_horizontal)
+	_human_pose = state["pose"]
+	_human_stride = state["stride"]
 	if prefer_horizontal:
-		if direction.x < 0.0:
-			_human_pose = CharacterPartCatalog.FACING_SW
-			_human_stride = "side_l"
-			_facing = Facing.LEFT
-		else:
-			_human_pose = CharacterPartCatalog.FACING_SE
-			_human_stride = "side_r"
-			_facing = Facing.RIGHT
+		_facing = Facing.LEFT if direction.x < 0.0 else Facing.RIGHT
 	else:
-		if direction.y < 0.0:
-			_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
-			_human_stride = "back"
-			_facing = Facing.BACKWARD
-		else:
-			_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
-			_human_stride = "front"
-			_facing = Facing.FORWARD
+		_facing = Facing.BACKWARD if direction.y < 0.0 else Facing.FORWARD
 	_character.set_human_state(_human_pose, _human_stride)
 
 

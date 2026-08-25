@@ -5,7 +5,7 @@ extends RefCounted
 
 const SRC_A := 9
 const SRC_B := 10
-const TILE := 16
+const TILE := TileMath.TILE_PX
 const BED_SCRIPT := preload("res://scenes/cottage/HomeInteriorBed.gd")
 
 ## 2×2 wood floor segments on sheet A (atlas cells).

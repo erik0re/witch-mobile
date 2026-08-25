@@ -95,6 +95,25 @@ static func footprint_blocked(
 	return false
 
 
+static func _map_nodes_in_group(map_root: Node2D, group: StringName) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	if map_root == null or not map_root.is_inside_tree():
+		return out
+	for node in map_root.get_tree().get_nodes_in_group(String(group)):
+		if node is not Node2D:
+			continue
+		var n := node as Node2D
+		if n == map_root or map_root.is_ancestor_of(n):
+			out.append(n)
+	return out
+
+
+static func _map_local_pos(map_root: Node2D, node: Node2D) -> Vector2:
+	if map_root == null or node == null:
+		return Vector2.ZERO
+	return map_root.to_local(node.global_position)
+
+
 static func _trunk_blocks(
 	map_root: Node2D,
 	feet_pos: Vector2,
@@ -102,12 +121,10 @@ static func _trunk_blocks(
 	radius_y: float,
 	exclude: Node2D = null,
 ) -> bool:
-	for child in map_root.get_children():
-		if child is not Node2D or not child.is_in_group(String(TRUNK_GROUP)):
-			continue
-		var trunk := child as Node2D
+	for trunk in _map_nodes_in_group(map_root, TRUNK_GROUP):
 		if exclude != null and (trunk == exclude or exclude.is_ancestor_of(trunk) or trunk.is_ancestor_of(exclude)):
 			continue
+		var origin := _map_local_pos(map_root, trunk)
 		## Preferred: TileSet physics polygons baked into tree-local space (scale/flip matched).
 		if trunk.has_meta("trunk_polygons"):
 			var polys: Array = trunk.get_meta("trunk_polygons") as Array
@@ -118,7 +135,7 @@ static func _trunk_blocks(
 				var world_poly := PackedVector2Array()
 				world_poly.resize(local_poly.size())
 				for i in range(local_poly.size()):
-					world_poly[i] = trunk.position + local_poly[i]
+					world_poly[i] = origin + local_poly[i]
 				if _circle_hits_polygon(feet_pos, radius, world_poly):
 					return true
 			continue
@@ -126,7 +143,7 @@ static func _trunk_blocks(
 			continue
 		var half: Vector2 = trunk.get_meta("trunk_half_extents", Vector2(5.0, 2.0)) as Vector2
 		var offset: Vector2 = trunk.get_meta("trunk_offset", Vector2(0.0, -2.0)) as Vector2
-		var center := trunk.position + offset
+		var center := origin + offset
 		## Only the feet point is tested — short Y so body/head overlap doesn't block.
 		var expanded := Vector2(half.x + radius, half.y + radius_y)
 		var delta := feet_pos - center
@@ -141,14 +158,12 @@ static func _house_blocks(
 	radius: float,
 	exclude: Node2D = null,
 ) -> bool:
-	for child in map_root.get_children():
-		if child is not Node2D or not child.is_in_group(String(HOUSE_GROUP)):
-			continue
-		var house := child as Node2D
+	for house in _map_nodes_in_group(map_root, HOUSE_GROUP):
 		if exclude != null and (house == exclude or exclude.is_ancestor_of(house) or house.is_ancestor_of(exclude)):
 			continue
 		if not house.has_meta("house_polygons"):
 			continue
+		var origin := _map_local_pos(map_root, house)
 		var polys: Array = house.get_meta("house_polygons") as Array
 		for poly_v in polys:
 			var local_poly: PackedVector2Array = poly_v as PackedVector2Array
@@ -157,7 +172,7 @@ static func _house_blocks(
 			var world_poly := PackedVector2Array()
 			world_poly.resize(local_poly.size())
 			for i in range(local_poly.size()):
-				world_poly[i] = house.position + local_poly[i]
+				world_poly[i] = origin + local_poly[i]
 			if _circle_hits_polygon(feet_pos, radius, world_poly):
 				return true
 	return false

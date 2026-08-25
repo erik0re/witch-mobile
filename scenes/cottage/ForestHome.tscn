@@ -1,7 +1,7 @@
 [gd_scene format=4 uid="uid://btdi7rkf165aa"]
 
 [ext_resource type="Script" uid="uid://ivb42hlcpvm0" path="res://scenes/cottage/ForestHome.gd" id="1_script"]
-[ext_resource type="TileSet" uid="uid://b41rppiw41nii" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" uid="uid://bk3iy0j7qxhg0" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://e3shv7wtqed8" path="res://scenes/cottage/CottagePlayer.gd" id="3_player"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="4_character"]
 [ext_resource type="Script" uid="uid://bc1dm6xrh5yjr" path="res://scenes/cottage/ForestZoneGuide.gd" id="5_zone"]
@@ -11,7 +11,6 @@ y_sort_enabled = true
 texture_filter = 1
 script = ExtResource("1_script")
 bottom_ui_reserve = 100.0
-exit_zone_tiles = Rect2i(19, 2, 2, 2)
 
 [node name="Ground" type="TileMapLayer" parent="." unique_id=2019372058]
 visible = false
@@ -22,7 +21,7 @@ tile_set = ExtResource("2_tileset")
 [node name="Paths" type="TileMapLayer" parent="." unique_id=289073130]
 z_index = 1
 texture_filter = 1
-tile_map_data = PackedByteArray("AAARAAIADQACAAMAAAARAAMADQACAAQAAAASAAIADQACAAMAAAASAAMADQACAAQAAAAUAAIADQACAAMAAAAUAAMADQACAAQAAAAWAAIADQACAAMAAAAWAAMADQACAAQAAAAQAAIADQABAAMAAAAQAAMADQABAAQAAAAQAAQADQADAAAAAAAQAAUADQADAAEAAAAQAAYADQADAAIAAAARAAQADQADAAAAABARAAUADQADAAEAABARAAYADQADAAIAABAQAAgADQAFAAYAAAARAAgADQAGAAYAAAAFABEADQABAAMAAAAFABIADQABAAQAAAAGABEADQACAAMAAAAGABIADQACAAQAAAAIABAADQADAAIAAAAIABEADQADAAMAAAAIABIADQADAAQAAAAJABAADQAEAAIAAAAJABEADQAEAAMAAAAJABIADQAEAAQAAAAJAA0ADQABAAMAAFAJAA4ADQACAAMAAFAIAA0ADQABAAQAAFAIAA4ADQACAAQAAFAKAA0ADQABAAMAAFAKAA4ADQACAAMAAFALAA0ADQABAAMAAFALAA4ADQACAAMAAFALABAADQAGAAQAAAALABEADQAGAAUAAAALABIADQAGAAYAAAA=")
+tile_map_data = PackedByteArray("AAAgAAIAHgABAAMAAAAgAAMAHgABAAQAAAAhAAIAHgACAAMAAAAhAAMAHgACAAQAAAAiAAIAHgAHAAEAAAAiAAMAHgAHAAIAAAAjAAIAHgACAAMAAAAjAAMAHgACAAQAAAAkAAIAHgAHAAEAAAAkAAMAHgAHAAIAAAAlAAIAHgACAAMAAAAlAAMAHgACAAQAAAAmAAIAHgAHAAEAAAAmAAMAHgAHAAIAAAAnAAIAHgACAAMAAAAnAAMAHgACAAQAAAAoAAIAHgAHAAEAAAAoAAMAHgAHAAIAAAA=")
 tile_set = ExtResource("2_tileset")
 
 [node name="GroundDetail2" type="TileMapLayer" parent="." unique_id=376100698]
@@ -46,7 +45,6 @@ tile_set = ExtResource("2_tileset")
 z_index = 5
 y_sort_enabled = true
 texture_filter = 1
-tile_map_data = PackedByteArray("AAAEAAoADgAAAAcAAAAFAAgADgABAAUAAAAFAAkADgABAAYAAAAFAAoADgABAAcAAAAGAAcADgACAAQAAAAGAAgADgACAAUAAAAGAAkADgACAAYAAAAGAAoADgACAAcAAAAHAAcADgADAAQAAAAHAAgADgADAAUAAAAHAAkADgADAAYAAAAHAAoADgADAAcAAAAHAAsADgADAAgAAAAIAAYADgAEAAMAAAAIAAcADgAEAAQAAAAIAAgADgAEAAUAAAAIAAkADgAEAAYAAAAIAAoADgAEAAcAAAAIAAsADgAEAAgAAAAJAAYADgAFAAMAAAAJAAcADgAFAAQAAAAJAAgADgAFAAUAAAAJAAkADgAFAAYAAAAJAAoADgAFAAcAAAAJAAsADgAFAAgAAAAKAAcADgAGAAQAAAAKAAgADgAGAAUAAAAKAAkADgAGAAYAAAAKAAoADgAGAAcAAAAKAAsADgAGAAgAAAALAAcADgAHAAQAAAALAAgADgAHAAUAAAALAAkADgAHAAYAAAALAAoADgAHAAcAAAAMAAgADgAIAAUAAAAMAAkADgAIAAYAAAAMAAoADgAIAAcAAAANAAgADgAJAAUAAAANAAkADgAJAAYAAAANAAoADgAJAAcAAAAOAAkADgAKAAYAAAAOAAoADgAKAAcAAAAPAAoADgALAAcAAAAQAAoADgAMAAcAAAA=")
 tile_set = ExtResource("2_tileset")
 
 [node name="Props" type="TileMapLayer" parent="." unique_id=1730170584]
@@ -59,7 +57,7 @@ tile_set = ExtResource("2_tileset")
 [node name="Player" type="Node2D" parent="." unique_id=1063552698]
 z_index = 5
 texture_filter = 1
-position = Vector2(160, 120)
+position = Vector2(136, 216)
 script = ExtResource("3_player")
 
 [node name="FeetShadow" type="Polygon2D" parent="Player" unique_id=235932060]
@@ -85,7 +83,9 @@ z_index = 100
 z_as_relative = false
 texture_filter = 1
 script = ExtResource("5_zone")
-zone_rect = Rect2i(19, 2, 2, 2)
+zone_rect = Rect2i(38, 2, 2, 2)
+world_circle_center = null
+world_circle_radius = null
 
 [node name="DoorZoneGuide" type="Node2D" parent="." unique_id=822489470]
 z_index = 100
@@ -93,5 +93,7 @@ z_as_relative = false
 texture_filter = 1
 script = ExtResource("5_zone")
 zone_rect = Rect2i(7, 11, 3, 2)
+world_circle_center = null
+world_circle_radius = null
 outline_color = Color(0.85, 0.55, 0.2, 1)
 fill_color = Color(0.85, 0.55, 0.2, 0.4)

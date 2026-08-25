@@ -1,33 +1,58 @@
 class_name ForestEdgeBushScatter
 extends Node
-## Layered edge bushes around Forest Home / Forest Two map borders.
-## Leaves gaps at exit / entry zones. Chunk-aware for Forest Two streaming.
+## Edge canopy ring around Forest Home / Forest Two.
+## Uses trees_v2 tops (scaled, upright) so foliage hangs over the border — no
+## collision, high z so you walk under any overhang.
 
-const TILE_PX := 16.0
-const BUSH_TEXTURES: Array[Texture2D] = [
-	preload("res://assets/home/craftpix/sprites/edge_bushes/edge_bush_1.png"),
-	preload("res://assets/home/craftpix/sprites/edge_bushes/edge_bush_2.png"),
+const TILE_PX := TileMath.TILE_PX_F
+const SHADOW_TEX: Texture2D = preload("res://assets/home/craftpix/sprites/trees_v2/shadow.png")
+const TOP_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_1.png"),
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_2.png"),
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_3.png"),
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_4.png"),
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_5.png"),
+	preload("res://assets/home/craftpix/sprites/trees_v2/top_6.png"),
 ]
+const CANOPY_SHADE_SHADER: Shader = preload("res://shaders/edge_canopy_shade.gdshader")
 
 const SIDE_WEST := 1
 const SIDE_EAST := 2
 const SIDE_NORTH := 4
 const SIDE_SOUTH := 8
+## Above walkable forest trees (roots at z=5, tops relative +1) and player/stumps.
+const CANOPY_Z_INNER := 10
+## Outer-ring ground shadows sit above the inner canopy so they stay visible.
+const CANOPY_Z_SHADOW := 11
+## Outer ring draws above its shadows.
+const CANOPY_Z_OUTER := 12
+## Outer ring sits this much farther from the map than the inner ring.
+const OUTER_RING_OUTWARD_MULT := 1.5
 
-## Only the outermost tile ring — bushes are then pushed outward so their
-## inner edge just kisses the walkable / unwalkable map border.
+## Only the outermost tile ring — tops sit on the border and hang inward.
 @export_range(1, 8, 1) var edge_depth_tiles: int = 1
-@export_range(1, 4, 1) var cell_step: int = 1
-@export_range(0.0, 1.0, 0.01) var density: float = 0.70
+## Tile stride along each edge. ~8 ≈ light overlap at 60–80% of 256px tops.
+@export_range(1, 24, 1) var cell_step: int = 3
+@export_range(0.0, 1.0, 0.01) var density: float = 1.0
 @export_range(1, 4, 1) var layers_per_cell_min: int = 1
 @export_range(1, 5, 1) var layers_per_cell_max: int = 1
-@export_range(0.5, 1.5, 0.05) var scale_min: float = 0.7
-@export_range(0.5, 1.5, 0.05) var scale_max: float = 1.0
-@export_range(0.0, 3.0, 0.05) var position_jitter: float = 1.0
-## How far the bush's inner edge pokes into walkable space (px).
-@export_range(0.0, 48.0, 1.0) var inward_cover_px: float = 6.0
-@export_range(0, 8, 1) var gap_pad_tiles: int = 2
-@export_range(1, 48, 1) var bushes_per_frame: int = 16
+## Tree-top scale (60–80% of native).
+@export_range(0.15, 1.0, 0.01) var scale_min: float = 0.7
+@export_range(0.15, 1.0, 0.01) var scale_max: float = 0.9
+@export_range(0.0, 3.0, 0.05) var position_jitter: float = 0.2
+## How far the canopy center sits into walkable space (px).
+@export_range(0.0, 48.0, 1.0) var inward_cover_px: float = 0.0
+@export_range(0, 8, 1) var gap_pad_tiles: int = 0
+## Load in rate
+@export_range(1, 48, 1) var bushes_per_frame: int = 10
+## Dark shady multiply on edge tops (shader).
+@export var canopy_shade_color: Color = Color(0.38, 0.44, 0.36, 1.0)
+@export_range(0.0, 1.0, 0.01) var canopy_shade_amount: float = 0.55
+## Outer-ring ground shadow (same art as forest trees).
+@export_range(0.1, 1.0, 0.05) var shadow_alpha: float = 0.85
+## How far to pull the shadow from the outer canopy toward the map edge (1 = on border).
+@export_range(0.0, 1.0, 0.01) var shadow_inward_frac: float = 0.72
+@export_range(0.5, 1.5, 0.05) var shadow_scale_mult: float = 0.95
 
 var _forest: Node2D
 var _seed: int = 91
@@ -38,6 +63,7 @@ var _spawn_queue: Array[Dictionary] = []
 var _pending_spawns: Dictionary = {}
 var _part_cache: Dictionary = {}
 var _queue_was_active := false
+var _shade_material: ShaderMaterial
 
 
 func configure(forest: Node2D, scatter_seed: float = 91.0) -> void:
@@ -45,14 +71,21 @@ func configure(forest: Node2D, scatter_seed: float = 91.0) -> void:
 	_seed = int(scatter_seed) ^ 0xEDB05A
 	_refresh_map_size()
 	_part_cache.clear()
+	_ensure_shade_material()
 	set_process(true)
 
 
-func set_gap_rects(rects: Array) -> void:
+func _ensure_shade_material() -> void:
+	if _shade_material == null:
+		_shade_material = ShaderMaterial.new()
+		_shade_material.shader = CANOPY_SHADE_SHADER
+	_shade_material.set_shader_parameter("shade_color", canopy_shade_color)
+	_shade_material.set_shader_parameter("shade_amount", canopy_shade_amount)
+
+
+func set_gap_rects(_rects: Array) -> void:
+	## Call-site compat — canopy stays continuous through exits/entries.
 	_gap_rects.clear()
-	for item in rects:
-		if item is Rect2i:
-			_gap_rects.append(item as Rect2i)
 
 
 func _process(_delta: float) -> void:
@@ -67,7 +100,7 @@ func _process(_delta: float) -> void:
 		_pending_spawns[chunk] = maxi(0, int(_pending_spawns.get(chunk, 0)) - 1)
 		if not _bushes_by_chunk.has(chunk):
 			continue
-		var entry := _spawn_bush(job)
+		var entry := _spawn_canopy(job)
 		if not entry.is_empty():
 			(_bushes_by_chunk[chunk] as Array).append(entry)
 		budget -= 1
@@ -85,9 +118,7 @@ func scatter_map(map_size_tiles: Vector2i) -> void:
 	_map_size_tiles = Vector2i(maxi(0, map_size_tiles.x), maxi(0, map_size_tiles.y))
 	var map_chunk := Vector2i(-1, -1)
 	_bushes_by_chunk[map_chunk] = []
-	for y in range(0, map_size_tiles.y, cell_step):
-		for x in range(0, map_size_tiles.x, cell_step):
-			_queue_cell(Vector2i(x, y), map_chunk)
+	_queue_edge_ring(map_chunk, Vector2i(-1, -1), 0)
 
 
 func scatter_chunk(chunk: Vector2i, chunk_size: int) -> void:
@@ -98,10 +129,7 @@ func scatter_chunk(chunk: Vector2i, chunk_size: int) -> void:
 		_bushes_by_chunk[chunk] = []
 		return
 	_bushes_by_chunk[chunk] = []
-	var origin := chunk * chunk_size
-	for ly in range(0, chunk_size, cell_step):
-		for lx in range(0, chunk_size, cell_step):
-			_queue_cell(Vector2i(origin.x + lx, origin.y + ly), chunk)
+	_queue_edge_ring(chunk, chunk, chunk_size)
 
 
 func clear_chunk(chunk: Vector2i) -> void:
@@ -218,176 +246,306 @@ func _in_gap(cell: Vector2i) -> bool:
 	return false
 
 
-func _sides_for_cell(cell: Vector2i) -> Array[int]:
-	var mask := _cell_edge_mask(cell)
-	var sides: Array[int] = []
-	if (mask & SIDE_WEST) != 0:
-		sides.append(SIDE_WEST)
-	if (mask & SIDE_EAST) != 0:
-		sides.append(SIDE_EAST)
-	if (mask & SIDE_NORTH) != 0:
-		sides.append(SIDE_NORTH)
-	if (mask & SIDE_SOUTH) != 0:
-		sides.append(SIDE_SOUTH)
-	return sides
+func _stride_indices(length: int) -> Array[int]:
+	## Even spacing along an edge; always include both endpoints so corners seal.
+	var step := maxi(1, cell_step)
+	var out: Array[int] = []
+	if length <= 0:
+		return out
+	var i := 0
+	while i < length:
+		out.append(i)
+		i += step
+	if out[out.size() - 1] != length - 1:
+		out.append(length - 1)
+	return out
 
 
-func _queue_cell(cell: Vector2i, chunk: Vector2i) -> void:
+func _cell_in_chunk(cell: Vector2i, chunk: Vector2i, chunk_size: int) -> bool:
+	if chunk_size <= 0:
+		return true
+	var origin := chunk * chunk_size
+	return (
+		cell.x >= origin.x
+		and cell.y >= origin.y
+		and cell.x < origin.x + chunk_size
+		and cell.y < origin.y + chunk_size
+	)
+
+
+func _queue_edge_ring(store_chunk: Vector2i, filter_chunk: Vector2i, chunk_size: int) -> void:
+	## Place along each border with cell_step spacing (light overlap, no clumps).
+	var w := _map_size_tiles.x
+	var h := _map_size_tiles.y
+	if w <= 0 or h <= 0:
+		return
+	for x in _stride_indices(w):
+		_queue_placement(Vector2i(x, 0), store_chunk, filter_chunk, chunk_size, SIDE_NORTH)
+		_queue_placement(Vector2i(x, h - 1), store_chunk, filter_chunk, chunk_size, SIDE_SOUTH)
+	## West/east skip corners — north/south already own those cells.
+	for y in _stride_indices(h):
+		if y == 0 or y == h - 1:
+			continue
+		_queue_placement(Vector2i(0, y), store_chunk, filter_chunk, chunk_size, SIDE_WEST)
+		_queue_placement(Vector2i(w - 1, y), store_chunk, filter_chunk, chunk_size, SIDE_EAST)
+
+
+func _queue_placement(
+	cell: Vector2i,
+	store_chunk: Vector2i,
+	filter_chunk: Vector2i,
+	chunk_size: int,
+	side: int
+) -> void:
 	if _forest == null:
 		return
 	if cell.x < 0 or cell.y < 0:
 		return
 	if cell.x >= _map_size_tiles.x or cell.y >= _map_size_tiles.y:
 		return
-	var sides := _sides_for_cell(cell)
-	if sides.is_empty():
+	if chunk_size > 0 and not _cell_in_chunk(cell, filter_chunk, chunk_size):
 		return
-	if _in_gap(cell):
-		return
-	var is_corner := sides.size() >= 2
-	## Corners always spawn (both edges) so density never leaves a hole there.
-	if not is_corner and _hash01(cell, 3) >= density:
+	if density < 1.0 and _hash01(cell, 3) >= density:
 		return
 	var layer_count := layers_per_cell_min + int(
 		floor(_hash01(cell, 13) * float(layers_per_cell_max - layers_per_cell_min + 1))
 	)
-	layer_count = clampi(layer_count, layers_per_cell_min, layers_per_cell_max)
-	if is_corner:
-		layer_count = maxi(layer_count, 1)
-	for side in sides:
+	layer_count = clampi(layer_count, 1, layers_per_cell_max)
+	## Inner ring (0) + outer ring (1) 50% farther out / higher z.
+	for ring in range(2):
 		for layer_i in range(layer_count):
 			_spawn_queue.append({
 				"cell": cell,
-				"chunk": chunk,
+				"chunk": store_chunk,
 				"layer_i": layer_i,
+				"ring": ring,
 				"side": side,
 				"type_i": int(
 					floor(
-						_hash01(cell, 19 + layer_i * 7 + side * 11)
-						* float(BUSH_TEXTURES.size())
+						_hash01(cell, 19 + layer_i * 7 + side * 11 + ring * 31)
+						* float(TOP_TEXTURES.size())
 					)
 				),
 			})
-			_pending_spawns[chunk] = int(_pending_spawns.get(chunk, 0)) + 1
+			_pending_spawns[store_chunk] = int(_pending_spawns.get(store_chunk, 0)) + 1
 
 
-func _get_part(tex: Texture2D) -> Dictionary:
-	var key := tex.resource_path if tex != null else ""
+func _get_part(tex: Texture2D, rim_pad: int = 0) -> Dictionary:
+	var key := "%s:%d" % [tex.resource_path if tex != null else "", rim_pad]
 	if _part_cache.has(key):
 		return _part_cache[key] as Dictionary
 	var region := SpriteRegionUtil.opaque_region(tex)
 	if region.size == Vector2i.ZERO and tex != null:
 		region = Rect2i(0, 0, tex.get_width(), tex.get_height())
+	region = SpriteRegionUtil.padded_region(tex, region, rim_pad)
 	var atlas := SpriteRegionUtil.make_atlas(tex, region) if tex != null else null
-	var bottom := SpriteRegionUtil.opaque_bottom_row(tex, region) if tex != null else 0
 	var part := {
 		"tex": tex,
 		"region": region,
 		"atlas": atlas,
-		"bottom_row": bottom,
 	}
 	_part_cache[key] = part
 	return part
 
 
-func _spawn_bush(job: Dictionary) -> Dictionary:
+func _spawn_canopy(job: Dictionary) -> Dictionary:
 	var cell: Vector2i = job["cell"] as Vector2i
 	var chunk: Vector2i = job["chunk"] as Vector2i
 	var layer_i: int = int(job["layer_i"])
+	var ring: int = clampi(int(job.get("ring", 0)), 0, 1)
 	var side: int = int(job.get("side", SIDE_WEST))
-	var type_i: int = clampi(int(job["type_i"]), 0, BUSH_TEXTURES.size() - 1)
-	var part := _get_part(BUSH_TEXTURES[type_i])
+	var type_i: int = clampi(int(job["type_i"]), 0, TOP_TEXTURES.size() - 1)
+	var part := _get_part(TOP_TEXTURES[type_i], 1)
 	if part["atlas"] == null:
 		return {}
 	var region: Rect2i = part["region"] as Rect2i
-	var scale_factor := lerpf(scale_min, scale_max, _hash01(cell, 41 + layer_i * 3 + side))
-	var flip := _hash01(cell, 57 + layer_i * 5 + side) < 0.5
-	var half_w := float(region.size.x) * 0.5 * scale_factor
-	var bush_h := float(region.size.y) * scale_factor
+	var scale_factor := lerpf(
+		scale_min, scale_max, _hash01(cell, 41 + layer_i * 3 + side + ring * 17)
+	)
+	## Keep the art's left edge intact — rotate that rim to face inward.
+	var facing := _inward_rotation(side)
+	var radius := (
+		maxf(float(region.size.x), float(region.size.y)) * 0.5 * scale_factor
+	)
 	var map_w := float(_map_size_tiles.x) * TILE_PX
 	var map_h := float(_map_size_tiles.y) * TILE_PX
 	var along_jitter := TILE_PX * position_jitter
-	var layer_nudge := float(layer_i - 1) * 4.0
+	## Slight outward/inward nudge per overlay layer so they stack, not clone.
+	var layer_out := float(layer_i) * (radius * 0.18)
+	var layer_along := float(layer_i - 1) * 5.0
+	## Outer ring is staggered along the edge so it doesn't clone the inner ring.
+	var ring_along := float(ring) * (TILE_PX * float(cell_step) * 0.5)
 	var cell_center := Vector2(
 		(float(cell.x) + 0.5) * TILE_PX,
 		(float(cell.y) + 0.5) * TILE_PX,
 	)
 	var corner_mask := _cell_edge_mask(cell)
-	var jitter := (_hash01(cell, 7 + layer_i + side) - 0.5) * along_jitter + layer_nudge
-	## One job per side so corner cells cover both edges instead of collapsing
-	## to a single placement that leaves a hole on the other edge.
+	var jitter := (
+		(_hash01(cell, 7 + layer_i + side + ring * 3) - 0.5) * along_jitter
+		+ layer_along
+		+ ring_along
+	)
+	## Center sits just outside the border; foliage hangs inward over walkable ground.
+	var hang := radius * 0.42 + inward_cover_px
 	var ground := cell_center
 	match side:
 		SIDE_WEST:
-			ground.x = -half_w + inward_cover_px
+			ground.x = -radius + hang - layer_out
 			if (corner_mask & SIDE_SOUTH) != 0:
-				## Drop into the SW exterior so west foliage meets the south row.
-				ground.y = map_h - inward_cover_px + bush_h * 0.45
+				ground.y = map_h + radius * 0.15 - hang
 			elif (corner_mask & SIDE_NORTH) != 0:
-				ground.y = inward_cover_px + bush_h * 0.2
+				ground.y = -radius * 0.15 + hang
 			else:
 				ground.y = clampf(cell_center.y + jitter, 0.0, map_h)
 		SIDE_EAST:
-			ground.x = map_w + half_w - inward_cover_px
+			ground.x = map_w + radius - hang + layer_out
 			if (corner_mask & SIDE_SOUTH) != 0:
-				ground.y = map_h - inward_cover_px + bush_h * 0.45
+				ground.y = map_h + radius * 0.15 - hang
 			elif (corner_mask & SIDE_NORTH) != 0:
-				ground.y = inward_cover_px + bush_h * 0.2
+				ground.y = -radius * 0.15 + hang
 			else:
 				ground.y = clampf(cell_center.y + jitter, 0.0, map_h)
 		SIDE_NORTH:
-			## Foliage grows upward (negative Y) from feet — park feet just inside
-			## so most of the bush sits outside the north border.
-			ground.y = inward_cover_px
+			ground.y = -radius + hang - layer_out
 			if (corner_mask & SIDE_WEST) != 0:
-				ground.x = -half_w * 0.55 + inward_cover_px
+				ground.x = -radius * 0.2 + hang
 			elif (corner_mask & SIDE_EAST) != 0:
-				ground.x = map_w + half_w * 0.55 - inward_cover_px
+				ground.x = map_w + radius * 0.2 - hang
 			else:
 				ground.x = clampf(cell_center.x + jitter, 0.0, map_w)
 		SIDE_SOUTH:
-			## Park feet south of the map so foliage reaches up to just cover the border.
-			ground.y = map_h - inward_cover_px + bush_h
+			ground.y = map_h + radius - hang + layer_out
 			if (corner_mask & SIDE_WEST) != 0:
-				## Pull into the SW exterior — don't leave a hole outside the corner.
-				ground.x = -half_w * 0.55 + inward_cover_px
+				ground.x = -radius * 0.2 + hang
 			elif (corner_mask & SIDE_EAST) != 0:
-				ground.x = map_w + half_w * 0.55 - inward_cover_px
+				ground.x = map_w + radius * 0.2 - hang
 			else:
 				ground.x = clampf(cell_center.x + jitter, 0.0, map_w)
 		_:
 			return {}
+
+	## Push outer ring 50% farther outside the map than the inner ring.
+	if ring == 1:
+		match side:
+			SIDE_WEST:
+				ground.x *= OUTER_RING_OUTWARD_MULT
+			SIDE_EAST:
+				ground.x = map_w + (ground.x - map_w) * OUTER_RING_OUTWARD_MULT
+			SIDE_NORTH:
+				ground.y *= OUTER_RING_OUTWARD_MULT
+			SIDE_SOUTH:
+				ground.y = map_h + (ground.y - map_h) * OUTER_RING_OUTWARD_MULT
+
+	var canopy_z := CANOPY_Z_OUTER if ring == 1 else CANOPY_Z_INNER
 	var root := Node2D.new()
-	root.name = "EdgeBush_%d_%d_%d_%d_%d" % [type_i + 1, cell.x, cell.y, layer_i, side]
+	root.name = "EdgeCanopy_%d_%d_%d_r%d_%d" % [type_i + 1, cell.x, cell.y, ring, side]
 	root.position = ground
-	root.z_index = 5
+	root.z_index = canopy_z
+	root.z_as_relative = false
 	root.y_sort_enabled = false
+	## Decorative only — never a walk blocker.
+	root.set_meta("no_collision", true)
+	root.add_to_group("forest_edge_canopy")
+
+	_ensure_shade_material()
 	var sprite := Sprite2D.new()
-	sprite.name = "Bush"
+	sprite.name = "Top"
 	sprite.texture = part["atlas"] as AtlasTexture
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.centered = false
-	sprite.flip_h = flip
+	sprite.centered = true
+	sprite.flip_h = false
 	sprite.scale = Vector2(scale_factor, scale_factor)
-	## Plant feet at opaque bottom-center.
-	var feet_x := float(region.size.x) * 0.5
-	var feet_y := float(part["bottom_row"]) - float(region.position.y) + 1.0
-	if flip:
-		feet_x = float(region.size.x) - feet_x
-	sprite.position = Vector2(-feet_x * scale_factor, -feet_y * scale_factor)
+	sprite.rotation = facing
+	sprite.z_index = 0
+	sprite.material = _shade_material
 	root.add_child(sprite)
 	_forest.add_child(root)
+
+	var shadow_root: Node2D = null
+	## Outer ring only — tree shadow peeks inward under the canopy.
+	if ring == 1:
+		shadow_root = _spawn_outer_shadow(
+			ground, side, scale_factor, facing, map_w, map_h, cell, type_i
+		)
+
 	return {
 		"root": root,
+		"shadow": shadow_root,
 		"chunk": chunk,
 		"cell": cell,
 	}
+
+
+func _inward_rotation(side: int) -> float:
+	## Art's left rim faces -X at rotation 0; turn that rim toward map center.
+	match side:
+		SIDE_WEST:
+			return PI
+		SIDE_EAST:
+			return 0.0
+		SIDE_NORTH:
+			return -PI * 0.5
+		SIDE_SOUTH:
+			return PI * 0.5
+		_:
+			return 0.0
+
+
+func _spawn_outer_shadow(
+	canopy_ground: Vector2,
+	side: int,
+	scale_factor: float,
+	facing: float,
+	map_w: float,
+	map_h: float,
+	cell: Vector2i,
+	type_i: int,
+) -> Node2D:
+	var shadow_part := _get_part(SHADOW_TEX)
+	if shadow_part["atlas"] == null:
+		return null
+	var shadow_scale := scale_factor * shadow_scale_mult
+	## Pull from outer canopy toward the map border so the blob sits under the overhang.
+	var border := canopy_ground
+	match side:
+		SIDE_WEST:
+			border.x = 0.0
+		SIDE_EAST:
+			border.x = map_w
+		SIDE_NORTH:
+			border.y = 0.0
+		SIDE_SOUTH:
+			border.y = map_h
+	var shadow_pos := canopy_ground.lerp(border, clampf(shadow_inward_frac, 0.0, 1.0))
+	var shadow_root := Node2D.new()
+	shadow_root.name = "EdgeCanopyShadow_%d_%d_%d" % [type_i + 1, cell.x, cell.y]
+	shadow_root.position = shadow_pos
+	shadow_root.z_index = CANOPY_Z_SHADOW
+	shadow_root.z_as_relative = false
+	shadow_root.y_sort_enabled = false
+	shadow_root.set_meta("no_collision", true)
+	var shadow := Sprite2D.new()
+	shadow.name = "Shadow"
+	shadow.texture = shadow_part["atlas"] as AtlasTexture
+	shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	shadow.centered = true
+	shadow.flip_h = false
+	shadow.scale = Vector2(shadow_scale, shadow_scale)
+	shadow.rotation = facing
+	shadow.modulate = Color(1.0, 1.0, 1.0, shadow_alpha)
+	shadow.z_index = 0
+	shadow_root.add_child(shadow)
+	_forest.add_child(shadow_root)
+	return shadow_root
 
 
 func _free_entry(entry: Dictionary) -> void:
 	var root := entry.get("root", null) as Node2D
 	if root != null and is_instance_valid(root):
 		root.queue_free()
+	var shadow := entry.get("shadow", null) as Node2D
+	if shadow != null and is_instance_valid(shadow):
+		shadow.queue_free()
 
 
 func _hash01(cell: Vector2i, salt: int) -> float:

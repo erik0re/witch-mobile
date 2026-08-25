@@ -32,12 +32,12 @@ static func active_slot(slots: Array, minute_of_day: int) -> Dictionary:
 	return best
 
 
-static func default_local_schedule() -> Array[Dictionary]:
+## In-town shop locals stay in the yard all day (start == end → always in window).
+static func always_wander_schedule() -> Array[Dictionary]:
 	return [
-		{"start": "06:00", "end": "08:00", "action": "home"},
-		{"start": "08:00", "end": "12:00", "action": "wander"},
-		{"start": "12:00", "end": "13:00", "action": "stand", "offset": Vector2(0, 12)},
-		{"start": "13:00", "end": "18:00", "action": "wander"},
-		{"start": "18:00", "end": "21:00", "action": "stand", "offset": Vector2(-10, 8)},
-		{"start": "21:00", "end": "06:00", "action": "home"},
+		{"start": "00:00", "end": "00:00", "action": "wander"},
 	]
+
+
+static func default_local_schedule() -> Array[Dictionary]:
+	return always_wander_schedule()

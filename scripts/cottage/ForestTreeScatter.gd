@@ -4,9 +4,10 @@ extends Node
 ## Parts: shared shadow + trunk, one of six canopy color tops.
 ## Size 100–200%, ~50% horizontal flips. Spawns drain across frames.
 
-const TILE_PX := 16.0
+const TILE_PX := TileMath.TILE_PX_F
 const LAYER_NAME := &"Foliage 2"
 const TRUNK_GROUP := &"forest_trunk"
+const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.tres")
 
 const SHADOW_TEX: Texture2D = preload("res://assets/home/craftpix/sprites/trees_v2/shadow.png")
 const TRUNK_TEX: Texture2D = preload("res://assets/home/craftpix/sprites/trees_v2/trunk.png")
@@ -26,7 +27,7 @@ const TREE_WEIGHTS: Array[int] = [1, 1, 1, 1, 1, 1]
 const TRUNK_CANOPY_ANCHOR_PX := Vector2(113.0, 110.0)
 const TRUNK_SHADOW_ANCHOR_PX := Vector2(115.0, 197.0)
 ## Point on the canopy texture that rests on TRUNK_CANOPY_ANCHOR_PX (visual center).
-const TOP_ATTACH_PX := Vector2(120.0, 108.0)
+const TOP_ATTACH_PX := Vector2(219.5, 202.0)
 ## Point on the shadow texture that sits on TRUNK_SHADOW_ANCHOR_PX (blob centroid).
 const SHADOW_ATTACH_PX := Vector2(121.0, 184.0)
 
@@ -277,13 +278,14 @@ func _pick_tree_type(cell: Vector2i) -> int:
 	return TREE_WEIGHTS.size() - 1
 
 
-func _get_part(tex: Texture2D) -> Dictionary:
-	var key := tex.resource_path if tex != null else ""
+func _get_part(tex: Texture2D, rim_pad: int = 0) -> Dictionary:
+	var key := "%s:%d" % [tex.resource_path if tex != null else "", rim_pad]
 	if _part_cache.has(key):
 		return _part_cache[key] as Dictionary
 	var region := SpriteRegionUtil.opaque_region(tex)
 	if region.size == Vector2i.ZERO and tex != null:
 		region = Rect2i(0, 0, tex.get_width(), tex.get_height())
+	region = SpriteRegionUtil.padded_region(tex, region, rim_pad)
 	var atlas := SpriteRegionUtil.make_atlas(tex, region) if tex != null else null
 	var bottom := SpriteRegionUtil.opaque_bottom_row(tex, region) if tex != null else 0
 	var part := {
@@ -301,7 +303,7 @@ func _spawn_tree(cell: Vector2i, type_i: int, chunk: Vector2i) -> Dictionary:
 		_occupied.erase(cell)
 		return {}
 	var trunk_part := _get_part(TRUNK_TEX)
-	var top_part := _get_part(TOP_TEXTURES[type_i])
+	var top_part := _get_part(TOP_TEXTURES[type_i], 1)
 	var shadow_part := _get_part(SHADOW_TEX)
 	if trunk_part["atlas"] == null or top_part["atlas"] == null:
 		_occupied.erase(cell)
@@ -358,6 +360,7 @@ func _spawn_tree(cell: Vector2i, type_i: int, chunk: Vector2i) -> Dictionary:
 
 	var top := _make_layer_sprite("Top", top_part, scale_factor, flip)
 	top.z_index = 1
+	top.material = PIXEL_OUTLINE_FILL
 	top.position = _sprite_pos_for_attach(
 		top_part, TOP_ATTACH_PX, canopy_local, scale_factor, flip_sign
 	)

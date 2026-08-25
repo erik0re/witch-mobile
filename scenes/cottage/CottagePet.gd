@@ -1,6 +1,9 @@
 class_name CottagePet
 extends Node2D
 
+const _DARKING_SCRIPT := preload("res://scripts/cottage/DarkingSprite.gd")
+const _HAT_CATALOG := preload("res://scripts/cottage/PetHatCatalog.gd")
+const PET_ART_SCALE := 0.75
 const BALL_DIAMETER := 22
 const WANDER_SPEED := 28.0
 const WANDER_RADIUS := 48.0
@@ -9,12 +12,18 @@ const IDLE_MAX := 10.0
 ## Cat sit fidget plays occasionally while standing still.
 const FIDGET_MIN := 1.0
 const FIDGET_MAX := 6.0
+const DARKING_JUMP_SFX_PATH := "res://assets/audio/sfx/darking_jump_bubble.wav"
+const DARKING_JUMP_SFX_NODE := "DarkingJumpSfx"
 
 var pet_id: String = ""
 var pet_uid: String = ""
 var pet_name: String = ""
 var _ball_sprite: Sprite2D
 var _anim_sprite: AnimatedSprite2D
+var _darking
+var _hat_anchor: Node2D
+var _hat_sprite: Sprite2D
+var _hat_id: String = ""
 var _feet_shadow: GroundShadow2D
 var _idle_timer := 0.0
 var _fidget_timer := 0.0
@@ -30,25 +39,43 @@ var _tint := Color.WHITE
 var _hangout_stump: Node2D = null
 var _hangout_timer := 0.0
 var _seeking_stump := false
+## Stump we're walking toward (kept so we can bail if it fills up mid-walk).
+var _seek_target_stump: Node2D = null
+## Vacant stump — walking to the left enter zone before the jump starts.
+var _mount_pending_stump: Node2D = null
+## After a failed / abandoned stump visit, don't immediately re-seek.
+var _stump_cooldown := 0.0
 var _climb_tween: Tween
 var _climb_stump: Node2D = null
-var _climb_side := -1.0
 var _climb_going_up := true
 var _climbing := false
+var _jump_from := Vector2.ZERO
+var _jump_to := Vector2.ZERO
+var _jump_vx := 0.0
+var _jump_vy0 := 0.0
+var _jump_g := 0.0
 const HANGOUT_CHANCE := 0.55
 const HANGOUT_MIN := 5.0
 const HANGOUT_MAX := 12.0
 const HANGOUT_SEEK_RADIUS := 96.0
-## Must cover the side arc stand (CLIMB_ARC_RADIUS from stump feet).
+## Must cover the left enter zone used while walking up to a free stump.
 const HANGOUT_MOUNT_RANGE := 28.0
-## Seconds to walk the stump rim up / down (no teleport snap).
-const CLIMB_DURATION := 0.65
+## Close enough to the enter/exit stand to start the jump (no teleport).
+const CLIMB_RIM_ARRIVE := 2.5
+## Seconds for the hop onto / off the stump.
+const CLIMB_DURATION := 0.7
+## Extra pixels the apex sits above the higher of takeoff / landing.
+const JUMP_ARC_EXTRA := 22.0
+const STUMP_COOLDOWN_MIN := 8.0
+const STUMP_COOLDOWN_MAX := 14.0
 
 
 func _ready() -> void:
 	## Feet at position — whole pet sorts as one unit with world props.
+	## Parent CottagePets is already on the world Y-sort band (z=5); keep relative 0.
 	y_sort_enabled = false
-	z_index = 5
+	z_as_relative = true
+	z_index = 0
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
 	_ball_sprite = Sprite2D.new()
@@ -63,6 +90,21 @@ func _ready() -> void:
 	_anim_sprite.visible = false
 	_anim_sprite.animation_finished.connect(_on_anim_finished)
 	add_child(_anim_sprite)
+	_darking = _DARKING_SCRIPT.new()
+	_darking.name = "DarkingSprite"
+	_darking.visible = false
+	add_child(_darking)
+	_hat_anchor = Node2D.new()
+	_hat_anchor.name = "HatAnchor"
+	add_child(_hat_anchor)
+	_hat_sprite = Sprite2D.new()
+	_hat_sprite.name = "HatSprite"
+	_hat_sprite.centered = false
+	_hat_sprite.visible = false
+	_hat_sprite.z_as_relative = true
+	_hat_sprite.z_index = 2
+	_hat_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_hat_anchor.add_child(_hat_sprite)
 	_update_shadow(false)
 	visible = false
 	_refresh_map_bounds()
@@ -81,6 +123,7 @@ func setup(id: String, spawn_pos: Vector2 = Vector2.INF, display_name: String = 
 		return
 	_apply_visual()
 	_apply_tint()
+	_place_hat()
 	visible = true
 	_refresh_map_bounds()
 	if spawn_pos != Vector2.INF:
@@ -105,10 +148,9 @@ func leave_hangout() -> void:
 	_climb_stump = null
 	_hangout_stump = null
 	_hangout_timer = 0.0
-	_seeking_stump = false
+	_clear_stump_intent()
 	_moving = false
-	z_as_relative = true
-	z_index = 5
+	_restore_world_sort_z()
 	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
 	_update_shadow(false)
 	_play_idle()
@@ -122,6 +164,45 @@ func is_climbing_stump() -> bool:
 	return _climbing
 
 
+func get_climb_stump() -> Node2D:
+	return _climb_stump if _climbing and is_instance_valid(_climb_stump) else null
+
+
+func get_seek_target_stump() -> Node2D:
+	## Reserve while approaching, walking to the rim, or climbing.
+	if _mount_pending_stump != null and is_instance_valid(_mount_pending_stump):
+		return _mount_pending_stump
+	return _seek_target_stump if _seeking_stump and is_instance_valid(_seek_target_stump) else null
+
+
+func get_hangout_stump() -> Node2D:
+	return _hangout_stump if is_hanging_out() else null
+
+
+func contains_screen_point(screen_pos: Vector2) -> bool:
+	return talk_hit_rect_screen().has_point(screen_pos)
+
+
+func talk_hit_rect_screen() -> Rect2:
+	var top_left := get_global_transform_with_canvas() * Vector2(-16.0, -38.0)
+	var bottom_right := get_global_transform_with_canvas() * Vector2(16.0, 6.0)
+	return Rect2(top_left, bottom_right - top_left).abs()
+
+
+func set_hat(hat_id: String) -> void:
+	_hat_id = hat_id.strip_edges()
+	if _hat_sprite == null:
+		return
+	if _hat_id.is_empty() or not _HAT_CATALOG.is_hat(_hat_id):
+		_hat_id = ""
+		_hat_sprite.texture = null
+		_hat_sprite.visible = false
+		return
+	_hat_sprite.texture = _HAT_CATALOG.load_texture(_hat_id)
+	_hat_sprite.visible = _hat_sprite.texture != null
+	_place_hat()
+
+
 func set_tint(tint: Color) -> void:
 	_tint = tint
 	_apply_tint()
@@ -133,24 +214,47 @@ func _apply_tint() -> void:
 		_anim_sprite.modulate = _tint
 	if _ball_sprite != null:
 		_ball_sprite.modulate = _tint
+	if _darking != null:
+		_darking.set_body_tint(_tint)
 
 
 func clear() -> void:
 	pet_id = ""
 	pet_uid = ""
+	set_hat("")
 	pet_name = ""
 	visible = false
 	_moving = false
 	_hangout_stump = null
-	_seeking_stump = false
+	_clear_stump_intent()
 	if _anim_sprite != null:
 		_anim_sprite.stop()
 		_anim_sprite.visible = false
 	if _ball_sprite != null:
 		_ball_sprite.visible = false
+	if _darking != null:
+		_darking.visible = false
+		_darking.set_process(false)
 
 
 func _apply_visual() -> void:
+	if PetCatalog.is_darking(pet_id):
+		_ball_sprite.visible = false
+		_anim_sprite.visible = false
+		_anim_sprite.stop()
+		if _darking == null:
+			_darking = _DARKING_SCRIPT.new()
+			_darking.name = "DarkingSprite"
+			add_child(_darking)
+		_darking.setup(PetCatalog.darking_variant(pet_id))
+		_darking.set_moving(false)
+		_apply_body_scale()
+		_update_shadow(false)
+		_place_hat()
+		return
+	if _darking != null:
+		_darking.visible = false
+		_darking.set_process(false)
 	var frames := PetCatalog.sprite_frames(pet_id)
 	if frames != null:
 		_ball_sprite.visible = false
@@ -158,11 +262,8 @@ func _apply_visual() -> void:
 		_anim_sprite.sprite_frames = frames
 		_anim_sprite.centered = true
 		match pet_id:
-			PetCatalog.PET_CAT:
-				## Frames are cropped + ground-aligned; 50% of native pixel size.
-				_anim_sprite.scale = Vector2(0.5, 0.5)
-			PetCatalog.PET_TOAD:
-				_anim_sprite.scale = Vector2(0.5, 0.5)
+			PetCatalog.PET_CAT, PetCatalog.PET_TOAD:
+				_anim_sprite.scale = Vector2(PET_ART_SCALE, PET_ART_SCALE)
 			_:
 				_anim_sprite.scale = Vector2.ONE
 		_plant_anim_feet()
@@ -174,6 +275,7 @@ func _apply_visual() -> void:
 	_ball_sprite.texture = PetCatalog.make_ball_texture(PetCatalog.body_color(pet_id), BALL_DIAMETER)
 	_ball_sprite.position = Vector2(0, -8)
 	_update_shadow(false)
+	_place_hat()
 
 
 func _plant_anim_feet() -> void:
@@ -193,6 +295,39 @@ func _plant_anim_feet() -> void:
 		return
 	var half_h := float(tex.get_height()) * absf(_anim_sprite.scale.y) * 0.5
 	_anim_sprite.position = Vector2(0.0, -half_h)
+	_place_hat()
+
+
+func _apply_body_scale() -> void:
+	if _darking == null:
+		return
+	_darking.scale = Vector2(
+		PET_ART_SCALE if _facing_right else -PET_ART_SCALE,
+		PET_ART_SCALE
+	)
+
+
+func _sync_hat_anchor() -> void:
+	if _hat_anchor == null:
+		return
+	var point: Vector2 = _HAT_CATALOG.hat_anchor(pet_id) * PET_ART_SCALE
+	if not _facing_right:
+		point.x = -point.x
+	_hat_anchor.position = point
+	_hat_anchor.scale = Vector2(PET_ART_SCALE, PET_ART_SCALE)
+
+
+func _place_hat() -> void:
+	if _hat_sprite == null or not _hat_sprite.visible:
+		return
+	_sync_hat_anchor()
+	## Origin = opaque sit point, then scale.x flips around that — not the canvas edge.
+	var sit: Vector2 = _HAT_CATALOG.sit_offset(_hat_id)
+	_hat_sprite.centered = false
+	_hat_sprite.position = Vector2.ZERO
+	_hat_sprite.offset = sit
+	_hat_sprite.flip_h = false
+	_hat_sprite.scale.x = 1.0 if _facing_right else -1.0
 
 
 func _physics_process(delta: float) -> void:
@@ -203,41 +338,51 @@ func _physics_process(delta: float) -> void:
 	if is_hanging_out():
 		_update_hangout(delta)
 		return
+	if _stump_cooldown > 0.0:
+		_stump_cooldown = maxf(0.0, _stump_cooldown - delta)
 	if _moving:
+		var reserved := get_seek_target_stump()
+		## Seat filled (or claimed) while walking over — pick a new walk target.
+		if reserved != null and not _stump_has_vacancy(reserved):
+			_abandon_stump(reserved)
+			return
 		var to_target := _target - position
 		var dist := to_target.length()
 		if dist <= 1.5:
-			_snap_if_clear(_target)
-			_moving = false
-			if _seeking_stump and _try_mount_nearby_stump(true):
-				return
-			if _try_mount_nearby_stump(false):
-				return
-			_seeking_stump = false
-			_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
-			_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
-			_update_shadow(false)
-			_play_idle()
+			_arrive_at_walk_target()
 			return
 		var step := to_target.normalized() * WANDER_SPEED * delta
 		if step.length() > dist:
 			step = to_target
 		_set_facing(step.x)
 		var map_root := _forest_map_root()
-		var next := ForestTileCollision.resolve_move(map_root, position, step)
-		if next.distance_squared_to(position) < 0.01:
-			## Blocked by world collision — stop and pick a new path.
+		var from := _map_feet(map_root)
+		var next := ForestTileCollision.resolve_move(
+			map_root,
+			from,
+			step,
+			ForestTileCollision.DEFAULT_RADIUS,
+			ForestTileCollision.DEFAULT_RADIUS_Y,
+			self,
+		)
+		if next.distance_squared_to(from) < 0.01:
+			## Blocked — reroute; never teleport out of a pocket.
+			if reserved != null:
+				_abandon_stump(reserved)
+				return
 			_moving = false
-			_seeking_stump = false
 			_idle_timer = randf_range(0.4, 1.2)
 			_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
 			_update_shadow(false)
 			_play_idle()
 			return
-		position = next
+		_set_map_feet(map_root, next)
 		_clamp_to_map()
-		## If seeking a stump, start the rim climb once close enough.
-		if _seeking_stump and _try_mount_nearby_stump(true):
+		## Close enough to mount: walk to the left enter zone, then jump on.
+		if _seeking_stump and _try_start_mount(_seek_target_stump):
+			return
+		if _mount_pending_stump != null and position.distance_to(_target) <= CLIMB_RIM_ARRIVE:
+			_arrive_at_walk_target()
 			return
 		_update_shadow(true)
 		_play_move_anim()
@@ -247,9 +392,9 @@ func _physics_process(delta: float) -> void:
 	_idle_timer -= delta
 	if _idle_timer > 0.0:
 		return
-	if randf() < HANGOUT_CHANCE and _seek_stump_hangout():
+	if _stump_cooldown <= 0.0 and randf() < HANGOUT_CHANCE and _seek_stump_hangout():
 		return
-	_seeking_stump = false
+	_clear_stump_intent()
 	_pick_wander_target()
 	_moving = true
 	_set_facing(_target.x - position.x)
@@ -257,9 +402,43 @@ func _physics_process(delta: float) -> void:
 	_play_move_anim()
 
 
+func _arrive_at_walk_target() -> void:
+	_snap_if_clear(_target)
+	_moving = false
+	if _mount_pending_stump != null:
+		var stump := _mount_pending_stump
+		_mount_pending_stump = null
+		if _stump_has_vacancy(stump):
+			var land := _pick_enter_land(stump)
+			if land.is_finite() and position.distance_to(land) <= CLIMB_RIM_ARRIVE + 1.0:
+				_begin_climb(stump, true)
+				return
+		_abandon_stump(stump)
+		return
+	if _seeking_stump:
+		var stump := _seek_target_stump
+		if _try_start_mount(stump):
+			return
+		_abandon_stump(stump)
+		return
+	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
+	_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
+	_update_shadow(false)
+	_play_idle()
+
+
 func _snap_if_clear(point: Vector2) -> void:
+	## Sub-pixel settle at the end of a walk only — never a long-range jump.
+	if position.distance_squared_to(point) > 9.0:
+		return
 	var map_root := _forest_map_root()
-	if map_root != null and ForestTileCollision.is_blocked(map_root, point):
+	if map_root != null and ForestTileCollision.is_blocked(
+		map_root,
+		_to_map_point(map_root, point),
+		ForestTileCollision.DEFAULT_RADIUS,
+		ForestTileCollision.DEFAULT_RADIUS_Y,
+		self,
+	):
 		return
 	position = point
 
@@ -272,16 +451,28 @@ func _update_hangout(delta: float) -> void:
 	_dismount_stump()
 
 
+func _stump_feet(stump: Node2D) -> Vector2:
+	if stump != null and stump.has_method("get_feet_world"):
+		return stump.call("get_feet_world") as Vector2
+	return stump.position if stump != null else Vector2.ZERO
+
+
 func _seek_stump_hangout() -> bool:
-	var stump := _find_nearby_stump()
-	if stump == null:
+	if _stump_cooldown > 0.0:
 		return false
-	## Forest-local coords (same space as pet.position / stump.position).
-	var approach := _stump_approach_pos(stump)
-	if position.distance_to(stump.position) <= HANGOUT_MOUNT_RANGE:
-		return _mount_stump(stump)
+	var stump := _find_nearby_stump()
+	if stump == null or not _stump_has_vacancy(stump):
+		return false
+	## Already close: walk to the left enter zone (then jump). Else walk there from farther out.
+	if position.distance_to(_stump_feet(stump)) <= HANGOUT_MOUNT_RANGE:
+		if _try_start_mount(stump):
+			return true
+		_abandon_stump(stump)
+		return true
+	_mount_pending_stump = null
 	_seeking_stump = true
-	_target = approach
+	_seek_target_stump = stump
+	_target = _stump_approach_pos(stump)
 	_moving = true
 	_set_facing(_target.x - position.x)
 	_update_shadow(true)
@@ -289,42 +480,184 @@ func _seek_stump_hangout() -> bool:
 	return true
 
 
-func _try_mount_nearby_stump(force: bool = false) -> bool:
-	var stump := _find_nearby_stump()
-	if stump == null:
+## Begin (or continue) the walk to the left enter zone. Never teleports onto the stump.
+func _try_start_mount(stump: Node2D) -> bool:
+	if stump == null or not is_instance_valid(stump):
 		return false
-	if position.distance_to(stump.position) > HANGOUT_MOUNT_RANGE:
+	if position.distance_to(_stump_feet(stump)) > HANGOUT_MOUNT_RANGE:
 		return false
-	if not force and not _seeking_stump and randf() > HANGOUT_CHANCE:
+	if not _stump_has_vacancy(stump):
 		return false
-	return _mount_stump(stump)
+	return _start_mount_walk(stump)
+
+
+func _start_mount_walk(stump: Node2D) -> bool:
+	if stump == null or not is_instance_valid(stump) or _climbing:
+		return false
+	if not _stump_has_vacancy(stump):
+		return false
+	var land := _pick_enter_land(stump)
+	if not land.is_finite():
+		return false
+	_seeking_stump = false
+	_seek_target_stump = null
+	_mount_pending_stump = stump
+	if position.distance_to(land) <= CLIMB_RIM_ARRIVE:
+		_mount_pending_stump = null
+		_begin_climb(stump, true)
+		return true
+	_target = land
+	_moving = true
+	_set_facing(_target.x - position.x)
+	_update_shadow(true)
+	_play_move_anim()
+	return true
+
+
+func _clear_stump_intent() -> void:
+	_seeking_stump = false
+	_seek_target_stump = null
+	_mount_pending_stump = null
+
+
+func _abandon_stump(stump: Node2D) -> void:
+	## Walk elsewhere — never snap. Vacancy / reservation already prevents the
+	## old "park on the left rim of an occupied stump" jam.
+	var feet := _stump_feet(stump)
+	_clear_stump_intent()
+	_stump_cooldown = randf_range(STUMP_COOLDOWN_MIN, STUMP_COOLDOWN_MAX)
+	_pick_wander_target(feet)
+	_moving = true
+	_set_facing(_target.x - position.x)
+	_update_shadow(true)
+	_play_move_anim()
+
+
+func _stump_has_vacancy(stump: Node2D) -> bool:
+	if stump == null or not is_instance_valid(stump) or not stump.has_method("get_pet_slot"):
+		return false
+	var slot := stump.call("get_pet_slot") as Node2D
+	if slot != null:
+		for child in slot.get_children():
+			if child is CottagePet and child != self:
+				return false
+	## Sitting pets live under the stump slot (not CottagePets). Also block if
+	## another pet is climbing or already walking toward this stump.
+	for pet in _iter_forest_pets():
+		if pet == null or pet == self or not is_instance_valid(pet):
+			continue
+		if pet.get_hangout_stump() == stump:
+			return false
+		if pet.get_climb_stump() == stump:
+			return false
+		if pet.get_seek_target_stump() == stump:
+			return false
+	return true
+
+
+func _iter_forest_pets() -> Array[CottagePet]:
+	var out: Array[CottagePet] = []
+	var map_root := _forest_map_root()
+	if map_root == null:
+		return out
+	for root_name in ["CottagePets", "AmbientPets"]:
+		var root := map_root.get_node_or_null(root_name)
+		if root == null:
+			continue
+		for child in root.get_children():
+			if child is CottagePet:
+				out.append(child as CottagePet)
+	## Pets currently sitting on stumps are parented under the stump, not CottagePets.
+	var manager := map_root.get_node_or_null("DecorManager")
+	if manager != null and manager.has_method("get_stumps"):
+		for stump_v in manager.call("get_stumps"):
+			var stump := stump_v as Node2D
+			if stump == null or not stump.has_method("get_pet_slot"):
+				continue
+			var slot := stump.call("get_pet_slot") as Node2D
+			if slot == null:
+				continue
+			for child in slot.get_children():
+				if child is CottagePet:
+					out.append(child as CottagePet)
+	return out
+
+
+func _stump_enter_zone(stump: Node2D) -> Vector2:
+	if stump != null and stump.has_method("get_enter_zone_world"):
+		return stump.call("get_enter_zone_world") as Vector2
+	var half_w := DecorCatalog.STUMP_COLLISION_SIZE.x * 0.5
+	return _stump_feet(stump) + Vector2(-(half_w + DecorCatalog.PET_ZONE_GAP_PX), 0.0)
+
+
+func _stump_exit_zone(stump: Node2D) -> Vector2:
+	if stump != null and stump.has_method("get_exit_zone_world"):
+		return stump.call("get_exit_zone_world") as Vector2
+	var half_w := DecorCatalog.STUMP_COLLISION_SIZE.x * 0.5
+	return _stump_feet(stump) + Vector2(half_w + DecorCatalog.PET_ZONE_GAP_PX, 0.0)
 
 
 func _stump_approach_pos(stump: Node2D) -> Vector2:
 	var map_root := _forest_map_root()
-	## Quarter-arc starts at the stump's left (preferred) or right side.
+	var enter := _stump_enter_zone(stump)
+	var feet := _stump_feet(stump)
+	## Prefer the left enter pad; fall back around the trunk if that tile is blocked.
 	var candidates := [
-		_stump_arc_start(stump, -1.0),
-		_stump_arc_start(stump, 1.0),
-		stump.position + DecorCatalog.PET_APPROACH_OFFSET,
-		stump.position + Vector2(0.0, 22.0),
+		enter,
+		enter + Vector2(-6.0, 0.0),
+		enter + Vector2(0.0, 8.0),
+		feet + Vector2(0.0, 22.0),
+		feet + DecorCatalog.PET_APPROACH_OFFSET,
 	]
 	for candidate_v in candidates:
 		var candidate: Vector2 = candidate_v
-		if map_root == null or not ForestTileCollision.is_blocked(map_root, candidate, 4.0, 2.0, stump):
+		if map_root == null or not ForestTileCollision.is_blocked(
+			map_root, candidate, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+		):
 			return _clamp_point(candidate)
-	return _clamp_point(candidates[0])
+	return _clamp_point(enter)
 
 
-func _climb_arc_radius() -> float:
-	return absf(DecorCatalog.PET_SIT_OFFSET.y)
+func _pick_enter_land(stump: Node2D) -> Vector2:
+	## Left pad only — jump onto the stump from here. Walk to it; never teleport.
+	var map_root := _forest_map_root()
+	var enter := _clamp_point(_stump_enter_zone(stump))
+	if map_root == null or not ForestTileCollision.is_blocked(
+		map_root, enter, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return enter
+	var farther := _clamp_point(enter + Vector2(-6.0, 0.0))
+	if not ForestTileCollision.is_blocked(
+		map_root, farther, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return farther
+	var south := _clamp_point(enter + Vector2(0.0, 8.0))
+	if not ForestTileCollision.is_blocked(
+		map_root, south, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return south
+	return Vector2.INF
 
 
-func _stump_arc_start(stump: Node2D, side: float) -> Vector2:
-	## Left/right point at stump-feet height — start of the quarter rim arc.
-	var s := -1.0 if side < 0.0 else 1.0
-	return stump.position + Vector2(s * _climb_arc_radius(), 0.0)
-
+func _pick_exit_land(stump: Node2D) -> Vector2:
+	## Right pad only — hop off to here. Prefer a nearby open tile if the pad is blocked.
+	var map_root := _forest_map_root()
+	var exit := _clamp_point(_stump_exit_zone(stump))
+	if map_root == null or not ForestTileCollision.is_blocked(
+		map_root, exit, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return exit
+	var farther := _clamp_point(exit + Vector2(6.0, 0.0))
+	if not ForestTileCollision.is_blocked(
+		map_root, farther, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return farther
+	var south := _clamp_point(exit + Vector2(0.0, 8.0))
+	if not ForestTileCollision.is_blocked(
+		map_root, south, ForestTileCollision.DEFAULT_RADIUS, ForestTileCollision.DEFAULT_RADIUS_Y, stump
+	):
+		return south
+	return exit
 
 
 func _find_nearby_stump() -> Node2D:
@@ -336,20 +669,6 @@ func _find_nearby_stump() -> Node2D:
 		## Use forest-local position — ForestTwo is scaled, so global dist is wrong.
 		return manager.call("get_nearby_sit_stump", position, HANGOUT_SEEK_RADIUS) as Node2D
 	return null
-
-
-func _mount_stump(stump: Node2D) -> bool:
-	if stump == null or not stump.has_method("get_pet_slot") or _climbing:
-		return false
-	var slot := stump.call("get_pet_slot") as Node2D
-	if slot == null:
-		return false
-	## One pet per stump for now.
-	for child in slot.get_children():
-		if child is CottagePet:
-			return false
-	_begin_climb(stump, true)
-	return true
 
 
 func _dismount_stump() -> void:
@@ -365,69 +684,102 @@ func _begin_climb(stump: Node2D, going_up: bool) -> void:
 	if stump == null or not is_instance_valid(stump):
 		return
 	_kill_climb_tween()
-	_climbing = true
-	_climb_going_up = going_up
-	_seeking_stump = false
+	_clear_stump_intent()
 	_moving = false
 	_climb_stump = stump
 	var sit := _stump_sit_pos(stump)
-	## Prefer left-side quarter arc; use right if left is blocked.
-	_climb_side = -1.0
-	var land := _stump_arc_start(stump, _climb_side)
-	var map_root := _forest_map_root()
-	if map_root != null and ForestTileCollision.is_blocked(map_root, land, 4.0, 2.0, stump):
-		_climb_side = 1.0
-		land = _stump_arc_start(stump, _climb_side)
-		if ForestTileCollision.is_blocked(map_root, land, 4.0, 2.0, stump):
-			land = _clamp_point(stump.position + Vector2(0.0, 22.0))
+	var land := Vector2.ZERO
 	if going_up:
-		## Plant at the side stand, then ride the quarter rim onto the top.
-		position = land
+		## Must already be at the left enter pad from walking — never teleport here.
+		var enter := _pick_enter_land(stump)
+		if not enter.is_finite() or position.distance_to(enter) > CLIMB_RIM_ARRIVE + 1.5:
+			_climb_stump = null
+			if not _start_mount_walk(stump):
+				_abandon_stump(stump)
+			return
+		_climbing = true
+		_climb_going_up = true
+		_jump_from = position
+		_jump_to = sit
 	else:
-		## Leave PetSlot into forest space, keep world seat, then arc down to the side.
+		## Leave PetSlot into forest space, keep world seat, then hop down to the right pad.
+		land = _pick_exit_land(stump)
+		_climbing = true
+		_climb_going_up = false
 		_reparent_to_forest_pets(sit)
 		position = sit
+		_jump_from = sit
+		_jump_to = land
 		_hangout_stump = null
 		_hangout_timer = 0.0
-	z_as_relative = true
-	z_index = 5
+	_setup_jump_ballistics()
+	_restore_world_sort_z()
 	_play_move_anim()
+	_play_darking_jump_sfx()
 	_climb_tween = create_tween()
 	_climb_tween.set_parallel(false)
+	## Linear clock — gravity in `_apply_jump_arc_path` owns the pacing.
 	_climb_tween.tween_method(
 		func(t: float) -> void:
-			_apply_quarter_arc_path(stump, t),
+			_apply_jump_arc_path(t),
 		0.0,
 		1.0,
 		CLIMB_DURATION,
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	)
 	if going_up:
 		_climb_tween.finished.connect(_finish_climb_up.bind(stump), CONNECT_ONE_SHOT)
 	else:
 		_climb_tween.finished.connect(_finish_climb_down.bind(land), CONNECT_ONE_SHOT)
 
 
-func _apply_quarter_arc_path(stump: Node2D, t: float) -> void:
-	if stump == null or not is_instance_valid(stump):
+func _setup_jump_ballistics() -> void:
+	## Constant gravity, even horizontal speed. Solves g / launch vy so the
+	## hop hits `_jump_to` and peaks JUMP_ARC_EXTRA above the higher endpoint.
+	var duration := CLIMB_DURATION
+	var dy := _jump_to.y - _jump_from.y
+	_jump_vx = (_jump_to.x - _jump_from.x) / duration
+	var y_apex := minf(_jump_from.y, _jump_to.y) - JUMP_ARC_EXTRA
+	var a := (_jump_from.y + _jump_to.y) * 0.5 - y_apex
+	var disc := a * a - dy * dy * 0.25
+	if disc < 0.0:
+		_jump_g = 8.0 * JUMP_ARC_EXTRA / (duration * duration)
+		_jump_vy0 = dy / duration - 0.5 * _jump_g * duration
 		return
-	## Quarter circle centered on stump feet:
-	## left (-R,0) → top (0,-R), or mirrored from the right.
-	var center := stump.position
-	var radius := _climb_arc_radius()
-	var a_side: float
-	var a_top: float
-	if _climb_side < 0.0:
-		a_side = PI
-		a_top = PI + PI * 0.5 ## 3π/2 → up in Y-down cos/sin
-	else:
-		a_side = 0.0
-		a_top = -PI * 0.5
-	var angle := lerpf(a_side, a_top, t) if _climb_going_up else lerpf(a_top, a_side, t)
+	var root := sqrt(disc)
+	var inv_t2 := 4.0 / (duration * duration)
+	## Heavier g first — snappier takeoff/landing, longer hang at the apex.
+	var g_heavy := inv_t2 * (a + root)
+	var g_light := inv_t2 * (a - root)
+	_jump_g = g_heavy
+	if g_heavy > 1.0:
+		var t_peak_heavy := 0.5 * duration - dy / (g_heavy * duration)
+		if t_peak_heavy > 0.04 and t_peak_heavy < duration - 0.04:
+			_jump_g = g_heavy
+		elif g_light > 1.0:
+			var t_peak_light := 0.5 * duration - dy / (g_light * duration)
+			if t_peak_light > 0.04 and t_peak_light < duration - 0.04:
+				_jump_g = g_light
+	elif g_light > 1.0:
+		_jump_g = g_light
+	_jump_vy0 = dy / duration - 0.5 * _jump_g * duration
+
+
+func _apply_jump_arc_path(clock: float) -> void:
+	var u := clampf(clock, 0.0, 1.0)
+	var t := u * CLIMB_DURATION
 	var prev := position
-	position = center + Vector2(cos(angle), sin(angle)) * radius
+	if u >= 1.0:
+		position = _jump_to
+	else:
+		position = Vector2(
+			_jump_from.x + _jump_vx * t,
+			_jump_from.y + _jump_vy0 * t + 0.5 * _jump_g * t * t,
+		)
 	_set_facing(position.x - prev.x)
-	## Shadow full at the side, lighter on the top face.
-	var groundness := 1.0 - t if _climb_going_up else t
+	var ground_y := maxf(_jump_from.y, _jump_to.y)
+	var peak_y := minf(_jump_from.y, _jump_to.y) - JUMP_ARC_EXTRA
+	var air := clampf((ground_y - position.y) / maxf(ground_y - peak_y, 1.0), 0.0, 1.0)
+	var groundness := 1.0 - air
 	if _feet_shadow != null:
 		var size := GroundShadow2D.pet_size(_pet_body_width_px(), true)
 		size *= lerpf(0.35, 1.0, groundness)
@@ -450,11 +802,9 @@ func _finish_climb_up(stump: Node2D) -> void:
 		return
 	for child in slot.get_children():
 		if child is CottagePet and child != self:
-			## Seat taken while climbing — drop back to the approach.
-			position = _stump_approach_pos(stump)
+			## Seat taken while climbing — walk away from the enter pad.
 			_climb_stump = null
-			_update_shadow(false)
-			_play_idle()
+			_abandon_stump(stump)
 			return
 	var parent_node := get_parent()
 	if parent_node != null:
@@ -472,16 +822,22 @@ func _finish_climb_up(stump: Node2D) -> void:
 
 
 func _finish_climb_down(land: Vector2) -> void:
+	var stump := _climb_stump
 	_climbing = false
 	_climb_tween = null
 	_climb_stump = null
 	_hangout_stump = null
 	_hangout_timer = 0.0
-	_seeking_stump = false
-	position = land
-	z_as_relative = true
-	z_index = 5
+	_clear_stump_intent()
+	## Tween already ended on the right pad — only settle if we're already there.
+	if position.distance_to(land) <= CLIMB_RIM_ARRIVE + 1.0:
+		position = land
+	_restore_world_sort_z()
 	_clamp_to_map()
+	## Don't linger on the exit pad — walk into open ground.
+	if stump != null and is_instance_valid(stump):
+		_abandon_stump(stump)
+		return
 	_update_shadow(false)
 	_play_idle()
 	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
@@ -490,7 +846,7 @@ func _finish_climb_down(land: Vector2) -> void:
 func _stump_sit_pos(stump: Node2D) -> Vector2:
 	if stump != null and stump.has_method("get_sit_world_position"):
 		return stump.call("get_sit_world_position") as Vector2
-	return stump.position + DecorCatalog.PET_SIT_OFFSET if stump != null else position
+	return _stump_feet(stump) + DecorCatalog.PET_SIT_OFFSET if stump != null else position
 
 
 func _reparent_to_forest_pets(world_pos: Vector2) -> void:
@@ -504,6 +860,18 @@ func _reparent_to_forest_pets(world_pos: Vector2) -> void:
 	elif map_root != null:
 		map_root.add_child(self)
 	position = world_pos
+	_restore_world_sort_z()
+
+
+func _restore_world_sort_z() -> void:
+	## CottagePets / AmbientPets sit on world band z=5; relative 0 keeps abs=5.
+	## (Direct ForestTwo child would need z=5 — rare fallback only.)
+	z_as_relative = true
+	var parent_node := get_parent()
+	if parent_node != null and parent_node.z_index >= 5:
+		z_index = 0
+	else:
+		z_index = 5
 
 
 func _kill_climb_tween() -> void:
@@ -537,6 +905,10 @@ func _on_anim_finished() -> void:
 
 
 func _play_idle() -> void:
+	if _darking != null and _darking.visible:
+		_darking.set_moving(false)
+		_update_shadow(false)
+		return
 	if not _anim_sprite.visible or _anim_sprite.sprite_frames == null:
 		return
 	if _anim_sprite.sprite_frames.has_animation(PetCatalog.ANIM_IDLE):
@@ -546,6 +918,9 @@ func _play_idle() -> void:
 
 
 func _play_move_anim() -> void:
+	if _darking != null and _darking.visible:
+		_darking.set_moving(true)
+		return
 	if not _anim_sprite.visible or _anim_sprite.sprite_frames == null:
 		return
 	var anim := PetCatalog.ANIM_WALK
@@ -558,35 +933,117 @@ func _play_move_anim() -> void:
 		_plant_anim_feet()
 
 
+func _play_darking_jump_sfx() -> void:
+	if not PetCatalog.is_darking(pet_id) or _darking == null or not _darking.visible:
+		return
+	var player := get_node_or_null(DARKING_JUMP_SFX_NODE) as AudioStreamPlayer
+	if player == null:
+		player = AudioStreamPlayer.new()
+		player.name = DARKING_JUMP_SFX_NODE
+		player.bus = &"Master"
+		player.volume_db = -6.0
+		add_child(player)
+	if player.stream == null:
+		player.stream = load(DARKING_JUMP_SFX_PATH)
+	player.play()
+
+
 func _set_facing(dx: float) -> void:
 	if absf(dx) < 0.05:
 		return
 	_facing_right = dx > 0.0
 	if _anim_sprite != null:
 		_anim_sprite.flip_h = not _facing_right
+	_apply_body_scale()
+	if _hat_sprite != null:
+		_hat_sprite.flip_h = false
+		_hat_sprite.scale.x = 1.0 if _facing_right else -1.0
+	_sync_hat_anchor()
 
 
-func _pick_wander_target() -> void:
+func _pick_wander_target(avoid: Vector2 = Vector2.INF) -> void:
 	var map_root := _forest_map_root()
-	for _attempt in range(12):
+	var has_avoid := avoid != Vector2.INF
+	var best := position
+	var best_score := -1.0
+	for _attempt in range(16):
 		var angle := randf() * TAU
-		var dist := randf_range(12.0, _wander_radius)
+		var dist := randf_range(16.0, maxf(_wander_radius, 24.0))
 		var candidate := _clamp_point(_home + Vector2(cos(angle), sin(angle)) * dist)
-		if map_root != null and ForestTileCollision.is_blocked(map_root, candidate):
+		if map_root != null and ForestTileCollision.is_blocked(
+			map_root,
+			_to_map_point(map_root, candidate),
+			ForestTileCollision.DEFAULT_RADIUS,
+			ForestTileCollision.DEFAULT_RADIUS_Y,
+			self,
+		):
 			continue
-		_target = candidate
+		if candidate.distance_squared_to(position) < 36.0:
+			continue
+		var score := candidate.distance_squared_to(position)
+		if has_avoid:
+			score = candidate.distance_squared_to(avoid)
+		if score > best_score:
+			best_score = score
+			best = candidate
+			## Good enough — leave the avoid point / current feet.
+			if has_avoid and score >= 40.0 * 40.0:
+				_target = best
+				return
+			if not has_avoid:
+				_target = best
+				return
+	if best_score >= 0.0:
+		_target = best
 		return
-	## Stay put rather than walking into a blocked cell.
-	_target = position
+	## Last resort: step away from the avoid point (or a random nudge).
+	var away_dir := (position - avoid).normalized() if has_avoid and not position.is_equal_approx(avoid) else Vector2.RIGHT.rotated(randf() * TAU)
+	var fallback := _clamp_point(position + away_dir * 28.0)
+	if map_root == null or not ForestTileCollision.is_blocked(
+		map_root,
+		_to_map_point(map_root, fallback),
+		ForestTileCollision.DEFAULT_RADIUS,
+		ForestTileCollision.DEFAULT_RADIUS_Y,
+		self,
+	):
+		_target = fallback
+	else:
+		_target = position
 
 
 func _forest_map_root() -> Node2D:
 	var n: Node = get_parent()
 	while n != null:
-		if n.has_method("get_map_size_tiles") or n.get_node_or_null("Ground") != null:
+		if n.has_method("get_map_size_tiles"):
 			return n as Node2D
 		n = n.get_parent()
 	return get_parent() as Node2D
+
+
+func _map_feet(map_root: Node2D) -> Vector2:
+	if map_root == null or not is_inside_tree():
+		return position
+	return map_root.to_local(global_position)
+
+
+func _set_map_feet(map_root: Node2D, map_pos: Vector2) -> void:
+	if map_root == null or not is_inside_tree():
+		position = map_pos
+		return
+	var parent_node := get_parent() as Node2D
+	if parent_node == null:
+		position = map_pos
+		return
+	position = parent_node.to_local(map_root.to_global(map_pos))
+
+
+func _to_map_point(map_root: Node2D, parent_local: Vector2) -> Vector2:
+	if map_root == null:
+		return parent_local
+	var parent_node := get_parent() as Node2D
+	if parent_node == null or not parent_node.is_inside_tree():
+		return parent_local
+	return map_root.to_local(parent_node.to_global(parent_local))
 
 
 func _refresh_map_bounds() -> void:
@@ -633,6 +1090,8 @@ func _update_shadow(walking: bool) -> void:
 
 
 func _pet_body_width_px() -> float:
+	if _darking != null and _darking.visible:
+		return 20.0 * absf(_darking.scale.y)
 	if _anim_sprite != null and _anim_sprite.visible and _anim_sprite.sprite_frames != null:
 		var anim := String(_anim_sprite.animation)
 		if anim.is_empty() or not _anim_sprite.sprite_frames.has_animation(anim):

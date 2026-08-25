@@ -1,0 +1,219 @@
+[gd_scene load_steps=10 format=3 uid="uid://potionpipeslevel01"]
+
+[ext_resource type="Script" path="res://scenes/potion_pipes/PotionPipesLevel.gd" id="1_level"]
+[ext_resource type="Script" path="res://scenes/potion_pipes/PotionPipesBoard.gd" id="2_board"]
+[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="3_pause"]
+[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="5_encyclopedia"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="6_hud"]
+[ext_resource type="Texture2D" uid="uid://potionpipebg01" path="res://assets/potion_pipes/backdrop.png" id="7_backdrop"]
+[ext_resource type="Texture2D" uid="uid://potionpipeca01" path="res://assets/potion_pipes/cauldron.png" id="8_cauldron"]
+[ext_resource type="Texture2D" uid="uid://potionpipeliq01" path="res://assets/potion_pipes/liquid.png" id="9_liquid"]
+[ext_resource type="Texture2D" uid="uid://potionpipecu01" path="res://assets/potion_pipes/curtains.png" id="10_curtains"]
+[ext_resource type="Script" path="res://scenes/potion_pipes/PotionCauldronDrain.gd" id="11_drain"]
+
+[node name="PotionPipesLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_level")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("7_backdrop")
+expand_mode = 1
+stretch_mode = 6
+texture_filter = 1
+
+[node name="Cauldron" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("8_cauldron")
+expand_mode = 1
+stretch_mode = 6
+texture_filter = 1
+
+[node name="Liquid" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("9_liquid")
+expand_mode = 1
+stretch_mode = 6
+texture_filter = 1
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="MarginContainer/MainVBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Potion Pipes"
+horizontal_alignment = 1
+
+[node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusLabel" type="Label" parent="MarginContainer/MainVBox/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Lives 3   Fed 0 / 5"
+
+[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/HudRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0 pts"
+horizontal_alignment = 2
+
+[node name="BoardPanel" type="PanelContainer" parent="MarginContainer/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="BoardMargin" type="MarginContainer" parent="MarginContainer/MainVBox/BoardPanel"]
+clip_contents = false
+layout_mode = 2
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="PotionPipesBoard" type="Control" parent="MarginContainer/MainVBox/BoardPanel/BoardMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2_board")
+
+[node name="CauldronDrain" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("11_drain")
+
+[node name="ResultPanel" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dimmer" type="ColorRect" parent="ResultPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.45)
+
+[node name="Center" type="CenterContainer" parent="ResultPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ResultCard" type="PanelContainer" parent="ResultPanel/Center"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+
+[node name="CardMargin" type="MarginContainer" parent="ResultPanel/Center/ResultCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="ResultPanel/Center/ResultCard/CardMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ResultLabel" type="Label" parent="ResultPanel/Center/ResultCard/CardMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="ResultPanel/Center/ResultCard/CardMargin/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="RetryButton" type="Button" parent="ResultPanel/Center/ResultCard/CardMargin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Retry"
+
+[node name="ContinueButton" type="Button" parent="ResultPanel/Center/ResultCard/CardMargin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Map"
+
+[node name="Curtains" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("10_curtains")
+expand_mode = 1
+stretch_mode = 6
+texture_filter = 1
+
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("6_hud")]
+unique_name_in_owner = true
+
+[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("5_encyclopedia")]
+
+[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("3_pause")]

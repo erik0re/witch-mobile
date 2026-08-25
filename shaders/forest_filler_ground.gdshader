@@ -3,7 +3,7 @@ render_mode unshaded;
 
 /// Procedural forest filler: solid base, diagonal sin-wave stripes, seeded grass blades.
 
-uniform vec4 base_color : source_color = vec4(0.4, 0.733333, 0.415686, 1.0); // #66bb6a
+uniform vec4 base_color : source_color = vec4(0.3724, 0.682733, 0.387003, 1.0); // original #66bb6a, ~7% darker
 uniform vec4 stripe_color : source_color = vec4(0.388235, 0.721569, 0.392157, 1.0); // #63b864
 uniform vec4 grass_color_a : source_color = vec4(0.545098, 0.737255, 0.415686, 1.0); // #8bbc6a
 uniform vec4 grass_color_b : source_color = vec4(0.388235, 0.721569, 0.392157, 1.0); // #63b864
@@ -56,6 +56,8 @@ uniform float seed = 17.0;
 uniform float stripe_freq = 0.014;
 /// Fraction of each wave cycle painted as stripe (0..1). Keep under ~0.9 so base shows.
 uniform float stripe_thickness = 0.55;
+/// How wide the color blend is at each stripe edge (wave 0–1). Higher = softer.
+uniform float stripe_edge_soft = 0.16;
 /// Stripe direction in degrees from horizontal (18 ≈ flatter 2 o'clock, 0 = flat).
 uniform float stripe_angle_deg = 18.0;
 /// Extra sine bend so stripes curve instead of staying ruler-straight.
@@ -69,8 +71,9 @@ uniform float edge_noise_fine_amp = 0.07;
 /// Cell size in pixels for grass blade placement.
 uniform float grass_cell_px = 7.0;
 /// Local density is lerped between min/max by low-frequency patch noise.
+/// Both 0 = no procedural grass blades (base + stripes only).
 uniform float grass_density_min = 0.00;
-uniform float grass_density_max = 1.0;
+uniform float grass_density_max = 0.00;
 /// Smaller = larger density patches (world-space noise scale).
 uniform float grass_patch_scale = 0.018;
 /// Higher = dense patches rarer (pow curve on patch noise).
@@ -231,32 +234,39 @@ void fragment() {
 
 	// Bands run at stripe_angle_deg from horizontal (y-down: 30° ≈ 2 o'clock).
 	float angle = radians(stripe_angle_deg);
-	float axis = p.x * sin(angle) + p.y * cos(angle);
-	float bend = sin(p.x * stripe_bend_freq + seed * 0.31) * stripe_bend_amp
-		+ sin(p.y * stripe_bend_freq * 0.85 + seed * 0.19) * (stripe_bend_amp * 0.55);
+	float axis = world_xy.x * sin(angle) + world_xy.y * cos(angle);
+	float bend = sin(world_xy.x * stripe_bend_freq + seed * 0.31) * stripe_bend_amp
+		+ sin(world_xy.y * stripe_bend_freq * 0.85 + seed * 0.19) * (stripe_bend_amp * 0.55);
 
 	// Two-octave noise warps the boundary so stripes look like ragged grass bands.
-	float n_big = value_noise(p * edge_noise_scale + vec2(seed * 0.41, seed * 0.17)) * 2.0 - 1.0;
-	float n_fine = value_noise(p * edge_noise_fine_scale + vec2(11.3, 7.9) + seed) * 2.0 - 1.0;
+	float n_big = value_noise(world_xy * edge_noise_scale + vec2(seed * 0.41, seed * 0.17)) * 2.0 - 1.0;
+	float n_fine = value_noise(world_xy * edge_noise_fine_scale + vec2(11.3, 7.9) + seed) * 2.0 - 1.0;
 	float jagged = n_big * edge_noise_amp + n_fine * edge_noise_fine_amp;
 	axis += jagged / max(stripe_freq, 0.001);
 
-	float wave01 = 0.5 + 0.5 * sin(axis * stripe_freq + bend);
+	float phase = axis * stripe_freq + bend;
+	float wave01 = 0.5 + 0.5 * sin(phase);
 	// thickness = duty cycle. Cap so the base color always remains between bands.
 	float duty = clamp(stripe_thickness, 0.0, 0.9);
 	float edge = 1.0 - duty;
-	// Hard step keeps pixel-art toothiness from the noise (soft edges would blur it away).
-	float stripe_mask = step(edge, wave01);
+	float soft = clamp(stripe_edge_soft, 0.0, 0.45);
+	float stripe_mask = smoothstep(edge - soft, edge + soft, wave01);
 
-	vec3 col = mix(base_color.rgb, stripe_color.rgb, stripe_mask);
+	float alt_dark = mod(floor(phase / TAU), 2.0);
+	vec3 dark_a = base_color.rgb;
+	vec3 dark_b = base_color.rgb * 0.95;
+	vec3 col = mix(mix(dark_a, dark_b, alt_dark), stripe_color.rgb, stripe_mask);
 
-	vec3 blade = blade_color_at(p);
-	if (blade.r >= 0.0) {
-		// Darker outline on exposed top / left / right edges; leave bottom soft.
-		bool outline = !has_blade(p + vec2(0.0, -1.0))
-			|| !has_blade(p + vec2(-1.0, 0.0))
-			|| !has_blade(p + vec2(1.0, 0.0));
-		col = outline ? blade * grass_outline_darken : blade;
+	/// Skip seeded grass blades when density is disabled (keeps base/stripes only).
+	if (grass_density_max > 0.001) {
+		vec3 blade = blade_color_at(p);
+		if (blade.r >= 0.0) {
+			// Darker outline on exposed top / left / right edges; leave bottom soft.
+			bool outline = !has_blade(p + vec2(0.0, -1.0))
+				|| !has_blade(p + vec2(-1.0, 0.0))
+				|| !has_blade(p + vec2(1.0, 0.0));
+			col = outline ? blade * grass_outline_darken : blade;
+		}
 	}
 
 	/// Soft noisy rim: grass → outer dirt (#897b5a), slightly translucent.

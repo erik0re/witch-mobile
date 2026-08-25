@@ -27,7 +27,7 @@ extends Node2D
 @export var return_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
 @export var return_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
 ## Spawn back in Forest Home — must sit OUTSIDE Forest Home's exit zone.
-@export var forest_home_spawn_tile: Vector2i = Vector2i(15, 2)
+@export var forest_home_spawn_tile: Vector2i = Vector2i(36, 3)
 
 ## Owned pets hang out in the witch-shop yard.
 @export var pet_spawn_tile: Vector2i = Vector2i(30, 426)
@@ -42,8 +42,7 @@ extends Node2D
 ## Procedural filler under authored ground (base green + sin stripes + seeded grass).
 @export var filler_ground_seed: float = 17.0
 
-const TILE_SIZE := 16
-const FOREST_HOME_HUB := "res://scenes/cottage/CottageHub.tscn"
+const TILE_SIZE := TileMath.TILE_PX
 const COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
 const CHUNK_STREAMER_SCRIPT := preload("res://scenes/cottage/ForestChunkStreamer.gd")
 const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
@@ -51,6 +50,7 @@ const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatte
 const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
 const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
+const CLOUD_SHADOW_SCRIPT := preload("res://scripts/cottage/CloudShadowOverlay.gd")
 const NAVIGATION_SCRIPT := preload("res://scripts/cottage/ForestNavigation.gd")
 const BOUNDS_OVERLAY_SCRIPT := preload("res://scenes/cottage/ForestMapBoundsOverlay.gd")
 const PLOT_MANAGER_SCRIPT := preload("res://scripts/cottage/ForestPlotManager.gd")
@@ -58,7 +58,6 @@ const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.g
 const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
-var _was_in_return_zone := false
 var _pet_seller: Node2D
 var _forest_npcs: Array[Node2D] = []
 var _cottage_pets: Array[Node2D] = []
@@ -71,6 +70,7 @@ var _flower_scatter: ForestFlowerScatter
 var _tree_scatter: ForestTreeScatter
 var _edge_bush_scatter: ForestEdgeBushScatter
 var _wind: ForestWind
+var _cloud_shadows: CloudShadowOverlay
 var _navigation: ForestNavigation
 var _bounds_overlay: Node2D
 var _plot_manager: ForestPlotManager
@@ -103,7 +103,6 @@ func _ready() -> void:
 	if hub and not hub.resized.is_connected(_fit_to_parent):
 		hub.resized.connect(_fit_to_parent)
 	_apply_pending_spawn()
-	_sync_return_zone_state_from_player()
 	_setup_settlement()
 	_setup_decor()
 	_setup_filler_ground()
@@ -111,6 +110,7 @@ func _ready() -> void:
 	_setup_tree_scatter()
 	_setup_edge_bush_scatter()
 	_setup_wind()
+	_setup_cloud_shadows()
 	_setup_navigation()
 	_setup_chunk_streamer()
 	_setup_farm_tillage()
@@ -172,6 +172,17 @@ func _setup_wind() -> void:
 		_wind.name = "ForestWind"
 		add_child(_wind)
 	_wind.configure(self)
+
+
+func _setup_cloud_shadows() -> void:
+	var existing := get_node_or_null("CloudShadowOverlay") as CloudShadowOverlay
+	if existing != null:
+		_cloud_shadows = existing
+	else:
+		_cloud_shadows = CLOUD_SHADOW_SCRIPT.new() as CloudShadowOverlay
+		_cloud_shadows.name = "CloudShadowOverlay"
+		add_child(_cloud_shadows)
+	_cloud_shadows.configure(filler_ground_seed)
 
 
 func _setup_navigation() -> void:
@@ -239,12 +250,12 @@ func await_initial_load() -> void:
 				ring.append(c)
 	var guard := 180
 	while guard > 0:
-		var ready := true
+		var ring_ready := true
 		for c in ring:
 			if not _chunk_streamer.is_chunk_loaded(c):
-				ready = false
+				ring_ready = false
 				break
-		if ready:
+		if ring_ready:
 			break
 		await get_tree().process_frame
 		guard -= 1
@@ -273,7 +284,6 @@ func _process(_delta: float) -> void:
 		return
 	if _transitioning:
 		return
-	_check_return_zone()
 	_refresh_talkable_npcs()
 
 
@@ -318,77 +328,21 @@ func _draw() -> void:
 
 
 func _sync_return_guide() -> void:
-	var guide := get_node_or_null("ReturnZoneGuide") as Node2D
-	if guide == null:
-		return
-	if guide.has_method("set_zone_rect"):
-		guide.set_zone_rect(return_zone_tiles)
-	if "outline_color" in guide:
-		guide.outline_color = return_zone_color
-	if "fill_color" in guide:
-		guide.fill_color = return_zone_fill
-	if "show_guide" in guide:
-		guide.show_guide = show_return_zone
-	if "tile_size" in guide:
-		guide.tile_size = TILE_SIZE
-	guide.visible = show_return_zone
-	guide.queue_redraw()
-
-
-func _apply_pending_spawn() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	var tile := GameState.consume_pending_spawn()
-	if tile.x >= 0 and tile.y >= 0 and player.has_method("apply_spawn_tile"):
-		player.apply_spawn_tile(tile)
-	else:
-		if player.has_method("apply_spawn_tile"):
-			player.apply_spawn_tile(Vector2i(3, 408))
-	var facing := GameState.consume_pending_facing()
-	if facing >= 0 and player.has_method("apply_spawn_facing"):
-		player.apply_spawn_facing(facing)
-	elif player.has_method("apply_spawn_facing"):
-		player.apply_spawn_facing(CottagePlayer.Facing.RIGHT)
-
-
-func _sync_return_zone_state_from_player() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		_was_in_return_zone = false
-		return
-	_was_in_return_zone = _tile_in_return_zone(_world_to_tile(player.position))
-
-
-func _check_return_zone() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	var in_zone := _tile_in_return_zone(_world_to_tile(player.position))
-	var entered := in_zone and not _was_in_return_zone
-	_was_in_return_zone = in_zone
-	if not entered:
-		return
-	_transitioning = true
-	GameState.set_pending_spawn(forest_home_spawn_tile)
-	GameState.set_pending_facing(CottagePlayer.Facing.LEFT)
-	SceneManager.go_to(FOREST_HOME_HUB)
-
-
-func _tile_in_return_zone(tile: Vector2i) -> bool:
-	return return_zone_tiles.has_point(tile)
-
-
-func _world_to_tile(world_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		int(floor(world_pos.x / float(TILE_SIZE))),
-		int(floor(world_pos.y / float(TILE_SIZE)))
+	CottageMapLib.sync_zone_guide(
+		self, "ReturnZoneGuide", return_zone_tiles, return_zone_color, return_zone_fill, show_return_zone
 	)
 
 
+func _apply_pending_spawn() -> void:
+	CottageMapLib.apply_pending_spawn(self, Vector2i(3, 408), CottagePlayer.Facing.RIGHT)
+
+
+func door_scene_id() -> StringName:
+	return &"forest_two"
+
+
 func tile_to_world_center(tile: Vector2i) -> Vector2:
-	var half := float(TILE_SIZE) * 0.5
-	return Vector2(float(tile.x * TILE_SIZE) + half, float(tile.y * TILE_SIZE) + half)
+	return TileMath.tile_to_world_center(tile, TILE_SIZE)
 
 
 func _setup_settlement() -> void:
@@ -402,10 +356,16 @@ func _setup_settlement() -> void:
 
 	var pet_root := Node2D.new()
 	pet_root.name = "CottagePets"
+	## Nested y-sort so each pet's feet compete with stumps/trees/player (not the
+	## container's origin at 0,0).
+	pet_root.y_sort_enabled = true
+	pet_root.z_index = 5
 	add_child(pet_root)
 	_pet_root = pet_root
 	var ambient_root := Node2D.new()
 	ambient_root.name = "AmbientPets"
+	ambient_root.y_sort_enabled = true
+	ambient_root.z_index = 5
 	add_child(ambient_root)
 	_ambient_root = ambient_root
 
@@ -490,6 +450,7 @@ func refresh_pet_from_save() -> void:
 			str(entry.get("name", "")),
 			str(entry.get("uid", ""))
 		)
+		pet.set_hat(str(entry.get("hat", "")))
 		pet.configure_wander(home, yard_r)
 		_cottage_pets.append(pet)
 
@@ -504,13 +465,14 @@ func _spawn_ambient_pets() -> void:
 	var yard_r := ForestPlotCatalog.yard_radius_px(ForestPlotCatalog.YardSize.XL) * 0.55
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(ambient_pet_tile.x, ambient_pet_tile.y, int(filler_ground_seed) ^ 0xA71C))
-	## Prefer sprite pets so color tints read clearly; sprinkle a crow ball.
+	## Prefer sprite pets so color tints read clearly.
 	var roster: Array[String] = [
 		PetCatalog.PET_CAT,
+		PetCatalog.PET_DARKING_1,
 		PetCatalog.PET_TOAD,
-		PetCatalog.PET_CAT,
-		PetCatalog.PET_TOAD,
-		PetCatalog.PET_CROW,
+		PetCatalog.PET_DARKING_3,
+		PetCatalog.PET_DARKING_5,
+		PetCatalog.PET_DARKING_2,
 	]
 	for i in ambient_pet_count:
 		var pet: CottagePet = COTTAGE_PET_SCRIPT.new() as CottagePet
@@ -523,6 +485,8 @@ func _spawn_ambient_pets() -> void:
 		pet.setup(pet_type, spawn, "Visitor %s" % PetCatalog.display_name(pet_type), "ambient_%d" % i)
 		pet.configure_wander(home, yard_r)
 		pet.set_tint(_random_pet_tint(rng))
+		if rng.randf() < 0.55:
+			pet.set_hat(PetHatCatalog.random_id(rng))
 		_ambient_pets.append(pet)
 
 
@@ -607,6 +571,35 @@ func get_cottage_pets() -> Array[Node2D]:
 	return _cottage_pets.duplicate()
 
 
+func get_pet_at_screen(screen_pos: Vector2) -> Node2D:
+	var best: Node2D = null
+	var best_d := INF
+	for pet in _cottage_pets:
+		if not is_instance_valid(pet) or not pet.visible:
+			continue
+		if pet.has_method("contains_screen_point") and not bool(pet.call("contains_screen_point", screen_pos)):
+			continue
+		if not pet.has_method("contains_screen_point"):
+			continue
+		var screen_feet: Vector2 = pet.get_global_transform_with_canvas() * Vector2.ZERO
+		var d := screen_feet.distance_squared_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = pet
+	return best
+
+
+func apply_pet_hat(uid: String, hat_id: String) -> void:
+	for pet in _cottage_pets:
+		if not is_instance_valid(pet):
+			continue
+		if str(pet.get("pet_uid")) != uid:
+			continue
+		if pet.has_method("set_hat"):
+			pet.call("set_hat", hat_id)
+		return
+
+
 func is_near_seller(player: Node2D) -> bool:
 	if player == null or _pet_seller == null:
 		return false
@@ -645,46 +638,12 @@ func get_nearest_pet(player: Node2D) -> Node2D:
 
 
 func _ensure_tileset() -> void:
-	var tileset: TileSet = null
-	if ResourceLoader.exists(Artwork16TileSetBuilder.TILESET_PATH):
-		tileset = load(Artwork16TileSetBuilder.TILESET_PATH) as TileSet
-	if tileset == null or tileset.get_source_count() == 0:
-		tileset = _find_layer_tileset()
-	## Prefer the hand-authored tileset. Only generate as a last resort —
-	## rebuilding wipes y-sort origins and other hand-tuned tile data.
-	if tileset == null or tileset.get_source_count() == 0:
-		tileset = Artwork16TileSetBuilder.build_and_save()
-	else:
-		## Append interior / house prop atlases if missing (safe; no wipe).
-		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
-		Artwork16TileSetBuilder.repair_sheet1_field_animations(tileset)
-	_apply_tileset(tileset)
-
-
-func _find_layer_tileset() -> TileSet:
-	for child in get_children():
-		if child is TileMapLayer:
-			var layer := child as TileMapLayer
-			if layer.tile_set != null:
-				return layer.tile_set
-	return null
-
-
-func _apply_tileset(tileset: TileSet) -> void:
-	for child in get_children():
-		if child is TileMapLayer:
-			(child as TileMapLayer).tile_set = tileset
+	Artwork16TileSetBuilder.ensure_map_tileset(self, true)
 	_apply_nearest_filter()
 
 
 func _apply_nearest_filter() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for child in get_children():
-		if child is CanvasItem:
-			(child as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			for nested in child.get_children():
-				if nested is CanvasItem:
-					(nested as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	CottageMapLib.apply_nearest_filter(self)
 
 
 func fit_to_viewport() -> void:

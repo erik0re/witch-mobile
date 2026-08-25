@@ -66,4 +66,7 @@ func _start_challenge(challenge: LevelDefinition) -> void:
 	if challenge.id == "whispering_woods_01":
 		SceneManager.go_to_lava_setup()
 		return
+	if challenge.id == "potion_pipes":
+		SceneManager.go_to_potion_pipes_setup()
+		return
 	SceneManager.go_to_level(challenge)

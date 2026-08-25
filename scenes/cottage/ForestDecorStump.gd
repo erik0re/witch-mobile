@@ -8,17 +8,16 @@ const TRUNK_GROUP := &"forest_trunk"
 const EDIT_OK := Color(1.0, 1.0, 1.0, 0.55)
 const EDIT_BAD := Color(1.0, 0.35, 0.35, 0.65)
 const HIT_RADIUS := 36.0
-## Absolute z when a character stands south of the stump (WORLD_Y_SORT_Z = 5).
-const Z_BEHIND_CHARACTER := 4
-## Feet south of this local Y → whole stump (base+decor) draws behind that character.
-const FRONT_SORT_LOCAL_Y := 2.0
-## Resting relative z inside the stump (decor stays painted on the stump face).
-const Z_REL_BASE := 0
-const Z_REL_GARLAND := 1
-const Z_REL_MUSHROOM := 2
-const Z_REL_STEM := 3
-const Z_REL_PET_SLOT := 4
-const Z_REL_TOPPER := 5
+## Same world Y-sort band as player / pets / trees / houses.
+const WORLD_Y_SORT_Z := 5
+const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.tres")
+## Sort a couple px above visual trunk feet (negative = north). Feet still at the
+## silhouette bottom for collision/save; characters at that bottom draw in front.
+const SORT_NUDGE_Y := -3.0
+## All stump visuals stay at relative z=0 so absolute z matches the player/trees
+## (WORLD_Y_SORT_Z). Higher relative z was escaping the Y-sort band and painting
+## stem/topper over characters standing south of the stump. Stack order is
+## child order instead: base → garland → mushroom → stem → pet → topper.
 
 var decor_uid: String = ""
 var item_id: String = "decor_stump"
@@ -48,32 +47,55 @@ var _decor_breeze_finished: Callable = Callable()
 
 
 func _ready() -> void:
+	## Feet-anchored sort unit (like trees/houses). Parent ForestTwo y-sorts siblings
+	## by position.y — no per-frame z hacks, or north-side actors draw over the stem.
 	y_sort_enabled = false
-	z_index = 5
+	z_as_relative = true
+	z_index = WORLD_Y_SORT_Z
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_build_layers()
 	_apply_collision_meta()
 	add_to_group(String(TRUNK_GROUP))
 	## Wind tips decor layers only — stump base stays planted (see play_wind_breeze).
 	_refresh_visuals()
-	set_process(true)
 	set_process_unhandled_input(true)
-
-
-func _process(_delta: float) -> void:
-	_update_front_decor_sort()
 
 
 func configure(uid: String, world_pos: Vector2, decor: Dictionary = {}) -> void:
 	decor_uid = uid
-	position = world_pos
+	set_feet_world(world_pos)
 	_apply_decorations_dict(decor)
 	_refresh_visuals()
 
 
+## Visual / collision / save feet (bottom of trunk). `position` is the Y-sort origin.
+func get_feet_world() -> Vector2:
+	return position - Vector2(0.0, SORT_NUDGE_Y)
+
+
+func set_feet_world(feet: Vector2) -> void:
+	position = feet + Vector2(0.0, SORT_NUDGE_Y)
+
+
 func get_sit_world_position() -> Vector2:
 	## ForestTwo-local point on the light circular stump top.
-	return position + DecorCatalog.PET_SIT_OFFSET
+	return get_feet_world() + DecorCatalog.PET_SIT_OFFSET
+
+
+func get_enter_zone_world() -> Vector2:
+	## Stand just left of the trunk — walk here before jumping on.
+	return _pet_zone_world(-1.0)
+
+
+func get_exit_zone_world() -> Vector2:
+	## Stand just right of the trunk — land here after jumping off.
+	return _pet_zone_world(1.0)
+
+
+func _pet_zone_world(side: float) -> Vector2:
+	var half_w := DecorCatalog.STUMP_COLLISION_SIZE.x * 0.5
+	var s := -1.0 if side < 0.0 else 1.0
+	return get_feet_world() + Vector2(s * (half_w + DecorCatalog.PET_ZONE_GAP_PX), 0.0)
 
 
 func get_pet_slot() -> Node2D:
@@ -92,11 +114,12 @@ func clear_decoration(slot: String) -> void:
 
 
 func to_save_dict() -> Dictionary:
+	var feet := get_feet_world()
 	return {
 		"uid": decor_uid,
 		"item_id": item_id,
-		"x": position.x,
-		"y": position.y,
+		"x": feet.x,
+		"y": feet.y,
 		"decorations": decorations.duplicate(true),
 	}
 
@@ -126,13 +149,15 @@ func is_placement_valid() -> bool:
 func refresh_collision_state(map_root: Node2D) -> void:
 	var half := DecorCatalog.STUMP_COLLISION_SIZE * 0.5
 	var offset := Vector2(0.0, -half.y)
-	_colliding = ForestTileCollision.footprint_blocked(map_root, position, half, offset, self)
+	_colliding = ForestTileCollision.footprint_blocked(map_root, get_feet_world(), half, offset, self)
 	_update_edit_tint()
 
 
 func contains_world_point(world_pos: Vector2) -> bool:
 	## `world_pos` is global (same space as NPC talk hits). ForestTwo is scaled.
-	var center := global_position + Vector2(0.0, -22.0) * _forest_scale()
+	## Hit box is authored relative to visual feet, not the raised sort origin.
+	var feet_global := to_global(_feet_local())
+	var center := feet_global + Vector2(0.0, -22.0) * _forest_scale()
 	var half := Vector2(HIT_RADIUS, 40.0) * _forest_scale()
 	var delta := world_pos - center
 	return absf(delta.x) <= half.x and absf(delta.y) <= half.y
@@ -144,9 +169,14 @@ func contains_screen_point(screen_pos: Vector2) -> bool:
 
 func talk_hit_rect_screen() -> Rect2:
 	## Screen-space tap target (accounts for camera + ForestTwo fit scale).
-	var top_left := get_global_transform_with_canvas() * Vector2(-20.0, -72.0)
-	var bottom_right := get_global_transform_with_canvas() * Vector2(20.0, 8.0)
+	var feet := _feet_local()
+	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-20.0, -72.0))
+	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(20.0, 8.0))
 	return Rect2(top_left, bottom_right - top_left).abs()
+
+
+func _feet_local() -> Vector2:
+	return Vector2(0.0, -SORT_NUDGE_Y)
 
 
 func _forest_scale() -> float:
@@ -155,29 +185,35 @@ func _forest_scale() -> float:
 
 
 func _build_layers() -> void:
-	_base = _make_layer_sprite("Base", DecorCatalog.TEX_STUMP, 0)
+	_base = _make_layer_sprite("Base", DecorCatalog.TEX_STUMP)
 	add_child(_base)
-	## Pivot at stump feet so wind can tip attachments without moving the stump.
+	## Pivot at visual stump feet so wind tips attachments without moving the wood.
+	## Child order = paint order (all z=0). Pet sits under the stem topper.
 	_decor_sway = Node2D.new()
 	_decor_sway.name = "DecorSway"
+	_decor_sway.z_as_relative = true
+	_decor_sway.z_index = 0
+	_decor_sway.position = _feet_local()
 	add_child(_decor_sway)
-	_garland = _make_layer_sprite("Garland", DecorCatalog.TEX_GARLAND, 1)
+	_garland = _make_layer_sprite("Garland", DecorCatalog.TEX_GARLAND)
 	_decor_sway.add_child(_garland)
-	_mushroom = _make_layer_sprite("Mushroom", DecorCatalog.TEX_MUSHROOM, 2)
+	_mushroom = _make_layer_sprite("Mushroom", DecorCatalog.TEX_MUSHROOM)
 	_decor_sway.add_child(_mushroom)
-	_stem = _make_layer_sprite("Stem", DecorCatalog.TEX_STEM, 3)
+	_stem = _make_layer_sprite("Stem", DecorCatalog.TEX_STEM)
 	_decor_sway.add_child(_stem)
 	_pet_slot = Node2D.new()
 	_pet_slot.name = "PetSlot"
 	_pet_slot.z_as_relative = true
-	_pet_slot.z_index = Z_REL_PET_SLOT
+	_pet_slot.z_index = 0
 	_pet_slot.position = DecorCatalog.PET_SIT_OFFSET
-	add_child(_pet_slot)
-	_topper = _make_layer_sprite("Topper", "", Z_REL_TOPPER)
+	_decor_sway.add_child(_pet_slot)
+	_topper = _make_layer_sprite("Topper", "")
 	_decor_sway.add_child(_topper)
 	_arrows = Node2D.new()
 	_arrows.name = "EditArrows"
-	_arrows.z_index = 10
+	_arrows.position = _feet_local()
+	_arrows.z_as_relative = true
+	_arrows.z_index = 0
 	_arrows.visible = false
 	add_child(_arrows)
 	_build_arrows()
@@ -224,93 +260,25 @@ func _finish_decor_breeze() -> void:
 		cb.call()
 
 
-func _make_layer_sprite(layer_name: String, path: String, z: int) -> Sprite2D:
+func _make_layer_sprite(layer_name: String, path: String) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.name = layer_name
 	sprite.centered = false
 	sprite.z_as_relative = true
-	sprite.z_index = z
+	## Keep absolute z on the world Y-sort band (parent z + 0).
+	sprite.z_index = 0
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.position = -DecorCatalog.FEET_TEX_PX
+	sprite.material = PIXEL_OUTLINE_FILL
+	## Feet pixel on visual feet. Base is a direct child of the sort root; sway
+	## layers hang under DecorSway (already at feet), so only Base compensates.
+	if layer_name == "Base":
+		sprite.position = -DecorCatalog.FEET_TEX_PX + _feet_local()
+	else:
+		sprite.position = -DecorCatalog.FEET_TEX_PX
 	if not path.is_empty():
 		sprite.texture = DecorCatalog.load_texture(path)
 	sprite.visible = sprite.texture != null
 	return sprite
-
-
-func _update_front_decor_sort() -> void:
-	## Characters in front of the stump should draw over base+decor.
-	## Keep decor's relative stack on the stump face — never drop decor under the wood.
-	if _any_character_south_of_stump():
-		_apply_behind_character_stack()
-	else:
-		_apply_default_stump_stack()
-
-
-func _apply_default_stump_stack() -> void:
-	## Root at world Y-sort band; layers relative so decor paints on the stump front.
-	z_as_relative = true
-	z_index = 5
-	_set_layer_relative(_base, Z_REL_BASE)
-	_set_layer_relative(_garland, Z_REL_GARLAND)
-	_set_layer_relative(_mushroom, Z_REL_MUSHROOM)
-	_set_layer_relative(_stem, Z_REL_STEM)
-	_set_layer_relative(_topper, Z_REL_TOPPER)
-	if _pet_slot != null:
-		_pet_slot.z_as_relative = true
-		_pet_slot.z_index = Z_REL_PET_SLOT
-
-
-func _apply_behind_character_stack() -> void:
-	## Flatten the whole stump under the character (z 4). Relative 0 children keep
-	## tree draw order, so garland/mushroom/stem still sit on the stump face.
-	z_as_relative = false
-	z_index = Z_BEHIND_CHARACTER
-	_set_layer_relative(_base, 0)
-	_set_layer_relative(_garland, 0)
-	_set_layer_relative(_mushroom, 0)
-	_set_layer_relative(_stem, 0)
-	_set_layer_relative(_topper, 0)
-	if _pet_slot != null:
-		_pet_slot.z_as_relative = true
-		_pet_slot.z_index = 0
-
-
-func _set_layer_relative(layer: CanvasItem, z: int) -> void:
-	if layer == null:
-		return
-	layer.z_as_relative = true
-	layer.z_index = z
-
-
-func _any_character_south_of_stump() -> bool:
-	var map_root := get_parent() as Node2D
-	if map_root == null:
-		return false
-	for actor in _iter_sort_actors(map_root):
-		if actor == null or not is_instance_valid(actor):
-			continue
-		if actor == self or is_ancestor_of(actor):
-			continue
-		if actor.position.y - position.y > FRONT_SORT_LOCAL_Y:
-			return true
-	return false
-
-
-func _iter_sort_actors(map_root: Node2D) -> Array[Node2D]:
-	var actors: Array[Node2D] = []
-	var player := map_root.get_node_or_null("Player") as Node2D
-	if player != null:
-		actors.append(player)
-	var pets := map_root.get_node_or_null("CottagePets")
-	if pets != null:
-		for child in pets.get_children():
-			if child is Node2D:
-				actors.append(child as Node2D)
-	for child in map_root.get_children():
-		if child is ForestNpc:
-			actors.append(child as Node2D)
-	return actors
 
 
 func _build_arrows() -> void:
@@ -345,9 +313,19 @@ func _apply_decorations_dict(decor: Dictionary) -> void:
 
 func _refresh_visuals() -> void:
 	if _garland != null:
-		_garland.visible = not str(decorations.get(DecorCatalog.SLOT_GARLAND, "")).is_empty()
+		var garland_id := str(decorations.get(DecorCatalog.SLOT_GARLAND, ""))
+		if garland_id.is_empty():
+			_garland.visible = false
+		else:
+			_garland.texture = DecorCatalog.load_texture(DecorCatalog.layer_texture_path(garland_id))
+			_garland.visible = _garland.texture != null
 	if _mushroom != null:
-		_mushroom.visible = not str(decorations.get(DecorCatalog.SLOT_MUSHROOM, "")).is_empty()
+		var mushroom_id := str(decorations.get(DecorCatalog.SLOT_MUSHROOM, ""))
+		if mushroom_id.is_empty():
+			_mushroom.visible = false
+		else:
+			_mushroom.texture = DecorCatalog.load_texture(DecorCatalog.layer_texture_path(mushroom_id))
+			_mushroom.visible = _mushroom.texture != null
 	var stem_item := str(decorations.get(DecorCatalog.SLOT_STEM, ""))
 	var has_stem := not stem_item.is_empty()
 	if _stem != null:
@@ -366,7 +344,8 @@ func _refresh_visuals() -> void:
 func _apply_collision_meta() -> void:
 	var half := DecorCatalog.STUMP_COLLISION_SIZE * 0.5
 	set_meta("trunk_half_extents", half)
-	set_meta("trunk_offset", Vector2(0.0, -half.y))
+	## Offset is from this node's origin (sort point) to the collision center.
+	set_meta("trunk_offset", _feet_local() + Vector2(0.0, -half.y))
 
 
 func _update_edit_tint() -> void:
@@ -399,7 +378,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_press_start = world
 		if _edit_mode:
 			_dragging = true
-			_drag_grab_offset = position - world
+			_drag_grab_offset = get_feet_world() - world
 			get_viewport().set_input_as_handled()
 		else:
 			get_viewport().set_input_as_handled()
@@ -423,7 +402,7 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 	var world := _screen_to_world(event.position)
 	if world.distance_to(_press_start) > 3.0:
 		_moved_while_press = true
-	position = world + _drag_grab_offset
+	set_feet_world(world + _drag_grab_offset)
 	get_viewport().set_input_as_handled()
 
 
@@ -439,7 +418,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		_press_start = world
 		if _edit_mode:
 			_dragging = true
-			_drag_grab_offset = position - world
+			_drag_grab_offset = get_feet_world() - world
 		get_viewport().set_input_as_handled()
 	else:
 		if not _pressing:
@@ -459,7 +438,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	var world := _screen_to_world(event.position)
 	if world.distance_to(_press_start) > 3.0:
 		_moved_while_press = true
-	position = world + _drag_grab_offset
+	set_feet_world(world + _drag_grab_offset)
 	get_viewport().set_input_as_handled()
 
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/cottage/decor/stump/garland_05.png" id="2_tex"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_icon"]
+atlas = ExtResource("2_tex")
+region = Rect2i(17, 55, 33, 22)
+
+[resource]
+script = ExtResource("1")
+id = "decor_stump_garland_5"
+display_name = "Stump Garland (Purple)"
+icon = SubResource("AtlasTexture_icon")
+tags = PackedStringArray("stump")

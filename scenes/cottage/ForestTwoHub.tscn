@@ -1,8 +1,7 @@
-[gd_scene format=3 uid="uid://c37v36ptxc6e3"]
+[gd_scene load_steps=3 format=3 uid="uid://c37v36ptxc6e3"]
 
 [ext_resource type="Script" path="res://scenes/cottage/ForestTwoHub.gd" id="1_script"]
 [ext_resource type="PackedScene" uid="uid://foresttwo001" path="res://scenes/cottage/ForestTwo.tscn" id="2_forest"]
-[ext_resource type="PackedScene" uid="uid://playerprofilemenu01" path="res://scenes/ui/PlayerProfileMenu.tscn" id="3_profile"]
 
 [node name="ForestTwoHub" type="Control"]
 layout_mode = 3
@@ -14,96 +13,3 @@ grow_vertical = 2
 script = ExtResource("1_script")
 
 [node name="ForestTwo" parent="." instance=ExtResource("2_forest")]
-
-[node name="BackgroundCanvas" type="CanvasLayer" parent="."]
-layer = -1
-
-[node name="Background" type="ColorRect" parent="BackgroundCanvas"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.02149, 0.019294, 0.014118, 1)
-
-[node name="UICanvas" type="CanvasLayer" parent="."]
-layer = 10
-
-[node name="TopControlsCanvas" type="CanvasLayer" parent="."]
-layer = 30
-
-[node name="TopBar" type="MarginContainer" parent="TopControlsCanvas"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_bottom = 96.0
-grow_horizontal = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-clip_contents = true
-
-[node name="TopBarRow" type="HFlowContainer" parent="TopControlsCanvas/TopBar"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
-
-[node name="GoldLabel" type="Label" parent="TopControlsCanvas/TopBar/TopBarRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.9608, 0.9608, 0.8706, 1)
-theme_override_font_sizes/font_size = 23
-text = "Gold: 0"
-vertical_alignment = 1
-
-[node name="ProfileButton" type="Button" parent="TopControlsCanvas/TopBar/TopBarRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 36)
-layout_mode = 2
-tooltip_text = "Grimoire"
-text = "G"
-
-[node name="MapButton" type="Button" parent="TopControlsCanvas/TopBar/TopBarRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 36)
-layout_mode = 2
-tooltip_text = "Forest map"
-text = "M"
-
-[node name="CameraButton" type="Button" parent="TopControlsCanvas/TopBar/TopBarRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 36)
-layout_mode = 2
-tooltip_text = "Camera zoom"
-text = "2x"
-
-[node name="PlayerProfileMenu" parent="UICanvas" instance=ExtResource("3_profile")]
-unique_name_in_owner = true
-
-[node name="BottomBar" type="MarginContainer" parent="UICanvas"]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -88.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 32
-
-[node name="VBoxContainer" type="VBoxContainer" parent="UICanvas/BottomBar"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="AdventureButton" type="Button" parent="UICanvas/BottomBar/VBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
-layout_mode = 2
-text = "Go on an adventure!"

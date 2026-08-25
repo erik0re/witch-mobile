@@ -40,6 +40,17 @@ static func opaque_region(texture: Texture2D, alpha_threshold: float = 0.04) -> 
 	return region
 
 
+static func padded_region(texture: Texture2D, region: Rect2i, pad: int) -> Rect2i:
+	## Expand a crop so shaders can sample a 1px transparent rim (outlines).
+	if texture == null or pad <= 0 or region.size == Vector2i.ZERO:
+		return region
+	var x := maxi(0, region.position.x - pad)
+	var y := maxi(0, region.position.y - pad)
+	var x2 := mini(texture.get_width(), region.position.x + region.size.x + pad)
+	var y2 := mini(texture.get_height(), region.position.y + region.size.y + pad)
+	return Rect2i(x, y, x2 - x, y2 - y)
+
+
 static func make_atlas(texture: Texture2D, region: Rect2i) -> AtlasTexture:
 	if texture == null:
 		return null

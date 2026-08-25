@@ -65,10 +65,10 @@ func _run() -> void:
 				print("  MISSING anchors/art %s/%s frame %d" % [pose, stride, frame])
 				failures += 1
 				continue
-			var eye_got: Vector2 = CATALOG.side_clothing_layer_offset(
+			var eye_got: Vector2 = CATALOG.human_layer_anchor_offset(
 				appearance, pose, frame, "eyes_rest", anim, stride
 			)
-			var hair_got: Vector2 = CATALOG.side_clothing_layer_offset(
+			var hair_got: Vector2 = CATALOG.human_layer_anchor_offset(
 				appearance, pose, frame, "hair_top_medium", anim, stride
 			)
 			var eye_expected := face - eye_center

@@ -4,9 +4,11 @@ extends Node2D
 ## view in forest-local pixels; grass leans and on-screen trees tip.
 
 const TRUNK_GROUP := &"forest_trunk"
+const EDGE_CANOPY_GROUP := &"forest_edge_canopy"
 ## Travel direction: bottom-left → top-right (Y-down / 10 o'clock).
 const WIND_DIR := Vector2(0.7071068, -0.7071068)
 const WIND_PERP := Vector2(0.7071068, 0.7071068)
+const EDGE_WIND_MULT := 0.75
 
 @export_range(2.0, 90.0, 0.5) var gust_interval: float = 5.0
 @export_range(0.0, 12.0, 0.5) var gust_interval_jitter: float = 1.5
@@ -24,6 +26,13 @@ const WIND_PERP := Vector2(0.7071068, 0.7071068)
 ## Hard cap — each wobble is a multi-step tween; too many kills FPS.
 @export_range(0, 64, 1) var max_tree_wobbles: int = 18
 
+const WIND_SFX_PATH := "res://assets/audio/sfx/wind_trees.wav"
+const WIND_AUDIO_SILENT_DB := -80.0
+const WIND_AUDIO_PEAK_DB := -24.0
+const WIND_AUDIO_INTERVAL := 60.0
+const WIND_AUDIO_FADE_IN := 2.4
+const WIND_AUDIO_FADE_OUT := 3.0
+
 var _forest: Node2D
 var _filler: ForestFillerGround
 var _cooldown: float = 1.2
@@ -40,6 +49,9 @@ var _tree_hit: Dictionary = {}
 var _candidates: Array[Node2D] = []
 var _active_wobbles: int = 0
 var _refreshed_mid_gust := false
+var _wind_player: AudioStreamPlayer
+var _wind_audio_timer := WIND_AUDIO_INTERVAL
+var _wind_audio_tween: Tween
 
 
 func configure(forest: Node2D) -> void:
@@ -53,7 +65,53 @@ func configure(forest: Node2D) -> void:
 	_active = false
 	_active_wobbles = 0
 	_push_wind_idle()
+	_wind_audio_timer = WIND_AUDIO_INTERVAL
+	_ensure_wind_audio()
 	set_process(true)
+
+
+func _ensure_wind_audio() -> void:
+	if _wind_player != null and is_instance_valid(_wind_player):
+		return
+	_wind_player = AudioStreamPlayer.new()
+	_wind_player.name = "WindTrees"
+	_wind_player.bus = &"Master"
+	_wind_player.volume_db = WIND_AUDIO_SILENT_DB
+	var stream := load(WIND_SFX_PATH)
+	if stream != null:
+		_wind_player.stream = stream
+	add_child(_wind_player)
+
+
+func _process_wind_audio(delta: float) -> void:
+	_wind_audio_timer -= delta
+	if _wind_audio_timer > 0.0:
+		return
+	_wind_audio_timer = WIND_AUDIO_INTERVAL
+	_play_wind_ambience()
+
+
+func _play_wind_ambience() -> void:
+	_ensure_wind_audio()
+	if _wind_player == null or _wind_player.stream == null:
+		return
+	if _wind_audio_tween != null and is_instance_valid(_wind_audio_tween):
+		_wind_audio_tween.kill()
+	_wind_player.volume_db = WIND_AUDIO_SILENT_DB
+	_wind_player.play(0.0)
+	var length := maxf(_wind_player.stream.get_length(), WIND_AUDIO_FADE_IN + WIND_AUDIO_FADE_OUT + 0.5)
+	var hold := maxf(length - WIND_AUDIO_FADE_IN - WIND_AUDIO_FADE_OUT, 0.4)
+	_wind_audio_tween = create_tween()
+	_wind_audio_tween.set_parallel(false)
+	_wind_audio_tween.tween_property(_wind_player, "volume_db", WIND_AUDIO_PEAK_DB, WIND_AUDIO_FADE_IN)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_wind_audio_tween.tween_interval(hold)
+	_wind_audio_tween.tween_property(_wind_player, "volume_db", WIND_AUDIO_SILENT_DB, WIND_AUDIO_FADE_OUT)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_wind_audio_tween.tween_callback(func() -> void:
+		if _wind_player != null and _wind_player.playing:
+			_wind_player.stop()
+	)
 
 
 func _process(delta: float) -> void:
@@ -68,10 +126,11 @@ func _process(delta: float) -> void:
 		_update_tree_hits()
 		if _progress >= 1.0:
 			_end_gust()
-		return
-	_cooldown -= delta
-	if _cooldown <= 0.0:
-		_start_gust()
+	else:
+		_cooldown -= delta
+		if _cooldown <= 0.0:
+			_start_gust()
+	_process_wind_audio(delta)
 
 
 func _start_gust() -> void:
@@ -95,20 +154,25 @@ func _end_gust() -> void:
 
 
 func _collect_candidates() -> void:
-	## Snapshot on-screen trunks once. Avoids walking every forest child every frame.
+	## Snapshot on-screen trunks / edge tops once. Avoids walking every forest child every frame.
 	_candidates.clear()
 	if _forest == null:
 		return
 	var bounds := _view_bounds_local().grow(120.0)
+	## Outer edge ring sits further off-map than walkable trunks.
+	var edge_bounds := bounds.grow(220.0)
 	for child in _forest.get_children():
-		if child is not Node2D or not child.is_in_group(String(TRUNK_GROUP)):
+		if child is not Node2D:
 			continue
-		var tree := child as Node2D
-		if tree.has_meta("ignore_wind") and bool(tree.get_meta("ignore_wind")):
+		var node := child as Node2D
+		if node.has_meta("ignore_wind") and bool(node.get_meta("ignore_wind")):
 			continue
-		if not bounds.has_point(tree.position):
-			continue
-		_candidates.append(tree)
+		if node.is_in_group(String(TRUNK_GROUP)):
+			if bounds.has_point(node.position):
+				_candidates.append(node)
+		elif node.is_in_group(String(EDGE_CANOPY_GROUP)):
+			if edge_bounds.has_point(node.position):
+				_candidates.append(node)
 
 
 func _compute_view_axes() -> void:
@@ -204,14 +268,14 @@ func _push_wind_idle() -> void:
 
 
 func _push_wind_active() -> void:
-	if _filler == null:
-		return
 	var envelope := 1.0
 	if _progress < 0.1:
 		envelope = _progress / 0.1
 	elif _progress > 0.82:
 		envelope = 1.0 - (_progress - 0.82) / 0.18
 	envelope = clampf(envelope, 0.0, 1.0)
+	if _filler == null:
+		return
 	var front := lerpf(_along_min, _along_max, _progress)
 	var lanes := Vector4(-99999, -99999, -99999, -99999)
 	if _lanes.size() > 0:
@@ -272,8 +336,10 @@ func _play_tree_breeze(tree: Node2D) -> void:
 			Callable(self, "_on_wobble_finished"),
 		)
 		return
+	var is_edge := tree.is_in_group(String(EDGE_CANOPY_GROUP))
 	var base_rot := tree.rotation
-	var amp := deg_to_rad(tree_wobble_deg) * randf_range(0.85, 1.1)
+	var strength := EDGE_WIND_MULT if is_edge else 1.0
+	var amp := deg_to_rad(tree_wobble_deg) * strength * randf_range(0.85, 1.1)
 	var total := tree_wobble_seconds
 	## Fractions of total time — early swing is the wind push; later ones stretch out.
 	var beats: Array[Dictionary] = [
@@ -284,11 +350,16 @@ func _play_tree_breeze(tree: Node2D) -> void:
 		{"to": amp * 0.12, "t": 0.18},
 		{"to": 0.0, "t": 0.16},
 	]
+	## Border tops keep the same initial push, then settle twice as long.
+	var settle_mult := 2.0 if is_edge else 1.0
 	var tw := create_tween()
 	tw.set_parallel(false)
-	for beat in beats:
+	for i in range(beats.size()):
+		var beat: Dictionary = beats[i]
 		var target := base_rot + float(beat["to"])
 		var dur := total * float(beat["t"])
+		if i > 0:
+			dur *= settle_mult
 		tw.tween_property(tree, "rotation", target, dur)\
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.finished.connect(_on_wobble_finished, CONNECT_ONE_SHOT)

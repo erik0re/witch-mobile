@@ -4,8 +4,10 @@ extends RefCounted
 
 enum YardSize { MEDIUM, LARGE, XL }
 
-const TILE_PX := 16.0
+const TILE_PX := TileMath.TILE_PX_F
 const YARD_GAP_TILES := 8
+## Extra tiles past the yard so scatter-tree canopies stay out of the open.
+const TREE_CANOPY_PAD_TILES := 10
 ## Yard radii in tiles (from plot center).
 const YARD_RADIUS_TILES := {
 	YardSize.MEDIUM: 10,
@@ -25,6 +27,7 @@ const HOUSE_WITCH := preload("res://assets/home/craftpix/sprites/hobbit_house_2.
 const HOUSE_PLANT := preload("res://assets/home/craftpix/sprites/hobbit_house_1.png")
 const HOUSE_PET := preload("res://assets/home/craftpix/sprites/hobbit_house_3.png")
 const HOUSE_BUILDER := preload("res://assets/home/craftpix/sprites/mushroom_house.png")
+const HOUSE_WHATEVER := preload("res://assets/home/craftpix/sprites/acorn_house.png")
 
 
 static func yard_radius_px(size: YardSize) -> float:
@@ -33,8 +36,8 @@ static func yard_radius_px(size: YardSize) -> float:
 
 static func all_plots() -> Array[Dictionary]:
 	## Placement relative to Forest Two west entry ~(1, 403):
-	## Witch SE of entry; Builder N of witch; Plant NE of witch; Pet SE of witch.
-	## Distances keep yard edges + YARD_GAP_TILES apart.
+	## Witch SE of entry; Builder N of witch; Plant NE of witch; Pet SE of witch;
+	## Whatever due east of plant. Distances keep yard edges + YARD_GAP_TILES apart.
 	var plots: Array[Dictionary] = [
 		{
 			"id": &"witch_shop",
@@ -51,14 +54,6 @@ static func all_plots() -> Array[Dictionary]:
 					"line": "Welcome to the witch shop! I've got outdoor décor if you need a pet hangout.",
 					"pet_seller": false,
 					"decor_seller": true,
-					"schedule": [
-						{"start": "07:00", "end": "09:00", "action": "home"},
-						{"start": "09:00", "end": "12:00", "action": "wander"},
-						{"start": "12:00", "end": "13:00", "action": "stand", "offset": Vector2(0, 14)},
-						{"start": "13:00", "end": "18:00", "action": "wander"},
-						{"start": "18:00", "end": "20:00", "action": "stand", "offset": Vector2(8, 6)},
-						{"start": "20:00", "end": "07:00", "action": "home"},
-					],
 				},
 			],
 		},
@@ -76,25 +71,11 @@ static func all_plots() -> Array[Dictionary]:
 					"pet_seller": false,
 					## Short Swoop (CharacterPartCatalog.HUMAN_HAIR_LABELS index 2).
 					"hair_style": 2,
-					"schedule": [
-						{"start": "06:00", "end": "07:30", "action": "home"},
-						{"start": "07:30", "end": "12:00", "action": "wander"},
-						{"start": "12:00", "end": "13:00", "action": "stand", "offset": Vector2(-10, 12)},
-						{"start": "13:00", "end": "18:30", "action": "wander"},
-						{"start": "18:30", "end": "06:00", "action": "home"},
-					],
 				},
 				{
 					"name": "Tess",
 					"line": "Measure twice. Hammer once. Or twice. We're flexible.",
 					"pet_seller": false,
-					"schedule": [
-						{"start": "07:00", "end": "09:00", "action": "wander"},
-						{"start": "09:00", "end": "10:00", "action": "stand", "offset": Vector2(12, -8)},
-						{"start": "10:00", "end": "17:00", "action": "wander"},
-						{"start": "17:00", "end": "19:00", "action": "stand", "offset": Vector2(6, 10)},
-						{"start": "19:00", "end": "07:00", "action": "home"},
-					],
 				},
 			],
 		},
@@ -109,24 +90,26 @@ static func all_plots() -> Array[Dictionary]:
 					"name": "Mira",
 					"line": "Need a cutting?",
 					"pet_seller": false,
-					"schedule": [
-						{"start": "06:30", "end": "08:00", "action": "home"},
-						{"start": "08:00", "end": "11:30", "action": "wander"},
-						{"start": "11:30", "end": "12:30", "action": "stand", "offset": Vector2(-12, 10)},
-						{"start": "12:30", "end": "17:30", "action": "wander"},
-						{"start": "17:30", "end": "06:30", "action": "home"},
-					],
 				},
 				{
 					"name": "Lila",
 					"line": "The ferns are chatty today.",
 					"pet_seller": false,
-					"schedule": [
-						{"start": "08:00", "end": "10:00", "action": "wander"},
-						{"start": "10:00", "end": "11:00", "action": "stand", "offset": Vector2(14, -6)},
-						{"start": "11:00", "end": "19:00", "action": "wander"},
-						{"start": "19:00", "end": "08:00", "action": "home"},
-					],
+				},
+			],
+		},
+		{
+			"id": &"whatever_shop",
+			"display_name": "Whatever Shop",
+			"yard_size": YardSize.MEDIUM,
+			## Due east of plant; yard edges + YARD_GAP_TILES from plant's LARGE radius.
+			"center_tile": Vector2i(86, 398),
+			"house_texture": HOUSE_WHATEVER,
+			"locals": [
+				{
+					"name": "Nim",
+					"line": "Whatever you need, it's in here. Probably.",
+					"pet_seller": false,
 				},
 			],
 		},
@@ -141,27 +124,16 @@ static func all_plots() -> Array[Dictionary]:
 					"name": "Pet Keeper",
 					"line": "Looking for a companion?",
 					"pet_seller": true,
-					"schedule": [
-						{"start": "08:00", "end": "12:00", "action": "wander"},
-						{"start": "12:00", "end": "13:00", "action": "stand", "offset": Vector2(0, 16)},
-						{"start": "13:00", "end": "19:00", "action": "wander"},
-						{"start": "19:00", "end": "08:00", "action": "home"},
-					],
 				},
 				{
 					"name": "Ren",
 					"line": "Easy, little one.",
 					"pet_seller": false,
-					"schedule": NpcSchedule.default_local_schedule(),
 				},
 				{
 					"name": "Nova",
 					"line": "They're soft AND sticky.",
 					"pet_seller": false,
-					"schedule": [
-						{"start": "09:00", "end": "17:00", "action": "wander"},
-						{"start": "17:00", "end": "09:00", "action": "home"},
-					],
 				},
 			],
 		},

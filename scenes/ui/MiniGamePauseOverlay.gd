@@ -14,7 +14,7 @@ func _ready() -> void:
 	_UI.make_process_always(self)
 	_menu_root.visible = false
 	_resume_button.pressed.connect(close_menu)
-	_return_button.pressed.connect(_return_to_selection)
+	_return_button.pressed.connect(_quit_to_selection)
 	call_deferred("_apply_theme")
 
 
@@ -32,6 +32,12 @@ func close_menu() -> void:
 	get_tree().paused = false
 
 
-func _return_to_selection() -> void:
+func _quit_to_selection() -> void:
 	_menu_root.visible = false
+	get_tree().paused = false
+	var host := get_parent()
+	if host != null and host.has_method("settle_run_from_pause"):
+		host.call("settle_run_from_pause")
+		return
+	GameState.award_current_level_gold_if_needed()
 	SceneManager.go_to_level_selection()

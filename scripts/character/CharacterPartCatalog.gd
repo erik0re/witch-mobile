@@ -50,9 +50,16 @@ const FACING_FWD_W := "fwd_w"
 const ANIM_IDLE := "idle"
 const ANIM_WALK := "walk"
 const ANIM_WAND_WAVE := "wand_wave"
-## Unique art frames on disk; playback is 1-2-3-4-3-2-1.
-const HUMAN_WAND_WAVE_FRAME_COUNT := 4
-const HUMAN_WAND_WAVE_PLAYBACK: Array[int] = [1, 2, 3, 4, 3, 2, 1]
+## Unique art frames on disk for side (SE/SW) wand_wave.
+## Playback ping-pongs: side 1…8…1, front/back 1…7…1.
+const HUMAN_WAND_WAVE_FRAME_COUNT := 8
+const HUMAN_WAND_WAVE_FRAME_COUNT_CARDINAL := 7
+const HUMAN_WAND_WAVE_PLAYBACK: Array[int] = [
+	1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1,
+]
+const HUMAN_WAND_WAVE_PLAYBACK_CARDINAL: Array[int] = [
+	1, 2, 3, 4, 5, 6, 7, 7, 6, 5, 4, 3, 2, 1,
+]
 ## Shared wand prop art (short body). Grip = opaque bottom-center (see human_wand_grip_point).
 const WAND_PROP_DIR := "props/wand/"
 ## Fallback if wand textures fail to load; real grip is measured from opaque pixels.
@@ -214,6 +221,19 @@ static func human_body_sheet_side(pose: String, stride: String) -> String:
 			return FACING_SW
 		_:
 			return pose
+
+
+## Map a movement direction to a human walk state {"pose": String, "stride": String}.
+## `horizontal` selects the side poses (caller decides the dominant axis, e.g.
+## with hysteresis for joysticks); otherwise front/back comes from the Y sign.
+static func human_walk_state(direction: Vector2, horizontal: bool) -> Dictionary:
+	if horizontal:
+		if direction.x < 0.0:
+			return {"pose": FACING_SW, "stride": "side_l"}
+		return {"pose": FACING_SE, "stride": "side_r"}
+	if direction.y < 0.0:
+		return {"pose": FACING_HUMAN_BACK, "stride": "back"}
+	return {"pose": FACING_HUMAN_FRONT, "stride": "front"}
 
 
 static func human_body_anim(stride: String) -> String:
@@ -445,6 +465,18 @@ static func human_idle_frame_count(pose: String = "", appearance: CharacterAppea
 	return HUMAN_IDLE_BREATH_FRAME_COUNT
 
 
+static func human_wand_wave_frame_count(pose: String = "") -> int:
+	if pose == FACING_HUMAN_FRONT or pose == FACING_HUMAN_BACK:
+		return HUMAN_WAND_WAVE_FRAME_COUNT_CARDINAL
+	return HUMAN_WAND_WAVE_FRAME_COUNT
+
+
+static func human_wand_wave_playback(pose: String = "") -> Array[int]:
+	if pose == FACING_HUMAN_FRONT or pose == FACING_HUMAN_BACK:
+		return HUMAN_WAND_WAVE_PLAYBACK_CARDINAL
+	return HUMAN_WAND_WAVE_PLAYBACK
+
+
 static func human_frame_count(
 	anim: String,
 	stride: String = "",
@@ -452,7 +484,7 @@ static func human_frame_count(
 	appearance: CharacterAppearance = null,
 ) -> int:
 	if anim == ANIM_WAND_WAVE or stride == ANIM_WAND_WAVE:
-		return HUMAN_WAND_WAVE_FRAME_COUNT
+		return human_wand_wave_frame_count(pose)
 	if anim != ANIM_WALK:
 		var idle_pose := pose
 		if idle_pose.is_empty():
@@ -640,7 +672,7 @@ static func human_sw_wand_wave_body_nudge(pose: String, stride: String) -> Vecto
 
 
 ## Layer offset from baked anchors only. Vector2.ZERO when no anchor / unmeasurable.
-static func side_clothing_layer_offset(
+static func human_layer_anchor_offset(
 	appearance: CharacterAppearance,
 	facing: String,
 	frame: int,
@@ -653,26 +685,26 @@ static func side_clothing_layer_offset(
 	var use_stride := stride if not stride.is_empty() else str(mapped.stride)
 	var body_nudge := human_sw_wand_wave_body_nudge(pose, use_stride)
 	if human_is_hair_layer(layer_id):
-		## Composite idle hair — keep idle alignment (no body nudge).
+		## Per-frame scalp anchors (incl. wand_wave) + SW body nudge.
 		var scalp := human_scalp_anchor(appearance, pose, use_stride, frame)
 		if scalp.is_finite():
 			var hair_center := human_hair_content_center(appearance, pose, use_stride)
 			if hair_center.is_finite():
-				return scalp - hair_center
-		return Vector2.ZERO
+				return scalp - hair_center + body_nudge
+		return body_nudge
 	if human_is_wand_layer(layer_id):
 		var hand := human_hand_anchor(appearance, pose, use_stride, frame)
 		if hand.is_finite():
 			return hand - human_wand_grip_point(pose, use_stride) + body_nudge
 		return body_nudge
 	if human_is_head_layer(layer_id):
-		## Composite idle face — keep idle alignment (no body nudge).
+		## Per-frame face anchors (incl. wand_wave) + SW body nudge.
 		var anchor := human_face_anchor(appearance, pose, use_stride, frame)
 		if anchor.is_finite():
 			var eye_center := human_eye_content_center(appearance, pose, use_stride, frame)
 			if eye_center.is_finite():
-				return anchor - eye_center
-		return Vector2.ZERO
+				return anchor - eye_center + body_nudge
+		return body_nudge
 	## Skin / body sheets from the wand_wave folder.
 	return body_nudge
 
@@ -710,6 +742,9 @@ static func layer_specs_for_human_stride(pose: String, stride: String) -> Array:
 	elif stride == ANIM_WAND_WAVE and pose == FACING_HUMAN_BACK:
 		specs = HUMAN_BODY_LAYER_SPECS
 	if stride == ANIM_WAND_WAVE:
+		## Facing away: wand is held behind the torso — draw it under body/hair.
+		if pose == FACING_HUMAN_BACK:
+			return HUMAN_WAND_LAYER_SPECS + specs
 		return specs + HUMAN_WAND_LAYER_SPECS
 	return specs
 

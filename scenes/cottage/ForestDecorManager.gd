@@ -112,27 +112,47 @@ func get_stump_at_world(world_pos: Vector2) -> ForestDecorStump:
 
 
 func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDecorStump:
-	## `forest_pos` is ForestTwo-local (same space as stump.position).
+	## `forest_pos` is ForestTwo-local (same space as stump feet).
 	var best: ForestDecorStump = null
 	var best_d := radius
 	for stump_v in _stumps.values():
 		var stump := stump_v as ForestDecorStump
 		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
 			continue
-		var slot := stump.get_pet_slot()
-		if slot != null:
-			var occupied := false
-			for child in slot.get_children():
-				if child is CottagePet:
-					occupied = true
-					break
-			if occupied:
-				continue
-		var d := forest_pos.distance_to(stump.position)
+		if _stump_busy_with_pet(stump):
+			continue
+		var d := forest_pos.distance_to(stump.get_feet_world())
 		if d <= best_d:
 			best_d = d
 			best = stump
 	return best
+
+
+func _stump_busy_with_pet(stump: ForestDecorStump) -> bool:
+	if stump == null:
+		return true
+	var slot := stump.get_pet_slot()
+	if slot != null:
+		for child in slot.get_children():
+			if child is CottagePet:
+				return true
+	## Climbing / walking-toward also reserves the seat so a second pet doesn't
+	## jitter on the approach until the sitter leaves.
+	if _forest == null:
+		return false
+	for root_name in ["CottagePets", "AmbientPets"]:
+		var root := _forest.get_node_or_null(root_name)
+		if root == null:
+			continue
+		for child in root.get_children():
+			if not (child is CottagePet):
+				continue
+			var pet := child as CottagePet
+			if pet.get_climb_stump() == stump:
+				return true
+			if pet.get_seek_target_stump() == stump:
+				return true
+	return false
 
 
 func begin_place_from_inventory(item_id: String) -> bool:
@@ -172,7 +192,7 @@ func cancel_edit(return_to_inventory_if_new: bool = true) -> void:
 		## Restore last saved position if move cancelled — reload entry.
 		var saved := _find_saved(stump.decor_uid)
 		if not saved.is_empty():
-			stump.position = Vector2(float(saved.get("x", 0.0)), float(saved.get("y", 0.0)))
+			stump.set_feet_world(Vector2(float(saved.get("x", 0.0)), float(saved.get("y", 0.0))))
 		stump.set_edit_mode(false)
 	_edit_stump = null
 	_placing_new = false
@@ -537,7 +557,7 @@ func _begin_edit_drag(screen_pos: Vector2) -> void:
 	_edit_moved = false
 	_edit_press_screen = screen_pos
 	var world := _screen_to_world(screen_pos)
-	_edit_grab_offset = _edit_stump.position - world
+	_edit_grab_offset = _edit_stump.get_feet_world() - world
 
 
 func _move_edit_drag(screen_pos: Vector2) -> void:
@@ -545,7 +565,7 @@ func _move_edit_drag(screen_pos: Vector2) -> void:
 		return
 	if screen_pos.distance_to(_edit_press_screen) > 4.0:
 		_edit_moved = true
-	_edit_stump.position = _screen_to_world(screen_pos) + _edit_grab_offset
+	_edit_stump.set_feet_world(_screen_to_world(screen_pos) + _edit_grab_offset)
 
 
 func _end_edit_drag(screen_pos: Vector2) -> void:

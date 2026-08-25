@@ -1,64 +1,91 @@
-extends Control
+extends ForestHubBase
+## Hub for the streamed Forest Two map: shared forest chrome plus dialogue,
+## NPC talk prompts, pet-seller / Ash shop flows, and outdoor décor placement.
 
 const DIALOGUE_OVERLAY_SCRIPT := preload("res://scenes/ui/CottageDialogueOverlay.gd")
-const MAP_OVERLAY_SCRIPT := preload("res://scenes/ui/ForestAreaMapOverlay.gd")
-const JOYSTICK_SCRIPT: GDScript = preload("res://scripts/ui/TouchJoystick.gd")
-## Flip to false (or delete the FPS block) when done performance-testing chunk streaming.
-const SHOW_FPS_OVERLAY := true
 
-@onready var _adventure_button: Button = %AdventureButton
-@onready var _gold_label: Label = %GoldLabel
-@onready var _camera_button: Button = %CameraButton
-@onready var _profile_button: Button = %ProfileButton
-@onready var _map_button: Button = %MapButton
-@onready var _profile_menu: PlayerProfileMenu = %PlayerProfileMenu
-@onready var _forest_map: Node2D = $ForestTwo
-@onready var _bottom_bar: MarginContainer = $UICanvas/BottomBar
-@onready var _top_bar: MarginContainer = $TopControlsCanvas/TopBar
-
-var _player: CottagePlayer = null
 var _dialogue: CanvasLayer
 var _talk_button: Button
-var _busy := false
 var _flow_step := ""
 var _pending_pet_type := ""
 var _pending_trade_uid := ""
 var _mode := "" ## "adopt" | "trade"
-var _fps_label: Label
-var _forest_map_overlay: ForestAreaMapOverlay
-var _joystick: CanvasLayer
 var _pending_decor_item := ""
 var _ash_npc: Node2D = null
+var _decorate_pet_uid := ""
+var _pet_action_layer: CanvasLayer
+var _pet_action_panel: PanelContainer
+var _pet_action_buttons: VBoxContainer
+var _pet_action_target: Node2D = null
+var _pet_menu_dismiss: Control
 
 
-func _ready() -> void:
-	_refresh_player_labels()
-	MiniGameTheme.style_wood_button(_adventure_button, MiniGameTheme.map_palette())
-	_adventure_button.pressed.connect(func() -> void: SceneManager.go_to_world_map())
-	_player = _forest_map.get_node_or_null("Player") as CottagePlayer
-	if _camera_button:
-		_camera_button.pressed.connect(_on_camera_button_pressed)
-	if _profile_button:
-		_profile_button.pressed.connect(_on_profile_button_pressed)
-	if _map_button:
-		_map_button.pressed.connect(_on_map_button_pressed)
-	if _profile_menu:
-		_profile_menu.profile_updated.connect(_on_profile_updated)
-		_profile_menu.place_item_requested.connect(_on_place_item_requested)
-		_profile_menu.decorate_item_requested.connect(_on_decorate_item_requested)
-		_profile_menu.decorate_mode_closed.connect(_on_decorate_mode_closed)
-		_profile_menu.emote_requested.connect(_on_emote_requested)
+func _map_node_name() -> String:
+	return "ForestTwo"
+
+
+func _forest_area_id() -> String:
+	return "two"
+
+
+func _configure_profile_menu() -> void:
+	if _profile_menu == null:
+		return
+	_profile_menu.place_item_requested.connect(_on_place_item_requested)
+	_profile_menu.decorate_item_requested.connect(_on_decorate_item_requested)
+	_profile_menu.decorate_mode_closed.connect(_on_decorate_mode_closed)
+
+
+func _configure_joystick() -> void:
+	if _joystick != null and _joystick.has_method("set_press_filter"):
+		_joystick.call("set_press_filter", Callable(self, "try_talk_at_screen"))
+
+
+func _hub_ready() -> void:
 	_setup_dialogue()
 	_setup_talk_button()
-	_setup_top_hud()
-	_setup_forest_map_overlay()
-	_setup_joystick()
+	_setup_pet_action_ui()
 	call_deferred("_connect_decor_manager")
-	call_deferred("_update_camera_button_label")
-	resized.connect(_layout_scene)
-	_layout_scene()
-	if size.x <= 0.0 or size.y <= 0.0:
-		call_deferred("_layout_scene")
+
+
+func _hub_process(_delta: float) -> void:
+	_update_talk_button()
+	_update_npc_talk_prompts()
+	if _pet_action_panel != null and _pet_action_panel.visible:
+		_position_pet_action_panel()
+
+
+func _is_input_blocked() -> bool:
+	if _dialogue != null and _dialogue.has_method("is_open") and _dialogue.is_open():
+		return true
+	var decor := _get_decor_manager()
+	if decor != null and decor.is_busy():
+		return true
+	return false
+
+
+func _can_open_map() -> bool:
+	if not super._can_open_map():
+		return false
+	if _dialogue != null and _dialogue.has_method("is_open") and _dialogue.is_open():
+		return false
+	return true
+
+
+func _on_profile_updated_extra() -> void:
+	if _play_map != null and _play_map.has_method("refresh_pet_from_save"):
+		_play_map.refresh_pet_from_save()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _busy or (_dialogue != null and _dialogue.is_open()):
+		return
+	if event.is_action_pressed("ui_accept"):
+		if _try_interact():
+			get_viewport().set_input_as_handled()
+
+
+## --- Décor manager --------------------------------------------------------------
 
 
 func _connect_decor_manager() -> void:
@@ -76,126 +103,159 @@ func _connect_decor_manager() -> void:
 
 
 func _get_decor_manager() -> ForestDecorManager:
-	if _forest_map != null and _forest_map.has_method("get_decor_manager"):
-		return _forest_map.get_decor_manager() as ForestDecorManager
-	return _forest_map.get_node_or_null("DecorManager") as ForestDecorManager if _forest_map != null else null
+	if _play_map != null and _play_map.has_method("get_decor_manager"):
+		return _play_map.get_decor_manager() as ForestDecorManager
+	return _play_map.get_node_or_null("DecorManager") as ForestDecorManager if _play_map != null else null
 
 
-func _setup_joystick() -> void:
-	_joystick = JOYSTICK_SCRIPT.new() as CanvasLayer
-	_joystick.name = "VirtualJoystick"
-	add_child(_joystick)
-	if _player != null and _joystick.has_method("bind_player"):
-		_joystick.call("bind_player", _player)
-	if _joystick.has_method("set_press_filter"):
-		_joystick.call("set_press_filter", Callable(self, "try_talk_at_screen"))
+func _setup_pet_action_ui() -> void:
+	_pet_action_layer = CanvasLayer.new()
+	_pet_action_layer.name = "PetActionUI"
+	_pet_action_layer.layer = 40
+	add_child(_pet_action_layer)
+	_pet_menu_dismiss = Control.new()
+	_pet_menu_dismiss.name = "PetMenuDismissPad"
+	_pet_menu_dismiss.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pet_menu_dismiss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pet_menu_dismiss.gui_input.connect(_on_pet_menu_dismiss)
+	_pet_action_layer.add_child(_pet_menu_dismiss)
+	_pet_action_panel = PanelContainer.new()
+	_pet_action_panel.visible = false
+	_pet_action_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.16, 0.12, 0.1, 0.92)
+	panel_style.border_color = Color(0.72, 0.58, 0.38, 1.0)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(8)
+	panel_style.set_content_margin_all(4)
+	_pet_action_panel.add_theme_stylebox_override("panel", panel_style)
+	_pet_action_layer.add_child(_pet_action_panel)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	_pet_action_panel.add_child(margin)
+	_pet_action_buttons = VBoxContainer.new()
+	_pet_action_buttons.add_theme_constant_override("separation", 6)
+	margin.add_child(_pet_action_buttons)
 
 
-func _setup_top_hud() -> void:
-	var hud := ForestTopHud.setup(
-		_top_bar,
-		_gold_label,
-		[_profile_button, _map_button, _camera_button],
-		{"show_fps": SHOW_FPS_OVERLAY, "fps_label": _fps_label},
-	)
-	_fps_label = hud.get("fps_label", null) as Label
+func _pet_at_screen(screen_pos: Vector2) -> Node2D:
+	if _play_map != null and _play_map.has_method("get_pet_at_screen"):
+		return _play_map.get_pet_at_screen(screen_pos) as Node2D
+	return null
 
 
-func _setup_forest_map_overlay() -> void:
-	_forest_map_overlay = MAP_OVERLAY_SCRIPT.new() as ForestAreaMapOverlay
-	_forest_map_overlay.name = "ForestAreaMapOverlay"
-	add_child(_forest_map_overlay)
-
-
-func _on_map_button_pressed() -> void:
-	if _forest_map_overlay == null:
+func _show_pet_decorate_menu(pet: Node2D) -> void:
+	if pet == null or not is_instance_valid(pet):
 		return
-	if _dialogue != null and _dialogue.has_method("is_open") and _dialogue.is_open():
+	var uid := str(pet.get("pet_uid"))
+	if uid.is_empty() or GameState.get_pet_by_uid(uid).is_empty():
 		return
-	_forest_map_overlay.toggle("two", _player)
+	_pet_action_target = pet
+	for child in _pet_action_buttons.get_children():
+		child.queue_free()
+	var decorate_btn := Button.new()
+	decorate_btn.text = "Decorate"
+	decorate_btn.focus_mode = Control.FOCUS_NONE
+	decorate_btn.custom_minimum_size = Vector2(120, 40)
+	MiniGameTheme.style_wood_button(decorate_btn, MiniGameTheme.map_palette())
+	decorate_btn.pressed.connect(_on_pet_decorate_pressed)
+	_pet_action_buttons.add_child(decorate_btn)
+	if not GameState.get_pet_hat(uid).is_empty():
+		var off_btn := Button.new()
+		off_btn.text = "Take off"
+		off_btn.focus_mode = Control.FOCUS_NONE
+		off_btn.custom_minimum_size = Vector2(120, 40)
+		MiniGameTheme.style_wood_button(off_btn, MiniGameTheme.map_palette())
+		off_btn.pressed.connect(_on_pet_take_hat_off)
+		_pet_action_buttons.add_child(off_btn)
+	_pet_action_panel.visible = true
+	_pet_menu_dismiss.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pet_action_panel.reset_size()
+	call_deferred("_position_pet_action_panel")
 
 
-func await_initial_load() -> void:
-	if _forest_map != null and _forest_map.has_method("await_initial_load"):
-		await _forest_map.await_initial_load()
+func _hide_pet_decorate_menu() -> void:
+	_pet_action_target = null
+	if _pet_action_panel != null:
+		_pet_action_panel.visible = false
+	if _pet_menu_dismiss != null:
+		_pet_menu_dismiss.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _process(_delta: float) -> void:
-	_update_talk_button()
-	_update_npc_talk_prompts()
-	_sync_joystick_input()
-	if SHOW_FPS_OVERLAY and _fps_label != null:
-		_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
-
-
-func _sync_joystick_input() -> void:
-	if _joystick == null:
+func _position_pet_action_panel() -> void:
+	if _pet_action_panel == null or not _pet_action_panel.visible:
 		return
-	var blocked := _busy
-	if _dialogue != null and _dialogue.has_method("is_open") and _dialogue.is_open():
-		blocked = true
-	if _forest_map_overlay != null and _forest_map_overlay.is_open():
-		blocked = true
-	if _profile_menu != null and _profile_menu.is_open():
-		blocked = true
-	var decor := _get_decor_manager()
-	if decor != null and decor.is_busy():
-		blocked = true
-	if _joystick.has_method("set_input_enabled"):
-		_joystick.call("set_input_enabled", not blocked)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if _busy or (_dialogue != null and _dialogue.is_open()):
+	var pet := _pet_action_target
+	if pet == null or not is_instance_valid(pet):
 		return
-	if event.is_action_pressed("ui_accept"):
-		if _try_interact():
-			get_viewport().set_input_as_handled()
+	_pet_action_panel.reset_size()
+	var panel_size := _pet_action_panel.get_combined_minimum_size()
+	if panel_size.x < 8.0 or panel_size.y < 8.0:
+		panel_size = Vector2(130, 56)
+	_pet_action_panel.size = panel_size
+	var screen: Vector2 = pet.get_global_transform_with_canvas() * Vector2(0.0, -28.0)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var pos := screen + Vector2(-panel_size.x * 0.5, -(panel_size.y + 12.0))
+	pos.x = clampf(pos.x, 8.0, viewport_size.x - panel_size.x - 8.0)
+	pos.y = clampf(pos.y, 8.0, viewport_size.y - panel_size.y - 8.0)
+	_pet_action_panel.global_position = pos
 
 
-func _refresh_player_labels() -> void:
-	if _gold_label != null:
-		_gold_label.text = "Gold: %d" % GameState.gold
-		ForestTopHud.style_cream_label(_gold_label)
+func _on_pet_menu_dismiss(event: InputEvent) -> void:
+	if _pet_action_panel == null or not _pet_action_panel.visible:
+		return
+	var pressed := false
+	if event is InputEventScreenTouch:
+		pressed = (event as InputEventScreenTouch).pressed
+	elif event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		pressed = mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
+	if not pressed:
+		return
+	var screen := Vector2.INF
+	if event is InputEventScreenTouch:
+		screen = (event as InputEventScreenTouch).position
+	elif event is InputEventMouseButton:
+		screen = (event as InputEventMouseButton).position
+	if screen != Vector2.INF and _pet_action_panel.get_global_rect().has_point(screen):
+		return
+	_hide_pet_decorate_menu()
+	_pet_menu_dismiss.accept_event()
 
 
-func _on_profile_updated() -> void:
+func _on_pet_decorate_pressed() -> void:
+	var pet := _pet_action_target
+	_hide_pet_decorate_menu()
+	if pet == null or not is_instance_valid(pet):
+		return
+	var uid := str(pet.get("pet_uid"))
+	if uid.is_empty() or GameState.get_pet_by_uid(uid).is_empty():
+		return
+	var manager := _get_decor_manager()
+	if manager != null:
+		manager.cancel_decorate()
+	_decorate_pet_uid = uid
+	if _profile_menu != null:
+		_profile_menu.open_menu(PetHatCatalog.TAG_HAT)
+
+
+func _on_pet_take_hat_off() -> void:
+	var pet := _pet_action_target
+	_hide_pet_decorate_menu()
+	if pet == null or not is_instance_valid(pet):
+		return
+	var uid := str(pet.get("pet_uid"))
+	if not GameState.try_unequip_pet_hat(uid):
+		return
+	if _play_map != null and _play_map.has_method("apply_pet_hat"):
+		_play_map.apply_pet_hat(uid, "")
 	_refresh_player_labels()
-	if _player:
-		_player.refresh_appearance()
-	if _forest_map.has_method("refresh_pet_from_save"):
-		_forest_map.refresh_pet_from_save()
 
 
-func _on_emote_requested(emote_id: String) -> void:
-	if _player != null and _player.has_method("show_emote"):
-		_player.call("show_emote", emote_id, 5.0)
-
-
-func _on_profile_button_pressed() -> void:
-	if _forest_map_overlay != null and _forest_map_overlay.is_open():
-		_forest_map_overlay.close()
-	if _profile_menu:
-		_profile_menu.toggle()
-
-
-func _on_camera_button_pressed() -> void:
-	if _player:
-		_player.cycle_camera_zoom()
-	_update_camera_button_label()
-
-
-func _update_camera_button_label() -> void:
-	if _camera_button == null or _player == null:
-		return
-	_camera_button.text = _player.get_camera_zoom_label()
-
-
-func _layout_scene() -> void:
-	if size.x <= 0.0 or size.y <= 0.0:
-		return
-	if _forest_map.has_method("fit_to_viewport"):
-		_forest_map.fit_to_viewport()
+## --- Dialogue / talk ------------------------------------------------------------
 
 
 func _setup_dialogue() -> void:
@@ -225,11 +285,14 @@ func _update_talk_button() -> void:
 		if _talk_button:
 			_talk_button.visible = false
 		return
+	if _door_prompt != null and _door_prompt.has_prompt():
+		_talk_button.visible = false
+		return
 	if _is_near_plot_sign():
 		_talk_button.text = "Read"
 		_talk_button.visible = true
 	elif _is_near_pet():
-		_talk_button.text = "Pet"
+		_talk_button.text = "Decorate"
 		_talk_button.visible = true
 	else:
 		_talk_button.visible = false
@@ -254,11 +317,11 @@ func _update_npc_talk_prompts() -> void:
 
 
 func _talkable_npcs() -> Array[Node2D]:
-	if _forest_map != null and _forest_map.has_method("get_talkable_npcs"):
-		return _forest_map.get_talkable_npcs() as Array[Node2D]
+	if _play_map != null and _play_map.has_method("get_talkable_npcs"):
+		return _play_map.get_talkable_npcs() as Array[Node2D]
 	var out: Array[Node2D] = []
-	if _forest_map != null and _forest_map.has_method("get_pet_seller"):
-		var seller := _forest_map.get_pet_seller() as Node2D
+	if _play_map != null and _play_map.has_method("get_pet_seller"):
+		var seller := _play_map.get_pet_seller() as Node2D
 		if seller != null:
 			out.append(seller)
 	return out
@@ -268,8 +331,8 @@ func _is_npc_in_talk_range(npc: Node2D) -> bool:
 	if _player == null or npc == null:
 		return false
 	var radius := 40.0
-	if _forest_map != null and "interact_radius_px" in _forest_map:
-		radius = float(_forest_map.get("interact_radius_px"))
+	if _play_map != null and "interact_radius_px" in _play_map:
+		radius = float(_play_map.get("interact_radius_px"))
 	return _player.position.distance_to(npc.position) <= radius
 
 
@@ -283,6 +346,10 @@ func try_talk_at_screen(screen_pos: Vector2) -> bool:
 		return false
 	var decor := _get_decor_manager()
 	if decor != null and decor.try_tap_at_screen(screen_pos):
+		return true
+	var pet := _pet_at_screen(screen_pos)
+	if pet != null:
+		_show_pet_decorate_menu(pet)
 		return true
 	var world := _screen_to_world(screen_pos)
 	var hit := _npc_at_world_point(world)
@@ -343,8 +410,12 @@ func _try_interact() -> bool:
 		_start_forest_npc_hi()
 		return true
 	if _is_near_pet():
-		_start_pet_meep()
-		return true
+		var pet: Node2D = null
+		if _play_map != null and _play_map.has_method("get_nearest_pet"):
+			pet = _play_map.get_nearest_pet(_player) as Node2D
+		if pet != null:
+			_show_pet_decorate_menu(pet)
+			return true
 	return false
 
 
@@ -362,19 +433,19 @@ func _start_talk_with(npc: Node2D) -> void:
 
 
 func _is_near_seller() -> bool:
-	return _forest_map.has_method("is_near_seller") and bool(_forest_map.is_near_seller(_player))
+	return _play_map.has_method("is_near_seller") and bool(_play_map.is_near_seller(_player))
 
 
 func _is_near_forest_npc() -> bool:
-	return _forest_map.has_method("is_near_forest_npc") and bool(_forest_map.is_near_forest_npc(_player))
+	return _play_map.has_method("is_near_forest_npc") and bool(_play_map.is_near_forest_npc(_player))
 
 
 func _is_near_pet() -> bool:
-	return _forest_map.has_method("is_near_pet") and bool(_forest_map.is_near_pet(_player))
+	return _play_map.has_method("is_near_pet") and bool(_play_map.is_near_pet(_player))
 
 
 func _is_near_plot_sign() -> bool:
-	return _forest_map.has_method("is_near_plot_sign") and bool(_forest_map.is_near_plot_sign(_player))
+	return _play_map.has_method("is_near_plot_sign") and bool(_play_map.is_near_plot_sign(_player))
 
 
 func _start_plot_sign_read() -> void:
@@ -382,15 +453,15 @@ func _start_plot_sign_read() -> void:
 	_set_player_locked(true)
 	_flow_step = "plot_sign"
 	var info: Dictionary = {}
-	if _forest_map.has_method("get_near_plot_sign_info"):
-		info = _forest_map.get_near_plot_sign_info(_player) as Dictionary
+	if _play_map.has_method("get_near_plot_sign_info"):
+		info = _play_map.get_near_plot_sign_info(_player) as Dictionary
 	var title := str(info.get("title", "Home"))
 	var body := str(info.get("body", "Nobody lives here."))
 	_dialogue.show_line(title, body, null)
 
 
 func _set_player_locked(locked: bool) -> void:
-	if _player:
+	if _player != null and _player.has_method("set_movement_enabled"):
 		_player.set_movement_enabled(not locked)
 	if _bottom_bar:
 		_bottom_bar.visible = not locked
@@ -398,21 +469,21 @@ func _set_player_locked(locked: bool) -> void:
 		_talk_button.visible = false
 	if locked:
 		_update_npc_talk_prompts()
-	if _forest_map != null and _forest_map.has_method("set_npc_wander_enabled"):
-		_forest_map.set_npc_wander_enabled(not locked)
+	if _play_map != null and _play_map.has_method("set_npc_wander_enabled"):
+		_play_map.set_npc_wander_enabled(not locked)
 
 
 func _get_pet_seller() -> Node2D:
-	if _forest_map != null and _forest_map.has_method("get_pet_seller"):
-		return _forest_map.get_pet_seller() as Node2D
+	if _play_map != null and _play_map.has_method("get_pet_seller"):
+		return _play_map.get_pet_seller() as Node2D
 	return null
 
 
 func _get_forest_npc() -> Node2D:
-	if _forest_map != null and _forest_map.has_method("get_nearest_forest_npc"):
-		return _forest_map.get_nearest_forest_npc(_player) as Node2D
-	if _forest_map != null and _forest_map.has_method("get_forest_npc"):
-		return _forest_map.get_forest_npc() as Node2D
+	if _play_map != null and _play_map.has_method("get_nearest_forest_npc"):
+		return _play_map.get_nearest_forest_npc(_player) as Node2D
+	if _play_map != null and _play_map.has_method("get_forest_npc"):
+		return _play_map.get_forest_npc() as Node2D
 	return null
 
 
@@ -453,7 +524,7 @@ func _start_seller_flow() -> void:
 	if GameState.has_pet():
 		choices.append({
 			"id": "trade",
-			"label": "Trade (%dg)" % PetCatalog.TRADE_FEE,
+			"label": "Trade (%dg)" % GameState.buy_price(PetCatalog.TRADE_FEE),
 		})
 	choices.append({"id": "bye", "label": "Never mind"})
 	var count := GameState.pet_count()
@@ -466,8 +537,8 @@ func _start_pet_meep() -> void:
 	_set_player_locked(true)
 	_flow_step = "pet_meep"
 	var pet: Node2D = null
-	if _forest_map.has_method("get_nearest_pet"):
-		pet = _forest_map.get_nearest_pet(_player) as Node2D
+	if _play_map.has_method("get_nearest_pet"):
+		pet = _play_map.get_nearest_pet(_player) as Node2D
 	var shown_name := "Pet"
 	var icon: Texture2D = null
 	var pet_type := ""
@@ -511,6 +582,8 @@ func _on_dialogue_choice(choice_id: String) -> void:
 			_on_ash_menu(choice_id)
 		"ash_shop":
 			_on_ash_shop_pick(choice_id)
+		"ash_hats":
+			_on_ash_hat_pick(choice_id)
 		"pick_type":
 			_on_pick_type(choice_id)
 		"pick_trade_pet":
@@ -545,11 +618,13 @@ func _on_seller_menu(choice_id: String) -> void:
 			_mode = "adopt"
 			_show_type_picker("Which pet would you like? (%dg)" % price)
 		"trade":
-			if GameState.gold < PetCatalog.TRADE_FEE:
+			if GameState.gold < GameState.buy_price(PetCatalog.TRADE_FEE):
 				_flow_step = "need_gold"
 				_dialogue.show_line(
 					_seller_name(),
-					"Trading costs %d gold. You only have %d." % [PetCatalog.TRADE_FEE, GameState.gold],
+					"Trading costs %d gold. You only have %d." % [
+						GameState.buy_price(PetCatalog.TRADE_FEE), GameState.gold
+					],
 					_seller_portrait()
 				)
 				return
@@ -583,7 +658,7 @@ func _show_owned_pet_picker() -> void:
 		})
 	_dialogue.show_choices(
 		_seller_name(),
-		"Which pet will you trade away? (%dg fee)" % PetCatalog.TRADE_FEE,
+		"Which pet will you trade away? (%dg fee)" % GameState.buy_price(PetCatalog.TRADE_FEE),
 		choices,
 		_seller_portrait()
 	)
@@ -615,13 +690,13 @@ func _on_pick_type(choice_id: String) -> void:
 func _finish_with_name(pet_name: String) -> void:
 	var ok := false
 	if _mode == "adopt":
-		if _forest_map.has_method("adopt_pet"):
-			ok = bool(_forest_map.adopt_pet(_pending_pet_type, pet_name))
+		if _play_map.has_method("adopt_pet"):
+			ok = bool(_play_map.adopt_pet(_pending_pet_type, pet_name))
 		else:
 			ok = GameState.adopt_pet(_pending_pet_type, pet_name)
 	elif _mode == "trade":
-		if _forest_map.has_method("trade_pet"):
-			ok = bool(_forest_map.trade_pet(_pending_trade_uid, _pending_pet_type, pet_name))
+		if _play_map.has_method("trade_pet"):
+			ok = bool(_play_map.trade_pet(_pending_trade_uid, _pending_pet_type, pet_name))
 		else:
 			ok = GameState.trade_pet(_pending_trade_uid, _pending_pet_type, pet_name)
 	_refresh_player_labels()
@@ -656,6 +731,9 @@ func _clear_dialogue_state() -> void:
 	_refresh_player_labels()
 
 
+## --- Ash décor shop -------------------------------------------------------------
+
+
 func _is_decor_seller(npc: Node2D) -> bool:
 	return npc != null and npc.has_meta("decor_seller") and bool(npc.get_meta("decor_seller"))
 
@@ -665,12 +743,12 @@ func _is_near_decor_seller() -> bool:
 
 
 func _get_nearest_decor_seller() -> Node2D:
-	if _player == null or _forest_map == null:
+	if _player == null or _play_map == null:
 		return null
 	var best: Node2D = null
 	var best_d := 40.0
-	if _forest_map.get("interact_radius_px") != null:
-		best_d = float(_forest_map.get("interact_radius_px"))
+	if _play_map.get("interact_radius_px") != null:
+		best_d = float(_play_map.get("interact_radius_px"))
 	for npc_v in _talkable_npcs():
 		var npc := npc_v as Node2D
 		if not _is_decor_seller(npc):
@@ -704,11 +782,12 @@ func _start_ash_shop_flow(npc: Node2D = null) -> void:
 	_flow_step = "ash_menu"
 	var choices: Array[Dictionary] = [
 		{"id": "shop", "label": "Browse décor"},
+		{"id": "hats", "label": "Browse hats"},
 		{"id": "bye", "label": "Just saying hi"},
 	]
 	_dialogue.show_choices(
 		_ash_name(npc),
-		"Looking for a cozy hangout for your pets?",
+		"Décor for the yard — or a little hat for someone small?",
 		choices,
 		_ash_portrait(npc)
 	)
@@ -718,11 +797,13 @@ func _on_ash_menu(choice_id: String) -> void:
 	match choice_id:
 		"shop":
 			_show_ash_shop()
+		"hats":
+			_show_ash_hat_shop()
 		_:
 			_flow_step = "forest_npc_hi"
 			_dialogue.show_line(
 				_ash_name(),
-				"Come by anytime — the stump stock turns with the seasons.",
+				"Come by anytime — hats and stump stock turn with the seasons.",
 				_ash_portrait()
 			)
 
@@ -733,19 +814,51 @@ func _show_ash_shop() -> void:
 	for item_id in DecorCatalog.shop_item_ids():
 		choices.append({
 			"id": item_id,
-			"label": "%s (%dg)" % [ItemCatalog.get_display_name(item_id), DecorCatalog.SHOP_PRICE],
+			"label": "%s (%dg)" % [
+				ItemCatalog.get_display_name(item_id),
+				GameState.buy_price(DecorCatalog.SHOP_PRICE),
+			],
 			"icon": ItemCatalog.get_icon(item_id),
 		})
 	choices.append({"id": "bye", "label": "Never mind"})
 	_dialogue.show_choices(
 		_ash_name(),
-		"Each piece is %d gold. What catches your eye?" % DecorCatalog.SHOP_PRICE,
+		"Each piece is %d gold. What catches your eye?" % GameState.buy_price(DecorCatalog.SHOP_PRICE),
+		choices,
+		_ash_portrait()
+	)
+
+
+func _show_ash_hat_shop() -> void:
+	_flow_step = "ash_hats"
+	var choices: Array[Dictionary] = []
+	for item_id in PetHatCatalog.shop_item_ids():
+		choices.append({
+			"id": item_id,
+			"label": "%s (%dg)" % [
+				ItemCatalog.get_display_name(item_id),
+				GameState.buy_price(PetHatCatalog.SHOP_PRICE),
+			],
+			"icon": ItemCatalog.get_icon(item_id),
+		})
+	choices.append({"id": "bye", "label": "Never mind"})
+	_dialogue.show_choices(
+		_ash_name(),
+		"Each hat is %d gold. Who are we dressing up?" % GameState.buy_price(PetHatCatalog.SHOP_PRICE),
 		choices,
 		_ash_portrait()
 	)
 
 
 func _on_ash_shop_pick(choice_id: String) -> void:
+	_try_ash_purchase(choice_id, DecorCatalog.SHOP_PRICE, "place it")
+
+
+func _on_ash_hat_pick(choice_id: String) -> void:
+	_try_ash_purchase(choice_id, PetHatCatalog.SHOP_PRICE, "tap a pet and decorate")
+
+
+func _try_ash_purchase(choice_id: String, list_price: int, ready_hint: String) -> void:
 	if choice_id == "bye" or choice_id.is_empty():
 		_end_dialogue()
 		return
@@ -760,17 +873,19 @@ func _on_ash_shop_pick(choice_id: String) -> void:
 			_ash_portrait()
 		)
 		return
-	if not GameState.try_spend_gold(DecorCatalog.SHOP_PRICE):
+	var shop_price := GameState.buy_price(list_price)
+	if not GameState.try_spend_gold(list_price):
 		_flow_step = "need_gold"
 		_dialogue.show_line(
 			_ash_name(),
-			"That one's %d gold. You only have %d." % [DecorCatalog.SHOP_PRICE, GameState.gold],
+			"That one's %d gold. You only have %d." % [shop_price, GameState.gold],
 			_ash_portrait()
 		)
 		return
 	var leftover := GameState.add_item(choice_id, 1)
 	if leftover > 0:
-		GameState.add_gold(DecorCatalog.SHOP_PRICE)
+		if shop_price > 0:
+			GameState.add_gold(shop_price)
 		_flow_step = "need_gold"
 		_dialogue.show_line(
 			_ash_name(),
@@ -782,7 +897,7 @@ func _on_ash_shop_pick(choice_id: String) -> void:
 	_flow_step = "ash_bought"
 	_dialogue.show_line(
 		_ash_name(),
-		"All yours — check your bag when you're ready to place it.",
+		"All yours — check your bag when you're ready to %s." % ready_hint,
 		_ash_portrait()
 	)
 
@@ -797,6 +912,15 @@ func _on_place_item_requested(item_id: String) -> void:
 
 
 func _on_decorate_item_requested(item_id: String) -> void:
+	if not _decorate_pet_uid.is_empty():
+		if PetHatCatalog.is_hat(item_id) and GameState.try_equip_pet_hat(_decorate_pet_uid, item_id):
+			if _play_map != null and _play_map.has_method("apply_pet_hat"):
+				_play_map.apply_pet_hat(_decorate_pet_uid, GameState.get_pet_hat(_decorate_pet_uid))
+			_decorate_pet_uid = ""
+			_refresh_player_labels()
+			if _profile_menu != null and _profile_menu.has_method("close_after_decorate_success"):
+				_profile_menu.close_after_decorate_success()
+		return
 	var manager := _get_decor_manager()
 	if manager == null:
 		return
@@ -807,12 +931,15 @@ func _on_decorate_item_requested(item_id: String) -> void:
 
 
 func _on_decorate_mode_closed() -> void:
+	_decorate_pet_uid = ""
 	var manager := _get_decor_manager()
 	if manager != null:
 		manager.cancel_decorate()
 
 
 func _on_decor_inventory_open(filter_tag: String) -> void:
+	if filter_tag != PetHatCatalog.TAG_HAT:
+		_decorate_pet_uid = ""
 	if _profile_menu == null:
 		return
 	_profile_menu.open_menu(filter_tag)
@@ -834,6 +961,9 @@ func _on_decor_placement_finished() -> void:
 
 func _ash_sells(item_id: String) -> bool:
 	for id in DecorCatalog.shop_item_ids():
+		if id == item_id:
+			return true
+	for id in PetHatCatalog.shop_item_ids():
 		if id == item_id:
 			return true
 	return false

@@ -14,3 +14,4 @@ extends Resource
 @export var broom_config: BroomConfig
 @export var wolf_chase_config: WolfChaseConfig
 @export var lava_config: LavaConfig
+@export var potion_pipes_config: PotionPipesConfig

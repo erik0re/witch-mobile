@@ -1,12 +1,12 @@
-[gd_scene load_steps=8 format=3 uid="uid://witchywingslevel01"]
+[gd_scene load_steps=7 format=3 uid="uid://witchywingslevel01"]
 
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsLevel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsParallax.gd" id="2_parallax"]
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsTerrain.gd" id="3_terrain"]
 [ext_resource type="PackedScene" uid="uid://witchywingsplayer01" path="res://scenes/witchy_wings/WitchyWingsPlayer.tscn" id="4_player"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
-[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="6_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="7_encyclopedia"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="8_hud"]
 
 [node name="WitchyWingsLevel" type="Control"]
 layout_mode = 3
@@ -40,10 +40,12 @@ position = Vector2(90, 400)
 layer = 20
 
 [node name="TopHud" type="MarginContainer" parent="UICanvas"]
+visible = false
 anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 88.0
 grow_horizontal = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 16
@@ -131,7 +133,8 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "Back"
 
-[node name="MiniGamePlayHeader" parent="." instance=ExtResource("6_header")]
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("8_hud")]
+unique_name_in_owner = true
 
 [node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("7_encyclopedia")]
 

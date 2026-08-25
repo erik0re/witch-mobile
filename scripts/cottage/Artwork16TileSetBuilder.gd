@@ -2,7 +2,7 @@ class_name Artwork16TileSetBuilder
 extends RefCounted
 
 const TILESET_PATH := "res://assets/home/craftpix/artwork16_tileset.tres"
-const TILE_SIZE := Vector2i(16, 16)
+const TILE_SIZE := Vector2i(TileMath.TILE_PX, TileMath.TILE_PX)
 
 const SOURCE_DEFS: Array[Dictionary] = [
 	{"id": 0, "name": "artwork16_sheet_0", "path": "res://assets/home/craftpix/sprites/artwork16_sheet_0.png"},
@@ -116,6 +116,50 @@ const EXTRA_SOURCE_DEFS: Array[Dictionary] = [
 		"path": "res://assets/home/craftpix/sprites/forest_tree_5_shadow.png",
 		"replace_existing": true,
 	},
+	{
+		"id": 27,
+		"name": "stump_house",
+		"path": "res://assets/home/craftpix/sprites/stump_house.png",
+		"replace_existing": true,
+	},
+	{
+		"id": 28,
+		"name": "acorn_house",
+		"path": "res://assets/home/craftpix/sprites/acorn_house.png",
+		"replace_existing": true,
+	},
+	## New dirt paths (32×32 cells on 256 sheet). Old `paths` atlas stays for existing paint.
+	{
+		"id": 29,
+		"name": "paths_small",
+		"path": "res://assets/home/craftpix/sprites/paths_small.png",
+		## Native 16×16 cells (art is ~1/4 the large path). Map cell = 1:1, no 50% downscale.
+		"region_size": Vector2i(16, 16),
+		"replace_existing": true,
+	},
+	{
+		"id": 30,
+		"name": "paths_large",
+		"path": "res://assets/home/craftpix/sprites/paths_large.png",
+		## 32×32 slices of the 256 sheet, shown at 50% (16×16) on the 16px map.
+		"region_size": Vector2i(16, 16),
+		"replace_existing": true,
+	},
+	## Grass fringe overlays for path tiles (same 32×32 atlas layout).
+	{
+		"id": 31,
+		"name": "path_grass_small",
+		"path": "res://assets/home/craftpix/sprites/path_grass_small.png",
+		"region_size": Vector2i(32, 32),
+		"replace_existing": true,
+	},
+	{
+		"id": 32,
+		"name": "path_grass_large",
+		"path": "res://assets/home/craftpix/sprites/path_grass_large.png",
+		"region_size": Vector2i(32, 32),
+		"replace_existing": true,
+	},
 ]
 
 ## Flower atlas cells on sheet 1 (also used to restore tiles after stripping anims).
@@ -127,6 +171,37 @@ const SHEET_1_FLOWER_TILES: Array[Vector2i] = [
 	Vector2i(7, 2), Vector2i(7, 3), Vector2i(7, 4), Vector2i(7, 5),
 	Vector2i(6, 2), Vector2i(6, 3), Vector2i(6, 4), Vector2i(6, 5),
 ]
+
+
+## Load-or-build the shared tileset and assign it to every TileMapLayer child
+## of `map`. Prefers the hand-authored .tres; only generates as a last resort
+## because rebuilding wipes y-sort origins and other hand-tuned tile data.
+static func ensure_map_tileset(map: Node2D, repair_field_animations: bool = false) -> TileSet:
+	var tileset: TileSet = null
+	if ResourceLoader.exists(TILESET_PATH):
+		tileset = load(TILESET_PATH) as TileSet
+	if tileset == null or tileset.get_source_count() == 0:
+		tileset = _find_map_layer_tileset(map)
+	if tileset == null or tileset.get_source_count() == 0:
+		tileset = build_and_save()
+	else:
+		## Append interior / house prop atlases if missing (safe; no wipe).
+		tileset = ensure_additional_sources(tileset)
+		if repair_field_animations:
+			repair_sheet1_field_animations(tileset)
+	for child in map.get_children():
+		if child is TileMapLayer:
+			(child as TileMapLayer).tile_set = tileset
+	return tileset
+
+
+static func _find_map_layer_tileset(map: Node2D) -> TileSet:
+	for child in map.get_children():
+		if child is TileMapLayer:
+			var layer := child as TileMapLayer
+			if layer.tile_set != null:
+				return layer.tile_set
+	return null
 
 
 static func build_and_save() -> TileSet:

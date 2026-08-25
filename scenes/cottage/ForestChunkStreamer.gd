@@ -56,9 +56,7 @@ func setup(forest: Node2D, player: Node2D, tile_size: int = 16) -> void:
 	_ground = forest.get_node_or_null("Ground") as TileMapLayer
 	_flower_scatter = forest.get_node_or_null("FlowerScatterCtrl") as ForestFlowerScatter
 	if _flower_scatter != null:
-		## Layer must exist before clear/stream so it participates in unload.
 		_flower_scatter.configure(forest, float(forest.get("filler_ground_seed")) if "filler_ground_seed" in forest else 17.0)
-		_collect_layers()
 	_tree_scatter = forest.get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
 	if _tree_scatter != null:
 		_tree_scatter.configure(forest, float(forest.get("filler_ground_seed")) if "filler_ground_seed" in forest else 17.0)
@@ -133,8 +131,8 @@ func _collect_layers() -> void:
 	for child in _forest.get_children():
 		if child is TileMapLayer:
 			var layer := child as TileMapLayer
-			## Player-tilled dirt overlays persist outside the authored stream.
-			if layer.name == "FarmPlots":
+			## Runtime overlays persist outside the authored stream.
+			if layer.name == "FarmPlots" or layer.name == "PathGrass":
 				continue
 			_layers.append(layer)
 			_layers_by_name[StringName(layer.name)] = layer
@@ -248,10 +246,7 @@ func _restore_out_of_world_authored() -> void:
 
 
 func _parse_cell_key(cell_k: StringName) -> Vector2i:
-	var parts := String(cell_k).split(",")
-	if parts.size() < 2:
-		return Vector2i.ZERO
-	return Vector2i(int(parts[0]), int(parts[1]))
+	return TileMath.parse_cell_key(cell_k)
 
 
 func _process(_delta: float) -> void:
@@ -345,6 +340,8 @@ func _advance_loading() -> void:
 
 
 func _on_chunk_fully_loaded(chunk: Vector2i) -> void:
+	if _flower_scatter != null:
+		_flower_scatter.scatter_chunk(chunk, chunk_size_tiles)
 	if _tree_scatter != null:
 		_tree_scatter.scatter_chunk(chunk, chunk_size_tiles)
 	if _edge_bush_scatter != null:
@@ -357,8 +354,6 @@ func _on_chunk_fully_loaded(chunk: Vector2i) -> void:
 
 func _place_chunk_column(chunk: Vector2i, local_col: int) -> void:
 	var placed: Array = _streamed_cells.get(chunk, [])
-	var origin := chunk * chunk_size_tiles
-	var x := origin.x + local_col
 	## Empty ground cells stay transparent so ForestFillerGround shows through.
 	for entry in _authored_entries_for_column(chunk, local_col):
 		var layer := _find_layer(StringName(str(entry.layer)))
@@ -367,11 +362,6 @@ func _place_chunk_column(chunk: Vector2i, local_col: int) -> void:
 		var cell: Vector2i = entry.cell as Vector2i
 		layer.set_cell(cell, int(entry.source), entry.atlas as Vector2i, int(entry.alt))
 		placed.append({"layer": _layer_key(layer), "cell": cell})
-	if _flower_scatter != null:
-		var flower_layer := _flower_scatter.get_layer()
-		var flower_key := _layer_key(flower_layer)
-		for cell in _flower_scatter.scatter_column(x, origin.y, chunk_size_tiles):
-			placed.append({"layer": flower_key, "cell": cell})
 	_streamed_cells[chunk] = placed
 
 
@@ -445,6 +435,8 @@ func _unload_chunk(chunk: Vector2i) -> void:
 	_loading.erase(chunk)
 	_chunk_column_cache.erase(chunk)
 	_chunk_ground_keys.erase(chunk)
+	if _flower_scatter != null:
+		_flower_scatter.clear_chunk(chunk)
 	if _tree_scatter != null:
 		_tree_scatter.clear_chunk(chunk)
 	if _edge_bush_scatter != null:
@@ -474,21 +466,15 @@ func _chunk_in_world(chunk: Vector2i) -> bool:
 
 
 func _tile_to_chunk(tile: Vector2i) -> Vector2i:
-	return Vector2i(
-		int(floor(float(tile.x) / float(chunk_size_tiles))),
-		int(floor(float(tile.y) / float(chunk_size_tiles)))
-	)
+	return TileMath.tile_to_chunk(tile, chunk_size_tiles)
 
 
 func _world_to_tile(world_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		int(floor(world_pos.x / float(_tile_size))),
-		int(floor(world_pos.y / float(_tile_size)))
-	)
+	return TileMath.world_to_tile(world_pos, _tile_size)
 
 
 func _cell_key(cell: Vector2i) -> StringName:
-	return StringName("%d,%d" % [cell.x, cell.y])
+	return TileMath.cell_key(cell)
 
 
 func _layer_key(layer: TileMapLayer) -> StringName:

@@ -4,8 +4,19 @@ extends RefCounted
 const PET_TOAD := "toad"
 const PET_CROW := "crow"
 const PET_CAT := "cat"
+const PET_DARKING_1 := "darking_1"
+const PET_DARKING_2 := "darking_2"
+const PET_DARKING_3 := "darking_3"
+const PET_DARKING_4 := "darking_4"
+const PET_DARKING_5 := "darking_5"
 
-const ALL_PETS: Array[String] = [PET_TOAD, PET_CROW, PET_CAT]
+const ALL_PETS: Array[String] = [
+	PET_TOAD, PET_CAT,
+	PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5,
+]
+const DARKING_PETS: Array[String] = [
+	PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5,
+]
 const MAX_OWNED_PETS := 4
 ## Cost to adopt the 1st / 2nd / 3rd / 4th pet slot.
 const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000]
@@ -38,6 +49,7 @@ const TOAD_JUMP_PATHS: Array[String] = [
 	"res://assets/cottage/pets/toad/jump_3.png",
 	"res://assets/cottage/pets/toad/jump_4.png",
 ]
+const DARKING_ROOT := "res://assets/cottage/pets/darking"
 
 static var _frames_by_pet: Dictionary = {} ## pet_id -> SpriteFrames
 static var _icon_cache: Dictionary = {} ## "%s:%d" -> Texture2D
@@ -51,6 +63,8 @@ static func display_name(pet_id: String) -> String:
 			return "Crow"
 		PET_CAT:
 			return "Cat"
+		PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5:
+			return "Darking"
 		_:
 			return "Pet"
 
@@ -63,16 +77,51 @@ static func body_color(pet_id: String) -> Color:
 			return Color(0.12, 0.12, 0.14)
 		PET_CAT:
 			return Color(0.92, 0.55, 0.22)
+		PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5:
+			return Color(0.08, 0.08, 0.09)
 		_:
 			return Color(0.7, 0.7, 0.7)
 
 
 static func is_valid(pet_id: String) -> bool:
-	return pet_id in ALL_PETS
+	## Crow stays valid so old saves still load, but it is no longer adoptable.
+	return pet_id in ALL_PETS or pet_id == PET_CROW
+
+
+static func is_darking(pet_id: String) -> bool:
+	return pet_id in DARKING_PETS
+
+
+static func darking_variant(pet_id: String) -> int:
+	match pet_id:
+		PET_DARKING_1:
+			return 1
+		PET_DARKING_2:
+			return 2
+		PET_DARKING_3:
+			return 3
+		PET_DARKING_4:
+			return 4
+		PET_DARKING_5:
+			return 5
+		_:
+			return 1
+
+
+static func darking_layer_paths(variant: int) -> Dictionary:
+	var v := clampi(variant, 1, 5)
+	return {
+		"bl": "%s/v%d_bl.png" % [DARKING_ROOT, v],
+		"tl": "%s/v%d_tl.png" % [DARKING_ROOT, v],
+		"br": "%s/v%d_br.png" % [DARKING_ROOT, v],
+		"tr": "%s/v%d_tr.png" % [DARKING_ROOT, v],
+		"eye_r": "%s/v%d_eye_r.png" % [DARKING_ROOT, v],
+		"eye_l": "%s/v%d_eye_l.png" % [DARKING_ROOT, v],
+	}
 
 
 static func uses_sprite_art(pet_id: String) -> bool:
-	return pet_id == PET_CAT or pet_id == PET_TOAD
+	return pet_id == PET_CAT or pet_id == PET_TOAD or is_darking(pet_id)
 
 
 static func adopt_price_for_slot(owned_count: int) -> int:
@@ -91,6 +140,8 @@ static func icon_texture(pet_id: String, size: int = 28) -> Texture2D:
 			tex = _load_texture(CAT_IDLE_PATHS[0])
 		PET_TOAD:
 			tex = _load_texture(TOAD_IDLE_PATH)
+		PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5:
+			tex = compose_darking_icon(darking_variant(pet_id))
 		_:
 			tex = make_ball_texture(body_color(pet_id), size)
 	if tex == null:
@@ -184,7 +235,41 @@ static func _add_anim(
 			frames.add_frame(anim_name, tex)
 
 
+static func compose_darking_icon(variant: int) -> Texture2D:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var layers: Dictionary = darking_layer_paths(variant)
+	for key in ["bl", "br", "tl", "tr", "eye_r", "eye_l"]:
+		var tex := _load_texture(str(layers.get(key, "")))
+		if tex == null:
+			continue
+		var layer := tex.get_image()
+		if layer == null or layer.is_empty():
+			continue
+		if layer.is_compressed():
+			layer.decompress()
+		img.blend_rect(layer, Rect2i(Vector2i.ZERO, layer.get_size()), Vector2i.ZERO)
+	var used := img.get_used_rect()
+	if used.size.x > 0 and used.size.y > 0:
+		var crop := used.grow(2).intersection(Rect2i(0, 0, 32, 32))
+		img = img.get_region(crop)
+	return ImageTexture.create_from_image(img)
+
+
+static func load_texture(path: String) -> Texture2D:
+	return _load_texture(path)
+
+
 static func _load_texture(path: String) -> Texture2D:
-	if path.is_empty() or not ResourceLoader.exists(path):
+	if path.is_empty():
 		return null
-	return load(path) as Texture2D
+	if ResourceLoader.exists(path):
+		var loaded := load(path) as Texture2D
+		if loaded != null:
+			return loaded
+	var abs_path := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_path):
+		var image := Image.load_from_file(abs_path)
+		if image != null and not image.is_empty():
+			return ImageTexture.create_from_image(image)
+	return null

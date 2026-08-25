@@ -3,7 +3,7 @@ extends Node
 ## Forest Two home/shop plots. Plot data is always available for tree blocking /
 ## door logic; houses, signs, and locals stream in/out with their house chunk.
 
-const TILE_PX := 16.0
+const TILE_PX := TileMath.TILE_PX_F
 ## Legacy tile fallback before the house texture is scanned.
 const DOOR_ZONE_SIZE := Vector2i(1, 1)
 const SIGN_INTERACT_PX := 28.0
@@ -16,7 +16,6 @@ const VISITOR_SPAWN_MAX := 36.0
 const VISITOR_BROWSE_MIN := 100.0
 const VISITOR_BROWSE_MAX := 140.0
 const SHOP_INTERIOR_HUB := "res://scenes/cottage/ShopInteriorHub.tscn"
-const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
 const ZONE_GUIDE_SCRIPT := preload("res://scenes/cottage/ForestZoneGuide.gd")
 const FOREST_NPC_SCRIPT := preload("res://scenes/cottage/ForestNpc.gd")
 const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
@@ -24,7 +23,6 @@ const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
 var _forest: Node2D
 var _chunk_size_tiles: int = 10
 var _plots: Array[Dictionary] = [] ## runtime plot records
-var _door_was_inside: Dictionary = {} ## plot_id -> bool
 var _visitors: Array[Node2D] = []
 var _visitor_spawn_timer := 8.0
 var _visitor_name_i := 0
@@ -41,7 +39,6 @@ func setup(forest: Node2D, chunk_size_tiles: int = 10) -> void:
 	_plots.clear()
 	_local_npcs.clear()
 	_visitors.clear()
-	_door_was_inside.clear()
 	_visual_spawn_queue.clear()
 	_pet_seller = null
 	_build_plot_data()
@@ -90,12 +87,14 @@ func get_witch_stand_world() -> Vector2:
 
 
 func blocks_tree_at(cell: Vector2i) -> bool:
+	## Keep trunks far enough out that canopies don't hang into the yard.
+	var pad: int = ForestPlotCatalog.TREE_CANOPY_PAD_TILES
 	for plot in _plots:
 		var center: Vector2i = plot.get("center_tile") as Vector2i
-		var r: int = int(plot.get("yard_radius_tiles"))
+		var r: int = int(plot.get("yard_radius_tiles")) + pad
 		var dx := cell.x - center.x
 		var dy := cell.y - center.y
-		if dx * dx + dy * dy <= (r + 1) * (r + 1):
+		if dx * dx + dy * dy <= r * r:
 			return true
 	return false
 
@@ -134,7 +133,6 @@ func _process(delta: float) -> void:
 		var plot: Dictionary = _visual_spawn_queue.pop_front()
 		if not bool(plot.get("loaded", false)):
 			_spawn_plot_visuals(plot)
-	_check_door_zones()
 	_tick_visitors(delta)
 
 
@@ -185,7 +183,8 @@ func _build_plot_data() -> void:
 			"house_chunk": _tile_to_chunk(house_tile),
 			"house_texture": def["house_texture"],
 			"door_zone": Rect2i(house_tile.x, house_tile.y, DOOR_ZONE_SIZE.x, DOOR_ZONE_SIZE.y),
-			"door_zone_world": Rect2(),
+			"door_anchor_world": Vector2.ZERO,
+			"door_prompt_radius": 0.0,
 			"return_tile": Vector2i(house_tile.x, house_tile.y + 1),
 			"stand_world": _tile_center(center),
 			"locals": locals,
@@ -200,7 +199,6 @@ func _build_plot_data() -> void:
 			"npc_nodes": [],
 		}
 		_plots.append(plot)
-		_door_was_inside[def["id"]] = false
 
 
 func _spawn_plot_visuals(plot: Dictionary) -> void:
@@ -209,18 +207,20 @@ func _spawn_plot_visuals(plot: Dictionary) -> void:
 	var house_tex: Texture2D = plot["house_texture"] as Texture2D
 	var house_tile: Vector2i = plot["house_tile"] as Vector2i
 	var feet_world := _tile_center(house_tile)
-	var door_world := ForestHouseProp.door_entry_zone_world(house_tex, feet_world)
-	plot["door_zone_world"] = door_world
-	## Keep a tile rect for return/sign placement near the door sill.
-	var door_tile := Vector2i(
-		int(floor(door_world.get_center().x / TILE_PX)),
-		int(floor(door_world.end.y / TILE_PX)),
-	)
+	var door_anchor := ForestHouseProp.door_anchor_world(house_tex, feet_world)
+	var door_radius := ForestHouseProp.door_prompt_radius_px()
+	plot["door_anchor_world"] = door_anchor
+	plot["door_prompt_radius"] = door_radius
+	## Keep a tile rect for return/sign placement near the door cell.
+	var door_tile := TileMath.world_to_tile(door_anchor)
 	plot["door_zone"] = Rect2i(door_tile.x, door_tile.y, 1, 1)
 	plot["return_tile"] = Vector2i(door_tile.x, door_tile.y + 1)
+	var link_id: StringName = plot.get("id") as StringName
+	DoorTravel.set_world_anchor(link_id, "a", door_anchor, door_radius)
+	DoorTravel.set_spawn_override(link_id, "a", plot["return_tile"] as Vector2i)
 	plot["sign_tile"] = Vector2i(door_tile.x + 1, door_tile.y + 1)
 	var house := _spawn_house(house_tex, house_tile, String(plot["id"]))
-	var guide := _spawn_door_guide_world(door_world, String(plot["display_name"]))
+	var guide := _spawn_door_guide_circle(door_anchor, door_radius, String(plot["display_name"]))
 	var sign_node := _spawn_signpost(plot["sign_tile"] as Vector2i, String(plot["id"]))
 	plot["house"] = house
 	plot["door_guide"] = guide
@@ -256,7 +256,6 @@ func _despawn_plot_visuals(plot: Dictionary) -> void:
 			node.queue_free()
 		plot[key] = null
 	plot["loaded"] = false
-	_door_was_inside[plot["id"]] = false
 	if _forest != null and _forest.has_method("notify_nav_obstacles_changed"):
 		_forest.call("notify_nav_obstacles_changed")
 
@@ -324,8 +323,10 @@ func _spawn_locals_for_plot(plot: Dictionary, locals: Array, out_nodes: Array[No
 		_forest.add_child(npc)
 		npc.call("configure_local_home", center, radius)
 		var schedule: Variant = info.get("schedule", [])
-		if schedule is Array and not (schedule as Array).is_empty() and npc.has_method("set_daily_schedule"):
+		if schedule is Array and not (schedule as Array).is_empty():
 			npc.call("set_daily_schedule", schedule)
+		else:
+			npc.call("set_daily_schedule", NpcSchedule.always_wander_schedule())
 		_local_npcs.append(npc)
 		out_nodes.append(npc)
 
@@ -340,15 +341,15 @@ func _spawn_house(tex: Texture2D, house_tile: Vector2i, plot_id: String) -> Node
 	)
 
 
-func _spawn_door_guide_world(door_zone_world: Rect2, label: String) -> Node2D:
+func _spawn_door_guide_circle(center: Vector2, radius: float, label: String) -> Node2D:
 	var guide := Node2D.new()
 	guide.name = "DoorZone_%s" % label.replace(" ", "")
 	guide.set_script(ZONE_GUIDE_SCRIPT)
 	guide.z_index = 100
 	guide.z_as_relative = false
 	_forest.add_child(guide)
-	if guide.has_method("set_zone_world_rect"):
-		guide.call("set_zone_world_rect", door_zone_world)
+	if guide.has_method("set_zone_world_circle"):
+		guide.call("set_zone_world_circle", center, radius)
 	if "outline_color" in guide:
 		guide.set("outline_color", Color(0.85, 0.55, 0.2, 1.0))
 	if "fill_color" in guide:
@@ -377,47 +378,6 @@ func _sync_east_entry_guide() -> void:
 		guide.set("show_guide", true)
 	if "tile_size" in guide:
 		guide.set("tile_size", int(TILE_PX))
-
-
-func _check_door_zones() -> void:
-	var player := _forest.get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	for plot in _plots:
-		if not bool(plot.get("loaded", false)):
-			continue
-		var id: StringName = plot["id"]
-		var zone_world: Rect2 = plot.get("door_zone_world", Rect2()) as Rect2
-		var inside := false
-		if zone_world.size.x > 0.0 and zone_world.size.y > 0.0:
-			inside = zone_world.has_point(player.position)
-		else:
-			var tile := Vector2i(
-				int(floor(player.position.x / TILE_PX)),
-				int(floor(player.position.y / TILE_PX)),
-			)
-			inside = (plot["door_zone"] as Rect2i).has_point(tile)
-		var was: bool = bool(_door_was_inside.get(id, false))
-		_door_was_inside[id] = inside
-		if inside and not was:
-			_enter_shop(plot)
-			return
-
-
-func _enter_shop(plot: Dictionary) -> void:
-	if _forest.has_method("begin_scene_transition"):
-		_forest.call("begin_scene_transition")
-	GameState.set_pending_return(FOREST_TWO_HUB, plot["return_tile"] as Vector2i)
-	GameState.set_pending_shop_name(str(plot.get("display_name", "Shop")))
-	var spawn := Vector2i(8, 8)
-	if plot.has("interior_spawn"):
-		spawn = plot["interior_spawn"] as Vector2i
-	GameState.set_pending_spawn(spawn)
-	GameState.set_pending_facing(CottagePlayer.Facing.BACKWARD)
-	var hub := str(plot.get("interior_hub", SHOP_INTERIOR_HUB)).strip_edges()
-	if hub.is_empty():
-		hub = SHOP_INTERIOR_HUB
-	SceneManager.go_to(hub)
 
 
 func _tick_visitors(delta: float) -> void:
@@ -471,9 +431,8 @@ func _is_tile_chunk_loaded(tile: Vector2i) -> bool:
 
 
 func _tile_to_chunk(tile: Vector2i) -> Vector2i:
-	var size := float(_chunk_size_tiles)
-	return Vector2i(int(floor(float(tile.x) / size)), int(floor(float(tile.y) / size)))
+	return TileMath.tile_to_chunk(tile, _chunk_size_tiles)
 
 
 func _tile_center(tile: Vector2i) -> Vector2:
-	return Vector2(float(tile.x) + 0.5, float(tile.y) + 0.5) * TILE_PX
+	return TileMath.tile_to_world_center(tile)

@@ -6,7 +6,9 @@ func _init() -> void:
 
 
 func _run() -> void:
-	for pet_id in [PetCatalog.PET_CAT, PetCatalog.PET_TOAD, PetCatalog.PET_CROW]:
+	var pets: Array[String] = [PetCatalog.PET_CAT, PetCatalog.PET_TOAD]
+	pets.append_array(PetCatalog.DARKING_PETS)
+	for pet_id in pets:
 		var frames := PetCatalog.sprite_frames(pet_id)
 		var icon := PetCatalog.icon_texture(pet_id, 28)
 		print(
@@ -28,6 +30,9 @@ func _run() -> void:
 	print("cat anim visible=%s playing=%s anim=%s" % [anim.visible, anim.is_playing(), anim.animation])
 	pet.setup(PetCatalog.PET_TOAD, Vector2(100, 80), "TestToad", "uid2")
 	print("toad anim=%s ball=%s" % [anim.animation, ball.visible])
-	pet.setup(PetCatalog.PET_CROW, Vector2(120, 80), "TestCrow", "uid3")
-	print("crow ball visible=%s anim visible=%s" % [ball.visible, anim.visible])
+	pet.setup(PetCatalog.PET_DARKING_2, Vector2(140, 80), "TestDarking", "uid4")
+	var darking := pet.get_node_or_null("DarkingSprite")
+	print("darking visible=%s ball=%s anim=%s" % [
+		darking != null and darking.visible, ball.visible, anim.visible
+	])
 	quit()

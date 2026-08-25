@@ -2,7 +2,6 @@ class_name WoodlandUi
 extends RefCounted
 ## Shared woodland UI textures + StyleBox helpers (cropped from 91×192 sheets).
 
-const PATH_BRANCHES := "res://assets/ui/branches_panel_fullscreen.png" ## legacy combined
 const PATH_BRANCHES_BG := "res://assets/ui/branches_panel_bg.png"
 const PATH_BRANCHES_BORDER := "res://assets/ui/branches_panel_border.png"
 const PATH_ARROW_SIGN := "res://assets/ui/arrow_sign.png"
@@ -25,6 +24,16 @@ const BRANCHES_CREAM_L := 8.0
 const BRANCHES_CREAM_T := 9.0
 const BRANCHES_CREAM_R := 7.0
 const BRANCHES_CREAM_B := 9.0
+## 9-slice on the branch border: corners keep the joins + leaf twigs.
+const BRANCHES_SLICE_L := 20.0
+const BRANCHES_SLICE_T := 48.0
+const BRANCHES_SLICE_R := 20.0
+const BRANCHES_SLICE_B := 62.0
+## Tighter 9-slice for the cream paper fill (deckled outline only).
+const BRANCHES_BG_SLICE_L := 8.0
+const BRANCHES_BG_SLICE_T := 9.0
+const BRANCHES_BG_SLICE_R := 8.0
+const BRANCHES_BG_SLICE_B := 10.0
 
 ## Cream hole on cropped paper_textbox_* atlases (dark frame is 4px all around).
 const PAPER_CREAM_L := 4.0
@@ -64,11 +73,6 @@ static func content_atlas(path: String) -> Texture2D:
 	atlas.filter_clip = true
 	_atlas_cache[path] = atlas
 	return atlas
-
-
-static func branches_texture() -> Texture2D:
-	## Legacy combined sheet (kept for fallbacks). Prefer bg + border split.
-	return load(PATH_BRANCHES) as Texture2D
 
 
 static func branches_bg_texture() -> Texture2D:
@@ -255,17 +259,37 @@ static func wood_textbox_style(
 	return style
 
 
-static func branches_cream_margins(panel_width: float, panel_height: float) -> Vector4:
+static func branches_draw_scale(panel_width: float, panel_height: float) -> int:
+	## Nearest integer scale from panel width (art is a phone-tall 91×192 sheet),
+	## clamped so 9-slice corners still fit.
 	var w := panel_width if panel_width >= 1.0 else 320.0
 	var h := panel_height if panel_height >= 1.0 else 520.0
-	var sx := w / BRANCHES_TEX_W
-	var sy := h / BRANCHES_TEX_H
+	var s := maxi(1, int(round(w / BRANCHES_TEX_W)))
+	var min_h := (BRANCHES_SLICE_T + BRANCHES_SLICE_B) * float(s)
+	if min_h > h:
+		s = maxi(1, int(floor(h / (BRANCHES_SLICE_T + BRANCHES_SLICE_B))))
+	var min_w := (BRANCHES_SLICE_L + BRANCHES_SLICE_R) * float(s)
+	if min_w > w:
+		s = maxi(1, int(floor(w / (BRANCHES_SLICE_L + BRANCHES_SLICE_R))))
+	return maxi(1, s)
+
+
+static func branches_cream_margins(panel_width: float, panel_height: float) -> Vector4:
+	var s := float(branches_draw_scale(panel_width, panel_height))
 	return Vector4(
-		BRANCHES_CREAM_L * sx + 2.0,
-		BRANCHES_CREAM_T * sy + 2.0,
-		BRANCHES_CREAM_R * sx + 2.0,
-		BRANCHES_CREAM_B * sy + 2.0
+		BRANCHES_CREAM_L * s + 2.0,
+		BRANCHES_CREAM_T * s + 2.0,
+		BRANCHES_CREAM_R * s + 2.0,
+		BRANCHES_CREAM_B * s + 2.0
 	)
+
+
+static func branches_border_slice() -> Vector4:
+	return Vector4(BRANCHES_SLICE_L, BRANCHES_SLICE_T, BRANCHES_SLICE_R, BRANCHES_SLICE_B)
+
+
+static func branches_bg_slice() -> Vector4:
+	return Vector4(BRANCHES_BG_SLICE_L, BRANCHES_BG_SLICE_T, BRANCHES_BG_SLICE_R, BRANCHES_BG_SLICE_B)
 
 
 static func make_slot_counter(scale: float = 2.5) -> SlotCounter:

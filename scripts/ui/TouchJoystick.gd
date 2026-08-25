@@ -102,16 +102,18 @@ func _process(delta: float) -> void:
 func _on_pad_gui_input(event: InputEvent) -> void:
 	if not _input_enabled:
 		return
-	if _player != null and _player.get("movement_enabled") == false:
-		return
 
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
 			if _active:
 				return
+			## Wand / NPC filters must still run while movement is locked
+			## (e.g. mid wand-hoe swing sets movement_enabled = false).
 			if _try_press_filter(touch.position):
 				_pad.accept_event()
+				return
+			if not _can_start_stick():
 				return
 			_begin_stick(touch.position, touch.index, false)
 			_pad.accept_event()
@@ -135,6 +137,8 @@ func _on_pad_gui_input(event: InputEvent) -> void:
 			if _try_press_filter(mouse.position):
 				_pad.accept_event()
 				return
+			if not _can_start_stick():
+				return
 			_begin_stick(mouse.position, -1, true)
 			_pad.accept_event()
 		elif _active and _using_mouse:
@@ -145,6 +149,12 @@ func _on_pad_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _active and _using_mouse:
 		_update_knob((event as InputEventMouseMotion).position)
 		_pad.accept_event()
+
+
+func _can_start_stick() -> bool:
+	if _player != null and _player.get("movement_enabled") == false:
+		return false
+	return true
 
 
 func _try_press_filter(screen_pos: Vector2) -> bool:

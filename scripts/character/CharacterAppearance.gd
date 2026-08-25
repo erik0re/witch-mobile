@@ -1,9 +1,8 @@
 class_name CharacterAppearance
 extends RefCounted
 
+## Only the human (v3) art style ships; old v2/legacy saves migrate on load.
 const ART_STYLE_HUMAN := "human"
-const ART_STYLE_V2 := "v2"
-const ART_STYLE_LEGACY := "legacy"
 
 ## Kept for save compatibility / anchor keys; only short ships now.
 const BODY_TYPE_SHORT := "short"
@@ -122,14 +121,6 @@ static func _load_color_index(
 
 func is_human() -> bool:
 	return art_style == ART_STYLE_HUMAN
-
-
-func is_v2() -> bool:
-	return art_style == ART_STYLE_V2
-
-
-func is_legacy() -> bool:
-	return art_style == ART_STYLE_LEGACY
 
 
 func duplicate_appearance() -> CharacterAppearance:

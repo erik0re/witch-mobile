@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3 uid="uid://forestchase001"]
+[gd_scene load_steps=9 format=3 uid="uid://forestchase001"]
 
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/Match3ForestChaseLevel.gd" id="1_level"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
@@ -6,7 +6,6 @@
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/ChaseActor.gd" id="5_actor"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="7_pause"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="8_layered"]
-[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="10_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="11_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="12_hud"]
 [ext_resource type="Script" path="res://scenes/match3/forest_chase/WalkForwardButton.gd" id="13_walk"]
@@ -197,9 +196,7 @@ custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
 text = "Change modifiers"
 
-[node name="MiniGamePlayHeader" parent="." instance=ExtResource("10_header")]
-
-[node name="Match3Hud" parent="." instance=ExtResource("12_hud")]
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("12_hud")]
 unique_name_in_owner = true
 
 [node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("11_encyclopedia")]

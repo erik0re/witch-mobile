@@ -2,6 +2,7 @@ extends Node
 ## Central scene changes with a fade-to-black loading screen.
 ## Black covers threaded load + destination initial setup; stays up at least 1s.
 
+const SAVE_SELECT := "res://scenes/boot/SaveSelect.tscn"
 const CHARACTER_CREATION := "res://scenes/character_creation/CharacterCreation.tscn"
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
 const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
@@ -11,11 +12,13 @@ const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
 const WITCHY_WINGS_SETUP := "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
 const WOLF_CHASE_SETUP := "res://scenes/match3/forest_chase/WolfChaseEndlessSetup.tscn"
 const LAVA_SETUP := "res://scenes/match3/lava/LavaEndlessSetup.tscn"
+const POTION_PIPES_SETUP := "res://scenes/potion_pipes/PotionPipesSetup.tscn"
 
 const MIN_BLACK_SECONDS := 0.2
 const FADE_IN_SECONDS := 0.28
 const FADE_OUT_SECONDS := 0.35
 const OVERLAY_LAYER := 128
+const DOOR_SFX_PATH := "res://assets/audio/sfx/door_wood.wav"
 
 var _layer: CanvasLayer
 var _rect: ColorRect
@@ -23,11 +26,29 @@ var _label: Label
 var _busy := false
 var _queued_path := ""
 var _fade_tween: Tween
+var _sfx: AudioStreamPlayer
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_overlay()
+	_sfx = AudioStreamPlayer.new()
+	_sfx.name = "Sfx"
+	_sfx.bus = &"Master"
+	add_child(_sfx)
+
+
+func play_door() -> void:
+	if _sfx == null:
+		return
+	if _sfx.stream == null:
+		var stream := load(DOOR_SFX_PATH)
+		if stream == null:
+			push_warning("SceneManager: missing door sfx at %s" % DOOR_SFX_PATH)
+			return
+		_sfx.stream = stream
+	_sfx.volume_db = -6.0
+	_sfx.play()
 
 
 func go_to(path: String) -> void:
@@ -40,6 +61,10 @@ func go_to(path: String) -> void:
 	_busy = true
 	_queued_path = ""
 	_transition(path)
+
+
+func go_to_save_select() -> void:
+	go_to(SAVE_SELECT)
 
 
 func go_to_character_creation() -> void:
@@ -82,6 +107,10 @@ func go_to_lava_setup() -> void:
 	go_to(LAVA_SETUP)
 
 
+func go_to_potion_pipes_setup() -> void:
+	go_to(POTION_PIPES_SETUP)
+
+
 func go_to_level_selection() -> void:
 	get_tree().paused = false
 	var level := GameState.current_level
@@ -100,6 +129,8 @@ func go_to_level_selection() -> void:
 		go_to_wolf_chase_setup()
 	elif level != null and level.id == "lava_endless":
 		go_to_lava_setup()
+	elif level != null and (level.id == "potion_pipes" or level.id == "potion_pipes_run"):
+		go_to_potion_pipes_setup()
 	else:
 		go_to_world_map()
 

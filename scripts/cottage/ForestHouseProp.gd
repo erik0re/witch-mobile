@@ -1,37 +1,40 @@
 class_name ForestHouseProp
 extends RefCounted
-## Feet-anchored house sprite with opaque tile-row collision (not a forest trunk).
+## Feet-anchored house sprite with opaque tile-row collision.
 ## Same y-sort band as trees/player so you can walk behind or in front.
+##
+## Door prompts: edit DOOR_CELL_ANCHORS and DOOR_PROMPT_RADIUS_PX.
+
+const STUMP_HOUSE_PATH := "res://assets/home/craftpix/sprites/stump_house.png"
 
 const WORLD_Y_SORT_Z := 5
 const HOUSE_GROUP := &"forest_house"
-const TILE_PX := 16
+const TILE_PX := TileMath.TILE_PX
 const ALPHA := 0.04
-## Entry strip at the door sill (world pixels). Was 10×4; now 3× wider, 2× taller.
-const DOOR_ENTRY_W_PX := 30.0
-const DOOR_ENTRY_H_PX := 8.0
-## Extra height south of the sill so you can walk into the door from below.
-const DOOR_ENTRY_DOWN_PX := 15.0
-## Extra width on the west side of the sill.
-const DOOR_ENTRY_LEFT_PX := 20.0
-
-
-static func _door_zone_rect(sill_world: Vector2) -> Rect2:
-	return Rect2(
-		Vector2(
-			sill_world.x - DOOR_ENTRY_W_PX * 0.5 - DOOR_ENTRY_LEFT_PX,
-			sill_world.y - DOOR_ENTRY_H_PX,
-		),
-		Vector2(DOOR_ENTRY_W_PX + DOOR_ENTRY_LEFT_PX, DOOR_ENTRY_H_PX + DOOR_ENTRY_DOWN_PX),
-	)
-
-const SOURCE_TEXTURES := {
-	12: "res://assets/home/craftpix/sprites/hobbit_house_1.png",
-	14: "res://assets/home/craftpix/sprites/hobbit_house_2.png",
-	15: "res://assets/home/craftpix/sprites/hobbit_house_3.png",
+const HOUSE_SHADER: Shader = preload("res://shaders/house_bottom_fade.gdshader")
+## How far north of the feet the 3/4 base is painted (opaque skirt / flare).
+## Collision columns in this band drop to the ground line so you can't walk under the art.
+const BASE_COLLISION_EXTRA_NORTH := {
+	"stump_house.png": 36,
+	"acorn_house.png": 56,
 }
 
-const MUSHROOM_HOUSE_PATH := "res://assets/home/craftpix/sprites/mushroom_house.png"
+## House sheets are 16px atlas cells (320×320 → cells 0–19).
+const HOUSE_ATLAS_CELL_PX := 16
+## How close the player must stand to a door anchor for the Go in button.
+const DOOR_PROMPT_RADIUS_PX := 32.0
+## cell is atlas (x, y); fractional x/y allowed (e.g. 5.5). v: "top" | "middle" | "bottom".
+## Horizontal is always the middle of the cell.
+const DOOR_CELL_ANCHORS := {
+	"hobbit_house_1.png": {"cell": Vector2(5.5, 18), "v": "top"},
+	"hobbit_house_2.png": {"cell": Vector2(5.5, 18), "v": "middle"},
+	"hobbit_house_3.png": {"cell": Vector2(7, 18), "v": "middle"},
+	"stump_house.png": {"cell": Vector2(5.5, 18), "v": "middle"},
+	"acorn_house.png": {"cell": Vector2(4.75, 18), "v": "bottom"},
+	"mushroom_house.png": {"cell": Vector2(5, 18), "v": "middle"},
+}
+
+static var _outline_material: ShaderMaterial
 
 
 static func spawn(
@@ -44,13 +47,10 @@ static func spawn(
 		return null
 	var region := SpriteRegionUtil.opaque_region(tex)
 	var display_h := float(region.size.y) if region.size.y > 0 else float(tex.get_height())
-	## Hobbit grass fringe hangs south of the door — y-sort at the door sill so a
-	## character still south of the door draws in front. Visual art stays at feet_world.
-	var sort_local_y := _y_sort_local_y(tex, region, display_h)
 
 	var root := Node2D.new()
 	root.name = house_name
-	root.position = feet_world + Vector2(0.0, sort_local_y)
+	root.position = feet_world
 	root.z_index = WORLD_Y_SORT_Z
 	root.y_sort_enabled = false
 	root.add_to_group(String(HOUSE_GROUP))
@@ -63,72 +63,62 @@ static func spawn(
 	sprite.z_as_relative = true
 	sprite.z_index = 0
 	SpriteRegionUtil.setup_feet_anchored_sprite(sprite, tex, display_h, region, true)
-	## Sprite was anchored for root-at-feet; shift so world art stays put after sort nudge.
-	sprite.position -= Vector2(0.0, sort_local_y)
+	sprite.material = _house_outline_material()
 	root.add_child(sprite)
 
-	var row_offset := _collision_tile_row_offset(tex)
-	var polys: Array = _build_row_collision_polygons(tex, region, display_h, row_offset)
-	if absf(sort_local_y) > 0.01:
-		polys = _offset_polygons(polys, Vector2(0.0, -sort_local_y))
-	root.set_meta("house_polygons", polys)
-	root.set_meta("door_entry_zone", door_entry_zone_world(tex, feet_world))
+	root.set_meta("house_polygons", _build_row_collision_polygons(tex, region, display_h))
+	root.set_meta("door_anchor_world", door_anchor_world(tex, feet_world))
+	root.set_meta("door_prompt_radius", DOOR_PROMPT_RADIUS_PX)
 
 	forest.add_child(root)
 	return root
 
 
-static func is_mushroom_house(tex: Texture2D) -> bool:
+static func door_prompt_radius_px() -> float:
+	return DOOR_PROMPT_RADIUS_PX
+
+
+static func door_anchor_world(tex: Texture2D, feet_world: Vector2) -> Vector2:
 	if tex == null:
-		return false
-	var path := tex.resource_path
-	return path.ends_with("mushroom_house.png") or path == MUSHROOM_HOUSE_PATH
+		return feet_world
+	var region := SpriteRegionUtil.opaque_region(tex)
+	if region.size.x < 1 or region.size.y < 1:
+		return feet_world
+	var layout := _feet_layout(tex, region, float(region.size.y))
+	var local := _texture_point_to_local(
+		_door_anchor_tex_px(tex), region, layout.x, layout.y
+	)
+	return feet_world + local
 
 
-static func _collision_tile_row_offset(tex: Texture2D) -> int:
-	## 0 = bottom tile row of the opaque sprite; 1 = second-to-bottom.
-	## Hobbit mounds: solid base is one tile above the grass fringe.
-	## Mushroom: solid stem foot is on the bottom tile row.
-	return 0 if is_mushroom_house(tex) else 1
+static func _house_outline_material() -> ShaderMaterial:
+	if _outline_material == null:
+		_outline_material = ShaderMaterial.new()
+		_outline_material.shader = HOUSE_SHADER
+		_outline_material.set_shader_parameter("fade_rows", 0.0)
+	return _outline_material
 
 
-static func _y_sort_local_y(tex: Texture2D, region: Rect2i, display_h: float) -> float:
-	## Local Y of the y-sort point relative to visual feet (0). Negative = north.
-	## Mushroom: sort at feet. Hobbit: sort at bottom of the dark door run (not grass tips).
-	if tex == null or region.size.y < 1 or is_mushroom_house(tex):
-		return 0.0
+static func _texture_path(tex: Texture2D) -> String:
+	return "" if tex == null else tex.resource_path
+
+
+static func _base_collision_extra_north(tex: Texture2D) -> int:
+	return int(BASE_COLLISION_EXTRA_NORTH.get(_texture_path(tex).get_file(), 0))
+
+
+static func _feet_layout(tex: Texture2D, region: Rect2i, display_h: float) -> Vector2:
+	## (scale_factor, feet_local_y) matching the feet-anchored sprite.
 	var scale_factor := display_h / float(region.size.y)
 	var feet_row := SpriteRegionUtil.opaque_bottom_row(tex, region, ALPHA)
 	var feet_local_y := float(feet_row - region.position.y + 1) * scale_factor
-	var door := _find_door_anchor(tex, region)
-	var sort_tex_y := float(_door_plank_bottom_y(tex, region, door.x) + 1)
-	var sort_local := _texture_point_to_local(
-		Vector2(float(door.x) + 0.5, sort_tex_y),
-		region,
-		scale_factor,
-		feet_local_y,
-	)
-	## Never push the sort point south of the feet (would invert front/behind).
-	return minf(0.0, sort_local.y)
-
-
-static func _offset_polygons(polys: Array, delta: Vector2) -> Array:
-	var out: Array = []
-	for poly_v in polys:
-		var poly: PackedVector2Array = poly_v as PackedVector2Array
-		var shifted := PackedVector2Array()
-		shifted.resize(poly.size())
-		for i in range(poly.size()):
-			shifted[i] = poly[i] + delta
-		out.append(shifted)
-	return out
+	return Vector2(scale_factor, feet_local_y)
 
 
 static func _build_row_collision_polygons(
 	tex: Texture2D,
 	region: Rect2i,
 	display_h: float,
-	rows_up_from_bottom: int,
 ) -> Array:
 	var out: Array = []
 	if tex == null or region.size.x < 1 or region.size.y < 1:
@@ -140,20 +130,26 @@ static func _build_row_collision_polygons(
 		image.decompress()
 
 	var feet_row := SpriteRegionUtil.opaque_bottom_row(tex, region, ALPHA)
-	## Tile row that contains the bottommost opaque pixel, then step up.
-	var bottom_tile_y := int(floor(float(feet_row) / float(TILE_PX))) * TILE_PX
-	var tile_y0 := bottom_tile_y - rows_up_from_bottom * TILE_PX
-	var tile_y1 := tile_y0 + TILE_PX - 1
-	## Clip to opaque region.
+	var extra_north := _base_collision_extra_north(tex)
+	var tile_y0: int
+	var tile_y1: int
+	if extra_north > 0:
+		## Pixel-accurate skirt: every opaque column from the feet up through the flare.
+		tile_y1 = feet_row
+		tile_y0 = feet_row - extra_north
+	else:
+		var bottom_tile_y := int(floor(float(feet_row) / float(TILE_PX))) * TILE_PX
+		tile_y0 = bottom_tile_y
+		tile_y1 = bottom_tile_y + TILE_PX - 1
 	tile_y0 = clampi(tile_y0, region.position.y, region.position.y + region.size.y - 1)
 	tile_y1 = clampi(tile_y1, region.position.y, region.position.y + region.size.y - 1)
 	if tile_y1 < tile_y0:
 		return out
 
-	var scale_factor := display_h / float(region.size.y)
-	var feet_local_y := float(feet_row - region.position.y + 1) * scale_factor
+	var layout := _feet_layout(tex, region, display_h)
+	if extra_north > 0:
+		return _build_column_collision_polygons(image, region, layout, tile_y0, tile_y1)
 
-	## Contiguous opaque column runs inside the tile row → one box each.
 	var run_x0 := -1
 	var x_end := region.position.x + region.size.x
 	for x in range(region.position.x, x_end + 1):
@@ -168,12 +164,77 @@ static func _build_row_collision_polygons(
 				run_x0 = x
 		elif run_x0 >= 0:
 			var poly := _run_to_local_poly(
-				run_x0, x - 1, tile_y0, tile_y1, image, region, scale_factor, feet_local_y
+				run_x0, x - 1, tile_y0, tile_y1, image, region, layout.x, layout.y
 			)
 			if poly.size() >= 3:
 				out.append(poly)
 			run_x0 = -1
 	return out
+
+
+static func _build_column_collision_polygons(
+	image: Image,
+	region: Rect2i,
+	layout: Vector2,
+	y0: int,
+	y1: int,
+) -> Array:
+	var out: Array = []
+	var run_x0 := -1
+	var run_oy0 := 0
+	var run_oy1 := 0
+	var x_end := region.position.x + region.size.x
+	for x in range(region.position.x, x_end + 1):
+		var oy0 := y1 + 1
+		var oy1 := y0 - 1
+		if x < x_end:
+			for y in range(y0, y1 + 1):
+				if image.get_pixel(x, y).a > ALPHA:
+					oy0 = mini(oy0, y)
+					oy1 = maxi(oy1, y)
+		## 3/4 art paints the side flares above the feet. Drop every solid
+		## column to the ground line so you can't walk under the drawn base.
+		if oy1 >= oy0:
+			oy1 = y1
+		var solid := oy1 >= oy0
+		if solid and run_x0 >= 0 and oy0 == run_oy0 and oy1 == run_oy1:
+			continue
+		if run_x0 >= 0:
+			var poly := _rect_to_local_poly(
+				run_x0, x - 1, run_oy0, run_oy1, region, layout.x, layout.y
+			)
+			if poly.size() >= 3:
+				out.append(poly)
+			run_x0 = -1
+		if solid:
+			run_x0 = x
+			run_oy0 = oy0
+			run_oy1 = oy1
+	return out
+
+
+static func _rect_to_local_poly(
+	x0: int,
+	x1: int,
+	y0: int,
+	y1: int,
+	region: Rect2i,
+	scale_factor: float,
+	feet_local_y: float,
+) -> PackedVector2Array:
+	var tl := _texture_point_to_local(Vector2(float(x0), float(y0)), region, scale_factor, feet_local_y)
+	var br := _texture_point_to_local(
+		Vector2(float(x1) + 1.0, float(y1) + 1.0),
+		region,
+		scale_factor,
+		feet_local_y,
+	)
+	return PackedVector2Array([
+		Vector2(tl.x, tl.y),
+		Vector2(br.x, tl.y),
+		Vector2(br.x, br.y),
+		Vector2(tl.x, br.y),
+	])
 
 
 static func _run_to_local_poly(
@@ -186,7 +247,6 @@ static func _run_to_local_poly(
 	scale_factor: float,
 	feet_local_y: float,
 ) -> PackedVector2Array:
-	## Tighten vertical bounds to opaque pixels in this run (still within the tile row).
 	var opaque_y0 := y1
 	var opaque_y1 := y0
 	for x in range(x0, x1 + 1):
@@ -196,7 +256,6 @@ static func _run_to_local_poly(
 				opaque_y1 = maxi(opaque_y1, y)
 	if opaque_y1 < opaque_y0:
 		return PackedVector2Array()
-	## Inclusive tex pixels → local quad (feet at origin, centered like the sprite).
 	var tl := _texture_point_to_local(Vector2(float(x0), float(opaque_y0)), region, scale_factor, feet_local_y)
 	var br := _texture_point_to_local(
 		Vector2(float(x1) + 1.0, float(opaque_y1) + 1.0),
@@ -212,25 +271,43 @@ static func _run_to_local_poly(
 	])
 
 
-static func door_entry_zone_world(tex: Texture2D, feet_world: Vector2) -> Rect2:
-	## Wide sill strip centered on the door column, extended south for approach.
-	if tex == null:
-		return _door_zone_rect(feet_world)
+static func _door_cell_def(tex: Texture2D) -> Dictionary:
+	var def: Variant = DOOR_CELL_ANCHORS.get(_texture_path(tex).get_file(), null)
+	return def as Dictionary if def is Dictionary else {}
+
+
+static func _authored_door_cell(tex: Texture2D) -> Vector2:
+	var cell_v: Variant = _door_cell_def(tex).get("cell", Vector2.INF)
+	if cell_v is Vector2:
+		return cell_v as Vector2
+	if cell_v is Vector2i:
+		return Vector2(cell_v as Vector2i)
+	return Vector2.INF
+
+
+static func _door_anchor_tex_px(tex: Texture2D) -> Vector2:
+	var def := _door_cell_def(tex)
+	var cell := _authored_door_cell(tex)
+	if not def.is_empty() and cell != Vector2.INF:
+		return _cell_anchor_tex_px(cell, str(def.get("v", "middle")))
+	## Unlisted house: center of the opaque bottom edge.
 	var region := SpriteRegionUtil.opaque_region(tex)
-	if region.size.x < 1 or region.size.y < 1:
-		return _door_zone_rect(feet_world)
-	var display_h := float(region.size.y)
-	var scale_factor := display_h / float(region.size.y)
-	var feet_row := SpriteRegionUtil.opaque_bottom_row(tex, region)
-	var feet_local_y := float(feet_row - region.position.y + 1) * scale_factor
-	var door := _find_door_anchor(tex, region)
-	var local := _texture_point_to_local(
-		Vector2(float(door.x) + 0.5, float(door.y) + 1.0),
-		region,
-		scale_factor,
-		feet_local_y,
+	return Vector2(
+		float(region.position.x) + float(region.size.x) * 0.5,
+		float(region.position.y + region.size.y),
 	)
-	return _door_zone_rect(feet_world + local)
+
+
+static func _cell_anchor_tex_px(cell: Vector2, v_align: String) -> Vector2:
+	var origin := Vector2(cell.x * float(HOUSE_ATLAS_CELL_PX), cell.y * float(HOUSE_ATLAS_CELL_PX))
+	var mid_x := origin.x + float(HOUSE_ATLAS_CELL_PX) * 0.5
+	match v_align:
+		"top":
+			return Vector2(mid_x, origin.y)
+		"bottom":
+			return Vector2(mid_x, origin.y + float(HOUSE_ATLAS_CELL_PX))
+		_:
+			return Vector2(mid_x, origin.y + float(HOUSE_ATLAS_CELL_PX) * 0.5)
 
 
 static func _texture_point_to_local(
@@ -245,152 +322,3 @@ static func _texture_point_to_local(
 		atlas.x - float(region.size.x) * scale_factor * 0.5,
 		atlas.y - feet_local_y,
 	)
-
-
-static func _find_door_anchor(tex: Texture2D, region: Rect2i) -> Vector2i:
-	## Find the door by darkest vertical run in the bottom band near house center
-	## (no color-name matching). Returns (column_x, bottommost_opaque_y in that column).
-	var fallback_x := region.position.x + int(region.size.x / 2.0)
-	var fallback_y := SpriteRegionUtil.opaque_bottom_row(tex, region, ALPHA)
-	var image := tex.get_image()
-	if image == null or image.is_empty():
-		return Vector2i(fallback_x, fallback_y)
-	if image.is_compressed():
-		image.decompress()
-
-	var x0 := region.position.x
-	var x1 := region.position.x + region.size.x - 1
-	var y_bottom := region.position.y + region.size.y - 1
-	var band_h := maxi(16, int(float(region.size.y) * 0.28))
-	var y0 := maxi(region.position.y, y_bottom - band_h + 1)
-	var center_x := float(x0 + x1) * 0.5
-	var half_w := maxf(1.0, float(x1 - x0) * 0.5)
-
-	var best_x := fallback_x
-	var best_score := -1.0
-	var scores: Dictionary = {} ## x -> score
-	for x in range(x0, x1 + 1):
-		var center_bias := 1.0 - absf(float(x) - center_x) / half_w
-		if center_bias < 0.45:
-			continue
-		var dark_run := 0
-		var best_run := 0
-		var lum_sum := 0.0
-		var opaque_n := 0
-		for y in range(y0, y_bottom + 1):
-			var c := image.get_pixel(x, y)
-			if c.a <= ALPHA:
-				dark_run = 0
-				continue
-			opaque_n += 1
-			var lum := (c.r + c.g + c.b) * (255.0 / 3.0)
-			lum_sum += lum
-			## Door planks / shadow are darker than grass, stem highlights, or cap.
-			if lum < 115.0:
-				dark_run += 1
-				best_run = maxi(best_run, dark_run)
-			else:
-				dark_run = 0
-		if opaque_n < 4:
-			continue
-		var avg_lum := lum_sum / float(opaque_n)
-		var score := (float(best_run) * 4.0 + (130.0 - avg_lum) * 0.25) * (0.25 + 0.75 * center_bias)
-		scores[x] = score
-		if score > best_score:
-			best_score = score
-			best_x = x
-
-	## Expand to a contiguous high-scoring band and use its center column.
-	if best_score > 0.0:
-		var thresh := best_score * 0.72
-		var left := best_x
-		var right := best_x
-		while left - 1 >= x0 and float(scores.get(left - 1, -1.0)) >= thresh:
-			left -= 1
-		while right + 1 <= x1 and float(scores.get(right + 1, -1.0)) >= thresh:
-			right += 1
-		best_x = int(floor(float(left + right) * 0.5))
-
-	var bottom_y := _bottommost_opaque_in_column(image, best_x, region)
-	if bottom_y < 0:
-		bottom_y = fallback_y
-	return Vector2i(best_x, bottom_y)
-
-
-static func _bottommost_opaque_in_column(image: Image, x: int, region: Rect2i) -> int:
-	if image == null or x < 0 or x >= image.get_width():
-		return -1
-	var y1 := mini(region.position.y + region.size.y - 1, image.get_height() - 1)
-	var y0 := maxi(region.position.y, 0)
-	for y in range(y1, y0 - 1, -1):
-		if image.get_pixel(x, y).a > ALPHA:
-			return y
-	return -1
-
-
-static func _door_plank_bottom_y(tex: Texture2D, region: Rect2i, column_x: int) -> int:
-	## Lowest dark (door-plank) pixel in the column's bottom band — above grass fringe.
-	var fallback := SpriteRegionUtil.opaque_bottom_row(tex, region, ALPHA)
-	var image := tex.get_image()
-	if image == null or image.is_empty():
-		return fallback
-	if image.is_compressed():
-		image.decompress()
-	var y_bottom := region.position.y + region.size.y - 1
-	var band_h := maxi(16, int(float(region.size.y) * 0.28))
-	var y0 := maxi(region.position.y, y_bottom - band_h + 1)
-	var found := -1
-	for y in range(y0, y_bottom + 1):
-		var c := image.get_pixel(column_x, y)
-		if c.a <= ALPHA:
-			continue
-		var lum := (c.r + c.g + c.b) * (255.0 / 3.0)
-		if lum < 115.0:
-			found = y
-	return found if found >= 0 else fallback
-
-
-static func texture_for_source_id(source_id: int) -> Texture2D:
-	if not SOURCE_TEXTURES.has(source_id):
-		return null
-	return load(String(SOURCE_TEXTURES[source_id])) as Texture2D
-
-
-## Replace a TileMapLayer of hobbit-house tiles with one sorted sprite + house collider.
-## Returns the spawned house, or null if the layer had no house tiles.
-static func upgrade_tile_layer(forest: Node2D, layer: TileMapLayer) -> Node2D:
-	if forest == null or layer == null:
-		return null
-	var used := layer.get_used_cells()
-	if used.is_empty():
-		return null
-	var source_id := -1
-	var min_x := 999999
-	var max_x := -999999
-	var max_y := -999999
-	for cell in used:
-		min_x = mini(min_x, cell.x)
-		max_x = maxi(max_x, cell.x)
-		max_y = maxi(max_y, cell.y)
-		if source_id < 0:
-			source_id = layer.get_cell_source_id(cell)
-	var tex := texture_for_source_id(source_id)
-	if tex == null and layer.tile_set != null and layer.tile_set.has_source(source_id):
-		var atlas := layer.tile_set.get_source(source_id) as TileSetAtlasSource
-		if atlas != null:
-			tex = atlas.texture
-	if tex == null:
-		return null
-	## Feet sit on the bottom row of painted tiles, centered horizontally.
-	var feet_tile := Vector2i(int(floor(float(min_x + max_x) * 0.5)), max_y)
-	var tile_px := 16.0
-	if layer.tile_set != null:
-		var ts := layer.tile_set.tile_size
-		tile_px = float(ts.x)
-	var feet_world := Vector2(
-		(float(feet_tile.x) + 0.5) * tile_px,
-		(float(feet_tile.y) + 0.85) * tile_px,
-	)
-	for cell in used:
-		layer.erase_cell(cell)
-	return spawn(forest, tex, feet_world, "House_home")

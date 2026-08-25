@@ -138,6 +138,23 @@ static func wolf_palette() -> Palette:
 	return p
 
 
+static func potion_pipes_palette() -> Palette:
+	var p := Palette.new()
+	p.id = "potion_pipes"
+	p.background = Color(0.16, 0.1, 0.12)
+	p.panel_fill = Color(0.96, 0.9, 0.88)
+	p.panel_border = Color(0.58, 0.28, 0.36)
+	p.title = Color(0.36, 0.12, 0.18)
+	p.subtitle = Color(0.5, 0.28, 0.32)
+	p.text = Color(0.28, 0.14, 0.16)
+	p.muted = Color(0.54, 0.36, 0.38)
+	p.accent = Color(0.78, 0.32, 0.42)
+	p.gold = Color(0.84, 0.64, 0.2)
+	p.hud_fill = Color(0.98, 0.92, 0.9)
+	p.play_frame_fill = Color(0.22, 0.14, 0.16)
+	return p
+
+
 static func witchy_wings_palette() -> Palette:
 	var p := Palette.new()
 	p.id = "witchy_wings"
@@ -167,6 +184,8 @@ static func palette_for_id(id: String) -> Palette:
 			return witchy_wings_palette()
 		"wolf", "forest_wolf_chase":
 			return wolf_palette()
+		"potion_pipes", "pipes":
+			return potion_pipes_palette()
 		"map", "mini_games":
 			return map_palette()
 		_:
@@ -404,11 +423,16 @@ static func _refresh_menu_frame(control: Control) -> void:
 	var bg := _ensure_menu_frame_bg(control)
 	var border := control.get_node_or_null(MENU_FRAME_BORDER_NAME) as MenuFrameBackground
 	if kind == MenuFrameKind.BRANCHES:
+		var slice_scale := WoodlandUi.branches_draw_scale(width, height)
 		bg.frame_texture = WoodlandUi.branches_bg_texture()
-		bg.draw_mode = MenuFrameBackground.DrawMode.STRETCH
+		bg.draw_mode = MenuFrameBackground.DrawMode.NINE_SLICE
+		bg.nine_slice_margins = WoodlandUi.branches_bg_slice()
+		bg.nine_slice_scale = slice_scale
 		border = _ensure_menu_frame_border(control)
 		border.frame_texture = WoodlandUi.branches_border_texture()
-		border.draw_mode = MenuFrameBackground.DrawMode.STRETCH
+		border.draw_mode = MenuFrameBackground.DrawMode.NINE_SLICE
+		border.nine_slice_margins = WoodlandUi.branches_border_slice()
+		border.nine_slice_scale = slice_scale
 		border.completed_tint = completed
 		border.queue_redraw()
 	else:
@@ -510,22 +534,81 @@ static func style_wood_button(button: Button, palette: Palette) -> void:
 	if tex == null:
 		style_button(button, palette)
 		return
-	var margins := Vector4(14, 6, 14, 6)
+	## 9-slice the wood rim (same as the paper page): corners stay crisp when
+	## the button grows — only the brown middle stretches.
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 44.0)
-	button.add_theme_stylebox_override("normal", WoodlandUi.texture_style(tex, margins))
+	var scale_i := WoodlandUi.WOOD_DRAW_SCALE
+	var pad := WoodlandUi.WOOD_CONTENT_PAD
+	button.add_theme_stylebox_override("normal", WoodlandUi.wood_textbox_style(tex, scale_i, pad))
 	button.add_theme_stylebox_override(
-		"hover", WoodlandUi.texture_style(tex, margins, Color(1.08, 1.08, 1.05, 1.0))
+		"hover",
+		WoodlandUi.wood_textbox_style(tex, scale_i, pad, Color(1.08, 1.08, 1.05, 1.0))
 	)
 	button.add_theme_stylebox_override(
-		"pressed", WoodlandUi.texture_style(tex, margins, Color(0.88, 0.86, 0.82, 1.0))
+		"pressed",
+		WoodlandUi.wood_textbox_style(tex, scale_i, pad, Color(0.88, 0.86, 0.82, 1.0))
 	)
 	button.add_theme_stylebox_override(
-		"disabled", WoodlandUi.texture_style(tex, margins, Color(0.7, 0.7, 0.7, 0.65))
+		"disabled",
+		WoodlandUi.wood_textbox_style(tex, scale_i, pad, Color(0.7, 0.7, 0.7, 0.65))
 	)
 	button.add_theme_color_override("font_color", CREAM_TEXT)
 	button.add_theme_color_override("font_hover_color", CREAM_TEXT)
 	button.add_theme_color_override("font_pressed_color", CREAM_TEXT.darkened(0.06))
 	button.add_theme_color_override("font_disabled_color", Color(CREAM_TEXT, 0.55))
+
+
+static func style_paper_button(button: Button, palette: Palette) -> void:
+	if button == null:
+		return
+	var tex := WoodlandUi.paper_textbox_small()
+	if tex == null:
+		style_button(button, palette)
+		return
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.add_theme_stylebox_override("normal", WoodlandUi.paper_textbox_style(tex))
+	button.add_theme_stylebox_override(
+		"hover", WoodlandUi.paper_textbox_style(tex, 0.0, Color(1.06, 1.06, 1.03, 1.0))
+	)
+	button.add_theme_stylebox_override(
+		"pressed", WoodlandUi.paper_textbox_style(tex, 0.0, Color(0.92, 0.9, 0.84, 1.0))
+	)
+	button.add_theme_stylebox_override(
+		"disabled", WoodlandUi.paper_textbox_style(tex, 0.0, Color(0.78, 0.78, 0.74, 0.7))
+	)
+	var ink := palette.text
+	button.add_theme_color_override("font_color", ink)
+	button.add_theme_color_override("font_hover_color", ink)
+	button.add_theme_color_override("font_pressed_color", ink.darkened(0.08))
+	button.add_theme_color_override("font_disabled_color", Color(ink, 0.45))
+
+
+static func style_paper_hud_bar(panel: PanelContainer) -> void:
+	if panel == null:
+		return
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.clip_contents = false
+	var tex := WoodlandUi.paper_textbox_medium()
+	if tex == null:
+		tex = WoodlandUi.paper_textbox_small()
+	if tex == null:
+		return
+	panel.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(tex, 0.0, Color.WHITE, 0.0))
+
+
+static func style_paper_page(panel: PanelContainer, extra_pad: float = 8.0) -> void:
+	if panel == null:
+		return
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.clip_contents = false
+	var tex := WoodlandUi.paper_textbox_large()
+	if tex == null:
+		return
+	panel.add_theme_stylebox_override(
+		"panel",
+		WoodlandUi.paper_textbox_style(tex, 0.0, Color.WHITE, extra_pad)
+	)
 
 
 static func style_paper_card(panel: PanelContainer, palette: Palette) -> void:

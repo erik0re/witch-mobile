@@ -3,10 +3,11 @@ extends GridContainer
 
 signal slot_pressed(slot_index: int, item_id: String, display_name: String, anchor_global_pos: Vector2)
 
-const ROWS := 10
-const COLS := 6
+const ROWS := 15
+const COLS := 4
 const SLOT_COUNT := ROWS * COLS
-const CELL_SIZE := 48
+## Phone-friendly touch target (~60px).
+const CELL_SIZE := 60
 
 var _slot_buttons: Array[Button] = []
 var _palette: MiniGameTheme.Palette
@@ -15,8 +16,9 @@ var _required_tag := ""
 
 func _ready() -> void:
 	columns = COLS
-	add_theme_constant_override("h_separation", 6)
-	add_theme_constant_override("v_separation", 6)
+	add_theme_constant_override("h_separation", 8)
+	add_theme_constant_override("v_separation", 8)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_slots()
 	refresh()
 
@@ -28,7 +30,7 @@ func apply_theme_palette(p: MiniGameTheme.Palette) -> void:
 		var quantity := slot_button.get_node("Quantity") as Label
 		if quantity:
 			quantity.add_theme_color_override("font_color", p.gold)
-			quantity.add_theme_font_size_override("font_size", 11)
+			quantity.add_theme_font_size_override("font_size", 13)
 
 
 func set_required_tag(tag: String) -> void:
@@ -54,6 +56,7 @@ func _build_slots() -> void:
 	for i in SLOT_COUNT:
 		var slot_button := Button.new()
 		slot_button.custom_minimum_size = Vector2(CELL_SIZE, CELL_SIZE)
+		slot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slot_button.focus_mode = Control.FOCUS_NONE
 		slot_button.pressed.connect(_on_slot_pressed.bind(i))
 		slot_button.mouse_entered.connect(_on_slot_mouse_entered.bind(slot_button))
@@ -65,22 +68,24 @@ func _build_slots() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.custom_minimum_size = Vector2(32, 32)
-		icon.size = Vector2(32, 32)
-		icon.position = Vector2(8, 6)
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 8.0
+		icon.offset_top = 6.0
+		icon.offset_right = -8.0
+		icon.offset_bottom = -14.0
 		slot_button.add_child(icon)
 
 		var quantity := Label.new()
 		quantity.name = "Quantity"
 		quantity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		quantity.add_theme_font_size_override("font_size", 11)
+		quantity.add_theme_font_size_override("font_size", 13)
 		quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		quantity.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		quantity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		quantity.offset_left = 2.0
-		quantity.offset_top = 22.0
-		quantity.offset_right = -4.0
-		quantity.offset_bottom = -3.0
+		quantity.offset_left = 4.0
+		quantity.offset_top = 28.0
+		quantity.offset_right = -6.0
+		quantity.offset_bottom = -4.0
 		slot_button.add_child(quantity)
 
 		add_child(slot_button)
@@ -108,6 +113,8 @@ func _on_slot_mouse_exited(slot_button: Button) -> void:
 
 func _slot_matches_filter(item_id: String) -> bool:
 	if _required_tag.is_empty():
+		return true
+	if _required_tag == PetHatCatalog.TAG_HAT and PetHatCatalog.is_hat(item_id):
 		return true
 	return ItemCatalog.has_tag(item_id, _required_tag)
 

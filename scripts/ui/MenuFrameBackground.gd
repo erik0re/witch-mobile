@@ -3,7 +3,7 @@ extends Control
 
 ## Draws the wood menu frame scaled to this control's width (proportional).
 ## If taller than the scaled art: top half + cream/side middle + bottom half.
-## STRETCH mode fills the control (used for branches cream bg + branch border layers).
+## NINE_SLICE keeps corners (and branch leaves) fixed; only the middle stretches.
 
 const CREAM_FILL := Color(0.9608, 0.9608, 0.8706, 1.0)
 ## Widest cream span in menu_panel.png (70×64 source).
@@ -11,7 +11,7 @@ const CREAM_SRC_LEFT := 9.0
 const CREAM_SRC_WIDTH := 55.0
 const CREAM_SRC_RIGHT := 6.0
 
-enum DrawMode { MENU_PANEL, STRETCH }
+enum DrawMode { MENU_PANEL, STRETCH, NINE_SLICE }
 
 var frame_texture: Texture2D:
 	set(value):
@@ -26,6 +26,18 @@ var completed_tint := false:
 var draw_mode: DrawMode = DrawMode.MENU_PANEL:
 	set(value):
 		draw_mode = value
+		queue_redraw()
+
+## Source-pixel 9-slice margins (left, top, right, bottom).
+var nine_slice_margins := Vector4(8, 8, 8, 8):
+	set(value):
+		nine_slice_margins = value
+		queue_redraw()
+
+## Nearest integer scale applied to source patches before they fill this control.
+var nine_slice_scale := 1:
+	set(value):
+		nine_slice_scale = maxi(1, value)
 		queue_redraw()
 
 
@@ -54,6 +66,9 @@ func _draw() -> void:
 		return
 
 	var tint := Color(0.9, 1.0, 0.88, 1.0) if completed_tint else Color.WHITE
+	if draw_mode == DrawMode.NINE_SLICE:
+		_draw_nine_slice(frame_texture, size, nine_slice_margins, nine_slice_scale, tint)
+		return
 	if draw_mode == DrawMode.STRETCH:
 		draw_texture_rect(frame_texture, Rect2(Vector2.ZERO, size), false, tint)
 		return
@@ -111,3 +126,53 @@ func _draw() -> void:
 		Rect2(0.0, half_src_h, tex_w, half_src_h),
 		tint
 	)
+
+
+func _draw_nine_slice(
+	tex: Texture2D,
+	dest: Vector2,
+	src_m: Vector4,
+	scale: int,
+	tint: Color,
+) -> void:
+	var tex_w := float(tex.get_width())
+	var tex_h := float(tex.get_height())
+	var sl := clampf(src_m.x, 0.0, tex_w)
+	var st := clampf(src_m.y, 0.0, tex_h)
+	var sr := clampf(src_m.z, 0.0, tex_w - sl)
+	var sb := clampf(src_m.w, 0.0, tex_h - st)
+	var sc := float(maxi(1, scale))
+	var dl := sl * sc
+	var dt := st * sc
+	var dr := sr * sc
+	var db := sb * sc
+	if dest.x < dl + dr and (dl + dr) > 0.0:
+		var fx := dest.x / (dl + dr)
+		dl *= fx
+		dr *= fx
+	if dest.y < dt + db and (dt + db) > 0.0:
+		var fy := dest.y / (dt + db)
+		dt *= fy
+		db *= fy
+	var mid_src_w := maxf(tex_w - sl - sr, 0.0)
+	var mid_src_h := maxf(tex_h - st - sb, 0.0)
+	var mid_dst_w := maxf(dest.x - dl - dr, 0.0)
+	var mid_dst_h := maxf(dest.y - dt - db, 0.0)
+	var src_x := [0.0, sl, tex_w - sr]
+	var src_y := [0.0, st, tex_h - sb]
+	var src_w := [sl, mid_src_w, sr]
+	var src_h := [st, mid_src_h, sb]
+	var dst_x := [0.0, dl, dest.x - dr]
+	var dst_y := [0.0, dt, dest.y - db]
+	var dst_w := [dl, mid_dst_w, dr]
+	var dst_h := [dt, mid_dst_h, db]
+	for row in range(3):
+		for col in range(3):
+			if src_w[col] < 0.5 or src_h[row] < 0.5 or dst_w[col] < 0.5 or dst_h[row] < 0.5:
+				continue
+			draw_texture_rect_region(
+				tex,
+				Rect2(dst_x[col], dst_y[row], dst_w[col], dst_h[row]),
+				Rect2(src_x[col], src_y[row], src_w[col], src_h[row]),
+				tint
+			)

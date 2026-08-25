@@ -25,7 +25,8 @@ const ORB_RADIUS_PX := 20.0
 ## Rider height in world pixels (collision stays an orb-sized circle).
 const RIDER_HEIGHT_PX := 76.0
 ## Empty texels under the rider art on the 64px canvas (body opaque ends ~y40).
-const RIDER_CANVAS_EMPTY_BOTTOM_PX := 24.0
+## Empty texels under the broom bristles on the 67×64 riding canvas.
+const RIDER_CANVAS_EMPTY_BOTTOM_PX := 12.0
 ## Lift the rider visual slightly so art doesn't sit flush on the hill.
 const RIDER_GROUND_GAP_PX := 3.0
 ## Max lean while airborne / on slopes (radians).
@@ -104,6 +105,7 @@ func _setup_visual() -> void:
 		_rider.rotation = 0.0
 		## Shadow is projected onto the hill, not stuck under the rider sprite.
 		_rider.set_ground_shadow_enabled(false)
+		_sync_rider_anim_speed()
 	if _collision and _collision.shape is CircleShape2D:
 		(_collision.shape as CircleShape2D).radius = ORB_RADIUS_PX
 	_ensure_ground_shadow()
@@ -154,6 +156,7 @@ func reset_at(start: Vector2) -> void:
 		_rider.set_sprite_height(RIDER_HEIGHT_PX)
 		_rider.set_facing_left(false)
 		_rider.set_ground_shadow_enabled(false)
+		_sync_rider_anim_speed()
 	_update_ground_shadow()
 	set_physics_process(true)
 
@@ -162,6 +165,7 @@ func begin_flight() -> void:
 	if not alive:
 		return
 	flight_started = true
+	_sync_rider_anim_speed()
 
 
 func kill() -> void:
@@ -171,6 +175,7 @@ func kill() -> void:
 	velocity = Vector2.ZERO
 	_acceleration = 0.0
 	_speed = 0.0
+	_sync_rider_anim_speed()
 	set_physics_process(false)
 	if _ground_shadow != null:
 		_ground_shadow.visible = false
@@ -181,6 +186,7 @@ func _physics_process(delta: float) -> void:
 	if not alive:
 		return
 	if not flight_started:
+		_sync_rider_anim_speed()
 		_update_ground_shadow()
 		return
 
@@ -196,6 +202,7 @@ func _physics_process(delta: float) -> void:
 	if not diving:
 		_speed = move_toward(_speed, 0.0, COAST_FRICTION * delta)
 	_speed = clampf(_speed, 0.0, MAX_SPEED)
+	_sync_rider_anim_speed()
 
 	# Prefer last frame's contact — move_and_collide doesn't update is_on_floor().
 	var airborne_before_move := not _on_floor
@@ -326,6 +333,7 @@ func restore_drive_state(speed: float, accel: float) -> void:
 	_speed = clampf(speed, 0.0, MAX_SPEED)
 	_acceleration = maxf(accel, 0.0)
 	velocity = Vector2(_speed, minf(velocity.y, 0.0))
+	_sync_rider_anim_speed()
 
 
 func snap_to_surface_y(surface_y: float) -> void:
@@ -438,3 +446,11 @@ func get_speed() -> float:
 
 func get_acceleration() -> float:
 	return _acceleration
+
+
+func _sync_rider_anim_speed() -> void:
+	if _rider == null:
+		return
+	## Pre-flight / dead: hold frame 1. In flight, bob scales with travel speed.
+	var anim_speed := _speed if flight_started and alive else 0.0
+	_rider.set_ride_speed(anim_speed, MAX_SPEED)

@@ -2,7 +2,7 @@
 extends Node2D
 
 ## Cottage forest home map using custom 16×16 tiles. Paint inside the yellow rectangle.
-@export var map_size_tiles: Vector2i = Vector2i(20, 24)
+@export var map_size_tiles: Vector2i = Vector2i(40, 48)
 @export_range(24.0, 96.0, 1.0) var screen_tile_size: float = 48.0
 @export var bottom_ui_reserve: float = 120.0
 @export var show_map_bounds: bool = true
@@ -12,15 +12,15 @@ extends Node2D
 
 ## Teal exit rectangle (same style as the old cottage door zone). Walk into it to enter Forest Two.
 @export var show_exit_zone: bool = true
-@export var exit_zone_tiles: Rect2i = Rect2i(17, 1, 2, 2)
+@export var exit_zone_tiles: Rect2i = Rect2i(38, 2, 2, 2)
 @export var exit_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
 @export var exit_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
 ## Spawn in Forest Two — must sit OUTSIDE that scene's return zone.
 @export var forest_two_spawn_tile: Vector2i = Vector2i(1, 403)
 
-## Orange door zone over the hobbit house door. Walk in to enter Home Interior.
+## Orange circle over the stump-house door. Walk in to enter Home Interior.
 @export var show_door_zone: bool = true
-## Legacy tile fallback; runtime prefers the pixel door sill from the house art.
+## Legacy tile fallback; runtime prefers the authored door-cell anchor.
 @export var door_zone_tiles: Rect2i = Rect2i(7, 11, 3, 2)
 @export var door_zone_color: Color = Color(0.85, 0.55, 0.2, 1.0)
 @export var door_zone_fill: Color = Color(0.85, 0.55, 0.2, 0.4)
@@ -30,27 +30,25 @@ extends Node2D
 ## Procedural filler under authored ground (same shader as Forest Two).
 @export var filler_ground_seed: float = 17.0
 
-const TILE_SIZE := 16
-const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
-const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
+const TILE_SIZE := TileMath.TILE_PX
 const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
 const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
 const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
 const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
+const CLOUD_SHADOW_SCRIPT := preload("res://scripts/cottage/CloudShadowOverlay.gd")
 const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
 var _farm_tillage: FarmPlotTillage
-## Edge-trigger: only fire when stepping onto the zone (not while standing in it).
-var _was_in_exit_zone := false
-var _was_in_door_zone := false
-var _door_zone_world: Rect2 = Rect2()
+var _door_anchor_world: Vector2 = Vector2.ZERO
+var _door_prompt_radius: float = 0.0
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
 var _tree_scatter: ForestTreeScatter
 var _edge_bush_scatter: ForestEdgeBushScatter
 var _wind: ForestWind
+var _cloud_shadows: CloudShadowOverlay
 
 
 func _ready() -> void:
@@ -69,16 +67,15 @@ func _ready() -> void:
 	var hub := get_parent() as Control
 	if hub and not hub.resized.is_connected(_fit_to_parent):
 		hub.resized.connect(_fit_to_parent)
-	_apply_pending_spawn()
-	_sync_exit_zone_state_from_player()
-	_sync_door_zone_state_from_player()
 	_setup_filler_ground()
 	_setup_flower_scatter()
 	_setup_tree_scatter()
 	_setup_edge_bush_scatter()
 	_setup_wind()
+	_setup_cloud_shadows()
 	_setup_farm_tillage()
 	_upgrade_buildings_house()
+	_apply_pending_spawn()
 
 
 func _setup_farm_tillage() -> void:
@@ -92,16 +89,40 @@ func _setup_farm_tillage() -> void:
 
 
 func _upgrade_buildings_house() -> void:
-	## TileMap houses can't y-sort as one unit with the player. Promote the
-	## painted Buildings hobbit house to a feet-anchored sprite + stump collider.
+	## Home is the stump house. Buildings tiles (if any) are only a footprint.
 	var buildings := get_node_or_null("Buildings") as TileMapLayer
-	if buildings == null:
+	if buildings != null:
+		for cell in buildings.get_used_cells():
+			buildings.erase_cell(cell)
+	var existing := get_node_or_null("House_home")
+	if existing != null:
+		existing.queue_free()
+	var tex := load(ForestHouseProp.STUMP_HOUSE_PATH) as Texture2D
+	if tex == null:
 		return
-	var house := ForestHouseProp.upgrade_tile_layer(self, buildings)
-	if house != null and house.has_meta("door_entry_zone"):
-		_door_zone_world = house.get_meta("door_entry_zone") as Rect2
+	var house := ForestHouseProp.spawn(self, tex, _home_house_feet_world(), "House_home")
+	if house != null and house.has_meta("door_anchor_world"):
+		_door_anchor_world = house.get_meta("door_anchor_world") as Vector2
+		_door_prompt_radius = float(house.get_meta("door_prompt_radius", ForestHouseProp.door_prompt_radius_px()))
+		DoorTravel.set_world_anchor(&"home_door", "a", _door_anchor_world, _door_prompt_radius)
+		var door_tile := TileMath.world_to_tile(_door_anchor_world, TILE_SIZE)
+		DoorTravel.set_spawn_override(&"home_door", "a", Vector2i(door_tile.x, door_tile.y + 1))
 		_sync_door_guide()
-		_sync_door_zone_state_from_player()
+
+
+func _home_house_feet_world() -> Vector2:
+	var tile := Vector2i(
+		door_zone_tiles.position.x + int(floor(float(door_zone_tiles.size.x) * 0.5)),
+		door_zone_tiles.position.y + maxi(0, door_zone_tiles.size.y - 1),
+	)
+	return Vector2((float(tile.x) + 0.5) * float(TILE_SIZE), (float(tile.y) + 0.85) * float(TILE_SIZE))
+
+
+func blocks_tree_at_cell(cell: Vector2i) -> bool:
+	## Keep scatter trees off the stump house and its door apron.
+	var zone := door_zone_tiles
+	var pad := Rect2i(zone.position.x - 4, zone.position.y - 8, zone.size.x + 8, zone.size.y + 10)
+	return pad.has_point(cell)
 
 
 func _setup_filler_ground() -> void:
@@ -169,12 +190,27 @@ func _setup_wind() -> void:
 	_wind.configure(self)
 
 
+func _setup_cloud_shadows() -> void:
+	var existing := get_node_or_null("CloudShadowOverlay") as CloudShadowOverlay
+	if existing != null:
+		_cloud_shadows = existing
+	else:
+		_cloud_shadows = CLOUD_SHADOW_SCRIPT.new() as CloudShadowOverlay
+		_cloud_shadows.name = "CloudShadowOverlay"
+		add_child(_cloud_shadows)
+	_cloud_shadows.configure(filler_ground_seed)
+
+
 func await_initial_load() -> void:
 	## Full-map tree / edge-bush queues drain under the loading screen.
 	if _tree_scatter != null:
 		await _tree_scatter.await_spawn_queue_idle()
 	if _edge_bush_scatter != null:
 		await _edge_bush_scatter.await_spawn_queue_idle()
+
+
+func begin_scene_transition() -> void:
+	_transitioning = true
 
 
 func _process(_delta: float) -> void:
@@ -186,8 +222,6 @@ func _process(_delta: float) -> void:
 		return
 	if _transitioning:
 		return
-	_check_door_zone()
-	_check_exit_zone()
 
 
 func _draw() -> void:
@@ -199,21 +233,9 @@ func _draw() -> void:
 
 
 func _sync_exit_guide() -> void:
-	var guide := get_node_or_null("ExitZoneGuide") as Node2D
-	if guide == null:
-		return
-	if guide.has_method("set_zone_rect"):
-		guide.set_zone_rect(exit_zone_tiles)
-	if "outline_color" in guide:
-		guide.outline_color = exit_zone_color
-	if "fill_color" in guide:
-		guide.fill_color = exit_zone_fill
-	if "show_guide" in guide:
-		guide.show_guide = show_exit_zone
-	if "tile_size" in guide:
-		guide.tile_size = TILE_SIZE
-	guide.visible = show_exit_zone
-	guide.queue_redraw()
+	CottageMapLib.sync_zone_guide(
+		self, "ExitZoneGuide", exit_zone_tiles, exit_zone_color, exit_zone_fill, show_exit_zone
+	)
 
 
 func _sync_door_guide() -> void:
@@ -222,8 +244,8 @@ func _sync_door_guide() -> void:
 		return
 	## World-pixel zones are drawn in local space — keep guide at map origin.
 	guide.position = Vector2.ZERO
-	if _door_zone_world.size.x > 0.0 and guide.has_method("set_zone_world_rect"):
-		guide.call("set_zone_world_rect", _door_zone_world)
+	if _door_prompt_radius > 0.0 and guide.has_method("set_zone_world_circle"):
+		guide.call("set_zone_world_circle", _door_anchor_world, _door_prompt_radius)
 	elif guide.has_method("set_zone_rect"):
 		guide.set_zone_rect(door_zone_tiles)
 	if "outline_color" in guide:
@@ -239,120 +261,23 @@ func _sync_door_guide() -> void:
 
 
 func _apply_pending_spawn() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	var tile := GameState.consume_pending_spawn()
-	if tile.x >= 0 and tile.y >= 0 and player.has_method("apply_spawn_tile"):
-		player.apply_spawn_tile(tile)
-	var facing := GameState.consume_pending_facing()
-	if facing >= 0 and player.has_method("apply_spawn_facing"):
-		player.apply_spawn_facing(facing)
-
-
-func _sync_exit_zone_state_from_player() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		_was_in_exit_zone = false
-		return
-	_was_in_exit_zone = _tile_in_exit_zone(_world_to_tile(player.position))
-
-
-func _sync_door_zone_state_from_player() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		_was_in_door_zone = false
-		return
-	_was_in_door_zone = _player_in_door_zone(player.position)
-
-
-func _check_exit_zone() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	var in_zone := _tile_in_exit_zone(_world_to_tile(player.position))
-	var entered := in_zone and not _was_in_exit_zone
-	_was_in_exit_zone = in_zone
-	if not entered:
-		return
-	_transitioning = true
-	GameState.set_pending_spawn(forest_two_spawn_tile)
-	GameState.set_pending_facing(CottagePlayer.Facing.RIGHT)
-	SceneManager.go_to(FOREST_TWO_HUB)
-
-
-func _check_door_zone() -> void:
-	var player := get_node_or_null("Player") as Node2D
-	if player == null:
-		return
-	var in_zone := _player_in_door_zone(player.position)
-	var entered := in_zone and not _was_in_door_zone
-	_was_in_door_zone = in_zone
-	if not entered:
-		return
-	_transitioning = true
-	GameState.set_pending_spawn(home_interior_spawn_tile)
-	GameState.set_pending_facing(CottagePlayer.Facing.BACKWARD)
-	SceneManager.go_to(HOME_INTERIOR_HUB)
-
-
-func _tile_in_exit_zone(tile: Vector2i) -> bool:
-	return exit_zone_tiles.has_point(tile)
-
-
-func _player_in_door_zone(world_pos: Vector2) -> bool:
-	if _door_zone_world.size.x > 0.0 and _door_zone_world.size.y > 0.0:
-		return _door_zone_world.has_point(world_pos)
-	return door_zone_tiles.has_point(_world_to_tile(world_pos))
-
-
-func _world_to_tile(world_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		int(floor(world_pos.x / float(TILE_SIZE))),
-		int(floor(world_pos.y / float(TILE_SIZE)))
+	## Default: just south of the stump-house door, looking at the house.
+	CottageMapLib.apply_pending_spawn(
+		self, Vector2i(8, 13), CottagePlayer.Facing.BACKWARD
 	)
 
 
+func door_scene_id() -> StringName:
+	return &"forest_home"
+
+
 func _ensure_tileset() -> void:
-	var tileset: TileSet = null
-	if ResourceLoader.exists(Artwork16TileSetBuilder.TILESET_PATH):
-		tileset = load(Artwork16TileSetBuilder.TILESET_PATH) as TileSet
-	if tileset == null or tileset.get_source_count() == 0:
-		tileset = _find_layer_tileset()
-	## Prefer the hand-authored tileset. Only generate as a last resort —
-	## rebuilding wipes y-sort origins and other hand-tuned tile data.
-	if tileset == null or tileset.get_source_count() == 0:
-		tileset = Artwork16TileSetBuilder.build_and_save()
-	else:
-		tileset = Artwork16TileSetBuilder.ensure_additional_sources(tileset)
-		Artwork16TileSetBuilder.repair_sheet1_field_animations(tileset)
-	_apply_tileset(tileset)
-
-
-func _find_layer_tileset() -> TileSet:
-	for child in get_children():
-		if child is TileMapLayer:
-			var layer := child as TileMapLayer
-			if layer.tile_set != null:
-				return layer.tile_set
-	return null
-
-
-func _apply_tileset(tileset: TileSet) -> void:
-	for child in get_children():
-		if child is TileMapLayer:
-			(child as TileMapLayer).tile_set = tileset
+	Artwork16TileSetBuilder.ensure_map_tileset(self, true)
 	_apply_nearest_filter()
 
 
 func _apply_nearest_filter() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for child in get_children():
-		if child is CanvasItem:
-			(child as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			for nested in child.get_children():
-				if nested is CanvasItem:
-					(nested as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	CottageMapLib.apply_nearest_filter(self)
 
 
 func fit_to_viewport() -> void:

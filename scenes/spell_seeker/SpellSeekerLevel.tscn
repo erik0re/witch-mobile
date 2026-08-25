@@ -1,11 +1,10 @@
-[gd_scene load_steps=7 format=3 uid="uid://spellseeker001"]
+[gd_scene load_steps=5 format=3 uid="uid://spellseeker001"]
 
 [ext_resource type="Script" path="res://scenes/spell_seeker/SpellSeekerLevel.gd" id="1_level"]
 [ext_resource type="Script" path="res://scenes/spell_seeker/SpellSeekerBoard.gd" id="2_board"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="3_pause"]
-[ext_resource type="PackedScene" uid="uid://minigamehint01" path="res://scenes/ui/MiniGameHintControl.tscn" id="4_hint"]
-[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="5_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="6_encyclopedia"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="7_hud"]
 
 [node name="SpellSeekerLevel" type="Control"]
 layout_mode = 3
@@ -52,6 +51,7 @@ visible = false
 layout_mode = 2
 
 [node name="ScrollRow" type="HBoxContainer" parent="MarginContainer/MainVBox"]
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
@@ -74,10 +74,6 @@ custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 text = "+100 per tile"
 horizontal_alignment = 2
-
-[node name="MiniGameHintControl" parent="MarginContainer/MainVBox/ScrollRow" instance=ExtResource("4_hint")]
-unique_name_in_owner = true
-layout_mode = 2
 
 [node name="HintBlock" type="VBoxContainer" parent="MarginContainer/MainVBox"]
 layout_mode = 2
@@ -203,7 +199,8 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Map"
 
-[node name="MiniGamePlayHeader" parent="." instance=ExtResource("5_header")]
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("7_hud")]
+unique_name_in_owner = true
 
 [node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("6_encyclopedia")]
 

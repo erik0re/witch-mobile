@@ -19,6 +19,12 @@ const STATES: Array[Dictionary] = [
 	{"pose": "sw", "stride": "idle", "frames": 8},
 	{"pose": "se", "stride": "side_r", "frames": 19},
 	{"pose": "sw", "stride": "side_l", "frames": 19},
+	## Wand wave reuses idle head art; bake per-body-frame face/scalp so eyes
+	## and hair track the crown when mid-wave frames shift 1px.
+	{"pose": "front", "stride": "wand_wave", "frames": 7},
+	{"pose": "back", "stride": "wand_wave", "frames": 7},
+	{"pose": "se", "stride": "wand_wave", "frames": 8},
+	{"pose": "sw", "stride": "wand_wave", "frames": 8},
 ]
 
 const BODY_TYPES: Array[String] = ["short"]
@@ -103,6 +109,50 @@ func _torso_center_x(
 	return float(min_x + max_x + 1) * 0.5
 
 
+## Center X of the crown (top opaque rows) — ignores a raised wand arm.
+const CROWN_ROWS := 8
+
+
+func _crown_center_x(
+	appearance: CharacterAppearance,
+	pose: String,
+	stride: String,
+	frame: int,
+) -> float:
+	var tex: Texture2D = CATALOG.reference_texture_human(pose, stride, frame, appearance)
+	if tex == null:
+		return 0.0
+	var img := tex.get_image()
+	if img == null:
+		return 0.0
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img = img.duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	var top := -1
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y).a > 0.01:
+				top = y
+				break
+		if top >= 0:
+			break
+	if top < 0:
+		return 0.0
+	var sum_x := 0.0
+	var n := 0
+	var y_end := mini(h, top + CROWN_ROWS)
+	for y in range(top, y_end):
+		for x in w:
+			if img.get_pixel(x, y).a > 0.01:
+				sum_x += float(x) + 0.5
+				n += 1
+	if n <= 0:
+		return 0.0
+	return sum_x / float(n)
+
+
 func _is_side_walk(stride: String) -> bool:
 	return (
 		stride == "side_l"
@@ -110,6 +160,10 @@ func _is_side_walk(stride: String) -> bool:
 		or stride == "up_l"
 		or stride == "up_r"
 	)
+
+
+func _is_wand_wave(stride: String) -> bool:
+	return stride == CATALOG.ANIM_WAND_WAVE
 
 
 ## Foot-aligned world Y for a texture-space anchor (matches LayeredCharacterSprite).
@@ -150,8 +204,11 @@ func _run() -> void:
 			var pose: String = state.pose
 			var stride: String = state.stride
 			var frames: int = int(state.frames)
+			var wand_wave := _is_wand_wave(stride)
 			if stride == "idle":
 				frames = CATALOG.human_idle_frame_count(pose, appearance)
+			elif wand_wave:
+				frames = CATALOG.human_wand_wave_frame_count(pose)
 			elif stride != "idle":
 				frames = CATALOG.human_frame_count(
 					CATALOG.ANIM_WALK, stride, pose, appearance
@@ -166,14 +223,21 @@ func _run() -> void:
 			var baseline_eye_ready := false
 			var side_walk := _is_side_walk(stride)
 			var idle_torso_cx := _torso_center_x(appearance, pose, "idle", 1)
+			var idle_crown_cx := _crown_center_x(appearance, pose, "idle", 1)
 			var idle_skin_top := _skin_top(appearance, pose, "idle", 1)
 			for frame in range(1, frames + 1):
-				## Walks pin head art to idle frame 1. Idle uses its own frame.
+				## Walks / wand wave pin head art to idle frame 1. Idle uses its own frame.
 				var head_frame: int = 1
 				if stride == "idle":
 					head_frame = clampi(frame, 1, head_frame_count)
 				var reg := Vector2.ZERO
-				if side_walk:
+				if wand_wave:
+					## Crown X (not full torso — raised arm would bias it) + skin-top Y.
+					reg = Vector2(
+						_crown_center_x(appearance, pose, stride, frame) - idle_crown_cx,
+						_skin_top(appearance, pose, stride, frame) - idle_skin_top,
+					)
+				elif side_walk:
 					## X from stable torso; Y from skin bob — matches idle without leg sway.
 					reg = Vector2(
 						_torso_center_x(appearance, pose, stride, frame) - idle_torso_cx,
@@ -200,7 +264,7 @@ func _run() -> void:
 							baseline_eye_y = face_base.y
 							baseline_eye_ready = true
 						var face_reg := reg
-						if not side_walk:
+						if not side_walk and not wand_wave:
 							## Cancel eye-sheet bob so only body bob moves the face.
 							var eye_bob := face_base.y - baseline_eye_y
 							face_reg = Vector2(0.0, reg.y - eye_bob)
@@ -241,6 +305,9 @@ func _run() -> void:
 					## Front/back: nudge hair 2px up on the head.
 					elif pose == "front" or pose == "back":
 						scalp.y -= 2.0
+					## Curly / Hair Buns / Short Swoop sit 1px high vs Long Hair.
+					if style in [1, 2, 3]:
+						scalp.y += 1.0
 					store.set_scalp_anchor(body, pose, stride, frame, style, scalp)
 					scalp_baked += 1
 					if bangs_index == 0:

@@ -4,6 +4,9 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/outline_color = Color(0.16, 0.09, 0.04, 1)
+shader_parameter/outline_color = Color(0.34, 0.24, 0.16, 0.58)
 shader_parameter/alpha_threshold = 0.1
 shader_parameter/outline_only = true
+shader_parameter/outline_shade = 0.58
+shader_parameter/outline_mix = 0.16
+shader_parameter/inner_edge = 0.0

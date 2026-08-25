@@ -94,6 +94,40 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					),
 				},
 			]
+		"potion_pipes":
+			return [
+				{
+					"title": "Turning pipes",
+					"body": (
+						"Tap a fitting to rotate it clockwise. "
+						+ "You only need an open path from a vat to a bottle — leaks are fine."
+					),
+				},
+				{
+					"title": "Mixing colors",
+					"body": (
+						"Red, yellow, and blue vats sit along the top. "
+						+ "Connected fittings take that vat’s color. Mix two primaries for orange, "
+						+ "purple, or green; mix all three for pink. Vats themselves never change."
+					),
+				},
+				{
+					"title": "Scoring",
+					"body": (
+						"Each pipe in a pour is +1, or +2 if the juice matches the bottle. "
+						+ "Berries are +10, gold fruit +25, apple cores −10. "
+						+ "Using every fitting on the board adds a +50 bonus."
+					),
+				},
+				{
+					"title": "Levels",
+					"body": (
+						"Feed one bottle to advance. Early rounds ask for a single primary. "
+						+ "Two-color mixes start at round 6, a second bottle at 11, pink at 16, "
+						+ "and three bottles from 21 on."
+					),
+				},
+			]
 		"broom":
 			return [
 				{

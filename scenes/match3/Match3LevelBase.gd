@@ -3,7 +3,7 @@ extends Control
 const _UI := preload("res://scripts/ui/MiniGameUi.gd")
 const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 
-@onready var _hud: Match3Hud = %Match3Hud
+@onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
 @onready var _match3_board: Match3Board = %Match3Board
 @onready var _lava_pit: LavaPitController = %LavaPitArea
 @onready var _result_panel: PanelContainer = %ResultPanel
@@ -190,6 +190,19 @@ func _on_level_lost() -> void:
 		_result_label.text = "The lava reached the witch!\nTime: %s\nMoves: %d\nScore: %d" % [
 			_hud.get_elapsed_display(), _hud.moves, _hud.score]
 	_result_panel.visible = true
+
+
+func settle_run_from_pause() -> void:
+	if _round_active:
+		_round_active = false
+		_match3_board.set_input_enabled(false)
+		_hud.stop_timer()
+		if _endless_mode:
+			var floor_index := _lava_pit.get_floor_index() if _lava_pit != null else 1
+			GameState.record_lava_endless_run(floor_index, _hud.score)
+		else:
+			_award_gold_on_win()
+	SceneManager.go_to_level_selection()
 
 
 func _award_gold_on_win() -> void:

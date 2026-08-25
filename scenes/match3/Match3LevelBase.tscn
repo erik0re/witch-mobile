@@ -1,11 +1,10 @@
-[gd_scene load_steps=9 format=3 uid="uid://match3base001"]
+[gd_scene load_steps=7 format=3 uid="uid://match3base001"]
 
 [ext_resource type="Script" path="res://scenes/match3/Match3LevelBase.gd" id="1_base"]
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/LavaPitController.gd" id="4_pit"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="6_layered"]
-[ext_resource type="PackedScene" uid="uid://minigameheader01" path="res://scenes/ui/MiniGamePlayHeader.tscn" id="8_header"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="9_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="10_hud"]
 
@@ -162,9 +161,7 @@ custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
 text = "Back to map"
 
-[node name="MiniGamePlayHeader" parent="." instance=ExtResource("8_header")]
-
-[node name="Match3Hud" parent="." instance=ExtResource("10_hud")]
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("10_hud")]
 unique_name_in_owner = true
 
 [node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("9_encyclopedia")]

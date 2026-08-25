@@ -2,11 +2,11 @@ class_name ForestAreaMapOverlay
 extends CanvasLayer
 ## Simple overview map of Forest Home + Forest Two with a player location dot.
 
-const TILE_PX := 16.0
-const HOME_SIZE_TILES := Vector2i(20, 24)
+const TILE_PX := TileMath.TILE_PX_F
+const HOME_SIZE_TILES := Vector2i(40, 48)
 const TWO_SIZE_TILES := Vector2i(400, 800)
-## Home sits west of Two so Home's east exit (~19,2) meets Two's west return (~0,402).
-const HOME_ORIGIN_IN_TWO := Vector2i(-20, 400)
+## Home sits west of Two so Home's east exit meets Two's west return (~0,402).
+const HOME_ORIGIN_IN_TWO := Vector2i(-40, 400)
 
 const GROUND_COLOR := Color(0.18, 0.28, 0.16, 1.0)
 const HOME_FILL := Color(0.42, 0.62, 0.34, 1.0)

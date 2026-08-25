@@ -415,6 +415,9 @@ func _resolve_follow_point() -> Vector2:
 	var toward_goal := _target - position
 	if toward_goal.length_squared() < 0.0001:
 		return _target
+	## Locals stay in the yard — nav will route around the house and walk them out.
+	if _should_stay_in_yard():
+		return _target
 	var goal_dir := toward_goal.normalized()
 	if _agent == null or not _agent.is_inside_tree():
 		return _target
@@ -566,23 +569,11 @@ func _resolve_unoccupied_idle(preferred: Vector2) -> Vector2:
 func _apply_walk_direction(direction: Vector2) -> void:
 	if direction.length_squared() < 0.0001:
 		return
-	var abs_x := absf(direction.x)
-	var abs_y := absf(direction.y)
-	var stride := "front"
-	if abs_x > abs_y:
-		if direction.x < 0.0:
-			_human_pose = CharacterPartCatalog.FACING_SW
-			stride = "side_l"
-		else:
-			_human_pose = CharacterPartCatalog.FACING_SE
-			stride = "side_r"
-	elif direction.y < 0.0:
-		_human_pose = CharacterPartCatalog.FACING_HUMAN_BACK
-		stride = "back"
-	else:
-		_human_pose = CharacterPartCatalog.FACING_HUMAN_FRONT
-		stride = "front"
-	_character.set_human_state(_human_pose, stride)
+	## NPCs walk on waypoints (no joystick jitter), so dominant axis is enough.
+	var horizontal := absf(direction.x) > absf(direction.y)
+	var state := CharacterPartCatalog.human_walk_state(direction, horizontal)
+	_human_pose = state["pose"]
+	_character.set_human_state(_human_pose, state["stride"])
 
 
 func _refresh_map_bounds() -> void:
@@ -599,12 +590,21 @@ func _clamp_to_map() -> void:
 	position = _clamp_point(position)
 
 
+func _should_stay_in_yard() -> bool:
+	return _home_configured and not _is_long_visit_travel()
+
+
 func _clamp_point(point: Vector2) -> Vector2:
 	var map_w := float(_map_size_tiles.x * _tile_size)
 	var map_h := float(_map_size_tiles.y * _tile_size)
 	var margin := 10.0
 	point.x = clampf(point.x, margin, map_w - margin)
 	point.y = clampf(point.y, margin, map_h - margin)
+	if _should_stay_in_yard():
+		var offset := point - _home
+		var max_r := _wander_radius
+		if offset.length_squared() > max_r * max_r and max_r > 0.0:
+			point = _home + offset.normalized() * max_r
 	return point
 
 

@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://cnepqdb1ougvw"]
+
+[ext_resource type="PackedScene" uid="uid://potionpipeslevel01" path="res://scenes/potion_pipes/PotionPipesLevel.tscn" id="1_base"]
+
+[node name="PotionPipes" instance=ExtResource("1_base")]

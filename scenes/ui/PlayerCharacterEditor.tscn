@@ -35,7 +35,7 @@ theme_override_constants/margin_bottom = 4
 
 [node name="CharacterPreview" type="Control" parent="EditorVBox/TopRow/PreviewFrame/PreviewMargin"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 120)
+custom_minimum_size = Vector2(100, 136)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
@@ -79,7 +79,7 @@ vertical_alignment = 1
 
 [node name="SaveCharacterButton" type="Button" parent="EditorVBox/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 disabled = true
 text = "Seal appearance"

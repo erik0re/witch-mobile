@@ -51,6 +51,7 @@ enum Phase { WAITING, FLYING, DONE }
 @onready var _camera: Camera2D = %Camera2D
 @onready var _terrain: WitchyWingsTerrain = %Terrain
 @onready var _player: WitchyWingsPlayer = %Player
+@onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
 @onready var _top_hud: MarginContainer = $UICanvas/TopHud
 @onready var _score_label: Label = %ScoreLabel
 @onready var _stats_label: Label = %StatsLabel
@@ -66,8 +67,6 @@ var _distance_m := 0
 var _best_distance_m := 0
 var _stall_timer := 0.0
 var _start_x := 0.0
-var _score_counter: SlotCounter
-var _distance_counter: SlotCounter
 var _signpost_root: Node2D
 var _signposts_built_to_m := 0
 var _signpost_origin_x := 0.0
@@ -84,39 +83,20 @@ var _camera_zoom := CAMERA_ZOOM
 
 func _ready() -> void:
 	_apply_ui_theme()
-	_ensure_hud_counters()
 	_ensure_signpost_root()
 	_result_panel.visible = false
+	_hud.restart_pressed.connect(_restart_run)
 	_retry_button.pressed.connect(_restart_run)
 	_continue_button.pressed.connect(func() -> void: SceneManager.go_to_witchy_wings_setup())
 	_player.died.connect(_on_player_died)
 	_player.terrain = _terrain
+	if _top_hud:
+		_top_hud.visible = false
 	_camera_zoom = CAMERA_ZOOM
 	_camera.zoom = Vector2(_camera_zoom, _camera_zoom)
 	resized.connect(_fit_world)
 	call_deferred("_fit_world")
 	call_deferred("_start_waiting")
-
-
-func _ensure_hud_counters() -> void:
-	if _score_label == null:
-		return
-	var host := _score_label.get_parent() as VBoxContainer
-	if host == null:
-		return
-	var row := HBoxContainer.new()
-	row.name = "CounterRow"
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	host.add_child(row)
-	host.move_child(row, _score_label.get_index())
-	_score_counter = WoodlandUi.make_slot_counter(2.6)
-	_score_counter.name = "ScoreCounter"
-	row.add_child(_score_counter)
-	_distance_counter = WoodlandUi.make_slot_counter(2.6)
-	_distance_counter.name = "DistanceCounter"
-	row.add_child(_distance_counter)
-	_score_label.visible = false
 
 
 func _ensure_signpost_root() -> void:
@@ -160,7 +140,7 @@ func _apply_ui_theme() -> void:
 func _fit_world() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var play_top := float(_UI.chrome_top_inset(get_viewport())) + 56.0
+	var play_top := float(_UI.play_content_top_inset(get_viewport()))
 	var play_size := Vector2(size.x, maxf(1.0, size.y - play_top))
 	_world_scale = minf(play_size.x / DESIGN_WIDTH, play_size.y / DESIGN_HEIGHT)
 	_world.scale = Vector2(_world_scale, _world_scale)
@@ -169,9 +149,7 @@ func _fit_world() -> void:
 		play_top
 	)
 	if _top_hud:
-		var hud_top := float(_UI.chrome_top_inset(get_viewport()))
-		_top_hud.offset_top = hud_top
-		_top_hud.offset_bottom = hud_top + 76.0
+		_top_hud.visible = false
 	if _parallax:
 		# Full-bleed sky to the top of the screen (behind the HUD).
 		_parallax.sky_scroll_extra = SKY_START_OFFSET_M * PIXELS_PER_METER * _world_scale
@@ -190,10 +168,11 @@ func _start_waiting() -> void:
 	_hint_label.visible = true
 	_hint_label.text = "Hold to dive · release to soar\nTap to start"
 	_score_label.visible = false
-	if _score_counter != null:
-		_score_counter.set_value(0)
-	if _distance_counter != null:
-		_distance_counter.set_value(0)
+	_hud.start_round(true)
+	var hint := _hud.get_hint_control()
+	if hint != null:
+		hint.set_hint_text("Hold to dive, then release to soar.")
+		hint.close_hint()
 	_update_stats_hud()
 	_terrain.set_cloud_ride_layer(true)
 	# Extra left pad so hills fill the screen behind the orb at start.
@@ -243,11 +222,8 @@ func _process(delta: float) -> void:
 		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, delta, _cloud_motion_scale())
 	if _phase == Phase.FLYING:
 		_distance_m = maxi(0, int((_player.position.x - _start_x) / PIXELS_PER_METER))
-		if _distance_counter != null:
-			_distance_counter.set_value(_distance_m)
-		if _score_counter != null:
-			## Wings scores by distance flown.
-			_score_counter.set_value(_distance_m)
+		_hud.set_distance_meters(_distance_m)
+		_hud.set_score(_distance_m)
 		_ensure_signposts_to(_distance_m + SIGNPOST_BUILD_AHEAD_M)
 		_update_hill_steepness_for_distance()
 		_smooth_hill_steepness(delta)
@@ -341,15 +317,18 @@ func _advance_hill_steepness() -> void:
 
 
 func _update_stats_hud() -> void:
-	if _stats_label == null or _player == null:
+	if _player == null:
 		return
 	var speed := _player.get_speed()
 	var accel := _player.get_acceleration()
-	_stats_label.text = "Speed %d  Accel %+d  Steep %.2f" % [
+	var line := "Speed %d  Accel %+d  Steep %.2f" % [
 		int(round(speed)),
 		int(round(accel)),
 		hill_steepness,
 	]
+	_hud.set_stats_text(line)
+	if _stats_label != null:
+		_stats_label.text = line
 
 
 func _sync_hill_fill_to_screen_bottom() -> void:
@@ -375,10 +354,18 @@ func _check_fail_conditions(delta: float) -> void:
 		_stall_timer = 0.0
 
 
+func settle_run_from_pause() -> void:
+	if _phase != Phase.DONE:
+		_phase = Phase.DONE
+		GameState.record_witchy_wings_endless_run(_distance_m)
+	SceneManager.go_to_level_selection()
+
+
 func _on_player_died() -> void:
 	if _phase == Phase.DONE:
 		return
 	_phase = Phase.DONE
+	_hud.stop_timer()
 	var is_best := GameState.record_witchy_wings_endless_run(_distance_m)
 	_best_distance_m = GameState.witchy_wings_endless_best_distance
 	var gold_earned := GameState.gold_for_distance_m(_distance_m)

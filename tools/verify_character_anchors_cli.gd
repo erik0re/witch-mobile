@@ -63,7 +63,7 @@ func _run() -> void:
 						failures += 1
 					else:
 						var eye_expected := face - eye
-						var eye_got: Vector2 = CATALOG.side_clothing_layer_offset(
+						var eye_got: Vector2 = CATALOG.human_layer_anchor_offset(
 							appearance, pose, frame, "eyes_rest", anim, stride
 						)
 						checked += 1
@@ -88,7 +88,7 @@ func _run() -> void:
 					failures += 1
 					continue
 				var hair_expected := scalp - hair
-				var hair_got: Vector2 = CATALOG.side_clothing_layer_offset(
+				var hair_got: Vector2 = CATALOG.human_layer_anchor_offset(
 					appearance, pose, frame, "hair_top_medium", anim, stride
 				)
 				checked += 1

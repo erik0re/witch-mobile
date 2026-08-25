@@ -8,17 +8,17 @@ const HUMAN_IDLE_HZ := 2.5
 const HUMAN_IDLE_BREATH_HZ := 8.0
 const HUMAN_IDLE_BREATH_GAP_MIN := 0.9
 const HUMAN_IDLE_BREATH_GAP_MAX := 2.6
-const HUMAN_WALK_HZ := 20.0
-const HUMAN_WAND_WAVE_HZ := 16.0
+const HUMAN_WALK_HZ := 25.0
+const HUMAN_WAND_WAVE_HZ := 25.6
 const GROUND_SHADOW_NODE_NAME := "ground_shadow"
 const OUTLINE_ROOT_NAME := "silhouette_outline"
 const GROUND_SHADOW_TEX_SIZE := Vector2(32.0, 12.0)
-const DEFAULT_OUTLINE_COLOR := Color(0.16, 0.09, 0.04, 1.0)
+const DEFAULT_OUTLINE_COLOR := Color(0.34, 0.24, 0.16, 0.58)
 
 @export var ground_shadow_enabled := true
 @export var ground_shadow_walk_only := false
 @export_range(0.05, 0.6, 0.01) var ground_shadow_alpha := 0.44
-## 1px dark-brown rim drawn behind the whole layered stack (silhouette).
+## Soft 1px rim drawn behind the whole layered stack (silhouette).
 @export var silhouette_outline_enabled := true
 @export var silhouette_outline_color := DEFAULT_OUTLINE_COLOR
 
@@ -52,9 +52,13 @@ var _warm_cache_restore_visible := true
 var _sleepy := false
 var _sleepy_eyes: Sprite2D
 var _wand_wave_playing := false
-var _wand_wave_step := 0
+## +1 = swinging up to peak, -1 = returning toward frame 1.
+var _wand_wave_dir := 1
+## True until the next peak is reached (fires on_peak once per upswing).
+var _wand_wave_peak_armed := false
 var _wand_wave_resume_pose := CharacterPartCatalog.FACING_SE
 var _wand_wave_finished: Callable = Callable()
+var _wand_wave_peak: Callable = Callable()
 var _idle_breathing := false
 var _idle_breath_step := 0
 var _idle_breath_gap := 0.0
@@ -300,31 +304,81 @@ func is_playing_wand_wave() -> bool:
 	return _wand_wave_playing
 
 
-## One-shot wand wave (1-2-3-4-3-2-1).
-func play_wand_wave(on_finished: Callable = Callable()) -> bool:
+func is_wand_wave_ascending() -> bool:
+	return _wand_wave_playing and _wand_wave_dir > 0
+
+
+func get_wand_wave_frame() -> int:
+	return _frame if _wand_wave_playing else 0
+
+
+func get_wand_wave_peak_frame() -> int:
+	return CharacterPartCatalog.human_wand_wave_frame_count(_wand_wave_resume_pose)
+
+
+## Start a wand wave from frame 1 ascending. `on_peak` fires each time the
+## upswing hits the top frame (hoe / tool apply). `on_finished` when it rests.
+func play_wand_wave(
+	on_finished: Callable = Callable(),
+	on_peak: Callable = Callable(),
+) -> bool:
 	if not _appearance.is_human():
 		return false
 	if _wand_wave_playing:
 		return false
 	_wand_wave_finished = on_finished
+	_wand_wave_peak = on_peak
 	_wand_wave_resume_pose = _human_pose
 	_wand_wave_playing = true
-	_wand_wave_step = 0
+	_wand_wave_dir = 1
+	_wand_wave_peak_armed = true
 	_is_walking = false
 	_walk_timer = 0.0
 	_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
 	_catalog_facing = _human_pose
 	_anim = CharacterPartCatalog.ANIM_WAND_WAVE
-	_frame = CharacterPartCatalog.HUMAN_WAND_WAVE_PLAYBACK[0]
+	_frame = 1
 	_head_frame = 1
 	_last_transform_key = ""
 	_apply_layers()
 	return true
 
 
+## While descending (or resting on the peak), reverse to ascend again so rapid
+## hoe taps can juggle the arm. Returns false if still in the required upswing.
+func retrigger_wand_wave() -> bool:
+	if not _wand_wave_playing:
+		return false
+	var peak := get_wand_wave_peak_frame()
+	if _wand_wave_dir > 0 and _frame < peak:
+		return false
+	_wand_wave_dir = 1
+	_wand_wave_peak_armed = true
+	_walk_timer = 0.0
+	return true
+
+
+## Face a new direction mid-wave without resetting the swing frame.
+func set_wand_wave_pose(pose: String) -> void:
+	if not _wand_wave_playing:
+		return
+	var next := CharacterPartCatalog.normalize_facing(pose, _appearance)
+	if next == _human_pose:
+		return
+	_human_pose = next
+	_wand_wave_resume_pose = next
+	_catalog_facing = next
+	var peak := get_wand_wave_peak_frame()
+	if _frame > peak:
+		_frame = peak
+	_last_transform_key = ""
+	_apply_layers()
+
+
 func _finish_wand_wave() -> void:
 	_wand_wave_playing = false
-	_wand_wave_step = 0
+	_wand_wave_dir = 1
+	_wand_wave_peak_armed = false
 	_human_pose = _wand_wave_resume_pose
 	_human_stride = "idle"
 	_anim = CharacterPartCatalog.ANIM_IDLE
@@ -332,8 +386,18 @@ func _finish_wand_wave() -> void:
 	_head_frame = 1
 	_last_transform_key = ""
 	_apply_layers()
+	_wand_wave_peak = Callable()
 	var cb := _wand_wave_finished
 	_wand_wave_finished = Callable()
+	if cb.is_valid():
+		cb.call()
+
+
+func _fire_wand_wave_peak() -> void:
+	if not _wand_wave_peak_armed:
+		return
+	_wand_wave_peak_armed = false
+	var cb := _wand_wave_peak
 	if cb.is_valid():
 		cb.call()
 
@@ -467,21 +531,43 @@ func _process_idle_breath(delta: float) -> void:
 
 
 func _process_wand_wave(delta: float) -> void:
-	var playback: Array[int] = CharacterPartCatalog.HUMAN_WAND_WAVE_PLAYBACK
+	var peak := get_wand_wave_peak_frame()
 	var step_duration := 1.0 / (HUMAN_WAND_WAVE_HZ * _walk_speed_scale)
 	_walk_timer += delta
 	if _walk_timer < step_duration:
 		return
 	_walk_timer = fmod(_walk_timer, step_duration)
-	_wand_wave_step += 1
-	if _wand_wave_step >= playback.size():
-		_finish_wand_wave()
-		return
-	var next_frame: int = playback[_wand_wave_step]
-	if next_frame != _frame:
-		_frame = next_frame
+
+	## Already on the peak and still ascending (retriggered on the top frame) —
+	## apply the peak action and start back down without waiting another step.
+	if _wand_wave_dir > 0 and _frame >= peak:
+		_frame = peak
 		_head_frame = 1
 		_apply_frame_textures()
+		_fire_wand_wave_peak()
+		_wand_wave_dir = -1
+		return
+
+	var next_frame := _frame + _wand_wave_dir
+	if _wand_wave_dir > 0:
+		if next_frame >= peak:
+			_frame = peak
+			_head_frame = 1
+			_apply_frame_textures()
+			_fire_wand_wave_peak()
+			_wand_wave_dir = -1
+			return
+	else:
+		if next_frame <= 1:
+			_frame = 1
+			_head_frame = 1
+			_apply_frame_textures()
+			_finish_wand_wave()
+			return
+
+	_frame = next_frame
+	_head_frame = 1
+	_apply_frame_textures()
 
 
 func _should_draw_ground_shadow() -> bool:
@@ -735,17 +821,26 @@ func _update_transform() -> void:
 	_update_ground_shadow()
 
 
+func _side_walk_flatten_y(bottom_pad: float) -> float:
+	## Side-walk art tucks 1px on the far-leg plant (frames 5–6). Planting from
+	## those feet drops the whole body; hold the standing pad so neither step dips.
+	if _human_stride != "side_l" and _human_stride != "side_r":
+		return 0.0
+	const STAND_PAD := 17.0
+	return minf(0.0, STAND_PAD - bottom_pad)
+
+
 func _apply_layer_offsets(tex_height: float, bottom_pad: float = 0.0) -> void:
 	# Centered sprites put the canvas mid at the node; shift so opaque feet sit on y=0.
-	var foot_offset := Vector2(0.0, -tex_height * 0.5 + bottom_pad)
+	var foot_offset := Vector2(0.0, -tex_height * 0.5 + bottom_pad + _side_walk_flatten_y(bottom_pad))
 	var parent_flip := _flip_h or _human_should_flip()
 	for layer_id: String in _layers:
 		var layer: Sprite2D = _layers[layer_id]
 		layer.centered = true
-		var clothing_nudge := CharacterPartCatalog.side_clothing_layer_offset(
+		var anchor_offset := CharacterPartCatalog.human_layer_anchor_offset(
 			_appearance, _catalog_facing, _frame, layer_id, _anim, _human_stride
 		)
-		layer.offset = foot_offset + clothing_nudge
+		layer.offset = foot_offset + anchor_offset
 		if CharacterPartCatalog.human_is_hair_layer(layer_id):
 			var hair_mirror := CharacterPartCatalog.human_hair_wants_mirror(_human_pose, _human_stride)
 			layer.flip_h = hair_mirror != parent_flip

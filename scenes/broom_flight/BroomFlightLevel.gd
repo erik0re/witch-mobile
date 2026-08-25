@@ -29,9 +29,10 @@ enum Phase { LOADING, WAITING, FLYING, WINNING, DONE }
 @onready var _obstacle_container: Node2D = %ObstacleContainer
 @onready var _platform_container: Node2D = %PlatformContainer
 @onready var _exit_door: Node2D = %ExitDoor
+@onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
 @onready var _top_hud: PanelContainer = %TopHud
 @onready var _score_label: Label = %ScoreLabel
-@onready var _hint_control: MiniGameHintControl = %MiniGameHintControl
+@onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
 @onready var _retry_button: Button = %RetryButton
@@ -51,15 +52,12 @@ var _distance_m := 0
 var _extend_chunk := 6
 var _extending := false
 var _loading: MiniGameLoadingOverlay
-var _score_counter: SlotCounter
-var _distance_counter: SlotCounter
 var _signpost_root: Node2D
 var _signposts_built_to_m := 0
 
 
 func _ready() -> void:
 	_apply_ui_theme()
-	_ensure_hud_counters()
 	_ensure_signpost_root()
 	_loading = _UI.attach_loading_overlay(self, _THEME.broom_palette())
 	_apply_run_config()
@@ -67,6 +65,7 @@ func _ready() -> void:
 	_level_builder.play_height = DESIGN_HEIGHT
 	_level_builder.obstacle_passed.connect(_on_obstacle_passed)
 	_player.died.connect(_on_player_died)
+	_hud.restart_pressed.connect(_restart_run)
 	_retry_button.pressed.connect(_restart_run)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	_result_panel.visible = false
@@ -77,25 +76,6 @@ func _ready() -> void:
 	resized.connect(_fit_world)
 	call_deferred("_fit_world")
 	call_deferred("_start_run_async")
-
-
-func _ensure_hud_counters() -> void:
-	if _score_label == null:
-		return
-	var row := _score_label.get_parent() as HBoxContainer
-	if row == null:
-		return
-	if _score_counter == null:
-		_score_counter = WoodlandUi.make_slot_counter(2.6)
-		_score_counter.name = "ScoreCounter"
-		row.add_child(_score_counter)
-		row.move_child(_score_counter, 0)
-	if _distance_counter == null:
-		_distance_counter = WoodlandUi.make_slot_counter(2.6)
-		_distance_counter.name = "DistanceCounter"
-		row.add_child(_distance_counter)
-		row.move_child(_distance_counter, 1)
-	_score_label.visible = false
 
 
 func _ensure_signpost_root() -> void:
@@ -240,11 +220,12 @@ func _start_run_async() -> void:
 	_extending = false
 	_result_panel.visible = false
 	_score_label.visible = false
+	_hud.start_round(_endless_mode)
 	_update_hint_text()
 	if _hint_control != null:
 		_hint_control.close_hint()
 	if _top_hud:
-		_top_hud.visible = _endless_mode
+		_top_hud.visible = false
 	_exit_door.visible = false
 	_level_builder.play_height = DESIGN_HEIGHT
 	if _endless_mode:
@@ -298,7 +279,7 @@ func _begin_flight() -> void:
 	_phase = Phase.FLYING
 	if _hint_control != null:
 		_hint_control.close_hint()
-	_score_label.visible = _endless_mode
+	_score_label.visible = false
 	_player.begin_flight()
 
 
@@ -356,12 +337,8 @@ func _on_obstacle_passed() -> void:
 
 
 func _update_hud() -> void:
-	if not _endless_mode:
-		return
-	if _score_counter != null:
-		_score_counter.set_value(_run_score)
-	if _distance_counter != null:
-		_distance_counter.set_value(_distance_m)
+	_hud.set_score(_run_score)
+	_hud.set_distance_meters(_distance_m)
 	if _score_label != null:
 		_score_label.visible = false
 
@@ -429,6 +406,7 @@ func _finish_run(won: bool) -> void:
 	if _phase == Phase.DONE:
 		return
 	_phase = Phase.DONE
+	_hud.stop_timer()
 	_player.stop_flying()
 	if _endless_mode:
 		_distance_m = _distance_meters_from_player()
@@ -463,6 +441,19 @@ func _finish_run(won: bool) -> void:
 	_result_panel.visible = true
 
 
+func settle_run_from_pause() -> void:
+	if _phase != Phase.DONE:
+		if _endless_mode:
+			_distance_m = _distance_meters_from_player()
+			GameState.record_broom_endless_run(_obstacles_passed, _distance_m, _run_score)
+		else:
+			var level := GameState.current_level
+			if level != null and not GameState.is_level_completed(level.id):
+				GameState.complete_level(level)
+		_phase = Phase.DONE
+	SceneManager.go_to_level_selection()
+
+
 func _on_continue_pressed() -> void:
 	if _endless_mode:
 		SceneManager.go_to_broom_setup()
@@ -476,13 +467,6 @@ func _on_continue_pressed() -> void:
 
 func _apply_ui_theme() -> void:
 	var palette := _THEME.broom_palette()
-	_UI.decorate_broom_top_hud(_top_hud, palette)
 	_UI.decorate_result_panel(_result_panel, palette)
-	if _score_label != null:
-		_score_label.add_theme_color_override("font_color", palette.text)
-		_score_label.add_theme_font_size_override("font_size", 16)
-	if _hint_control != null:
-		_hint_control.apply_palette(palette)
-		_hint_control.close_hint()
 	_UI.configure_play_chrome(self, "broom", palette)
 	_UI.apply_broom_shell_layout(self)

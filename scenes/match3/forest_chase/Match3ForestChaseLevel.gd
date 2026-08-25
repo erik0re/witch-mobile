@@ -3,7 +3,7 @@ extends Control
 const _UI := preload("res://scripts/ui/MiniGameUi.gd")
 const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 
-@onready var _hud: Match3Hud = %Match3Hud
+@onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
 @onready var _match3_board: Match3Board = %Match3Board
 @onready var _chase: ForestChaseController = %ForestChaseArea
 @onready var _result_panel: PanelContainer = %ResultPanel
@@ -236,6 +236,17 @@ func _on_level_lost() -> void:
 	)
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
 	_update_walk_forward_button()
+
+
+func settle_run_from_pause() -> void:
+	if _round_active:
+		_round_active = false
+		_chase.set_round_active(false)
+		_match3_board.set_input_enabled(false)
+		_hud.stop_timer()
+		GameState.record_wolf_chase_endless_run(_chase.get_distance_meters(), _hud.score)
+		_award_gold_on_win()
+	SceneManager.go_to_level_selection()
 
 
 func _award_gold_on_win() -> void:
