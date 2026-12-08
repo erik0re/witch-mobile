@@ -62,6 +62,24 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Resume"
 
+[node name="RestartButton" type="Button" parent="MenuRoot/Center/MenuPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Restart"
+
+[node name="BookButton" type="Button" parent="MenuRoot/Center/MenuPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Book"
+
+[node name="HintButton" type="Button" parent="MenuRoot/Center/MenuPanel/PanelMargin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "?"
+
 [node name="ReturnButton" type="Button" parent="MenuRoot/Center/MenuPanel/PanelMargin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)

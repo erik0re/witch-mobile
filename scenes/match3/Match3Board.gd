@@ -90,6 +90,25 @@ const GEM_PATHS: Array[String] = [
 	"res://assets/match3/spirit_sign.png",
 	"res://assets/match3/fire_sign.png",
 ]
+## Lava pit only: replace air + spirit runes with these stone sets (random variant).
+const LAVA_COTTON_PATHS: Array[String] = [
+	"res://assets/match3/lava/cotton_0.png",
+	"res://assets/match3/lava/cotton_1.png",
+	"res://assets/match3/lava/cotton_2.png",
+	"res://assets/match3/lava/cotton_3.png",
+	"res://assets/match3/lava/cotton_4.png",
+	"res://assets/match3/lava/cotton_5.png",
+]
+const LAVA_COPPER_PATHS: Array[String] = [
+	"res://assets/match3/lava/copper_0.png",
+	"res://assets/match3/lava/copper_1.png",
+	"res://assets/match3/lava/copper_2.png",
+	"res://assets/match3/lava/copper_3.png",
+	"res://assets/match3/lava/copper_4.png",
+	"res://assets/match3/lava/copper_5.png",
+]
+const LAVA_STONE_AIR := 2
+const LAVA_STONE_SPIRIT := 3
 
 const GEM_FLASH_PATHS: Array[String] = [
 	"res://assets/match3/earth_sign_flash.png",
@@ -115,6 +134,7 @@ const LAVA_MICRO_POUR_BATCH := 3
 @export var gem_type_count: int = 5
 @export var cell_size: int = 44
 @export var lava_refill_enabled: bool = false
+@export var lava_stone_gems: bool = false
 @export var gem_refill_enabled: bool = true
 @export var show_cell_backgrounds: bool = false
 @export var chase_hill_layout_enabled: bool = false
@@ -137,6 +157,8 @@ var _match_clear_in_progress := false
 var _input_enabled := true
 var _gem_textures: Array[Texture2D] = []
 var _gem_flash_textures: Array[Texture2D] = []
+var _cotton_textures: Array[Texture2D] = []
+var _copper_textures: Array[Texture2D] = []
 var _potion_textures: Dictionary = {}
 var _board_generation := 0
 var _fit_area_size := Vector2.ZERO
@@ -197,6 +219,14 @@ func _ready() -> void:
 		var flash_texture := load(path) as Texture2D
 		if flash_texture:
 			_gem_flash_textures.append(flash_texture)
+	for path in LAVA_COTTON_PATHS:
+		var tex := load(path) as Texture2D
+		if tex:
+			_cotton_textures.append(tex)
+	for path in LAVA_COPPER_PATHS:
+		var tex := load(path) as Texture2D
+		if tex:
+			_copper_textures.append(tex)
 	for special in POTION_PATHS.keys():
 		var potion_tex := load(str(POTION_PATHS[special])) as Texture2D
 		if potion_tex:
@@ -3686,17 +3716,65 @@ func _apply_gem_texture(gem: Sprite2D, gem_type: int, use_flash: bool) -> void:
 	if gem_type < 0 or gem_type >= MATCH_GEM_TYPES or textures.is_empty():
 		gem.texture = null
 		return
-	var texture := textures[gem_type % textures.size()]
+	var texture := _texture_for_gem_type(gem, gem_type, textures)
+	if texture == null:
+		gem.texture = null
+		return
 	gem.texture = texture
-	gem.offset = Vector2.ZERO
 	if gem.has_meta("potion_special"):
 		gem.remove_meta("potion_special")
+	if lava_stone_gems and _is_lava_stone_type(gem_type):
+		_fit_sprite_to_opaque(gem, texture, gem_size)
+		return
+	gem.region_enabled = false
+	gem.offset = Vector2.ZERO
 	var tex_size := texture.get_size()
 	if tex_size.x > 0.0 and tex_size.y > 0.0:
 		var art_fill := maxf(_gem_art_fill_ratio, 0.5)
 		var fit := gem_size / (maxf(tex_size.x, tex_size.y) * art_fill) * GEM_DRAW_SCALE
 		gem.scale = Vector2(fit, fit)
 		gem.set_meta("base_scale", gem.scale)
+
+
+func _is_lava_stone_type(gem_type: int) -> bool:
+	return gem_type == LAVA_STONE_AIR or gem_type == LAVA_STONE_SPIRIT
+
+
+func _texture_for_gem_type(gem: Sprite2D, gem_type: int, fallback: Array[Texture2D]) -> Texture2D:
+	if lava_stone_gems:
+		if gem_type == LAVA_STONE_AIR and not _cotton_textures.is_empty():
+			return _cotton_textures[_pick_stone_variant(gem, gem_type, _cotton_textures.size())]
+		if gem_type == LAVA_STONE_SPIRIT and not _copper_textures.is_empty():
+			return _copper_textures[_pick_stone_variant(gem, gem_type, _copper_textures.size())]
+	if fallback.is_empty():
+		return null
+	return fallback[gem_type % fallback.size()]
+
+
+func _pick_stone_variant(gem: Sprite2D, gem_type: int, count: int) -> int:
+	if count <= 1:
+		return 0
+	if int(gem.get_meta("stone_type", -1)) == gem_type and gem.has_meta("stone_variant"):
+		return clampi(int(gem.get_meta("stone_variant")), 0, count - 1)
+	var variant := randi() % count
+	gem.set_meta("stone_type", gem_type)
+	gem.set_meta("stone_variant", variant)
+	return variant
+
+
+func _fit_sprite_to_opaque(gem: Sprite2D, texture: Texture2D, gem_size: float) -> void:
+	var tex_size := texture.get_size()
+	var used := _texture_used_rect(texture)
+	if used.size.x <= 0.0 or used.size.y <= 0.0:
+		used = Rect2(Vector2.ZERO, tex_size)
+	var art_span := maxf(used.size.x, used.size.y)
+	var fit := gem_size / maxf(art_span, 1.0) * GEM_DRAW_SCALE
+	gem.region_enabled = false
+	gem.scale = Vector2(fit, fit)
+	gem.set_meta("base_scale", gem.scale)
+	var tex_center := tex_size * 0.5
+	var art_center := Vector2(used.position) + Vector2(used.size) * 0.5
+	gem.offset = tex_center - art_center
 
 
 func _play_match_anticipation(matches: Array[Vector2i], generation: int) -> void:

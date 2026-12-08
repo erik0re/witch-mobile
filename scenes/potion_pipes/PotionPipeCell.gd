@@ -21,13 +21,9 @@ const C_PINK := C_RED | C_YELLOW | C_BLUE
 
 signal rotate_requested(cell: PotionPipeCell)
 
-const PIPE_TEX_CROSS := preload("res://assets/potion_pipes/pipe_cross.png")
-const PIPE_TEX_ELBOW := preload("res://assets/potion_pipes/pipe_elbow.png")
-const PIPE_TEX_TEE := preload("res://assets/potion_pipes/pipe_tee.png")
-const PIPE_TEX_STRAIGHT := preload("res://assets/potion_pipes/pipe_straight.png")
-const FUNNEL_TEX := preload("res://assets/potion_pipes/funnel.png")
-const FUNNEL_REGION := Rect2(38, 139, 18, 18)
 const PIPE_PX := 15
+const FUNNEL_FRAME_SEC := 0.18
+const LIQUID_LAYERS := 7
 
 var grid_pos: Vector2i = Vector2i.ZERO
 var kind: Kind = Kind.EMPTY
@@ -36,6 +32,12 @@ var color_mask: int = C_NONE
 var fruit: Fruit = Fruit.NONE
 var bottle_color: int = C_NONE
 var locked := false
+var style_index: int = 0
+var liquid_lo: int = 0
+var liquid_hi: int = -1
+var _funnel_frame: int = 0
+var _funnel_dir: int = 1
+var _funnel_t: float = 0.0
 
 
 func _ready() -> void:
@@ -50,6 +52,11 @@ func configure(pos: Vector2i, new_kind: Kind, rot: int = 0) -> void:
 	locked = kind == Kind.SOURCE or kind == Kind.SINK or kind == Kind.EMPTY
 	if kind != Kind.SINK:
 		bottle_color = C_NONE
+	style_index = randi() % maxi(1, PotionPipeArt.style_count(kind))
+	snap_liquid_empty()
+	if kind == Kind.SOURCE:
+		snap_liquid_full()
+	set_process(kind == Kind.SOURCE)
 	queue_redraw()
 
 
@@ -74,6 +81,76 @@ func rotate_clockwise() -> void:
 	if locked or kind == Kind.EMPTY:
 		return
 	rotation_steps = (rotation_steps + 1) % 4
+	queue_redraw()
+
+
+func has_liquid() -> bool:
+	return liquid_hi >= liquid_lo and liquid_hi >= 0
+
+
+func is_liquid_full() -> bool:
+	if kind == Kind.SOURCE:
+		return has_liquid()
+	return liquid_lo == 0 and liquid_hi >= LIQUID_LAYERS - 1
+
+
+func snap_liquid_empty() -> void:
+	liquid_lo = 0
+	liquid_hi = -1
+	queue_redraw()
+
+
+func snap_liquid_full() -> void:
+	liquid_lo = 0
+	liquid_hi = 0 if kind == Kind.SOURCE else LIQUID_LAYERS - 1
+	queue_redraw()
+
+
+func add_liquid_layer() -> bool:
+	if kind == Kind.SOURCE:
+		snap_liquid_full()
+		return true
+	## A cancelled drain leaves liquid_lo > 0. Put those layers back first so
+	## fill can actually reach is_liquid_full() instead of spinning on a half stack.
+	if not has_liquid():
+		liquid_lo = 0
+		liquid_hi = 0
+	elif liquid_lo > 0:
+		liquid_lo -= 1
+	elif liquid_hi < LIQUID_LAYERS - 1:
+		liquid_hi += 1
+	queue_redraw()
+	return is_liquid_full()
+
+
+func peel_liquid_layer() -> bool:
+	if kind == Kind.SOURCE:
+		snap_liquid_empty()
+		return true
+	if not has_liquid():
+		return true
+	liquid_lo += 1
+	if liquid_lo > liquid_hi:
+		snap_liquid_empty()
+		return true
+	queue_redraw()
+	return false
+
+
+func _process(delta: float) -> void:
+	if kind != Kind.SOURCE:
+		return
+	_funnel_t += delta
+	if _funnel_t < FUNNEL_FRAME_SEC:
+		return
+	_funnel_t = 0.0
+	_funnel_frame += _funnel_dir
+	if _funnel_frame >= 2:
+		_funnel_frame = 2
+		_funnel_dir = -1
+	elif _funnel_frame <= 0:
+		_funnel_frame = 0
+		_funnel_dir = 1
 	queue_redraw()
 
 
@@ -128,11 +205,11 @@ static func color_for_mask(mask: int) -> Color:
 		C_RED:
 			return Color(0.82, 0.18, 0.2)
 		C_YELLOW:
-			return Color(0.92, 0.78, 0.16)
+			return Color(0.98, 0.9, 0.12)
 		C_BLUE:
 			return Color(0.22, 0.42, 0.86)
 		C_ORANGE:
-			return Color(0.9, 0.48, 0.12)
+			return Color(0.92, 0.46, 0.1)
 		C_PURPLE:
 			return Color(0.62, 0.28, 0.78)
 		C_GREEN:
@@ -179,12 +256,9 @@ func _draw() -> void:
 		_draw_funnel(center, minf(size.x, size.y), color_for_mask(color_mask))
 		return
 	if kind == Kind.SINK:
-		draw_fitting(self, center, minf(size.x, size.y), Kind.STRAIGHT, 1, ink)
+		draw_fitting(self, center, minf(size.x, size.y), Kind.STRAIGHT, 1, ink, style_index, liquid_lo, liquid_hi)
 		return
-	if _draw_pipe_art(center, ink):
-		_draw_fruit(center, thick)
-		return
-	_draw_openings(center, thick, ink)
+	draw_fitting(self, center, minf(size.x, size.y), kind, rotation_steps, ink, style_index, liquid_lo, liquid_hi)
 	_draw_fruit(center, thick)
 
 
@@ -200,13 +274,6 @@ func _draw_ink() -> Color:
 	return Color(1, 1, 1)
 
 
-func _draw_pipe_art(center: Vector2, ink: Color) -> bool:
-	if PIPE_TEX_CROSS == null:
-		return false
-	draw_fitting(self, center, minf(size.x, size.y), kind, rotation_steps, ink)
-	return true
-
-
 static func draw_fitting(
 	ci: CanvasItem,
 	center: Vector2,
@@ -214,32 +281,26 @@ static func draw_fitting(
 	pipe_kind: Kind,
 	rot: int,
 	ink: Color,
+	style: int = 0,
+	lo: int = 0,
+	hi: int = LIQUID_LAYERS - 1,
 ) -> void:
 	if ci == null or tile < 2.0:
 		return
-	var tex := _texture_for_kind(pipe_kind)
-	if tex == null:
-		return
-	## Every fitting lives in the 4-pipe's 15×15 square. Rotate that square about its center.
 	var half := tile * 0.5
+	var dest := Rect2(-half, -half, tile, tile)
+	var region := PotionPipeArt.tile_region(int(pipe_kind), style)
 	var steps := _art_rotation_steps(pipe_kind, rot)
 	ci.draw_set_transform_matrix(Transform2D(float(steps) * 0.5 * PI, center))
-	ci.draw_texture_rect(tex, Rect2(-half, -half, tile, tile), false, ink)
+	if hi >= lo and hi >= 0 and ink.a > 0.04 and (ink.r < 0.95 or ink.g < 0.95 or ink.b < 0.95):
+		for layer in range(lo, hi + 1):
+			var liq := PotionPipeArt.liquid(int(pipe_kind), style, layer)
+			if liq != null:
+				ci.draw_texture_rect_region(liq, dest, region, ink)
+	var tex := PotionPipeArt.glass(int(pipe_kind), style)
+	if tex != null:
+		ci.draw_texture_rect_region(tex, dest, region, Color.WHITE)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-static func _texture_for_kind(pipe_kind: Kind) -> Texture2D:
-	match pipe_kind:
-		Kind.STRAIGHT, Kind.SINK:
-			return PIPE_TEX_STRAIGHT
-		Kind.ELBOW:
-			return PIPE_TEX_ELBOW
-		Kind.TEE:
-			return PIPE_TEX_TEE
-		Kind.CROSS:
-			return PIPE_TEX_CROSS
-		_:
-			return null
 
 
 static func _art_rotation_steps(pipe_kind: Kind, rot: int) -> int:
@@ -254,46 +315,17 @@ static func _art_rotation_steps(pipe_kind: Kind, rot: int) -> int:
 			return 0
 
 
-func _draw_openings(center: Vector2, thick: float, ink: Color) -> void:
-	var bits := openings()
-	var half := minf(size.x, size.y) * 0.5
-	if bits & OPEN_N:
-		_draw_arm(center, Vector2(center.x, 0.0), thick, ink)
-	if bits & OPEN_E:
-		_draw_arm(center, Vector2(size.x, center.y), thick, ink)
-	if bits & OPEN_S:
-		_draw_arm(center, Vector2(center.x, size.y), thick, ink)
-	if bits & OPEN_W:
-		_draw_arm(center, Vector2(0.0, center.y), thick, ink)
-	draw_circle(center, thick * 0.62, ink)
-	draw_circle(center, thick * 0.28, ink.lightened(0.22))
-	if half < 1.0:
-		return
-
-
-func _draw_arm(from: Vector2, to: Vector2, thick: float, ink: Color) -> void:
-	draw_line(from, to, ink, thick, true)
-	draw_circle(to, thick * 0.5, ink)
-
-
 func _draw_funnel(center: Vector2, tile: float, ink: Color) -> void:
-	if FUNNEL_TEX == null or tile < 4.0:
+	if tile < 4.0:
 		return
-	var dest := Rect2(
-		center.x - tile * 0.5,
-		center.y - tile * 0.5,
-		tile,
-		tile
-	)
-	draw_texture_rect_region(FUNNEL_TEX, dest, FUNNEL_REGION, ink)
-
-
-func _draw_bottle(center: Vector2, thick: float, ink: Color) -> void:
-	var w := thick * 0.85
-	var body := Rect2(center.x - w * 0.35, center.y - w * 0.15, w * 0.9, w * 1.15)
-	draw_rect(body, ink, true)
-	draw_rect(body, Color(0.16, 0.09, 0.04), false, 1.4)
-	draw_rect(Rect2(center.x + w * 0.05, center.y - w * 0.45, w * 0.28, w * 0.35), ink.darkened(0.15), true)
+	var dest := Rect2(center.x - tile * 0.5, center.y - tile * 0.5, tile, tile)
+	if has_liquid() and ink.a > 0.04:
+		var liq := PotionPipeArt.funnel_liquid(_funnel_frame)
+		if liq != null:
+			draw_texture_rect_region(liq, dest, PotionPipeArt.FUNNEL_REGION, ink)
+	var glass := PotionPipeArt.funnel_glass(_funnel_frame)
+	if glass != null:
+		draw_texture_rect_region(glass, dest, PotionPipeArt.FUNNEL_REGION, Color.WHITE)
 
 
 func _draw_fruit(center: Vector2, thick: float) -> void:

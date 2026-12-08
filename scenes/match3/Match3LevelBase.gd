@@ -100,12 +100,12 @@ func _update_hint_text() -> void:
 		return
 	if _endless_mode:
 		_hint_control.set_hint_text(
-			"Match signs to open a drain. All lava pours out the bottom, "
-			+ "then you descend to the next chamber."
+			"Match stones to open a drain. Lava creeps up each move — "
+			+ "drain it before it reaches you, then fly down to the next chamber."
 		)
 	else:
 		_hint_control.set_hint_text(
-			"Each move pours lava. Match gems to open a drain column."
+			"Each move the lava rises. Match gems to open a drain column before it reaches the witch."
 		)
 
 

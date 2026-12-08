@@ -14,11 +14,12 @@ const FLOOR_FLUSH_ROW_STAGGER := 0.003
 const DESCENT_PAUSE_AFTER_FLUSH := 0.12
 const TILE_CLEAR_FALL_DURATION := 0.32
 const TILE_CLEAR_ROW_STAGGER := 0.012
-const CLIMB_DOWN_DURATION := 1.25
-const CLIMB_WIGGLE_PX := 4.0
-const CLIMB_WIGGLE_HALF_PERIOD := 0.09
-const LADDER_UNROLL_DURATION := 0.72
+const CLIMB_DOWN_DURATION := 1.05
 const WITCH_HEIGHT_CELLS := 2.2 * (2.0 / 3.0)
+const LAVA_RISE_RATIO := 0.38
+const LAVA_RISE_DURATION := 0.22
+const LAVA_DRAIN_DURATION := 0.42
+const LAVA_SURFACE_WAVE_RATIO := 0.2
 
 const _ROPE_COLOR := Color(0.48, 0.38, 0.28, 1.0)
 const SHAFT_IDLE_ALPHA := 0.52
@@ -42,7 +43,7 @@ const LAVA_MICRO_POUR_BATCH := 3
 
 @onready var _outer_border: Control = %OuterBorder
 @onready var _chamber_layer: Control = %ChamberLayer
-@onready var _witch: LayeredCharacterSprite = %WitchSprite
+@onready var _witch: BroomRiderVisual = %WitchSprite
 @onready var _match3_board: Match3Board = %Match3Board
 
 var _state: PitState = PitState.RUNNING
@@ -72,11 +73,14 @@ var _depth_preview: Control
 var _climb_shaft_layer: Control
 var _climb_shaft_pattern: Control
 var _climb_rope_line: ColorRect
-var _climb_ladder: Sprite2D
-var _ladder_frame_index := 0
 var _descent_tween: Tween
-var _climb_wiggle_tween: Tween
 var _handoff_tween: Tween
+var _lava_clip: Control
+var _lava_fill: TextureRect
+var _lava_surface_y := 0.0
+var _lava_bottom_y := 0.0
+var _lava_rise_ratio := LAVA_RISE_RATIO
+var _lava_rise_tween: Tween
 var _last_climb_ledge_pos := Vector2.ZERO
 var _endless_mode := false
 var _floor_index := 1
@@ -93,6 +97,7 @@ var _floor_flush_fall_duration := FLOOR_FLUSH_FALL_DURATION
 
 func _ready() -> void:
 	_setup_pit_backdrop()
+	_setup_lava_sheet()
 	_setup_scroll_root()
 	resized.connect(_request_layout_pit)
 	call_deferred("_bind_match3_board")
@@ -170,6 +175,8 @@ func _setup_scroll_root() -> void:
 	_scroll_root.add_child(_depth_preview)
 	_scroll_root.move_child(_depth_preview, 0)
 	_scroll_root.move_child(_climb_shaft_layer, 1)
+	if _lava_clip != null and _pit_backdrop != null:
+		move_child(_lava_clip, _pit_backdrop.get_index() + 1)
 
 
 func _setup_climb_shaft_layer() -> void:
@@ -197,13 +204,28 @@ func _setup_climb_shaft_layer() -> void:
 	_climb_rope_line.visible = false
 	_climb_shaft_layer.add_child(_climb_rope_line)
 	_scroll_root.add_child(_climb_shaft_layer)
-	_climb_ladder = Sprite2D.new()
-	_climb_ladder.name = "ClimbLadder"
-	_climb_ladder.centered = false
-	_climb_ladder.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_climb_ladder.z_index = 1
-	_scroll_root.add_child(_climb_ladder)
-	_set_ladder_frame(0)
+
+
+func _setup_lava_sheet() -> void:
+	if _lava_clip != null:
+		return
+	_lava_clip = Control.new()
+	_lava_clip.name = "LavaSheetClip"
+	_lava_clip.clip_contents = true
+	_lava_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lava_clip.z_index = 0
+	add_child(_lava_clip)
+	if _pit_backdrop != null:
+		move_child(_lava_clip, _pit_backdrop.get_index() + 1)
+	_lava_fill = TextureRect.new()
+	_lava_fill.name = "LavaSheetFill"
+	_lava_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lava_fill.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_lava_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_lava_fill.stretch_mode = TextureRect.STRETCH_SCALE
+	_lava_fill.texture = LavaVisuals.lava_fill_texture()
+	_lava_fill.material = LavaVisuals.shared_sheet_material()
+	_lava_clip.add_child(_lava_fill)
 
 
 func configure_lava(config: LavaConfig) -> void:
@@ -243,12 +265,15 @@ func setup_start() -> void:
 	await _layout_pit_async()
 	_apply_shaft_idle_fade()
 	_playfield_ready = true
+	_layout_lava_sheet()
 	_set_playfield_visible(true)
 
 
 func _set_playfield_visible(playfield_visible: bool) -> void:
 	if _scroll_root != null:
 		_scroll_root.visible = playfield_visible
+	if _lava_clip != null:
+		_lava_clip.visible = playfield_visible and (_lava_bottom_y - _lava_surface_y) > 0.5
 
 
 func _wait_for_valid_size() -> void:
@@ -272,8 +297,8 @@ func reset_pit() -> void:
 	_queued_pour_ticks = 0
 	_floor_index = 1
 	_kill_descent_tween()
-	_kill_climb_wiggle_tween()
 	_kill_handoff_tween()
+	_kill_lava_rise_tween()
 	if _scroll_root != null:
 		_scroll_root.position = Vector2.ZERO
 	if _depth_preview != null:
@@ -284,6 +309,7 @@ func reset_pit() -> void:
 	drain_interval = _base_drain_interval
 	drain_fall_duration = clampf(_base_drain_interval * 1.5, 0.06, 0.2)
 	_floor_flush_fall_duration = clampf(_base_drain_interval * 3.5, 0.22, 0.45)
+	_lava_rise_ratio = LAVA_RISE_RATIO
 	set_process(true)
 	_playfield_ready = false
 	_set_playfield_visible(false)
@@ -297,8 +323,8 @@ func reset_pit() -> void:
 func _cancel_pit_animations() -> void:
 	_drain_busy = false
 	_kill_descent_tween()
-	_kill_climb_wiggle_tween()
 	_kill_handoff_tween()
+	_kill_lava_rise_tween()
 	for child in get_children():
 		if child.has_meta("drain_particle"):
 			child.queue_free()
@@ -331,25 +357,16 @@ func get_board_origin() -> Vector2:
 func _on_player_move() -> void:
 	if _state != PitState.RUNNING:
 		return
-	_queue_pour_ticks(lava_ticks_per_move)
+	_rise_lava_sheet()
 
 
-func _queue_pour_ticks(amount: int) -> void:
-	if amount <= 0:
-		return
-	if _active_pour_ticks <= 0:
-		_active_pour_ticks = amount
-	else:
-		_queued_pour_ticks += amount
-
-
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if _state != PitState.RUNNING:
 		return
-	_process_running(delta)
+	_process_running()
 
 
-func _process_running(delta: float) -> void:
+func _process_running() -> void:
 	if not _match3_board.is_board_ready():
 		return
 	if _is_witch_threatened():
@@ -359,19 +376,7 @@ func _process_running(delta: float) -> void:
 		level_lost.emit()
 		return
 	var board_locked := _match3_board.is_busy() or _match3_board.is_lava_animating()
-	if _active_pour_ticks > 0:
-		_pour_timer += delta
-		while _pour_timer >= lava_pour_interval and _active_pour_ticks > 0:
-			_pour_timer -= lava_pour_interval
-			_pour_lava_from_left(board_locked)
-			_active_pour_ticks -= 1
-			if _active_pour_ticks <= 0 and _queued_pour_ticks > 0:
-				_active_pour_ticks = _queued_pour_ticks
-				_queued_pour_ticks = 0
-	_apply_lava_physics()
-	_flow_lava_into_board(board_locked)
 	if not board_locked:
-		_apply_board_lava_physics()
 		if _match3_board.has_drain_path():
 			_begin_drain()
 
@@ -404,8 +409,6 @@ func _run_floor_flush_async() -> void:
 	if gen != _pit_generation:
 		_drain_busy = false
 		return
-	_sync_chamber_visuals()
-	_match3_board.refresh_lava_visuals()
 	_drain_busy = false
 	_finish_drain_win()
 
@@ -471,27 +474,9 @@ func _finish_chamber_flush_specs(specs: Array) -> void:
 
 
 func _animate_floor_lava_flush(gen: int) -> void:
-	var fall_duration := _floor_flush_fall_duration
-	var row_stagger := FLOOR_FLUSH_ROW_STAGGER
-	var board_specs := _match3_board.gather_flush_lava_specs()
-	var chamber_specs := _gather_chamber_flush_specs()
 	_match3_board.clear_all_board_lava_data()
 	_physics.clear_blobs()
-	if board_specs.is_empty() and chamber_specs.is_empty():
-		return
-	var max_finish := 0.0
-	if not board_specs.is_empty():
-		max_finish = maxf(max_finish, _match3_board.start_flush_lava_tweens(
-			board_specs, fall_duration, row_stagger))
-	if not chamber_specs.is_empty():
-		max_finish = maxf(max_finish, _start_chamber_flush_tweens(
-			chamber_specs, fall_duration, row_stagger))
-	if max_finish > 0.0:
-		await get_tree().create_timer(max_finish).timeout
-	if gen != _pit_generation:
-		return
-	_match3_board.finish_flush_lava_specs(board_specs)
-	_finish_chamber_flush_specs(chamber_specs)
+	await _animate_lava_sheet_drain(gen)
 
 
 func _finish_drain_win() -> void:
@@ -524,7 +509,7 @@ func _run_floor_descent_async() -> void:
 	)
 	if gen != _pit_generation:
 		return
-	await _play_witch_climb_down(gen)
+	await _play_witch_fly_down(gen)
 	if gen != _pit_generation:
 		return
 	await _play_floor_handoff(gen)
@@ -540,26 +525,25 @@ func _witch_climb_distance_px() -> float:
 
 
 func _witch_ledge_position() -> Vector2:
-	var stride_x := float(_cell_size + Match3Board.GRID_GAP)
-	var ledge_x := float(_grid_cols - 2) * stride_x
-	var ledge_y := float(_witch_row * _cell_size)
+	var hover_y := float(_witch_row * _cell_size)
 	var sprite_h := float(_cell_size) * WITCH_HEIGHT_CELLS
-	return _grid_origin + Vector2(
-		ledge_x + float(_cell_size),
-		ledge_y + _cell_size * 0.35 + sprite_h * 0.5,
+	return Vector2(
+		_grid_origin.x + _axis_span_cols() * 0.5,
+		_grid_origin.y + hover_y + _cell_size * 0.35 + sprite_h * 0.5,
 	)
 
 
-func _play_witch_climb_down(gen: int) -> void:
+func _play_witch_fly_down(gen: int) -> void:
 	if _witch == null or _witch_anchor == null:
 		return
-	var climb_distance := _witch_climb_distance_px()
+	var fly_distance := _witch_climb_distance_px()
 	var start_pos := _witch_ledge_position()
 	_last_climb_ledge_pos = start_pos
 	_witch_anchor.position = start_pos
-	var end_pos := start_pos + Vector2(0.0, climb_distance)
-	_witch.set_render_facing(CharacterPartCatalog.FACING_BACK)
+	var end_pos := start_pos + Vector2(0.0, fly_distance)
 	_witch.visible = true
+	if _witch.has_method("set_ride_speed"):
+		_witch.set_ride_speed(1.0, 1.0)
 	_update_depth_preview()
 	if _depth_preview != null:
 		_depth_preview.visible = true
@@ -568,22 +552,7 @@ func _play_witch_climb_down(gen: int) -> void:
 	if _climb_shaft_pattern != null:
 		_climb_shaft_pattern.position.y = 0.0
 	_kill_descent_tween()
-	_kill_climb_wiggle_tween()
 	_kill_handoff_tween()
-	await _play_ladder_unroll(gen)
-	if gen != _pit_generation:
-		return
-	_witch.set_walk_speed_scale(1.55)
-	_witch.set_walking(true)
-	var wiggle_base_x := start_pos.x
-	_climb_wiggle_tween = create_tween().bind_node(self).set_loops()
-	_climb_wiggle_tween.set_trans(Tween.TRANS_SINE)
-	_climb_wiggle_tween.tween_property(
-		_witch_anchor, "position:x", wiggle_base_x - CLIMB_WIGGLE_PX, CLIMB_WIGGLE_HALF_PERIOD
-	)
-	_climb_wiggle_tween.tween_property(
-		_witch_anchor, "position:x", wiggle_base_x + CLIMB_WIGGLE_PX, CLIMB_WIGGLE_HALF_PERIOD
-	)
 	_descent_tween = create_tween().bind_node(self).set_parallel(true)
 	_descent_tween.tween_property(
 		_witch_anchor,
@@ -595,16 +564,15 @@ func _play_witch_climb_down(gen: int) -> void:
 		_descent_tween.tween_property(
 			_climb_shaft_pattern,
 			"position:y",
-			-climb_distance,
+			-fly_distance,
 			CLIMB_DOWN_DURATION,
 		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	await _descent_tween.finished
-	_kill_climb_wiggle_tween()
 	if gen != _pit_generation:
 		return
-	_witch.set_walking(false)
-	_witch.set_walk_speed_scale(1.0)
-	_witch_anchor.position = Vector2(wiggle_base_x, end_pos.y)
+	if _witch.has_method("set_speed_driven"):
+		_witch.set_speed_driven(false)
+	_witch_anchor.position = end_pos
 
 
 func _play_floor_handoff(gen: int) -> void:
@@ -684,7 +652,7 @@ func _start_next_floor(gen: int) -> void:
 		_chamber_layer.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_match3_board.reset_board(get_board_fit_size(), _cell_size)
 	await _position_witch()
-	_set_ladder_frame(0)
+	_reset_lava_sheet()
 	_rebuild_climb_shaft_visuals()
 	_apply_shaft_idle_fade()
 	_set_witch_scared(false)
@@ -710,6 +678,7 @@ func _apply_floor_difficulty() -> void:
 	var ramp := maxi(0, int(float(_floor_index - 1) / 2.0))
 	lava_ticks_per_move = _base_pour_ticks + ramp
 	lava_pour_interval = maxf(0.22, _base_pour_interval - float(ramp) * 0.02)
+	_lava_rise_ratio = minf(0.7, LAVA_RISE_RATIO + float(ramp) * 0.04)
 
 
 func _segment_height_px() -> float:
@@ -730,12 +699,6 @@ func _kill_descent_tween() -> void:
 	if _descent_tween != null and _descent_tween.is_valid():
 		_descent_tween.kill()
 	_descent_tween = null
-
-
-func _kill_climb_wiggle_tween() -> void:
-	if _climb_wiggle_tween != null and _climb_wiggle_tween.is_valid():
-		_climb_wiggle_tween.kill()
-	_climb_wiggle_tween = null
 
 
 func _kill_handoff_tween() -> void:
@@ -862,16 +825,9 @@ func _apply_board_lava_physics() -> void:
 
 
 func _is_witch_threatened() -> bool:
-	for col in _witch_cols:
-		if col < 0 or col >= _grid_cols:
-			continue
-		for macro_y in range(_witch_row + 1):
-			for sub_y in range(LavaMicro.STRIDE):
-				for sub_x in range(LavaMicro.STRIDE):
-					var micro := LavaMicro.micro_cell(Vector2i(col, macro_y), sub_x, sub_y)
-					if _physics.has_blob(micro):
-						return true
-	return false
+	if _witch_anchor == null:
+		return false
+	return _lava_surface_y <= _witch_anchor.position.y
 
 
 func _request_layout_pit() -> void:
@@ -928,6 +884,10 @@ func _layout_pit_async() -> void:
 	_rebuild_climb_shaft_visuals()
 	_sync_pit_backdrop()
 	_apply_shaft_idle_fade()
+	if not _playfield_ready or _lava_bottom_y <= 0.0:
+		_reset_lava_sheet()
+	else:
+		_sync_lava_sheet_geometry()
 
 
 func _apply_shaft_idle_fade() -> void:
@@ -967,47 +927,6 @@ func _sync_solid_fill(parent: Control, fill_size: Vector2) -> void:
 	fill.size = fill_size
 
 
-func _set_ladder_frame(frame_index: int) -> void:
-	var frames := LavaVisuals.ladder_frames()
-	if frames.is_empty() or _climb_ladder == null:
-		return
-	_ladder_frame_index = clampi(frame_index, 0, frames.size() - 1)
-	_climb_ladder.texture = frames[_ladder_frame_index]
-	_climb_ladder.visible = true
-	_layout_climb_ladder()
-
-
-func _layout_climb_ladder() -> void:
-	if _climb_ladder == null or _climb_ladder.texture == null:
-		return
-	var segment_h := _segment_height_px()
-	if segment_h <= 1.0:
-		return
-	## Source frames share a 91x192 canvas; ladder art sits near x≈71.
-	const LADDER_CANVAS_H := 192.0
-	const LADDER_ART_CENTER_X := 71.0
-	var ladder_scale := segment_h / LADDER_CANVAS_H
-	var feet := _witch_ledge_position()
-	_climb_ladder.scale = Vector2(ladder_scale, ladder_scale)
-	_climb_ladder.position = Vector2(feet.x - LADDER_ART_CENTER_X * ladder_scale, feet.y)
-	_climb_ladder.visible = true
-
-
-func _play_ladder_unroll(gen: int) -> void:
-	var frames := LavaVisuals.ladder_frames()
-	if frames.is_empty() or _climb_ladder == null:
-		return
-	_set_ladder_frame(0)
-	var step := LADDER_UNROLL_DURATION / float(maxi(1, frames.size() - 1))
-	for i in range(1, frames.size()):
-		if gen != _pit_generation:
-			return
-		await get_tree().create_timer(step).timeout
-		if gen != _pit_generation:
-			return
-		_set_ladder_frame(i)
-
-
 func _rebuild_climb_shaft_visuals() -> void:
 	if _climb_shaft_layer == null or _climb_shaft_pattern == null or _climb_rope_line == null:
 		return
@@ -1030,7 +949,6 @@ func _rebuild_climb_shaft_visuals() -> void:
 	_climb_rope_line.visible = false
 	_climb_rope_line.position = Vector2(rope_x, 0.0)
 	_climb_rope_line.size = Vector2(3.0, segment_h)
-	_set_ladder_frame(_ladder_frame_index)
 
 
 func _position_board() -> void:
@@ -1056,11 +974,11 @@ func _position_witch() -> void:
 	if not _witch.is_node_ready():
 		await _witch.ready
 	_witch.setup(GameState.get_character_appearance())
-	var feet := _witch_ledge_position()
+	_witch.set_ground_shadow_enabled(false)
+	var hover := _witch_ledge_position()
 	if _witch_anchor != null:
-		_witch_anchor.position = feet
+		_witch_anchor.position = hover
 	_witch.set_sprite_height(float(_cell_size) * WITCH_HEIGHT_CELLS)
-	_witch.set_walking(false)
 	_set_witch_scared(_state == PitState.LOST)
 	_witch.visible = true
 
@@ -1155,12 +1073,96 @@ func _sync_chamber_visuals() -> void:
 				_wall_views[macro_y][macro_x].visible = false
 
 
-func _set_witch_scared(scared: bool) -> void:
-	if _witch == null:
+func _set_witch_scared(_scared: bool) -> void:
+	pass
+
+
+func _rise_lava_sheet() -> void:
+	var step := float(_cell_size) * _lava_rise_ratio
+	var target := _lava_surface_y - step
+	_kill_lava_rise_tween()
+	_lava_rise_tween = create_tween().bind_node(self)
+	_lava_rise_tween.tween_method(_set_lava_surface_y, _lava_surface_y, target, LAVA_RISE_DURATION)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _animate_lava_sheet_drain(gen: int) -> void:
+	_kill_lava_rise_tween()
+	var start_y := _lava_surface_y
+	var tween := create_tween().bind_node(self)
+	tween.tween_method(_set_lava_surface_y, start_y, _lava_bottom_y, LAVA_DRAIN_DURATION)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tween.finished
+	if gen != _pit_generation:
 		return
-	var facing := CharacterPartCatalog.FACING_BACK if scared else CharacterPartCatalog.FACING_FRONT
-	_witch.set_render_facing(facing)
-	_witch.set_walking(false)
+	if _lava_clip != null:
+		_lava_clip.visible = false
+
+
+func _lava_blocked_bottom_y() -> float:
+	var origin := get_board_origin()
+	var stride := float(_cell_size + Match3Board.GRID_GAP)
+	return origin.y + float(maxi(0, _play_rows - 1)) * stride + float(_cell_size) * 0.5
+
+
+func _reset_lava_sheet() -> void:
+	_kill_lava_rise_tween()
+	_lava_bottom_y = _lava_blocked_bottom_y()
+	_lava_surface_y = _lava_bottom_y - float(_cell_size)
+	_layout_lava_sheet()
+	if _lava_clip != null:
+		_lava_clip.visible = _playfield_ready and (_lava_bottom_y - _lava_surface_y) > 0.5
+
+
+func _sync_lava_sheet_geometry() -> void:
+	var new_bottom := _lava_blocked_bottom_y()
+	var flooded := maxf(float(_cell_size), _lava_bottom_y - _lava_surface_y)
+	_lava_bottom_y = new_bottom
+	_lava_surface_y = _lava_bottom_y - flooded
+	_layout_lava_sheet()
+
+
+func _set_lava_surface_y(y: float) -> void:
+	_lava_surface_y = y
+	_layout_lava_sheet()
+
+
+func _lava_surface_wave_px() -> float:
+	return maxf(5.0, float(_cell_size) * LAVA_SURFACE_WAVE_RATIO)
+
+
+func _layout_lava_sheet() -> void:
+	if _lava_clip == null or _lava_fill == null:
+		return
+	var wave_px := _lava_surface_wave_px()
+	var top := _lava_surface_y - wave_px
+	var bottom := maxf(_lava_bottom_y, top)
+	var height := maxf(0.0, bottom - top)
+	_lava_clip.position = Vector2(0.0, top)
+	_lava_clip.size = Vector2(size.x, height)
+	if height <= 0.5:
+		_lava_clip.visible = false
+		return
+	if _playfield_ready:
+		_lava_clip.visible = true
+	var screen_root := owner as Control
+	if screen_root == null:
+		screen_root = self
+	var clip_xf := _lava_clip.get_global_transform_with_canvas()
+	var root_xf := screen_root.get_global_transform_with_canvas()
+	_lava_fill.position = clip_xf.affine_inverse() * root_xf.origin
+	_lava_fill.size = screen_root.size
+	var mat := _lava_fill.material as ShaderMaterial
+	if mat != null and _lava_fill.size.y > 0.5:
+		var surface_in_fill := (_lava_surface_y - _lava_clip.position.y) - _lava_fill.position.y
+		mat.set_shader_parameter("surface_uv_y", surface_in_fill / _lava_fill.size.y)
+		mat.set_shader_parameter("wave_amp_uv", wave_px / _lava_fill.size.y)
+
+
+func _kill_lava_rise_tween() -> void:
+	if _lava_rise_tween != null and _lava_rise_tween.is_valid():
+		_lava_rise_tween.kill()
+	_lava_rise_tween = null
 
 
 func _layout_border_frame(pit_size: Vector2) -> void:

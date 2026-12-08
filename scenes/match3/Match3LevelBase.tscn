@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scenes/match3/Match3Board.gd" id="3_board"]
 [ext_resource type="Script" path="res://scenes/match3/LavaPitController.gd" id="4_pit"]
 [ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
-[ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="6_layered"]
+[ext_resource type="Script" path="res://scenes/broom_flight/BroomRiderVisual.gd" id="6_rider"]
 [ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="9_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="10_hud"]
 
@@ -115,6 +115,7 @@ grid_width = 7
 grid_height = 9
 gem_type_count = 5
 lava_refill_enabled = true
+lava_stone_gems = true
 show_cell_backgrounds = false
 brambles_enabled = false
 bramble_count = 4
@@ -122,7 +123,8 @@ bramble_count = 4
 [node name="WitchSprite" type="Node2D" parent="MarginContainer/MainVBox/PlayFrame/PlayMargin/LavaPitArea"]
 unique_name_in_owner = true
 z_index = 2
-script = ExtResource("6_layered")
+script = ExtResource("6_rider")
+ground_shadow_enabled = false
 
 [node name="ResultPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

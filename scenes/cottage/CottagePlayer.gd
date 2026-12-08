@@ -10,9 +10,12 @@ const WORLD_Y_SORT_Z := 5
 ## 1x = closest, 2x = default, 3x = farthest. Cycle: 2x → 3x → 1x → 2x.
 const CAMERA_ZOOM_LEVELS: Array[float] = [1.0, 0.75, 0.5]
 const CAMERA_ZOOM_LABELS: Array[String] = ["1x", "2x", "3x"]
-const FACING_SWITCH_BIAS := 1.35
-## Harder to leave forward/back for a side facing (stops diagonal flicker into left/right art).
-const FACING_KEEP_BIAS := 1.85
+## Side facing when |x| exceeds |y| times this. Below 1 widens left/right vs front/back.
+const FACING_SWITCH_BIAS := 0.62
+## Leave front/back when |x| exceeds |y| times this (lower = smaller front/back cone).
+const FACING_KEEP_FRONT_BIAS := 0.78
+## Leave a side facing when |y| exceeds |x| times this (higher = wider side cone).
+const FACING_KEEP_SIDE_BIAS := 1.7
 const WALK_STOP_GRACE := 0.07
 
 enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
@@ -744,20 +747,9 @@ func _update_facing(direction: Vector2) -> void:
 	if _uses_human_body():
 		_update_human_facing(direction)
 		return
-	var abs_x := absf(direction.x)
-	var abs_y := absf(direction.y)
-	var next := _facing
-	var prefer_horizontal := abs_x > abs_y * FACING_SWITCH_BIAS
-	var prefer_vertical := abs_y > abs_x * FACING_SWITCH_BIAS
-	# Stick to the current axis a bit so slight diagonals don't flash side art
-	# in the middle of a forward/back walk (or the reverse).
-	if _facing == Facing.FORWARD or _facing == Facing.BACKWARD:
-		prefer_horizontal = abs_x > abs_y * FACING_KEEP_BIAS
-	elif _facing == Facing.LEFT or _facing == Facing.RIGHT:
-		prefer_vertical = abs_y > abs_x * FACING_KEEP_BIAS
-	if prefer_horizontal:
-		next = Facing.RIGHT if direction.x > 0.0 else Facing.LEFT
-	elif prefer_vertical:
+	var prefer_horizontal := _prefer_horizontal_facing(direction)
+	var next := Facing.RIGHT if direction.x > 0.0 else Facing.LEFT
+	if not prefer_horizontal:
 		next = Facing.FORWARD if direction.y > 0.0 else Facing.BACKWARD
 	if next == _facing:
 		return
@@ -770,23 +762,18 @@ func _uses_human_body() -> bool:
 	return appearance != null and appearance.is_human()
 
 
-func _update_human_facing(direction: Vector2) -> void:
-	## Dominant axis (not "any diagonal") so joystick up/down can use front/back
-	## walk — analog sticks almost always have a little X even when aiming vertical.
+func _prefer_horizontal_facing(direction: Vector2) -> bool:
 	var abs_x := absf(direction.x)
 	var abs_y := absf(direction.y)
-	var prefer_horizontal := abs_x > abs_y * FACING_SWITCH_BIAS
-	var prefer_vertical := abs_y > abs_x * FACING_SWITCH_BIAS
 	if _facing == Facing.FORWARD or _facing == Facing.BACKWARD:
-		prefer_horizontal = abs_x > abs_y * FACING_KEEP_BIAS
-		prefer_vertical = not prefer_horizontal
-	elif _facing == Facing.LEFT or _facing == Facing.RIGHT:
-		prefer_vertical = abs_y > abs_x * FACING_KEEP_BIAS
-		prefer_horizontal = not prefer_vertical
-	elif not prefer_horizontal and not prefer_vertical:
-		prefer_horizontal = abs_x >= abs_y
-		prefer_vertical = not prefer_horizontal
+		return abs_x > abs_y * FACING_KEEP_FRONT_BIAS
+	if _facing == Facing.LEFT or _facing == Facing.RIGHT:
+		return abs_y <= abs_x * FACING_KEEP_SIDE_BIAS
+	return abs_x > abs_y * FACING_SWITCH_BIAS
 
+
+func _update_human_facing(direction: Vector2) -> void:
+	var prefer_horizontal := _prefer_horizontal_facing(direction)
 	var state := CharacterPartCatalog.human_walk_state(direction, prefer_horizontal)
 	_human_pose = state["pose"]
 	_human_stride = state["stride"]

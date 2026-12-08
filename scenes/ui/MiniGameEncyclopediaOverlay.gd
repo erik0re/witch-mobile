@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+signal closed
+
 const _UI := preload("res://scripts/ui/MiniGameUi.gd")
 const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 const _DATA := preload("res://scripts/ui/MiniGameEncyclopediaData.gd")
@@ -96,6 +98,7 @@ func _set_overlay_open(should_open: bool) -> void:
 
 func _hide_overlay() -> void:
 	_overlay_root.visible = false
+	closed.emit()
 
 
 func _on_dimmer_gui_input(event: InputEvent) -> void:

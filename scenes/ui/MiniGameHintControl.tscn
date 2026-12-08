@@ -22,7 +22,7 @@ text = "?"
 
 [node name="HintOverlayLayer" type="CanvasLayer" parent="."]
 unique_name_in_owner = true
-layer = 50
+layer = 110
 
 [node name="OverlayRoot" type="Control" parent="HintOverlayLayer"]
 layout_mode = 3

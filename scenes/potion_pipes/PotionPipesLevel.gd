@@ -20,6 +20,7 @@ const FUNNEL_TOP_GAP := 2.0
 @onready var _score_label: Label = %ScoreLabel
 @onready var _board: PotionPipesBoard = %PotionPipesBoard
 @onready var _drain: PotionCauldronDrain = %CauldronDrain
+@onready var _cauldron: TextureRect = %Cauldron
 @onready var _result_panel: Control = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
 @onready var _retry_button: Button = %RetryButton
@@ -27,6 +28,9 @@ const FUNNEL_TOP_GAP := 2.0
 @onready var _liquid: TextureRect = %Liquid
 @onready var _board_panel: PanelContainer = $MarginContainer/MainVBox/BoardPanel
 @onready var _margin: MarginContainer = $MarginContainer
+
+var _cauldron_slide := 0.0
+var _cauldron_tween: Tween
 
 var _round_active := false
 var _score := 0
@@ -45,7 +49,8 @@ func _ready() -> void:
 	_loading = _UI.attach_loading_overlay(self, _THEME.potion_pipes_palette())
 	_result_dimmer = _UI.elevate_result_panel(self, _result_panel)
 	_hud.restart_pressed.connect(_restart_level)
-	_drain.bind_board(_board)
+	if _drain != null:
+		_drain.visible = false
 	_board.pour_started.connect(_on_pour_started)
 	_board.board_updated.connect(_on_board_updated)
 	_board.feed_resolved.connect(_on_feed_resolved)
@@ -74,7 +79,7 @@ func _start_level_async() -> void:
 	_hud.start_round()
 	var hint := _hud.get_hint_control()
 	if hint != null:
-		hint.set_hint_text("Connect a vat down into the requested drain. The drain pours into the cauldron.")
+		hint.set_hint_text("Connect a vat down into the requested drain. The cauldron slides under that nozzle.")
 		hint.close_hint()
 	_board.set_input_enabled(false)
 	_board.reset_board(_present())
@@ -122,30 +127,21 @@ func _fill_empty_bottles() -> void:
 
 
 func _on_pour_started(batch: Dictionary) -> void:
-	if _drain == null:
-		return
-	_drain.clear_fill()
 	var feeds: Array = batch.get("feeds", [])
 	for feed_v in feeds:
 		var feed: Dictionary = feed_v
-		var col := int(feed.get("col", -1))
 		var juice := int(feed.get("juice", PotionPipeCell.C_NONE))
-		_drain.set_fill(col, juice)
 		if bool(feed.get("match", false)) and _liquid != null:
 			_liquid.visible = true
 			_liquid.modulate = PotionPipeCell.color_for_mask(juice)
-	_drain.queue_redraw()
+	_place_cauldron(true)
 
 
 func _on_board_updated() -> void:
-	if _drain != null:
-		_drain.queue_redraw()
-	_sync_cauldron_mouth()
+	_place_cauldron(true)
 
 
 func _on_feed_resolved(batch: Dictionary) -> void:
-	if _drain != null:
-		_drain.clear_fill()
 	if not _round_active:
 		return
 	var feeds: Array = batch.get("feeds", [])
@@ -262,18 +258,69 @@ func _fit_potion_stage() -> void:
 	_margin.add_theme_constant_override("margin_right", int(round(maxf(right, 0.0))))
 	_margin.add_theme_constant_override("margin_bottom", int(round(maxf(bottom, 8.0))))
 	_margin.add_theme_constant_override("margin_top", int(round(maxf(top, 0.0))))
-	_sync_cauldron_mouth()
+	_place_cauldron(false)
 
 
-func _sync_cauldron_mouth() -> void:
-	if _drain == null:
-		return
+func _place_cauldron(animate: bool) -> void:
 	var view := size
 	if view.x < 8.0 or view.y < 8.0:
 		return
 	var cover := maxf(view.x / ART_SIZE.x, view.y / ART_SIZE.y)
 	var origin := (view - ART_SIZE * cover) * 0.5
-	_drain.set_cauldron_mouth(get_global_transform() * (origin + CAULDRON_MOUTH * cover))
+	var rest_mouth := origin + CAULDRON_MOUTH * cover
+	var dx := _requested_nozzle_x() - rest_mouth.x
+	if is_equal_approx(dx, _cauldron_slide):
+		_apply_cauldron_slide(dx)
+		return
+	if _cauldron_tween != null:
+		_cauldron_tween.kill()
+		_cauldron_tween = null
+	if not animate:
+		_apply_cauldron_slide(dx)
+		return
+	_cauldron_tween = create_tween()
+	_cauldron_tween.tween_method(_apply_cauldron_slide, _cauldron_slide, dx, 0.28).set_trans(
+		Tween.TRANS_SINE
+	).set_ease(Tween.EASE_IN_OUT)
+
+
+func _apply_cauldron_slide(dx: float) -> void:
+	_cauldron_slide = dx
+	if _cauldron != null:
+		_cauldron.offset_left = dx
+		_cauldron.offset_right = dx
+	if _liquid != null:
+		_liquid.offset_left = dx
+		_liquid.offset_right = dx
+
+
+func _requested_nozzle_x() -> float:
+	var view := size
+	var cover := maxf(view.x / ART_SIZE.x, view.y / ART_SIZE.y)
+	var origin := (view - ART_SIZE * cover) * 0.5
+	var rest_x := (origin + CAULDRON_MOUTH * cover).x
+	if _board == null:
+		return rest_x
+	var sum := 0.0
+	var count := 0
+	for cell in _board.sink_cells():
+		if cell == null:
+			continue
+		if cell.color_mask != PotionPipeCell.C_NONE:
+			return _cell_center_x(cell)
+		if cell.bottle_color != PotionPipeCell.C_NONE:
+			sum += _cell_center_x(cell)
+			count += 1
+	if count == 0:
+		return rest_x
+	return sum / float(count)
+
+
+func _cell_center_x(cell: PotionPipeCell) -> float:
+	return (
+		get_global_transform().affine_inverse()
+		* (cell.get_global_transform() * Vector2(cell.size.x * 0.5, cell.size.y * 0.5))
+	).x
 
 
 func _apply_ui_theme() -> void:

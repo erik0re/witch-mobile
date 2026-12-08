@@ -35,6 +35,10 @@ func close_hint() -> void:
 	_set_overlay_open(false)
 
 
+func open_hint() -> void:
+	_set_overlay_open(true)
+
+
 func is_open() -> bool:
 	return _overlay_layer.visible
 

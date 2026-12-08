@@ -5,23 +5,35 @@ extends RefCounted
 const BLOB_SCALE := 1.55
 const OVERLAY_SCALE := 1.08
 const OVERLAY_ATLAS_RECT := Rect2(0, 116, 91, 76)
-const SCREEN_BORDER_PATH := "res://assets/adventure/lava/screen_border.png"
+const SCREEN_BORDER_PATH := "res://assets/adventure/lava/screen_border_wood.png"
+const LAVA_TEXTURE_PATH := "res://assets/adventure/lava/lava_texture.png"
 const LAVA_OVERLAY_PATH := "res://assets/adventure/lava/lava_overlay.png"
 const WATER_SHADER_PATH := "res://shaders/lava_water_overlay.gdshader"
 const BLOB_SHADER_PATH := "res://shaders/lava_blob.gdshader"
+const SHEET_SHADER_PATH := "res://shaders/lava_sheet.gdshader"
 const LADDER_FRAME_COUNT := 10
 const ROCK_BG_COLOR := Color(29.0 / 255.0, 38.0 / 255.0, 43.0 / 255.0)
 
 static var _overlay_texture: Texture2D
+static var _fill_texture: Texture2D
 static var _water_shader: Shader
 static var _blob_shader: Shader
+static var _sheet_shader: Shader
 static var _shared_water_material: ShaderMaterial
 static var _shared_blob_material: ShaderMaterial
+static var _shared_sheet_material: ShaderMaterial
 static var _ladder_frames: Array[Texture2D] = []
 
 
 static func screen_border_texture() -> Texture2D:
 	return load(SCREEN_BORDER_PATH) as Texture2D
+
+
+static func lava_fill_texture() -> Texture2D:
+	if _fill_texture != null:
+		return _fill_texture
+	_fill_texture = load(LAVA_TEXTURE_PATH) as Texture2D
+	return _fill_texture
 
 
 static func overlay_texture() -> Texture2D:
@@ -52,6 +64,13 @@ static func blob_shader() -> Shader:
 	return _blob_shader
 
 
+static func sheet_shader() -> Shader:
+	if _sheet_shader != null:
+		return _sheet_shader
+	_sheet_shader = load(SHEET_SHADER_PATH) as Shader
+	return _sheet_shader
+
+
 static func shared_water_material() -> ShaderMaterial:
 	if _shared_water_material != null:
 		return _shared_water_material
@@ -72,6 +91,17 @@ static func shared_blob_material() -> ShaderMaterial:
 	_shared_blob_material = ShaderMaterial.new()
 	_shared_blob_material.shader = shader
 	return _shared_blob_material
+
+
+static func shared_sheet_material() -> ShaderMaterial:
+	if _shared_sheet_material != null:
+		return _shared_sheet_material
+	var shader := sheet_shader()
+	if shader == null:
+		return null
+	_shared_sheet_material = ShaderMaterial.new()
+	_shared_sheet_material.shader = shader
+	return _shared_sheet_material
 
 
 static func expanded_rect(home: Rect2, scale: float = BLOB_SCALE) -> Rect2:
@@ -168,13 +198,12 @@ static func ensure_screen_border(root: Control) -> void:
 	## Below HUD (94), header (95), encyclopedia (98), and pause (100).
 	layer.layer = 90
 	var border := layer.get_node_or_null("LavaScreenBorder") as TextureRect
+	var tex := screen_border_texture()
+	if tex == null:
+		return
 	if border == null:
-		var tex := screen_border_texture()
-		if tex == null:
-			return
 		border = TextureRect.new()
 		border.name = "LavaScreenBorder"
-		border.texture = tex
 		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		border.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		border.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -183,6 +212,7 @@ static func ensure_screen_border(root: Control) -> void:
 		layer.add_child(border)
 	else:
 		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	border.texture = tex
 	border.visible = true
 
 

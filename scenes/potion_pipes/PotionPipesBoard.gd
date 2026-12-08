@@ -30,6 +30,7 @@ const SOURCE_COLS := [0, 2, 4]
 const SOURCE_COLORS := [C_RED, C_YELLOW, C_BLUE]
 const FEED_DELAY := 0.28
 const FILL_HOLD := 0.65
+const LIQUID_LAYER_STEP := 0.04
 
 const _DIR_BITS := [OPEN_N, OPEN_E, OPEN_S, OPEN_W]
 const _DIR_DELTA := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -46,6 +47,9 @@ var _sink_cols: Array[int] = [4]
 var _cell_side := 0.0
 var _pending_batch: Dictionary = {}
 var _pouring := false
+var _liquid_gen := 0
+var _liquid_busy := false
+var _flow_dist: PackedInt32Array = PackedInt32Array()
 
 
 func _ready() -> void:
@@ -72,7 +76,7 @@ func set_input_enabled(enabled: bool) -> void:
 	_input_enabled = enabled
 	if not enabled:
 		_feed_timer.stop()
-	elif not _pouring and _any_sink_has_juice() and _feed_timer.is_stopped():
+	elif not _pouring and not _liquid_busy and _any_sink_has_juice() and _feed_timer.is_stopped():
 		_feed_timer.start()
 
 
@@ -80,6 +84,8 @@ func reset_board(sink_count: int = 1) -> void:
 	_feed_timer.stop()
 	_fill_timer.stop()
 	_pouring = false
+	_liquid_gen += 1
+	_liquid_busy = false
 	_pending_batch.clear()
 	_pick_sink_cols(sink_count)
 	for y in range(ROWS):
@@ -157,6 +163,7 @@ func playable_count() -> int:
 
 
 func recolor() -> void:
+	var old_dist := _flow_dist.duplicate()
 	var reach: Array = []
 	reach.resize(ROWS * COLS)
 	for i in range(reach.size()):
@@ -176,14 +183,12 @@ func recolor() -> void:
 				cell.set_flow_color(C_NONE)
 				continue
 			cell.set_flow_color(int(reach[y * COLS + x]))
+	_flow_dist = _compute_flow_dist(reach)
 	board_updated.emit()
 	if _pouring:
 		return
-	if _any_sink_has_juice():
-		if _feed_timer.is_stopped() and _input_enabled:
-			_feed_timer.start()
-	else:
-		_feed_timer.stop()
+	_liquid_gen += 1
+	_sync_liquid(_liquid_gen, old_dist)
 
 
 static func color_for_mask(mask: int) -> Color:
@@ -363,6 +368,155 @@ func _flood(start_x: int, start_y: int, mask: int, reach: Array) -> void:
 				queue.append(next_pos)
 
 
+func _compute_flow_dist(reach: Array) -> PackedInt32Array:
+	var dist := PackedInt32Array()
+	dist.resize(ROWS * COLS)
+	dist.fill(-1)
+	var queue: Array[Vector2i] = []
+	for i in range(SOURCE_COLS.size()):
+		var x: int = SOURCE_COLS[i]
+		var src := get_cell(x, SOURCE_ROW)
+		if src == null or src.kind != PotionPipeCell.Kind.SOURCE:
+			continue
+		dist[SOURCE_ROW * COLS + x] = 0
+		queue.append(Vector2i(x, SOURCE_ROW))
+	while not queue.is_empty():
+		var pos: Vector2i = queue.pop_front()
+		var cell := get_cell(pos.x, pos.y)
+		if cell == null:
+			continue
+		var d0 := dist[pos.y * COLS + pos.x]
+		for d in range(4):
+			if not cell.opens(_DIR_BITS[d]):
+				continue
+			var next_pos: Vector2i = pos + _DIR_DELTA[d]
+			var next := get_cell(next_pos.x, next_pos.y)
+			if next == null or next.kind == PotionPipeCell.Kind.EMPTY:
+				continue
+			if not next.opens(_DIR_OPP[d]):
+				continue
+			var nidx := next_pos.y * COLS + next_pos.x
+			if dist[nidx] >= 0:
+				continue
+			if next.kind != PotionPipeCell.Kind.SOURCE and int(reach[nidx]) == C_NONE:
+				continue
+			dist[nidx] = d0 + 1
+			queue.append(next_pos)
+	return dist
+
+
+func _sync_liquid(gen: int, old_dist: PackedInt32Array) -> void:
+	_liquid_busy = true
+	_feed_timer.stop()
+	var drains: Array[Dictionary] = []
+	var fills: Array[Dictionary] = []
+	for y in range(ROWS):
+		for x in range(COLS):
+			var cell := get_cell(x, y)
+			if cell == null or cell.kind == PotionPipeCell.Kind.EMPTY:
+				continue
+			var idx := y * COLS + x
+			var od := old_dist[idx] if idx < old_dist.size() else -1
+			var nd := _flow_dist[idx] if idx < _flow_dist.size() else -1
+			## Drive the art toward the current connection, not the last mask
+			## transition. Cancelled waves leave cells half-stacked; those still
+			## need to fill or drain to match color_mask.
+			if cell.color_mask == C_NONE:
+				if cell.has_liquid():
+					drains.append({"cell": cell, "dist": od if od >= 0 else 99})
+			elif not cell.is_liquid_full():
+				fills.append({"cell": cell, "dist": nd if nd >= 0 else 99})
+	await _animate_flow_change(drains, fills, gen)
+	if gen != _liquid_gen:
+		return
+	_liquid_busy = false
+	if _pouring:
+		return
+	if _any_sink_has_juice() and _input_enabled:
+		_feed_timer.start()
+	else:
+		_feed_timer.stop()
+
+
+func _animate_flow_change(drains: Array[Dictionary], fills: Array[Dictionary], gen: int) -> void:
+	## Drain the old branch and fill the new one on the same clock. Waiting for
+	## every disconnected pipe to empty first is what made a turned elbow sit
+	## idle for a couple of seconds before the other side started filling.
+	var drain_waves := _group_dist_waves(drains)
+	var fill_waves := _group_dist_waves(fills)
+	var di := 0
+	var fi := 0
+	var drain_wave: Array[PotionPipeCell] = []
+	var fill_wave: Array[PotionPipeCell] = []
+	var step_cap := PotionPipeCell.LIQUID_LAYERS + 2
+	var drain_steps := 0
+	var fill_steps := 0
+	while true:
+		if gen != _liquid_gen:
+			return
+		if drain_wave.is_empty() and di < drain_waves.size():
+			drain_wave = drain_waves[di]
+			di += 1
+			drain_steps = 0
+		if fill_wave.is_empty() and fi < fill_waves.size():
+			fill_wave = fill_waves[fi]
+			fi += 1
+			fill_steps = 0
+		if drain_wave.is_empty() and fill_wave.is_empty():
+			return
+		var waited := false
+		if not drain_wave.is_empty():
+			var drain_done := true
+			for cell in drain_wave:
+				if not cell.peel_liquid_layer():
+					drain_done = false
+			drain_steps += 1
+			if drain_done or drain_steps >= step_cap:
+				drain_wave = []
+			else:
+				waited = true
+		if not fill_wave.is_empty():
+			var fill_done := true
+			for cell in fill_wave:
+				if not cell.add_liquid_layer():
+					fill_done = false
+			fill_steps += 1
+			if fill_done or fill_steps >= step_cap:
+				fill_wave = []
+			else:
+				waited = true
+		if waited:
+			await get_tree().create_timer(LIQUID_LAYER_STEP).timeout
+
+
+func _group_dist_waves(items: Array[Dictionary]) -> Array:
+	var waves: Array = []
+	if items.is_empty():
+		return waves
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("dist", 0)) < int(b.get("dist", 0))
+	)
+	var i := 0
+	while i < items.size():
+		var wave_dist := int(items[i].get("dist", 0))
+		var wave: Array[PotionPipeCell] = []
+		while i < items.size() and int(items[i].get("dist", 0)) == wave_dist:
+			var cell := items[i].get("cell") as PotionPipeCell
+			if cell != null:
+				wave.append(cell)
+			i += 1
+		if not wave.is_empty():
+			waves.append(wave)
+	return waves
+
+
+func _animate_layer_waves(items: Array[Dictionary], peel: bool, gen: int) -> void:
+	if peel:
+		await _animate_flow_change(items, [], gen)
+	else:
+		await _animate_flow_change([], items, gen)
+
+
 func _any_sink_has_juice() -> bool:
 	for cell in sink_cells():
 		if cell.bottle_color != C_NONE and cell.color_mask != C_NONE:
@@ -382,6 +536,8 @@ func _on_feed_timeout() -> void:
 		var used: Array[PotionPipeCell] = []
 		var fruit_bonus := 0
 		for member in component:
+			if member.kind == PotionPipeCell.Kind.SOURCE or member.kind == PotionPipeCell.Kind.SINK:
+				used_keys[_key(member.grid_pos)] = true
 			if member.is_playable() and member.color_mask != C_NONE:
 				used.append(member)
 				used_keys[_key(member.grid_pos)] = true
@@ -402,6 +558,7 @@ func _on_feed_timeout() -> void:
 			"fruit": fruit_bonus,
 			"match": cell.color_mask == cell.bottle_color,
 			"used": used,
+			"component": component,
 		})
 	if fed.is_empty():
 		return
@@ -411,6 +568,28 @@ func _on_feed_timeout() -> void:
 		"feeds": fed,
 		"used_all": used_all,
 	}
+	var flush: Array[Dictionary] = []
+	var seen_flush := {}
+	for result in fed:
+		var component: Array = result.get("component", result.get("used", []))
+		for member_v in component:
+			var member := member_v as PotionPipeCell
+			if member == null or member.kind == PotionPipeCell.Kind.EMPTY:
+				continue
+			var key := _key(member.grid_pos)
+			if seen_flush.has(key):
+				continue
+			seen_flush[key] = true
+			var idx := member.grid_pos.y * COLS + member.grid_pos.x
+			var nd := _flow_dist[idx] if idx < _flow_dist.size() else 99
+			flush.append({"cell": member, "dist": nd if nd >= 0 else 99})
+	_liquid_gen += 1
+	var gen := _liquid_gen
+	_liquid_busy = true
+	await _animate_layer_waves(flush, true, gen)
+	_liquid_busy = false
+	if not _pouring:
+		return
 	pour_started.emit(_pending_batch)
 	_fill_timer.start()
 

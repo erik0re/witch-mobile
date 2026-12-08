@@ -208,8 +208,11 @@ static func decorate_pause_overlay(overlay: CanvasLayer, palette: MiniGameTheme.
 	if title != null:
 		title.add_theme_color_override("font_color", palette.title)
 	var resume := overlay.get_node_or_null("%ResumeButton") as Button
+	var restart := overlay.get_node_or_null("%RestartButton") as Button
+	var book := overlay.get_node_or_null("%BookButton") as Button
+	var hint := overlay.get_node_or_null("%HintButton") as Button
 	var ret := overlay.get_node_or_null("%ReturnButton") as Button
-	for button in [resume, ret]:
+	for button in [resume, restart, book, hint, ret]:
 		if button == null:
 			continue
 		button.custom_minimum_size = Vector2(0, 46)
@@ -281,15 +284,15 @@ static func play_header_top(viewport: Viewport) -> int:
 
 
 static func chrome_top_inset(viewport: Viewport) -> int:
-	return play_header_top(viewport) + PLAY_HEADER_HEIGHT + PLAY_CONTENT_GAP
+	return hud_bar_top(viewport) + PLAY_HUD_BAR_HEIGHT + PLAY_CONTENT_GAP
 
 
 static func hud_bar_top(viewport: Viewport) -> int:
-	return chrome_top_inset(viewport)
+	return play_header_top(viewport)
 
 
 static func play_content_top_inset(viewport: Viewport) -> int:
-	return hud_bar_top(viewport) + PLAY_HUD_BAR_HEIGHT + PLAY_CONTENT_GAP
+	return chrome_top_inset(viewport)
 
 
 static func apply_play_shell_layout(root: Control) -> void:
@@ -339,7 +342,9 @@ static func find_play_hud(root: Node) -> MiniGamePlayHud:
 static func apply_play_hud_layout(hud: CanvasLayer) -> void:
 	if hud == null:
 		return
-	apply_play_header_layout(hud)
+	var leftover_header := hud.get_node_or_null("HeaderRoot") as Control
+	if leftover_header != null:
+		leftover_header.visible = false
 	var hud_root := hud.get_node_or_null("HudRoot") as Control
 	if hud_root == null:
 		return

@@ -1,7 +1,6 @@
 class_name MiniGamePlayHud
 extends CanvasLayer
-## Shared mini-game chrome: Pause / Book on top, paper stats bar beneath.
-## Every play scene instances this one parent.
+## Shared mini-game chrome: paper bar with stats, counters, and Pause.
 
 signal restart_pressed
 
@@ -19,10 +18,8 @@ var _stats_override := ""
 var _stats_suffix := ""
 
 @onready var _stats_label: Label = %StatsLabel
-@onready var _restart_button: Button = %RestartButton
 @onready var _skip_button: Button = find_child("SkipButton", true, false) as Button
 @onready var _pause_button: Button = %PauseButton
-@onready var _encyclopedia_button: Button = %EncyclopediaButton
 @onready var _hint_control: MiniGameHintControl = (
 	find_child("MiniGameHintControl", true, false) as MiniGameHintControl
 )
@@ -42,35 +39,45 @@ func get_hint_control() -> MiniGameHintControl:
 func _ready() -> void:
 	layer = 94
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_hide_hud_hint_button()
 	_ensure_slot_counters()
-	if _restart_button != null:
-		_restart_button.pressed.connect(_on_restart_pressed)
 	if _pause_button != null:
 		_pause_button.pressed.connect(_on_pause_pressed)
-	if _encyclopedia_button != null:
-		_encyclopedia_button.pressed.connect(_on_encyclopedia_pressed)
 	if _skip_button != null:
 		_skip_button.visible = false
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	call_deferred("_apply_layout")
 
 
-func _ensure_slot_counters() -> void:
-	if _stats_label == null:
+func _hide_hud_hint_button() -> void:
+	if _hint_control == null:
 		return
-	var row := _stats_label.get_parent() as HBoxContainer
+	_hint_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint_button := _hint_control.get_node_or_null("%HintButton") as Button
+	if hint_button != null:
+		hint_button.visible = false
+
+
+func _ensure_slot_counters() -> void:
+	var row := get_node_or_null("%CountersRow") as HBoxContainer
 	if row == null:
 		return
 	if _score_counter == null:
-		_score_counter = WoodlandUi.make_slot_counter(2.4)
-		_score_counter.name = "ScoreCounter"
-		row.add_child(_score_counter)
-		row.move_child(_score_counter, _stats_label.get_index() + 1)
+		_score_counter = row.get_node_or_null("ScoreCounter") as SlotCounter
+		if _score_counter == null:
+			_score_counter = WoodlandUi.make_slot_counter(2.0)
+			_score_counter.name = "ScoreCounter"
+			row.add_child(_score_counter)
+	elif _score_counter.get_parent() != row:
+		_score_counter.reparent(row)
 	if _distance_counter == null:
-		_distance_counter = WoodlandUi.make_slot_counter(2.4)
-		_distance_counter.name = "DistanceCounter"
-		row.add_child(_distance_counter)
-		row.move_child(_distance_counter, _score_counter.get_index() + 1)
+		_distance_counter = row.get_node_or_null("DistanceCounter") as SlotCounter
+		if _distance_counter == null:
+			_distance_counter = WoodlandUi.make_slot_counter(2.0)
+			_distance_counter.name = "DistanceCounter"
+			row.add_child(_distance_counter)
+	elif _distance_counter.get_parent() != row:
+		_distance_counter.reparent(row)
 	_distance_counter.visible = true
 	_score_counter.set_value(score)
 	_distance_counter.set_value(distance_meters)
@@ -168,26 +175,20 @@ func apply_theme(palette: MiniGameTheme.Palette) -> void:
 	var hud_panel := get_node_or_null("HudRoot/HudPanel") as PanelContainer
 	if hud_panel != null:
 		MiniGameTheme.style_paper_hud_bar(hud_panel)
-	var header_panel := get_node_or_null("HeaderRoot/HeaderPanel") as PanelContainer
-	if header_panel != null:
-		MiniGameTheme.style_paper_hud_bar(header_panel)
 	if _stats_label != null:
 		_stats_label.add_theme_color_override("font_color", palette.text)
 		_stats_label.add_theme_font_size_override("font_size", 14)
-	for button in [_restart_button, _skip_button, _pause_button, _encyclopedia_button]:
+	for button in [_skip_button, _pause_button]:
 		if button == null:
 			continue
-		if button == _pause_button or button == _encyclopedia_button:
-			button.custom_minimum_size = Vector2(72, 34)
-		else:
-			button.custom_minimum_size = Vector2(64, 34)
+		button.custom_minimum_size = Vector2(64, 34)
 		MiniGameTheme.style_paper_button(button, palette)
 	var hint := get_hint_control()
 	if hint != null:
 		hint.apply_palette(palette)
 
 
-func _on_restart_pressed() -> void:
+func request_restart() -> void:
 	restart_pressed.emit()
 
 
@@ -195,12 +196,6 @@ func _on_pause_pressed() -> void:
 	var pause := get_parent().find_child("MiniGamePauseOverlay", false, false)
 	if pause != null and pause.has_method("open_menu"):
 		pause.open_menu()
-
-
-func _on_encyclopedia_pressed() -> void:
-	var encyclopedia := get_parent().find_child("MiniGameEncyclopediaOverlay", false, false)
-	if encyclopedia != null and encyclopedia.has_method("open"):
-		encyclopedia.open()
 
 
 func _update_stats_label() -> void:

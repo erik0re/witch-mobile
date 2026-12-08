@@ -6,57 +6,11 @@
 [node name="MiniGamePlayHud" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
-[node name="HeaderRoot" type="Control" parent="."]
-layout_mode = 3
-anchors_preset = 10
-anchor_right = 1.0
-offset_bottom = 44.0
-grow_horizontal = 2
-mouse_filter = 2
-
-[node name="HeaderPanel" type="PanelContainer" parent="HeaderRoot"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Margin" type="MarginContainer" parent="HeaderRoot/HeaderPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 4
-
-[node name="HeaderRow" type="HBoxContainer" parent="HeaderRoot/HeaderPanel/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Spacer" type="Control" parent="HeaderRoot/HeaderPanel/Margin/HeaderRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="PauseButton" type="Button" parent="HeaderRoot/HeaderPanel/Margin/HeaderRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 34)
-layout_mode = 2
-text = "Pause"
-
-[node name="EncyclopediaButton" type="Button" parent="HeaderRoot/HeaderPanel/Margin/HeaderRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 34)
-layout_mode = 2
-tooltip_text = "Encyclopedia"
-text = "Book"
-
 [node name="HudRoot" type="Control" parent="."]
 layout_mode = 3
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 44.0
+offset_bottom = 52.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -86,7 +40,7 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 14
-text = "0:00 · 0 moves · 0 pts"
+text = "0:00 · 0 moves"
 clip_text = true
 text_overrun_behavior = 3
 
@@ -95,11 +49,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="RestartButton" type="Button" parent="HudRoot/HudPanel/HudMargin/HudRow"]
+[node name="CountersRow" type="HBoxContainer" parent="HudRoot/HudPanel/HudMargin/HudRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 34)
 layout_mode = 2
-text = "Restart"
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+mouse_filter = 2
 
 [node name="SkipButton" type="Button" parent="HudRoot/HudPanel/HudMargin/HudRow"]
 unique_name_in_owner = true
@@ -109,6 +64,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "Skip"
 
-[node name="MiniGameHintControl" parent="HudRoot/HudPanel/HudMargin/HudRow" instance=ExtResource("2_hint")]
+[node name="PauseButton" type="Button" parent="HudRoot/HudPanel/HudMargin/HudRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 34)
 layout_mode = 2
+text = "Pause"
+
+[node name="MiniGameHintControl" parent="." instance=ExtResource("2_hint")]
+unique_name_in_owner = true
+visible = true
+mouse_filter = 2
