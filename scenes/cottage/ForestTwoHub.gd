@@ -1,15 +1,12 @@
 extends ForestHubBase
 ## Hub for the streamed Forest Two map: shared forest chrome plus dialogue,
-## NPC talk prompts, pet-seller / Ash shop flows, and outdoor décor placement.
+## NPC talk prompts, Ash shop flows, and outdoor décor placement.
 
 const DIALOGUE_OVERLAY_SCRIPT := preload("res://scenes/ui/CottageDialogueOverlay.gd")
 
 var _dialogue: CanvasLayer
 var _talk_button: Button
 var _flow_step := ""
-var _pending_pet_type := ""
-var _pending_trade_uid := ""
-var _mode := "" ## "adopt" | "trade"
 var _pending_decor_item := ""
 var _ash_npc: Node2D = null
 var _decorate_pet_uid := ""
@@ -320,10 +317,6 @@ func _talkable_npcs() -> Array[Node2D]:
 	if _play_map != null and _play_map.has_method("get_talkable_npcs"):
 		return _play_map.get_talkable_npcs() as Array[Node2D]
 	var out: Array[Node2D] = []
-	if _play_map != null and _play_map.has_method("get_pet_seller"):
-		var seller := _play_map.get_pet_seller() as Node2D
-		if seller != null:
-			out.append(seller)
 	return out
 
 
@@ -400,9 +393,6 @@ func _try_interact() -> bool:
 	if _is_near_plot_sign():
 		_start_plot_sign_read()
 		return true
-	if _is_near_seller():
-		_start_seller_flow()
-		return true
 	if _is_near_decor_seller():
 		_start_ash_shop_flow(_get_nearest_decor_seller())
 		return true
@@ -422,18 +412,10 @@ func _try_interact() -> bool:
 func _start_talk_with(npc: Node2D) -> void:
 	if npc == null:
 		return
-	var seller := _get_pet_seller()
-	if seller != null and npc == seller:
-		_start_seller_flow()
-		return
 	if _is_decor_seller(npc):
 		_start_ash_shop_flow(npc)
 		return
 	_start_forest_npc_hi(npc)
-
-
-func _is_near_seller() -> bool:
-	return _play_map.has_method("is_near_seller") and bool(_play_map.is_near_seller(_player))
 
 
 func _is_near_forest_npc() -> bool:
@@ -473,12 +455,6 @@ func _set_player_locked(locked: bool) -> void:
 		_play_map.set_npc_wander_enabled(not locked)
 
 
-func _get_pet_seller() -> Node2D:
-	if _play_map != null and _play_map.has_method("get_pet_seller"):
-		return _play_map.get_pet_seller() as Node2D
-	return null
-
-
 func _get_forest_npc() -> Node2D:
 	if _play_map != null and _play_map.has_method("get_nearest_forest_npc"):
 		return _play_map.get_nearest_forest_npc(_player) as Node2D
@@ -487,49 +463,9 @@ func _get_forest_npc() -> Node2D:
 	return null
 
 
-func _seller_portrait() -> Texture2D:
-	var seller: Node2D = _get_pet_seller()
-	if seller != null and seller.has_method("get_portrait_texture"):
-		return seller.get_portrait_texture() as Texture2D
-	return null
-
-
-func _seller_name() -> String:
-	var seller: Node2D = _get_pet_seller()
-	if seller != null and seller.has_method("get_speaker_name"):
-		return str(seller.get_speaker_name())
-	return "Pet Keeper"
-
-
 func _mark_npc_talked_today(npc: Node2D) -> void:
 	if npc != null and npc.has_method("mark_talked_today"):
 		npc.call("mark_talked_today")
-
-
-func _start_seller_flow() -> void:
-	_busy = true
-	_set_player_locked(true)
-	_mark_npc_talked_today(_get_pet_seller())
-	_pending_pet_type = ""
-	_pending_trade_uid = ""
-	_mode = ""
-	_flow_step = "seller_menu"
-	var choices: Array[Dictionary] = []
-	if GameState.can_adopt_more():
-		var price := GameState.next_adopt_price()
-		choices.append({
-			"id": "adopt",
-			"label": "Adopt (%dg)" % price,
-		})
-	if GameState.has_pet():
-		choices.append({
-			"id": "trade",
-			"label": "Trade (%dg)" % GameState.buy_price(PetCatalog.TRADE_FEE),
-		})
-	choices.append({"id": "bye", "label": "Never mind"})
-	var count := GameState.pet_count()
-	var prompt := "Looking for a companion? You have %d/%d pets." % [count, PetCatalog.MAX_OWNED_PETS]
-	_dialogue.show_choices(_seller_name(), prompt, choices, _seller_portrait())
 
 
 func _start_pet_meep() -> void:
@@ -576,135 +512,17 @@ func _start_forest_npc_hi(npc: Node2D = null) -> void:
 
 func _on_dialogue_choice(choice_id: String) -> void:
 	match _flow_step:
-		"seller_menu":
-			_on_seller_menu(choice_id)
 		"ash_menu":
 			_on_ash_menu(choice_id)
 		"ash_shop":
 			_on_ash_shop_pick(choice_id)
 		"ash_hats":
 			_on_ash_hat_pick(choice_id)
-		"pick_type":
-			_on_pick_type(choice_id)
-		"pick_trade_pet":
-			_on_pick_trade_pet(choice_id)
-		"name_pet":
-			if choice_id.begins_with("name:"):
-				_finish_with_name(choice_id.substr(5))
-			else:
-				_end_dialogue()
-		"here_you_go", "need_gold", "pet_meep", "forest_npc_hi", "plot_sign", "ash_bought":
+		"need_gold", "pet_meep", "forest_npc_hi", "plot_sign", "ash_bought":
 			if choice_id == "continue":
 				_end_dialogue()
 		_:
 			_end_dialogue()
-
-
-func _on_seller_menu(choice_id: String) -> void:
-	match choice_id:
-		"adopt":
-			var price := GameState.next_adopt_price()
-			if price < 0:
-				_end_dialogue()
-				return
-			if GameState.gold < price:
-				_flow_step = "need_gold"
-				_dialogue.show_line(
-					_seller_name(),
-					"That one's %d gold. You only have %d." % [price, GameState.gold],
-					_seller_portrait()
-				)
-				return
-			_mode = "adopt"
-			_show_type_picker("Which pet would you like? (%dg)" % price)
-		"trade":
-			if GameState.gold < GameState.buy_price(PetCatalog.TRADE_FEE):
-				_flow_step = "need_gold"
-				_dialogue.show_line(
-					_seller_name(),
-					"Trading costs %d gold. You only have %d." % [
-						GameState.buy_price(PetCatalog.TRADE_FEE), GameState.gold
-					],
-					_seller_portrait()
-				)
-				return
-			_mode = "trade"
-			_show_owned_pet_picker()
-		_:
-			_end_dialogue()
-
-
-func _show_type_picker(prompt: String) -> void:
-	_flow_step = "pick_type"
-	var choices: Array[Dictionary] = []
-	for pet_type in PetCatalog.ALL_PETS:
-		choices.append({
-			"id": pet_type,
-			"label": PetCatalog.display_name(pet_type),
-			"icon": PetCatalog.icon_texture(pet_type, 28),
-		})
-	_dialogue.show_choices(_seller_name(), prompt, choices, _seller_portrait())
-
-
-func _show_owned_pet_picker() -> void:
-	_flow_step = "pick_trade_pet"
-	var choices: Array[Dictionary] = []
-	for entry in GameState.get_owned_pets():
-		var pet_type := str(entry.get("type", ""))
-		choices.append({
-			"id": str(entry.get("uid", "")),
-			"label": str(entry.get("name", PetCatalog.display_name(pet_type))),
-			"icon": PetCatalog.icon_texture(pet_type, 28),
-		})
-	_dialogue.show_choices(
-		_seller_name(),
-		"Which pet will you trade away? (%dg fee)" % GameState.buy_price(PetCatalog.TRADE_FEE),
-		choices,
-		_seller_portrait()
-	)
-
-
-func _on_pick_trade_pet(choice_id: String) -> void:
-	var pet := GameState.get_pet_by_uid(choice_id)
-	if pet.is_empty():
-		_end_dialogue()
-		return
-	_pending_trade_uid = choice_id
-	_show_type_picker("Trade for which pet?")
-
-
-func _on_pick_type(choice_id: String) -> void:
-	if not PetCatalog.is_valid(choice_id):
-		_end_dialogue()
-		return
-	_pending_pet_type = choice_id
-	_flow_step = "name_pet"
-	_dialogue.show_name_prompt(
-		_seller_name(),
-		"What will you name your %s?" % PetCatalog.display_name(choice_id),
-		PetCatalog.display_name(choice_id),
-		_seller_portrait()
-	)
-
-
-func _finish_with_name(pet_name: String) -> void:
-	var ok := false
-	if _mode == "adopt":
-		if _play_map.has_method("adopt_pet"):
-			ok = bool(_play_map.adopt_pet(_pending_pet_type, pet_name))
-		else:
-			ok = GameState.adopt_pet(_pending_pet_type, pet_name)
-	elif _mode == "trade":
-		if _play_map.has_method("trade_pet"):
-			ok = bool(_play_map.trade_pet(_pending_trade_uid, _pending_pet_type, pet_name))
-		else:
-			ok = GameState.trade_pet(_pending_trade_uid, _pending_pet_type, pet_name)
-	_refresh_player_labels()
-	_flow_step = "here_you_go"
-	if ok:
-		_dialogue.show_line(_seller_name(), "Here you go, %s!" % pet_name, _seller_portrait())
-	else:
-		_dialogue.show_line(_seller_name(), "Hmm… that didn't work out.", _seller_portrait())
 
 
 func _end_dialogue() -> void:
@@ -720,9 +538,6 @@ func _on_dialogue_closed() -> void:
 
 func _clear_dialogue_state() -> void:
 	_flow_step = ""
-	_mode = ""
-	_pending_pet_type = ""
-	_pending_trade_uid = ""
 	_pending_decor_item = ""
 	_ash_npc = null
 	_busy = false

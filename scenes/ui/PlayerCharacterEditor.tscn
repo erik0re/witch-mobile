@@ -20,7 +20,7 @@ theme_override_constants/separation = 8
 
 [node name="TopRow" type="HBoxContainer" parent="EditorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="PreviewFrame" type="PanelContainer" parent="EditorVBox/TopRow"]
 layout_mode = 2
@@ -28,10 +28,10 @@ size_flags_horizontal = 4
 
 [node name="PreviewMargin" type="MarginContainer" parent="EditorVBox/TopRow/PreviewFrame"]
 layout_mode = 2
-theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 4
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
 
 [node name="CharacterPreview" type="Control" parent="EditorVBox/TopRow/PreviewFrame/PreviewMargin"]
 unique_name_in_owner = true
@@ -82,4 +82,4 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 disabled = true
-text = "Seal appearance"
+text = "Save"

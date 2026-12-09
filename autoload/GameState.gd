@@ -1,5 +1,8 @@
 extends Node
 
+## An item on shop table `table_index` sold for `price` gold (already in `gold`).
+signal shop_item_sold(table_index: int, item_id: String, price: int)
+
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP_PATH := "user://save.json.tmp"
 const SAVES_DIR := "user://saves"
@@ -9,6 +12,10 @@ const BAG_ROWS := 15
 const BAG_COLS := 4
 const BAG_SLOT_COUNT := BAG_ROWS * BAG_COLS
 const MAX_BAG_STACK := 999
+const IDLE_TICK_SECONDS := 1.0
+## A gap at least this long between idle ticks (app closed / backgrounded)
+## counts as time away and gets a "While you were away" report.
+const AWAY_REPORT_MIN_SECONDS := 30.0
 
 var player_name: String = ""
 var player_appearance: String = "default"
@@ -16,8 +23,13 @@ var character_customization: Dictionary = {}
 var gold: int = 0
 ## Legacy single-pet id (kept in sync with owned_pets[0]).
 var pet_id: String = ""
-## Owned companions: [{ "uid": String, "type": String, "name": String, "hat": String }, ...]
+## Owned companions: [{ "uid", "type", "name", "hat", "location" }, ...] (all Strings).
 var owned_pets: Array[Dictionary] = []
+## Pet "location" values. Home = outside the stump house in Forest One.
+const PET_LOCATION_HOME := "home"
+const PET_LOCATION_FORAGING := "foraging"
+const PET_LOCATION_FARMING := "farming"
+const PET_LOCATION_SHOP := "shop"
 var completed_level_ids: Array[String] = []
 var bonus_claimed_location_ids: Array[String] = []
 var bag_slots: Array[Dictionary] = []
@@ -30,6 +42,33 @@ var interior_furniture_ready: Array[String] = []
 var beds_right_wall_migrated: bool = false
 ## Hoe-tilled farm cells: "scene|x|y" -> true.
 var farm_tilled: Dictionary = {}
+## Buttons the player chose for the hotbar, left to right (home is implicit).
+var hotbar_buttons: Array[String] = []
+## True once a pet has been sent foraging (see start_foraging).
+var foraging_active: bool = false
+## True once a pet has been assigned to the farm (see start_farming).
+var farm_active: bool = false
+## One entry per farm plot (FarmCatalog.PLOT_COUNT): {} when empty, else
+## { "seed": seed item id, "watered_at": unix seconds, or -1.0 while still dry }.
+var farm_plots: Array[Dictionary] = []
+## Seed item ids ticked in the farm's Seeds menu (planted when there's room).
+var farm_seed_checks: Array[String] = []
+## True once a pet has been assigned to the item shop (see start_shop).
+var shop_active: bool = false
+## One entry per shop table (ItemShopCatalog.TABLE_COUNT): {} when empty, else
+## { "item_id", "placed_at": unix seconds, "rolls": sale chances already rolled }.
+var shop_tables: Array[Dictionary] = []
+## Item ids ticked in the shop's Items menu (put out for sale when a table frees up).
+var shop_item_checks: Array[String] = []
+## Idle progress (see IdleSim): unix seconds the background sim last ran up to,
+## and each job pet's "free again at" cursor. 0 = not started yet.
+var idle_sim_at: float = 0.0
+var forage_sim_cursor: float = 0.0
+var farm_sim_cursor: float = 0.0
+var shop_sim_cursor: float = 0.0
+## Earnings from a catch-up (time away) not yet shown to the player:
+## { seconds, capped, gold, sold, items: { item_id: count } }, or {} if none.
+var away_report: Dictionary = {}
 
 var current_location: LocationDefinition = null
 var current_level: LevelDefinition = null
@@ -62,6 +101,8 @@ var door_ignore_until_exit: bool = false
 var cottage_camera_zoom_index: int = 1
 ## Settings cheat: shops, pets, and other buys cost 0 gold.
 var everything_free: bool = false
+## Settings: FPS counter in the top HUD.
+var show_fps: bool = true
 ## GameClock daily one-shots (device-local calendar day). Clock itself is not saved.
 var schedule_daily_key: String = ""
 var schedule_fired_ids: Array[String] = []
@@ -70,6 +111,12 @@ var _loaded := false
 var active_slot_id: String = ""
 var _in_session := false
 var _autosave_elapsed := 0.0
+var _idle_tick_left := 0.0
+## Job screens currently on screen doing their own work (IdleSim skips them).
+var _live_jobs: Dictionary = {}
+## While > 0, save() only marks a save as pending (see begin_save_batch).
+var _save_batch_depth := 0
+var _save_pending := false
 var _slot_index: Array[Dictionary] = []
 
 
@@ -85,6 +132,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _in_session or active_slot_id.is_empty():
 		return
+	_idle_tick_left -= delta
+	if _idle_tick_left <= 0.0:
+		_idle_tick_left = IDLE_TICK_SECONDS
+		_tick_idle()
 	_autosave_elapsed += delta
 	if _autosave_elapsed < AUTOSAVE_SECONDS:
 		return
@@ -474,6 +525,25 @@ func has_save() -> bool:
 	return not list_save_slots().is_empty()
 
 
+## The phone's character: the most recently saved slot, or "" if none exists yet.
+func latest_save_slot_id() -> String:
+	var best_id := ""
+	var best_time := -1
+	for entry in _slot_index:
+		var updated := int(entry.get("updated_unix", 0))
+		if updated > best_time:
+			best_time = updated
+			best_id = str(entry.get("id", ""))
+	return best_id
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
+			if is_in_session():
+				save()
+
+
 func is_in_session() -> bool:
 	return _in_session and not active_slot_id.is_empty()
 
@@ -735,6 +805,13 @@ func set_everything_free(enabled: bool) -> void:
 	save()
 
 
+func set_show_fps(enabled: bool) -> void:
+	if show_fps == enabled:
+		return
+	show_fps = enabled
+	save()
+
+
 func set_pet_id(id: String) -> void:
 	## Legacy helper — prefer adopt_pet / trade_pet.
 	pet_id = id.strip_edges()
@@ -826,7 +903,226 @@ func _make_pet_entry(pet_type: String, pet_name: String) -> Dictionary:
 		"type": pet_type,
 		"name": pet_name,
 		"hat": "",
+		"location": PET_LOCATION_HOME,
 	}
+
+
+func get_pet_location(entry: Dictionary) -> String:
+	var location := str(entry.get("location", "")).strip_edges()
+	return PET_LOCATION_HOME if location.is_empty() else location
+
+
+func get_pets_at(location: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in owned_pets:
+		if get_pet_location(entry) == location:
+			out.append(entry.duplicate(true))
+	return out
+
+
+## The (single) pet working at `location`, or {} if none.
+func get_pet_at(location: String) -> Dictionary:
+	var pets := get_pets_at(location)
+	return pets[0] if not pets.is_empty() else {}
+
+
+func get_foraging_pet() -> Dictionary:
+	return get_pet_at(PET_LOCATION_FORAGING)
+
+
+func is_foraging_active() -> bool:
+	return foraging_active and not get_foraging_pet().is_empty()
+
+
+## Sends `uid` foraging (any previous forager goes home) and activates foraging.
+func start_foraging(uid: String) -> bool:
+	if not _assign_pet(uid, PET_LOCATION_FORAGING):
+		return false
+	foraging_active = true
+	save()
+	return true
+
+
+func get_farm_pet() -> Dictionary:
+	return get_pet_at(PET_LOCATION_FARMING)
+
+
+func is_farm_active() -> bool:
+	return farm_active and not get_farm_pet().is_empty()
+
+
+## Assigns `uid` to the farm (any previous farmer goes home) and activates it.
+func start_farming(uid: String) -> bool:
+	if not _assign_pet(uid, PET_LOCATION_FARMING):
+		return false
+	farm_active = true
+	save()
+	return true
+
+
+## Moves `uid` to `location`; whoever worked there before goes home.
+func _assign_pet(uid: String, location: String) -> bool:
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return false
+	for entry in owned_pets:
+		if get_pet_location(entry) == location:
+			entry["location"] = PET_LOCATION_HOME
+	owned_pets[idx]["location"] = location
+	return true
+
+
+func get_farm_plot(index: int) -> Dictionary:
+	if index < 0 or index >= farm_plots.size():
+		return {}
+	return farm_plots[index]
+
+
+## `plot` is {} (empty) or { seed, watered_at } — see farm_plots.
+func set_farm_plot(index: int, plot: Dictionary) -> void:
+	if index < 0:
+		return
+	while farm_plots.size() <= index:
+		farm_plots.append({})
+	farm_plots[index] = plot.duplicate()
+	save()
+
+
+func is_seed_checked(seed_id: String) -> bool:
+	return seed_id in farm_seed_checks
+
+
+func set_seed_checked(seed_id: String, checked: bool) -> void:
+	if checked == is_seed_checked(seed_id):
+		return
+	if checked:
+		farm_seed_checks.append(seed_id)
+	else:
+		farm_seed_checks.erase(seed_id)
+	save()
+
+
+func get_shop_pet() -> Dictionary:
+	return get_pet_at(PET_LOCATION_SHOP)
+
+
+func is_shop_active() -> bool:
+	return shop_active and not get_shop_pet().is_empty()
+
+
+## Assigns `uid` to the item shop (any previous shopkeeper goes home).
+func start_shop(uid: String) -> bool:
+	if not _assign_pet(uid, PET_LOCATION_SHOP):
+		return false
+	shop_active = true
+	save()
+	return true
+
+
+func get_shop_table(index: int) -> Dictionary:
+	if index < 0 or index >= shop_tables.size():
+		return {}
+	return shop_tables[index]
+
+
+## `table` is {} (empty) or { item_id, placed_at, rolls } — see shop_tables.
+func set_shop_table(index: int, table: Dictionary) -> void:
+	if index < 0:
+		return
+	while shop_tables.size() <= index:
+		shop_tables.append({})
+	shop_tables[index] = table.duplicate()
+	save()
+
+
+## Seconds the item on table `index` has been for sale (0 if the table is empty).
+func shop_table_seconds(index: int) -> float:
+	var table := get_shop_table(index)
+	if table.is_empty():
+		return 0.0
+	return maxf(0.0, Time.get_unix_time_from_system() - float(table.get("placed_at", 0.0)))
+
+
+func is_shop_item_checked(item_id: String) -> bool:
+	return item_id in shop_item_checks
+
+
+func set_shop_item_checked(item_id: String, checked: bool) -> void:
+	if checked == is_shop_item_checked(item_id):
+		return
+	if checked:
+		shop_item_checks.append(item_id)
+	else:
+		shop_item_checks.erase(item_id)
+	save()
+
+
+func set_job_live(job: String, live: bool) -> void:
+	if live:
+		_live_jobs[job] = true
+	else:
+		_live_jobs.erase(job)
+
+
+func is_job_live(job: String) -> bool:
+	return _live_jobs.has(job)
+
+
+## Coalesces the many save() calls a long catch-up makes into one write.
+func begin_save_batch() -> void:
+	_save_batch_depth += 1
+
+
+func end_save_batch() -> void:
+	_save_batch_depth = maxi(0, _save_batch_depth - 1)
+	if _save_batch_depth == 0 and _save_pending:
+		_save_pending = false
+		save()
+
+
+func has_away_report() -> bool:
+	return not away_report.is_empty()
+
+
+func clear_away_report() -> void:
+	away_report = {}
+
+
+## Runs IdleSim up to now. A long gap since the last tick (app was closed or in
+## the background) is time away: its earnings are added to away_report.
+func _tick_idle() -> void:
+	var now := Time.get_unix_time_from_system()
+	if idle_sim_at <= 0.0:
+		idle_sim_at = now
+		forage_sim_cursor = now
+		farm_sim_cursor = now
+		shop_sim_cursor = now
+		return
+	var gap := now - idle_sim_at
+	var report: Variant = null
+	if gap >= AWAY_REPORT_MIN_SECONDS:
+		report = {"gold": 0, "sold": 0, "items": {}}
+	begin_save_batch()
+	IdleSim.advance(self, now, report)
+	idle_sim_at = now
+	end_save_batch()
+	if report == null or (int(report["gold"]) <= 0 and (report["items"] as Dictionary).is_empty()):
+		return
+	_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
+	save()
+
+
+func _merge_away_report(report: Dictionary, seconds: float, capped: bool) -> void:
+	if away_report.is_empty():
+		away_report = {"seconds": 0.0, "capped": false, "gold": 0, "sold": 0, "items": {}}
+	away_report["seconds"] = float(away_report["seconds"]) + seconds
+	away_report["capped"] = bool(away_report["capped"]) or capped
+	away_report["gold"] = int(away_report["gold"]) + int(report["gold"])
+	away_report["sold"] = int(away_report["sold"]) + int(report["sold"])
+	var items: Dictionary = away_report["items"]
+	var gained: Dictionary = report["items"]
+	for item_id in gained:
+		items[item_id] = int(items.get(item_id, 0)) + int(gained[item_id])
 
 
 func get_pet_hat(uid: String) -> String:
@@ -907,7 +1203,12 @@ func _load_owned_pets(data: Dictionary) -> void:
 			var hat_id := str(entry.get("hat", "")).strip_edges()
 			if not hat_id.is_empty() and not PetHatCatalog.is_hat(hat_id):
 				hat_id = ""
-			owned_pets.append({"uid": uid, "type": pet_type, "name": pet_name, "hat": hat_id})
+			var location := str(entry.get("location", "")).strip_edges()
+			if location not in [PET_LOCATION_FORAGING, PET_LOCATION_FARMING, PET_LOCATION_SHOP]:
+				location = PET_LOCATION_HOME
+			owned_pets.append({
+				"uid": uid, "type": pet_type, "name": pet_name, "hat": hat_id, "location": location,
+			})
 			if owned_pets.size() >= PetCatalog.MAX_OWNED_PETS:
 				break
 	## Migrate legacy single pet_id.
@@ -969,7 +1270,17 @@ func claim_location_bonus(location: LocationDefinition) -> int:
 	return location.completion_bonus_gold
 
 
+func set_hotbar_buttons(ids: Array[String]) -> void:
+	if hotbar_buttons == ids:
+		return
+	hotbar_buttons = ids.duplicate()
+	save()
+
+
 func save() -> void:
+	if _save_batch_depth > 0:
+		_save_pending = true
+		return
 	var data := {
 		"player_name": player_name,
 		"player_appearance": player_appearance,
@@ -984,6 +1295,19 @@ func save() -> void:
 		"interior_furniture_ready": _serialize_interior_furniture_ready(),
 		"beds_right_wall_migrated": beds_right_wall_migrated,
 		"farm_tilled": farm_tilled.duplicate(true),
+		"hotbar_buttons": hotbar_buttons.duplicate(),
+		"foraging_active": foraging_active,
+		"farm_active": farm_active,
+		"farm_plots": farm_plots.duplicate(true),
+		"farm_seed_checks": farm_seed_checks.duplicate(),
+		"shop_active": shop_active,
+		"shop_tables": shop_tables.duplicate(true),
+		"shop_item_checks": shop_item_checks.duplicate(),
+		"idle_sim_at": idle_sim_at,
+		"forage_sim_cursor": forage_sim_cursor,
+		"farm_sim_cursor": farm_sim_cursor,
+		"shop_sim_cursor": shop_sim_cursor,
+		"away_report": away_report.duplicate(true),
 		"wolf_chase_endless_best_distance": wolf_chase_endless_best_distance,
 		"wolf_chase_endless_best_score": wolf_chase_endless_best_score,
 		"broom_endless_best_obstacles": broom_endless_best_obstacles,
@@ -1000,6 +1324,7 @@ func save() -> void:
 		"schedule_daily_key": schedule_daily_key,
 		"schedule_fired_ids": schedule_fired_ids.duplicate(),
 		"everything_free": everything_free,
+		"show_fps": show_fps,
 		"active_door_link_id": active_door_link_id,
 	}
 	if active_slot_id.is_empty():
@@ -1032,6 +1357,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	).to_dict()
 	gold = int(data.get("gold", 0))
 	everything_free = bool(data.get("everything_free", false))
+	show_fps = bool(data.get("show_fps", true))
 	active_door_link_id = str(data.get("active_door_link_id", ""))
 	_load_owned_pets(data)
 	completed_level_ids.assign(data.get("completed_level_ids", []))
@@ -1062,6 +1388,42 @@ func _apply_save_data(data: Dictionary) -> void:
 	beds_right_wall_migrated = bool(data.get("beds_right_wall_migrated", false))
 	var farm_raw: Variant = data.get("farm_tilled", {})
 	farm_tilled = farm_raw.duplicate(true) if typeof(farm_raw) == TYPE_DICTIONARY else {}
+	hotbar_buttons.clear()
+	var hotbar_raw: Variant = data.get("hotbar_buttons", [])
+	if hotbar_raw is Array:
+		for id in hotbar_raw:
+			hotbar_buttons.append(str(id))
+	foraging_active = bool(data.get("foraging_active", false))
+	farm_active = bool(data.get("farm_active", false))
+	farm_plots.clear()
+	var plots_raw: Variant = data.get("farm_plots", [])
+	if plots_raw is Array:
+		for plot in plots_raw:
+			farm_plots.append(plot.duplicate() if plot is Dictionary else {})
+	farm_seed_checks.clear()
+	var checks_raw: Variant = data.get("farm_seed_checks", [])
+	if checks_raw is Array:
+		for id in checks_raw:
+			farm_seed_checks.append(str(id))
+	shop_active = bool(data.get("shop_active", false))
+	shop_tables.clear()
+	var tables_raw: Variant = data.get("shop_tables", [])
+	if tables_raw is Array:
+		for table in tables_raw:
+			shop_tables.append(table.duplicate() if table is Dictionary else {})
+	shop_item_checks.clear()
+	var shop_checks_raw: Variant = data.get("shop_item_checks", [])
+	if shop_checks_raw is Array:
+		for id in shop_checks_raw:
+			shop_item_checks.append(str(id))
+	## Saves from before idle progress start counting from now (no catch-up).
+	var now := Time.get_unix_time_from_system()
+	idle_sim_at = float(data.get("idle_sim_at", now))
+	forage_sim_cursor = float(data.get("forage_sim_cursor", idle_sim_at))
+	farm_sim_cursor = float(data.get("farm_sim_cursor", idle_sim_at))
+	shop_sim_cursor = float(data.get("shop_sim_cursor", idle_sim_at))
+	var report_raw: Variant = data.get("away_report", {})
+	away_report = (report_raw as Dictionary).duplicate(true) if report_raw is Dictionary else {}
 	migrate_interior_beds_right_wall_once()
 
 
@@ -1079,6 +1441,20 @@ func _reset_game_data() -> void:
 	interior_furniture_ready.clear()
 	beds_right_wall_migrated = false
 	farm_tilled.clear()
+	hotbar_buttons.clear()
+	foraging_active = false
+	farm_active = false
+	farm_plots.clear()
+	farm_seed_checks.clear()
+	shop_active = false
+	shop_tables.clear()
+	shop_item_checks.clear()
+	idle_sim_at = 0.0
+	forage_sim_cursor = 0.0
+	farm_sim_cursor = 0.0
+	shop_sim_cursor = 0.0
+	away_report = {}
+	_live_jobs.clear()
 	current_location = null
 	current_level = null
 	wolf_chase_endless_best_distance = 0
@@ -1102,6 +1478,7 @@ func _reset_game_data() -> void:
 	active_door_link_id = ""
 	door_ignore_until_exit = false
 	everything_free = false
+	show_fps = true
 	schedule_daily_key = ""
 	schedule_fired_ids.clear()
 

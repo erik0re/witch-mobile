@@ -5,6 +5,8 @@ const _DARKING_SCRIPT := preload("res://scripts/cottage/DarkingSprite.gd")
 const _HAT_CATALOG := preload("res://scripts/cottage/PetHatCatalog.gd")
 const PET_ART_SCALE := 0.75
 const BALL_DIAMETER := 22
+## First opaque row of the darking quad art (32px canvas).
+const DARKING_ART_TOP := 8.0
 const WANDER_SPEED := 28.0
 const WANDER_RADIUS := 48.0
 const IDLE_MIN := 2.0
@@ -181,6 +183,20 @@ func get_hangout_stump() -> Node2D:
 
 func contains_screen_point(screen_pos: Vector2) -> bool:
 	return talk_hit_rect_screen().has_point(screen_pos)
+
+
+## Local y of the top of the pet's art (feet are at 0), from the idle pose so
+## it doesn't jump between animation frames.
+func visual_top_local() -> float:
+	if _darking != null and _darking.visible:
+		return -(_DARKING_SCRIPT.FEET_Y - DARKING_ART_TOP) * PET_ART_SCALE
+	if _anim_sprite != null and _anim_sprite.visible and _anim_sprite.sprite_frames != null:
+		var frames := _anim_sprite.sprite_frames
+		if frames.has_animation(PetCatalog.ANIM_IDLE) and frames.get_frame_count(PetCatalog.ANIM_IDLE) > 0:
+			var tex := frames.get_frame_texture(PetCatalog.ANIM_IDLE, 0)
+			if tex != null:
+				return -float(tex.get_height()) * absf(_anim_sprite.scale.y)
+	return _ball_sprite.position.y - BALL_DIAMETER * 0.5
 
 
 func talk_hit_rect_screen() -> Rect2:

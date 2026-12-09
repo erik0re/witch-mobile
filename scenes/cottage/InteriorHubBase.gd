@@ -3,7 +3,7 @@ extends CottagePlayHubBase
 ## Indoor hubs (home + shops). Same HUD as outdoors; this layer adds furniture.
 
 func _map_node_name() -> String:
-	return "HomeInterior"
+	return ""
 
 
 func _background_color() -> Color:

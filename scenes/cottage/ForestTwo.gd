@@ -20,15 +20,6 @@ extends Node2D
 @export var map_bounds_color: Color = Color(1.0, 0.92, 0.35, 0.9)
 @export var map_bounds_fill: Color = Color(1.0, 0.92, 0.35, 0.07)
 
-## Teal return rectangle on the left. Walk into it to go back to Forest Home.
-## Sits in the lower 400×400 block (Y offset +400 from the northern expansion).
-@export var show_return_zone: bool = true
-@export var return_zone_tiles: Rect2i = Rect2i(-1, 402, 2, 2)
-@export var return_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
-@export var return_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
-## Spawn back in Forest Home — must sit OUTSIDE Forest Home's exit zone.
-@export var forest_home_spawn_tile: Vector2i = Vector2i(36, 3)
-
 ## Owned pets hang out in the witch-shop yard.
 @export var pet_spawn_tile: Vector2i = Vector2i(30, 426)
 ## Ambient tinted pets wander the pet-ranch yard (not owned).
@@ -58,7 +49,6 @@ const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.g
 const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
-var _pet_seller: Node2D
 var _forest_npcs: Array[Node2D] = []
 var _cottage_pets: Array[Node2D] = []
 var _ambient_pets: Array[Node2D] = []
@@ -82,7 +72,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ensure_tileset()
 	_apply_nearest_filter()
-	_sync_return_guide()
 	_ensure_bounds_overlay()
 	if Engine.is_editor_hint():
 		## Keep editor placement — do not zero position (lets you pan the map while painting).
@@ -160,7 +149,7 @@ func _setup_edge_bush_scatter() -> void:
 		_edge_bush_scatter.name = "EdgeBushScatterCtrl"
 		add_child(_edge_bush_scatter)
 	_edge_bush_scatter.configure(self, filler_ground_seed)
-	_edge_bush_scatter.set_gap_rects([return_zone_tiles, east_entry_zone_tiles])
+	_edge_bush_scatter.set_gap_rects([east_entry_zone_tiles])
 
 
 func _setup_wind() -> void:
@@ -280,7 +269,6 @@ func get_near_plot_sign_info(player: Node2D) -> Dictionary:
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		_refresh_bounds_overlay()
-		_sync_return_guide()
 		return
 	if _transitioning:
 		return
@@ -327,12 +315,6 @@ func _draw() -> void:
 	pass
 
 
-func _sync_return_guide() -> void:
-	CottageMapLib.sync_zone_guide(
-		self, "ReturnZoneGuide", return_zone_tiles, return_zone_color, return_zone_fill, show_return_zone
-	)
-
-
 func _apply_pending_spawn() -> void:
 	CottageMapLib.apply_pending_spawn(self, Vector2i(3, 408), CottagePlayer.Facing.RIGHT)
 
@@ -351,7 +333,6 @@ func _setup_settlement() -> void:
 	_plot_manager.name = "PlotManager"
 	add_child(_plot_manager)
 	_plot_manager.setup(self, chunk_size_tiles)
-	_pet_seller = null
 	_forest_npcs.clear()
 
 	var pet_root := Node2D.new()
@@ -395,7 +376,6 @@ func _refresh_talkable_npcs() -> void:
 	for npc in _plot_manager.get_visitors():
 		if npc != null and is_instance_valid(npc):
 			_forest_npcs.append(npc)
-	_pet_seller = _plot_manager.get_pet_seller()
 
 
 func on_forest_chunk_loaded(chunk: Vector2i) -> void:
@@ -427,7 +407,7 @@ func _tile_to_chunk(tile: Vector2i) -> Vector2i:
 
 func refresh_pet_from_save() -> void:
 	_clear_pet_nodes()
-	var owned := GameState.get_owned_pets()
+	var owned := GameState.get_pets_at(GameState.PET_LOCATION_HOME)
 	if owned.is_empty() or _pet_root == null:
 		return
 	## Owned pets live by the witch shop — only while that chunk is loaded.
@@ -512,24 +492,6 @@ func _clear_ambient_pets() -> void:
 	_ambient_pets.clear()
 
 
-func adopt_pet(pet_type: String, pet_name: String) -> bool:
-	if not GameState.adopt_pet(pet_type, pet_name):
-		return false
-	refresh_pet_from_save()
-	return true
-
-
-func trade_pet(uid: String, pet_type: String, pet_name: String) -> bool:
-	if not GameState.trade_pet(uid, pet_type, pet_name):
-		return false
-	refresh_pet_from_save()
-	return true
-
-
-func get_pet_seller() -> Node2D:
-	return _pet_seller
-
-
 func get_forest_npc() -> Node2D:
 	## Back-compat: first talkable villager.
 	if _forest_npcs.is_empty():
@@ -600,19 +562,11 @@ func apply_pet_hat(uid: String, hat_id: String) -> void:
 		return
 
 
-func is_near_seller(player: Node2D) -> bool:
-	if player == null or _pet_seller == null:
-		return false
-	return player.position.distance_to(_pet_seller.position) <= interact_radius_px
-
-
 func is_near_forest_npc(player: Node2D) -> bool:
 	return get_nearest_forest_npc(player) != null
 
 
 func set_npc_wander_enabled(enabled: bool) -> void:
-	if _pet_seller != null and _pet_seller.has_method("set_wander_enabled"):
-		_pet_seller.set_wander_enabled(enabled)
 	for npc in _forest_npcs:
 		if npc != null and is_instance_valid(npc) and npc.has_method("set_wander_enabled"):
 			npc.set_wander_enabled(enabled)

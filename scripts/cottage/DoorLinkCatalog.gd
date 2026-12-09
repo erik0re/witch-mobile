@@ -2,57 +2,13 @@ class_name DoorLinkCatalog
 extends RefCounted
 ## One parent record per crossing. Both ends read this — no duplicated spawn tiles.
 
-const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
 const FOREST_TWO_HUB := "res://scenes/cottage/ForestTwoHub.tscn"
-const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
 const SHOP_HOME_HUB := "res://scenes/cottage/ShopHomeHub.tscn"
 const SHOP_INTERIOR_HUB := "res://scenes/cottage/ShopInteriorHub.tscn"
 
 
 static func all_links() -> Array[Dictionary]:
 	return [
-		{
-			"id": &"home_door",
-			"title": "Door",
-			"prompt": "Go through the door?",
-			"go_label": "Go in",
-			"stay_label": "Stay",
-			"a": {
-				"scene": &"forest_home",
-				"hub": COTTAGE_HUB,
-				"trigger_tiles": Rect2i(7, 11, 3, 2),
-				"spawn_tile": Vector2i(8, 12),
-				"facing": CottagePlayer.Facing.FORWARD,
-			},
-			"b": {
-				"scene": &"home_interior",
-				"hub": HOME_INTERIOR_HUB,
-				"trigger_tiles": Rect2i(7, 10, 2, 2),
-				"spawn_tile": Vector2i(8, 6),
-				"facing": CottagePlayer.Facing.BACKWARD,
-			},
-		},
-		{
-			"id": &"forest_gap",
-			"title": "Path",
-			"prompt": "Go through to the other forest?",
-			"go_label": "Go in",
-			"stay_label": "Stay",
-			"a": {
-				"scene": &"forest_home",
-				"hub": COTTAGE_HUB,
-				"trigger_tiles": Rect2i(38, 2, 2, 2),
-				"spawn_tile": Vector2i(36, 3),
-				"facing": CottagePlayer.Facing.LEFT,
-			},
-			"b": {
-				"scene": &"forest_two",
-				"hub": FOREST_TWO_HUB,
-				"trigger_tiles": Rect2i(-1, 402, 2, 2),
-				"spawn_tile": Vector2i(1, 403),
-				"facing": CottagePlayer.Facing.RIGHT,
-			},
-		},
 		{
 			"id": &"witch_shop",
 			"title": "Door",

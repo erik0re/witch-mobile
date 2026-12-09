@@ -18,7 +18,6 @@ const VISITOR_BROWSE_MAX := 140.0
 const SHOP_INTERIOR_HUB := "res://scenes/cottage/ShopInteriorHub.tscn"
 const ZONE_GUIDE_SCRIPT := preload("res://scenes/cottage/ForestZoneGuide.gd")
 const FOREST_NPC_SCRIPT := preload("res://scenes/cottage/ForestNpc.gd")
-const PET_SELLER_SCRIPT := preload("res://scenes/cottage/PetSeller.gd")
 
 var _forest: Node2D
 var _chunk_size_tiles: int = 10
@@ -26,7 +25,6 @@ var _plots: Array[Dictionary] = [] ## runtime plot records
 var _visitors: Array[Node2D] = []
 var _visitor_spawn_timer := 8.0
 var _visitor_name_i := 0
-var _pet_seller: Node2D
 var _local_npcs: Array[Node2D] = []
 var _chunk_loaded: Callable = Callable() ## (Vector2i) -> bool
 ## Amortize house/NPC/sign spawn so several plots finishing the same second don't hitch.
@@ -40,7 +38,6 @@ func setup(forest: Node2D, chunk_size_tiles: int = 10) -> void:
 	_local_npcs.clear()
 	_visitors.clear()
 	_visual_spawn_queue.clear()
-	_pet_seller = null
 	_build_plot_data()
 	_sync_east_entry_guide()
 	_visitor_spawn_timer = randf_range(6.0, 14.0)
@@ -55,10 +52,6 @@ func rebind_chunk_size(chunk_size_tiles: int) -> void:
 	_chunk_size_tiles = maxi(1, chunk_size_tiles)
 	for plot in _plots:
 		plot["house_chunk"] = _tile_to_chunk(plot["house_tile"] as Vector2i)
-
-
-func get_pet_seller() -> Node2D:
-	return _pet_seller if _pet_seller != null and is_instance_valid(_pet_seller) else null
 
 
 func get_local_npcs() -> Array[Node2D]:
@@ -304,19 +297,13 @@ func _spawn_locals_for_plot(plot: Dictionary, locals: Array, out_nodes: Array[No
 		var info: Dictionary = locals[i]
 		var ang := TAU * (float(i) + 0.25) / float(maxi(n, 1))
 		var offset := Vector2(cos(ang), sin(ang)) * minf(radius * 0.35, 48.0)
-		var npc: ForestNpc
-		if bool(info.get("pet_seller", false)):
-			npc = PET_SELLER_SCRIPT.new() as ForestNpc
-			npc.name = "PetSeller"
-			_pet_seller = npc
-		else:
-			npc = FOREST_NPC_SCRIPT.new() as ForestNpc
-			npc.name = "NPC_%s" % str(info.get("name", "Local"))
-			npc.speaker_name = str(info.get("name", "Local"))
-			npc.talk_line = str(info.get("line", "Hi!"))
-			npc.appearance_seed = int(hash(str(info.get("name", "Local"))))
-			if info.has("hair_style"):
-				npc.forced_hair_style = int(info["hair_style"])
+		var npc := FOREST_NPC_SCRIPT.new() as ForestNpc
+		npc.name = "NPC_%s" % str(info.get("name", "Local"))
+		npc.speaker_name = str(info.get("name", "Local"))
+		npc.talk_line = str(info.get("line", "Hi!"))
+		npc.appearance_seed = int(hash(str(info.get("name", "Local"))))
+		if info.has("hair_style"):
+			npc.forced_hair_style = int(info["hair_style"])
 		npc.position = center + offset
 		if bool(info.get("decor_seller", false)):
 			npc.set_meta("decor_seller", true)

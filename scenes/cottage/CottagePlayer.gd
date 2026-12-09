@@ -53,9 +53,7 @@ var _wand_tool := "hoe"
 ## Tile waiting for the wand upswing peak (hoe applies then).
 var _pending_hoe_tile: Variant = null
 var _wand_marker: Node2D
-var _wand_hud: CanvasLayer
 const BED_SLEEP_DELAY := 1.0
-const WAND_MODE_HUD_SCRIPT := preload("res://scripts/ui/WandModeHud.gd")
 const FOOTSTEPS_GRASS_PATH := "res://assets/audio/sfx/footsteps_grass.wav"
 const FOOTSTEPS_INDOOR_PATH := "res://assets/audio/sfx/footsteps_mattress.wav"
 ## 3×3 cells centered on the player's feet tile.
@@ -181,6 +179,8 @@ func _is_indoors() -> bool:
 	var n: Node = get_parent()
 	while n != null:
 		if n is InteriorMapBase:
+			return true
+		if n.has_method("is_indoor_map") and bool(n.call("is_indoor_map")):
 			return true
 		n = n.get_parent()
 	return false
@@ -541,7 +541,6 @@ func _on_wand_wave_finished() -> void:
 
 func _setup_wand_mode() -> void:
 	_ensure_wand_marker()
-	_ensure_wand_hud()
 	_update_wand_marker()
 
 
@@ -559,32 +558,6 @@ func _ensure_wand_marker() -> void:
 	_wand_marker.z_as_relative = false
 	map_root.add_child(_wand_marker)
 	_wand_marker.draw.connect(_draw_wand_marker)
-
-
-func _ensure_wand_hud() -> void:
-	if _wand_hud != null and is_instance_valid(_wand_hud):
-		return
-	var hub := _find_hub_control()
-	if hub == null:
-		return
-	_wand_hud = WAND_MODE_HUD_SCRIPT.new() as CanvasLayer
-	_wand_hud.name = "WandModeHud"
-	hub.add_child(_wand_hud)
-	if _wand_hud.has_method("bind_player"):
-		_wand_hud.call("bind_player", self)
-
-
-func _find_hub_control() -> Control:
-	var n: Node = get_parent()
-	while n != null:
-		if n is Control and (
-			n.get_node_or_null("VirtualJoystick") != null
-			or n.get_node_or_null("UICanvas") != null
-			or n.get_node_or_null("TopControlsCanvas") != null
-		):
-			return n as Control
-		n = n.get_parent()
-	return get_parent().get_parent() as Control if get_parent() != null else null
 
 
 func _facing_tile_offset() -> Vector2i:

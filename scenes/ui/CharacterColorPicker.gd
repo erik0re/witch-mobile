@@ -14,20 +14,22 @@ const PART_SPECS := [
 	{"key": "bottoms_color", "title": "Bottoms"},
 ]
 
-const SWATCH_COLUMNS := CharacterColorPalettes.PALETTE_COLUMNS
-const SWATCH_MIN_SIZE := 20
-const SWATCH_MAX_SIZE := 30
+const SWATCH_COLUMNS := CharacterColorPalettes.PICKER_COLUMN_COUNT
+const SWATCH_GAP := 4
+const SWATCH_MIN_SIZE := 24
+const SWATCH_MAX_SIZE := 44
 const PREVIEW_BORDER_WIDTH := 3
 const SAVED_BORDER_WIDTH := 2
 
 const PREVIEW_BORDER_COLOR := Color(0.82, 0.62, 0.16, 1.0)
 const SAVED_BORDER_COLOR := Color(0.42, 0.58, 0.38, 1.0)
 const IDLE_BORDER_COLOR := Color(0.22, 0.18, 0.28, 1.0)
-const PART_ACTIVE_COLOR := Color(0.52, 0.38, 0.62, 1.0)
-const PART_IDLE_COLOR := Color(1.0, 1.0, 1.0, 1.0)
+const PART_COLUMNS := 2
 
 var _part_buttons: Dictionary[String, Button] = {}
 var _swatch_buttons: Array[Button] = []
+## Palette index of each swatch button (same order as _swatch_buttons).
+var _swatch_indices: Array[int] = []
 var _swatch_scroll: ScrollContainer
 var _swatch_grid: GridContainer
 var _active_part := "skin_color"
@@ -41,6 +43,10 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_ui()
 	resized.connect(_update_swatch_layout)
+	var node := get_parent()
+	while node is Control:
+		(node as Control).resized.connect(_update_swatch_layout)
+		node = node.get_parent()
 
 
 func set_active_part(part_key: String) -> void:
@@ -72,14 +78,15 @@ func set_visible_parts(part_keys: Array) -> void:
 
 
 
-func _build_ui() -> void:
-	var parts_label := Label.new()
-	parts_label.text = "Recolor"
-	parts_label.add_theme_font_size_override("font_size", 12)
-	add_child(parts_label)
+func get_part_buttons() -> Array[Button]:
+	var buttons: Array[Button] = []
+	buttons.assign(_part_buttons.values())
+	return buttons
 
+
+func _build_ui() -> void:
 	var parts_grid := GridContainer.new()
-	parts_grid.columns = 6
+	parts_grid.columns = PART_COLUMNS
 	parts_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parts_grid.add_theme_constant_override("h_separation", 4)
 	parts_grid.add_theme_constant_override("v_separation", 4)
@@ -89,16 +96,13 @@ func _build_ui() -> void:
 		var key: String = spec["key"]
 		var button := Button.new()
 		button.text = spec["title"]
-		button.custom_minimum_size = Vector2(0, 26)
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(0, 32)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func() -> void: _on_part_pressed(key))
 		parts_grid.add_child(button)
 		_part_buttons[key] = button
-
-	var colors_label := Label.new()
-	colors_label.text = "Colors"
-	colors_label.add_theme_font_size_override("font_size", 12)
-	add_child(colors_label)
 
 	_swatch_scroll = ScrollContainer.new()
 	_swatch_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -109,11 +113,12 @@ func _build_ui() -> void:
 	_swatch_grid = GridContainer.new()
 	_swatch_grid.columns = SWATCH_COLUMNS
 	_swatch_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_swatch_grid.add_theme_constant_override("h_separation", 3)
-	_swatch_grid.add_theme_constant_override("v_separation", 3)
+	_swatch_grid.add_theme_constant_override("h_separation", SWATCH_GAP)
+	_swatch_grid.add_theme_constant_override("v_separation", SWATCH_GAP)
 	_swatch_scroll.add_child(_swatch_grid)
 
-	for color_index in CharacterColorPalettes.COLOR_COUNT:
+	_swatch_indices = CharacterColorPalettes.picker_indices()
+	for color_index in _swatch_indices:
 		var swatch := _make_swatch_button(color_index)
 		_swatch_grid.add_child(swatch)
 		_swatch_buttons.append(swatch)
@@ -126,13 +131,11 @@ func _build_ui() -> void:
 func _update_swatch_layout() -> void:
 	if _swatch_scroll == null:
 		return
-	var available_width: float = _swatch_scroll.size.x
-	if available_width <= 0.0:
-		available_width = size.x
+	var available_width := _available_width()
 	if available_width <= 0.0:
 		return
 
-	var gap := 3.0
+	var gap := float(SWATCH_GAP)
 	var next_size := int(
 		floor((available_width - gap * float(SWATCH_COLUMNS - 1)) / float(SWATCH_COLUMNS))
 	)
@@ -145,6 +148,20 @@ func _update_swatch_layout() -> void:
 		button.custom_minimum_size = Vector2(_swatch_size, _swatch_size)
 
 
+## Narrowest width among this picker and its containers. The picker's own width
+## grows with the swatch grid, so measuring only itself would lock in an
+## oversized swatch.
+func _available_width() -> float:
+	var width := INF
+	var node: Node = _swatch_scroll
+	while node is Control:
+		var w := (node as Control).size.x
+		if w > 0.0:
+			width = minf(width, w)
+		node = node.get_parent()
+	return width if width < INF else 0.0
+
+
 func _make_swatch_button(color_index: int) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(_swatch_size, _swatch_size)
@@ -155,24 +172,24 @@ func _make_swatch_button(color_index: int) -> Button:
 
 
 func _on_part_pressed(part_key: String) -> void:
-	if part_key == _active_part:
-		return
+	var changed := part_key != _active_part
 	_active_part = part_key
+	## Re-sync even when unchanged: toggle mode un-presses the active button.
 	_refresh_part_buttons()
-	part_selected.emit(part_key)
+	if changed:
+		part_selected.emit(part_key)
 
 
 func _refresh_part_buttons() -> void:
 	for key: String in _part_buttons:
-		var button: Button = _part_buttons[key]
-		var is_active: bool = key == _active_part
-		button.modulate = PART_ACTIVE_COLOR if is_active else PART_IDLE_COLOR
+		_part_buttons[key].set_pressed_no_signal(key == _active_part)
 
 
 func _refresh_swatches() -> void:
 	var show_saved_marker: bool = _preview_index != _saved_index
-	for color_index in _swatch_buttons.size():
-		var button: Button = _swatch_buttons[color_index]
+	for i in _swatch_buttons.size():
+		var button: Button = _swatch_buttons[i]
+		var color_index: int = _swatch_indices[i]
 		var is_preview: bool = color_index == _preview_index
 		var is_saved: bool = show_saved_marker and color_index == _saved_index
 		_apply_swatch_style(button, color_index, is_preview, is_saved)

@@ -10,22 +10,19 @@ extends Node2D
 @export var map_bounds_color: Color = Color(1.0, 0.92, 0.35, 0.9)
 @export var map_bounds_fill: Color = Color(1.0, 0.92, 0.35, 0.07)
 
-## Teal exit rectangle (same style as the old cottage door zone). Walk into it to enter Forest Two.
-@export var show_exit_zone: bool = true
-@export var exit_zone_tiles: Rect2i = Rect2i(38, 2, 2, 2)
-@export var exit_zone_color: Color = Color(0.15, 0.78, 0.72, 1.0)
-@export var exit_zone_fill: Color = Color(0.15, 0.78, 0.72, 0.45)
-## Spawn in Forest Two — must sit OUTSIDE that scene's return zone.
-@export var forest_two_spawn_tile: Vector2i = Vector2i(1, 403)
-
-## Orange circle over the stump-house door. Walk in to enter Home Interior.
-@export var show_door_zone: bool = true
-## Legacy tile fallback; runtime prefers the authored door-cell anchor.
+## Tiles in front of the stump house's door: the house sits on this footprint
+## and scatter trees keep clear of it.
 @export var door_zone_tiles: Rect2i = Rect2i(7, 11, 3, 2)
-@export var door_zone_color: Color = Color(0.85, 0.55, 0.2, 1.0)
-@export var door_zone_fill: Color = Color(0.85, 0.55, 0.2, 0.4)
-## Spawn tile inside Home Interior (away from its exit zone).
-@export var home_interior_spawn_tile: Vector2i = Vector2i(8, 6)
+
+## Owned pets at home wander here, just right of the stump-house door.
+@export var pet_home_tile: Vector2i = Vector2i(10, 14)
+@export var pet_wander_radius_tiles: float = 6.0
+## Tree-free margin (tiles) around the stump house and around the pet yard.
+## Tree canopies rise far above their trunks, so trees below the yard would
+## hide the pets; the margin below is larger.
+@export var house_clearing_tiles: int = 5
+@export var yard_clearing_side_tiles: int = 4
+@export var yard_clearing_below_tiles: int = 9
 
 ## Procedural filler under authored ground (same shader as Forest Two).
 @export var filler_ground_seed: float = 17.0
@@ -41,8 +38,6 @@ const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 
 var _transitioning := false
 var _farm_tillage: FarmPlotTillage
-var _door_anchor_world: Vector2 = Vector2.ZERO
-var _door_prompt_radius: float = 0.0
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
 var _tree_scatter: ForestTreeScatter
@@ -55,8 +50,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ensure_tileset()
 	_apply_nearest_filter()
-	_sync_exit_guide()
-	_sync_door_guide()
 	if Engine.is_editor_hint():
 		_fit_to_parent()
 		queue_redraw()
@@ -75,7 +68,18 @@ func _ready() -> void:
 	_setup_cloud_shadows()
 	_setup_farm_tillage()
 	_upgrade_buildings_house()
+	_spawn_home_pets()
 	_apply_pending_spawn()
+
+
+func refresh_pet_from_save() -> void:
+	_spawn_home_pets()
+
+
+func _spawn_home_pets() -> void:
+	var home := Vector2((Vector2(pet_home_tile) + Vector2(0.5, 0.5)) * float(TILE_SIZE))
+	var radius := pet_wander_radius_tiles * float(TILE_SIZE)
+	CottageMapLib.spawn_owned_home_pets(self, home, radius)
 
 
 func _setup_farm_tillage() -> void:
@@ -100,14 +104,7 @@ func _upgrade_buildings_house() -> void:
 	var tex := load(ForestHouseProp.STUMP_HOUSE_PATH) as Texture2D
 	if tex == null:
 		return
-	var house := ForestHouseProp.spawn(self, tex, _home_house_feet_world(), "House_home")
-	if house != null and house.has_meta("door_anchor_world"):
-		_door_anchor_world = house.get_meta("door_anchor_world") as Vector2
-		_door_prompt_radius = float(house.get_meta("door_prompt_radius", ForestHouseProp.door_prompt_radius_px()))
-		DoorTravel.set_world_anchor(&"home_door", "a", _door_anchor_world, _door_prompt_radius)
-		var door_tile := TileMath.world_to_tile(_door_anchor_world, TILE_SIZE)
-		DoorTravel.set_spawn_override(&"home_door", "a", Vector2i(door_tile.x, door_tile.y + 1))
-		_sync_door_guide()
+	ForestHouseProp.spawn(self, tex, _home_house_feet_world(), "House_home")
 
 
 func _home_house_feet_world() -> Vector2:
@@ -119,10 +116,20 @@ func _home_house_feet_world() -> Vector2:
 
 
 func blocks_tree_at_cell(cell: Vector2i) -> bool:
-	## Keep scatter trees off the stump house and its door apron.
+	## Keep scatter trees off the stump house, its door apron, and the pet yard.
 	var zone := door_zone_tiles
-	var pad := Rect2i(zone.position.x - 4, zone.position.y - 8, zone.size.x + 8, zone.size.y + 10)
-	return pad.has_point(cell)
+	var m := house_clearing_tiles
+	## The house art rises ~8 tiles above its door.
+	var house_pad := Rect2i(zone.position.x - m, zone.position.y - 8 - m, zone.size.x + m * 2, zone.size.y + 8 + m * 2)
+	if house_pad.has_point(cell):
+		return true
+	var r := int(ceil(pet_wander_radius_tiles))
+	var side := yard_clearing_side_tiles
+	var yard_pad := Rect2i(
+		pet_home_tile.x - r - side, pet_home_tile.y - r - side,
+		(r + side) * 2 + 1, r * 2 + side + yard_clearing_below_tiles + 1,
+	)
+	return yard_pad.has_point(cell)
 
 
 func _setup_filler_ground() -> void:
@@ -174,8 +181,6 @@ func _setup_edge_bush_scatter() -> void:
 		_edge_bush_scatter.name = "EdgeBushScatterCtrl"
 		add_child(_edge_bush_scatter)
 	_edge_bush_scatter.configure(self, filler_ground_seed)
-	## Only leave a bush gap at the Forest Two exit (door is interior, not an edge).
-	_edge_bush_scatter.set_gap_rects([exit_zone_tiles])
 	_edge_bush_scatter.scatter_map(map_size_tiles)
 
 
@@ -217,8 +222,6 @@ func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		if show_map_bounds:
 			queue_redraw()
-		_sync_exit_guide()
-		_sync_door_guide()
 		return
 	if _transitioning:
 		return
@@ -232,38 +235,10 @@ func _draw() -> void:
 		draw_rect(rect, map_bounds_color, false, 2.0)
 
 
-func _sync_exit_guide() -> void:
-	CottageMapLib.sync_zone_guide(
-		self, "ExitZoneGuide", exit_zone_tiles, exit_zone_color, exit_zone_fill, show_exit_zone
-	)
-
-
-func _sync_door_guide() -> void:
-	var guide := get_node_or_null("DoorZoneGuide") as Node2D
-	if guide == null:
-		return
-	## World-pixel zones are drawn in local space — keep guide at map origin.
-	guide.position = Vector2.ZERO
-	if _door_prompt_radius > 0.0 and guide.has_method("set_zone_world_circle"):
-		guide.call("set_zone_world_circle", _door_anchor_world, _door_prompt_radius)
-	elif guide.has_method("set_zone_rect"):
-		guide.set_zone_rect(door_zone_tiles)
-	if "outline_color" in guide:
-		guide.outline_color = door_zone_color
-	if "fill_color" in guide:
-		guide.fill_color = door_zone_fill
-	if "show_guide" in guide:
-		guide.show_guide = show_door_zone
-	if "tile_size" in guide:
-		guide.tile_size = TILE_SIZE
-	guide.visible = show_door_zone
-	guide.queue_redraw()
-
-
 func _apply_pending_spawn() -> void:
-	## Default: just south of the stump-house door, looking at the house.
+	## Default: just south of the stump-house door, facing the camera.
 	CottageMapLib.apply_pending_spawn(
-		self, Vector2i(8, 13), CottagePlayer.Facing.BACKWARD
+		self, Vector2i(8, 13), CottagePlayer.Facing.FORWARD
 	)
 
 

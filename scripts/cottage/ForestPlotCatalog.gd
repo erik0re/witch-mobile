@@ -52,7 +52,6 @@ static func all_plots() -> Array[Dictionary]:
 				{
 					"name": "Ash",
 					"line": "Welcome to the witch shop! I've got outdoor décor if you need a pet hangout.",
-					"pet_seller": false,
 					"decor_seller": true,
 				},
 			],
@@ -68,14 +67,12 @@ static func all_plots() -> Array[Dictionary]:
 				{
 					"name": "Indigo",
 					"line": "Need a beam squared? We're your builders.",
-					"pet_seller": false,
 					## Short Swoop (CharacterPartCatalog.HUMAN_HAIR_LABELS index 2).
 					"hair_style": 2,
 				},
 				{
 					"name": "Tess",
 					"line": "Measure twice. Hammer once. Or twice. We're flexible.",
-					"pet_seller": false,
 				},
 			],
 		},
@@ -89,12 +86,10 @@ static func all_plots() -> Array[Dictionary]:
 				{
 					"name": "Mira",
 					"line": "Need a cutting?",
-					"pet_seller": false,
 				},
 				{
 					"name": "Lila",
 					"line": "The ferns are chatty today.",
-					"pet_seller": false,
 				},
 			],
 		},
@@ -109,7 +104,6 @@ static func all_plots() -> Array[Dictionary]:
 				{
 					"name": "Nim",
 					"line": "Whatever you need, it's in here. Probably.",
-					"pet_seller": false,
 				},
 			],
 		},
@@ -121,19 +115,12 @@ static func all_plots() -> Array[Dictionary]:
 			"house_texture": HOUSE_PET,
 			"locals": [
 				{
-					"name": "Pet Keeper",
-					"line": "Looking for a companion?",
-					"pet_seller": true,
-				},
-				{
 					"name": "Ren",
 					"line": "Easy, little one.",
-					"pet_seller": false,
 				},
 				{
 					"name": "Nova",
 					"line": "They're soft AND sticky.",
-					"pet_seller": false,
 				},
 			],
 		},

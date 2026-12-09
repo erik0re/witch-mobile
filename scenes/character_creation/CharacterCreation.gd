@@ -10,7 +10,8 @@ extends Control
 func _ready() -> void:
 	_style()
 	_confirm_button.pressed.connect(_on_confirm_pressed)
-	_back_button.pressed.connect(_on_back_pressed)
+	## Only shown on first launch, so there's nothing to go back to.
+	_back_button.visible = false
 	_name_input.text_submitted.connect(func(_text: String) -> void: _on_confirm_pressed())
 	if _editor != null:
 		ProfileMenuTheme.style_character_editor(_editor, ProfileMenuTheme.palette())
@@ -30,10 +31,6 @@ func _style() -> void:
 	if _name_input != null:
 		_name_input.add_theme_color_override("font_color", palette.text)
 		_name_input.add_theme_color_override("font_placeholder_color", palette.muted)
-
-
-func _on_back_pressed() -> void:
-	SceneManager.go_to_save_select()
 
 
 func _on_confirm_pressed() -> void:

@@ -17,10 +17,15 @@ const ALL_PETS: Array[String] = [
 const DARKING_PETS: Array[String] = [
 	PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5,
 ]
-const MAX_OWNED_PETS := 4
-## Cost to adopt the 1st / 2nd / 3rd / 4th pet slot.
-const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000]
+const MAX_OWNED_PETS := 10
+## Cost to adopt each pet slot, 1st through 10th (one entry per slot).
+const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000, 12000, 16000, 20000, 25000, 30000, 40000]
 const TRADE_FEE := 100
+const RANDOM_NAMES: Array[String] = [
+	"Willow", "Nettle", "Moth", "Bramble", "Pebble", "Soot", "Fig", "Twig",
+	"Cinder", "Moss", "Pip", "Rue", "Hazel", "Thistle", "Ink", "Bean",
+	"Clove", "Fern", "Acorn", "Puddle", "Nimbus", "Clover", "Dusty", "Nib",
+]
 
 const ANIM_IDLE := "idle"
 const ANIM_IDLE_FIDGET := "idle_fidget"
@@ -128,6 +133,24 @@ static func adopt_price_for_slot(owned_count: int) -> int:
 	if owned_count < 0 or owned_count >= ADOPT_PRICES.size():
 		return -1
 	return ADOPT_PRICES[owned_count]
+
+
+static func random_name() -> String:
+	if RANDOM_NAMES.is_empty():
+		return "Pip"
+	return RANDOM_NAMES[randi() % RANDOM_NAMES.size()]
+
+
+static func pick_shop_types(count: int) -> Array[String]:
+	var pool: Array[String] = []
+	pool.assign(ALL_PETS)
+	pool.shuffle()
+	var picked: Array[String] = []
+	for pet_id in pool:
+		picked.append(pet_id)
+		if picked.size() >= count:
+			break
+	return picked
 
 
 static func icon_texture(pet_id: String, size: int = 28) -> Texture2D:

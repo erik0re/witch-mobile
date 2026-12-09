@@ -272,10 +272,42 @@ textures and styleboxes).
 - **`scripts/ui/TouchJoystick.gd`** — floating virtual joystick as a
   `CanvasLayer`; binds to a player, supports a press filter so taps can be
   claimed by furniture placement or wand targeting first.
-- **`scripts/ui/WandModeHud.gd`** — the "W" wand toggle plus the tool
-  button(s) above it (currently: hoe).
 - **`scripts/ui/ForestTopHud.gd`**, `scenes/ui/ForestAreaMapOverlay.gd`,
-  `PlayerProfileMenu` — top status bar, area map, profile/emote/inventory.
+  `PlayerProfileMenu` — top status bar (incl. the broom adventure button),
+  bottom hotbar, area map, profile/emote/inventory.
+- **`scripts/ui/Hotbar.gd`** — bottom hotbar (home + up to 4 chosen buttons);
+  tracks which buttons are shown and which are permanent (home can't be
+  removed). Chosen buttons persist in `GameState.hotbar_buttons`.
+- **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
+  centered HomeMenu button grid; closes on home again or a tap outside the
+  panel. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
+  are picked. Inventory and My Pets swap the panel for a cell list page.
+- **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
+  rows; `InventoryList` (items + quantities) and `PetList` (owned pets) fill it.
+- **`scenes/pet_jobs/PetJobHubBase.gd`** — shared base for screens a pet is
+  assigned to (Foraging, Farm): HUD + hotbar and a centered "Choose a pet"
+  button while the job has no pet (the home menu's orange Home button, which
+  can also go on the hotbar, returns to Forest One); picking from the My Pets list
+  assigns it (`GameState.start_foraging` / `start_farming` set the pet's
+  `location` and the job's active flag; the job's previous pet goes home).
+  Pets whose location is `home` wander outside the stump house in Forest One.
+  `scripts/cottage/ScriptedPet.gd` is a CottagePet without the wander AI.
+- **`scenes/foraging/ForagingHub`** — Foraging screen: plain background.
+  Tapping the pet pauses it and reopens the list to swap foragers.
+- **`scripts/foraging/ForagingField.gd`** — generated left-to-right path
+  (`path_tile.png`) + scattered forage items; the pet walks it on a loop and
+  gathers items within its radius into the bag (the item shakes while
+  gathered). `ForageCatalog` lists the items (lavender: 2 s, 50% seed).
+- **`scenes/farm/FarmHub`** — Farm screen: forest grass, `FarmField` plot grid
+  (4×5) and the `SeedMenu` drop-up above the hotbar (checked seeds are saved
+  in `GameState.farm_seed_checks`).
+- **`scripts/farm/FarmField.gd`** — farm pet loop: harvest ready plots, water
+  dry ones, plant checked seeds into empty plots. Plot data is
+  `GameState.farm_plots` (`{seed, watered_at}`); `FarmCatalog` derives the
+  growth stage from time since watering (10 s per stage), so crops keep
+  growing while the player is away.
+- **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids/icons and which
+  can go on the hotbar.
 
 ## 12. Tools and asset pipeline (`tools/`)
 

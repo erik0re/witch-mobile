@@ -67,20 +67,6 @@ mouse_filter = 0
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TabBarMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox"]
-layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 0
-
-[node name="TabBar" type="HFlowContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabBarMargin"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
 [node name="TabContainer" type="TabContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox"]
 unique_name_in_owner = true
 clip_contents = true
@@ -139,44 +125,51 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 10
 
-[node name="StatCard" type="PanelContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
+[node name="StatCardMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 4
+
+[node name="StatCard" type="PanelContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="StatVBox" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard"]
+[node name="StatVBox" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="NameRow" type="HBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox"]
+[node name="NameRow" type="HBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="NameLabel" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameLabel" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Witch"
 
-[node name="NameValue" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameValue" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = ""
 
-[node name="NameEdit" type="LineEdit" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="NameEdit" type="LineEdit" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "Enter a witch name"
+placeholder_text = "Name"
 
-[node name="EditButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="EditButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 tooltip_text = "Edit name"
 text = "✎"
 
-[node name="SaveButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="SaveButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(48, 48)
@@ -184,7 +177,7 @@ layout_mode = 2
 tooltip_text = "Save name"
 text = "✓"
 
-[node name="CancelButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCard/StatVBox/NameRow"]
+[node name="CancelButton" type="Button" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(48, 48)
@@ -192,45 +185,16 @@ layout_mode = 2
 tooltip_text = "Cancel"
 text = "✕"
 
-[node name="CharacterEditor" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox" instance=ExtResource("3_character_editor")]
+[node name="CharacterEditorMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+
+[node name="CharacterEditor" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterEditorMargin" instance=ExtResource("3_character_editor")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-
-[node name="Pets" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
-
-[node name="PetsVBox" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Pets"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/separation = 10
-
-[node name="PetsHint" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Pets/PetsVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-autowrap_mode = 3
-text = "Your companions"
-
-[node name="PetsScroll" type="ScrollContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Pets/PetsVBox"]
-clip_contents = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="PetsList" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Pets/PetsVBox/PetsScroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
 
 [node name="Emotes" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer"]
 layout_mode = 2

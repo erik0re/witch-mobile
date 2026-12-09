@@ -6,6 +6,7 @@ extends RefCounted
 ## Sentinels: "no default" — keep the player's scene-placed position/facing.
 const NO_SPAWN_TILE := Vector2i(-1, -1)
 const NO_FACING := -1
+const _COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
 
 
 ## Nearest-neighbor filtering on the map and its (grand)children so 16px art
@@ -63,3 +64,34 @@ static func apply_pending_spawn(map: Node2D, default_tile: Vector2i, default_fac
 		facing = default_facing
 	if facing >= 0 and player.has_method("apply_spawn_facing"):
 		player.apply_spawn_facing(facing)
+
+
+## Spawn every owned pet whose location is home onto `map`, wandering `home`.
+static func spawn_owned_home_pets(map: Node2D, home: Vector2, radius_px: float) -> void:
+	if map == null or Engine.is_editor_hint():
+		return
+	var pet_root := map.get_node_or_null("CottagePets") as Node2D
+	if pet_root == null:
+		pet_root = Node2D.new()
+		pet_root.name = "CottagePets"
+		pet_root.y_sort_enabled = true
+		pet_root.z_index = 5
+		map.add_child(pet_root)
+	for child in pet_root.get_children():
+		child.queue_free()
+	var pets := GameState.get_pets_at(GameState.PET_LOCATION_HOME)
+	var radius := maxf(radius_px, 16.0)
+	for i in pets.size():
+		var entry: Dictionary = pets[i]
+		var pet: CottagePet = _COTTAGE_PET_SCRIPT.new() as CottagePet
+		pet.name = "CottagePet_%d" % i
+		pet_root.add_child(pet)
+		var offset := Vector2(float((i % 3) - 1), floorf(float(i) / 3.0)) * float(TileMath.TILE_PX) * 1.5
+		pet.setup(
+			str(entry.get("type", "")),
+			home + offset,
+			str(entry.get("name", "")),
+			str(entry.get("uid", ""))
+		)
+		pet.set_hat(str(entry.get("hat", "")))
+		pet.configure_wander(home, radius)

@@ -658,6 +658,9 @@ static func style_check_button(check: BaseButton, palette: Palette) -> void:
 		return
 	check.add_theme_color_override("font_color", palette.text)
 	check.add_theme_color_override("font_hover_color", palette.title)
+	check.add_theme_color_override("font_pressed_color", palette.text)
+	check.add_theme_color_override("font_hover_pressed_color", palette.title)
+	check.add_theme_color_override("font_focus_color", palette.text)
 	var empty := WoodlandUi.check_box_texture_scaled(2)
 	var filled := WoodlandUi.checked_paper_box_texture_scaled(2)
 	if empty == null:

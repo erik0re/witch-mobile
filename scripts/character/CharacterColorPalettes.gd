@@ -8,7 +8,23 @@ const COLOR_COUNT := PALETTE_COLUMNS * PALETTE_ROWS
 ## Pre-oranges layout (10 cols) — used to remap saved color indices.
 const LEGACY_PALETTE_COLUMNS := 10
 
+## The appearance picker offers about half the palette: gray, skin and six
+## hues (red, gold, green, blue, purple, pink) in seven shades. The full
+## palette stays so saved characters and NPCs keep their colors.
+const PICKER_COLUMNS: Array[int] = [0, 1, 3, 4, 6, 8, 9, 10]
+const PICKER_COLUMN_COUNT := 8
+const PICKER_ROWS: Array[int] = [0, 2, 3, 5, 6, 8, 9]
+
 static var _master_palette: PackedColorArray = _generate_palette()
+
+
+## Palette indices shown in the picker, row by row.
+static func picker_indices() -> Array[int]:
+	var out: Array[int] = []
+	for row in PICKER_ROWS:
+		for col in PICKER_COLUMNS:
+			out.append(row * PALETTE_COLUMNS + col)
+	return out
 
 
 static func _generate_palette() -> PackedColorArray:

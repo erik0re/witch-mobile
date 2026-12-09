@@ -6,14 +6,26 @@ signal place_item_requested(item_id: String)
 signal decorate_item_requested(item_id: String)
 signal decorate_mode_closed
 signal emote_requested(emote_id: String)
+## Settings' Home zoom was changed (index into CottagePlayer.CAMERA_ZOOM_LEVELS).
+signal home_zoom_changed(index: int)
 
 ## Same W×H on every page (content scrolls inside). Nearly full phone width.
 const SIDE_CLEAR_PX := 10
 const TOP_HUD_CLEAR_PX := 56
 const BOTTOM_CLEAR_PX := 14
 const EXTRA_SHORTEN_PX := 40
-## Short labels for the custom touch tab bar (maps 1:1 to TabContainer pages).
-const TAB_BUTTON_LABELS: PackedStringArray = ["Bag", "Witch", "Pets", "Emotes", "Set"]
+## Single-page views (open_character / open_settings) are laid out at these
+## sizes, then drawn at full size, or scaled down only as far as needed to fit
+## the screen width.
+const CHARACTER_LAYOUT_SIZE := Vector2(370.0, 820.0)
+const SETTINGS_LAYOUT_SIZE := Vector2(370.0, 460.0)
+const COMPACT_MAX_SCALE := 1.0
+## Each page opens on its own (Witch / Emotes / Settings from the home menu,
+## Satchel as the item picker in decorate mode); there is no tab bar.
+const DEFAULT_PAGE := "Witch"
+const SATCHEL_PAGE := "Satchel"
+const SETTINGS_PAGE := "Settings"
+const EMOTES_PAGE := "Emotes"
 const GRIMOIRE_SFX_PATH := "res://assets/audio/sfx/grimoire_paper.wav"
 
 @onready var _root: Control = %Root
@@ -24,15 +36,12 @@ const GRIMOIRE_SFX_PATH := "res://assets/audio/sfx/grimoire_paper.wav"
 @onready var _cancel_button: Button = %CancelButton
 @onready var _panel: PanelContainer = %Panel
 @onready var _panel_host: Control = %PanelHost
-@onready var _tab_bar: HFlowContainer = %TabBar
 @onready var _tab_container: TabContainer = %TabContainer
 @onready var _bag_grid: PlayerBagGrid = %BagGrid
 @onready var _bag_capacity_label: Label = %BagCapacityLabel
 @onready var _item_tooltip: PanelContainer = %ItemTooltip
 @onready var _tooltip_label: Label = %TooltipLabel
 @onready var _character_editor: PlayerCharacterEditor = %CharacterEditor
-@onready var _pets_hint: Label = %PetsHint
-@onready var _pets_list: VBoxContainer = %PetsList
 @onready var _emotes_grid: GridContainer = %EmotesGrid
 @onready var _emotes_hint: Label = %EmotesHint
 @onready var _everything_free_check: CheckBox = %EverythingFreeCheck
@@ -44,20 +53,21 @@ const GRIMOIRE_SFX_PATH := "res://assets/audio/sfx/grimoire_paper.wav"
 
 var _editing_name := false
 var _name_before_edit := ""
-var _renaming_uid := ""
-var _pet_row_edits: Dictionary = {}
 var _item_action_panel: PanelContainer
 var _item_action_buttons: VBoxContainer
 var _pending_item_id := ""
 var _decorate_mode := false
-var _tab_buttons: Array[Button] = []
+## Layout size of the current single-page view; ZERO for the full Grimoire.
+var _compact_layout := Vector2.ZERO
+var _home_zoom_button: Button
+var _show_fps_check: CheckBox
 
 
 func _ready() -> void:
 	_root.visible = false
 	_item_tooltip.visible = false
 	_tab_container.tabs_visible = false
-	_build_tab_bar()
+	_tab_container.current_tab = _page_index(DEFAULT_PAGE)
 	_lock_panel_size()
 	get_viewport().size_changed.connect(_lock_panel_size)
 	_apply_theme()
@@ -72,38 +82,13 @@ func _ready() -> void:
 	_build_item_action_panel()
 	_build_emotes_tab()
 	_setup_settings_tab()
-	_refresh_tab_bar_selection()
 
 
-func _build_tab_bar() -> void:
-	if _tab_bar == null:
-		return
-	for child in _tab_bar.get_children():
-		child.queue_free()
-	_tab_buttons.clear()
-	var count := mini(_tab_container.get_tab_count(), TAB_BUTTON_LABELS.size())
-	for i in count:
-		var btn := Button.new()
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.text = TAB_BUTTON_LABELS[i]
-		btn.custom_minimum_size = Vector2(104, 48)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(_on_tab_button_pressed.bind(i))
-		_tab_bar.add_child(btn)
-		_tab_buttons.append(btn)
-
-
-func _on_tab_button_pressed(index: int) -> void:
-	if _tab_container.current_tab == index:
-		return
-	_tab_container.current_tab = index
-
-
-func _refresh_tab_bar_selection() -> void:
-	var current := _tab_container.current_tab
-	var palette := ProfileMenuTheme.palette()
-	for i in _tab_buttons.size():
-		ProfileMenuTheme.style_tab_button(_tab_buttons[i], palette, i == current)
+func _page_index(page_name: String) -> int:
+	var page := _tab_container.get_node_or_null(page_name) as Control
+	if page == null:
+		return -1
+	return _tab_container.get_tab_idx_from_control(page)
 
 
 func _lock_panel_size() -> void:
@@ -118,6 +103,25 @@ func _lock_panel_size() -> void:
 	var width := maxf(300.0, vp.x - float(SIDE_CLEAR_PX * 2))
 	var height := maxf(360.0, vp.y - TOP_HUD_CLEAR_PX - BOTTOM_CLEAR_PX - EXTRA_SHORTEN_PX)
 	var fixed := Vector2(width, height)
+	if _compact_layout != Vector2.ZERO:
+		## Between the top bar and the hotbar; shorter pages center in that gap.
+		var hotbar_reserve := Hotbar.BAR_TEX.get_size().y * ForestTopHud.HOTBAR_SCALE + ForestTopHud.HOTBAR_MARGIN_B
+		if _shell != null:
+			_shell.add_theme_constant_override("margin_top", TOP_HUD_CLEAR_PX)
+			_shell.add_theme_constant_override("margin_bottom", int(hotbar_reserve))
+		var s := minf(COMPACT_MAX_SCALE, (vp.x - float(SIDE_CLEAR_PX * 2)) / _compact_layout.x)
+		var max_h := (vp.y - hotbar_reserve - TOP_HUD_CLEAR_PX) / s
+		var layout := Vector2(_compact_layout.x, minf(_compact_layout.y, max_h))
+		fixed = layout * s
+		width = layout.x
+		if _panel != null:
+			_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			_panel.position = Vector2.ZERO
+			_panel.size = layout
+			_panel.scale = Vector2(s, s)
+	elif _panel != null:
+		_panel.scale = Vector2.ONE
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	## Host owns the size; anchored Panel cannot grow/shrink per-tab.
 	_panel_host.custom_minimum_size = fixed
 	_panel_host.size = fixed
@@ -133,18 +137,6 @@ func _lock_panel_size() -> void:
 			page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			page.custom_minimum_size = Vector2.ZERO
-	_size_tab_buttons(width)
-
-
-func _size_tab_buttons(panel_width: float) -> void:
-	## Aim for ~3 buttons per row so labels stay readable on a phone.
-	if _tab_buttons.is_empty():
-		return
-	var inner := panel_width - 28.0
-	var btn_w := floorf((inner - 16.0) / 3.0)
-	btn_w = clampf(btn_w, 96.0, 140.0)
-	for btn in _tab_buttons:
-		btn.custom_minimum_size = Vector2(btn_w, 48)
 
 
 func apply_theme_palette(_p: MiniGameTheme.Palette) -> void:
@@ -165,14 +157,10 @@ func apply_theme_palette(_p: MiniGameTheme.Palette) -> void:
 		_bag_grid,
 		_character_editor,
 	)
-	if _pets_hint != null:
-		_pets_hint.add_theme_font_size_override("font_size", 15)
-		_pets_hint.add_theme_color_override("font_color", ProfileMenuTheme.palette().muted)
 	if _emotes_hint != null:
 		_emotes_hint.add_theme_font_size_override("font_size", 15)
 		_emotes_hint.add_theme_color_override("font_color", ProfileMenuTheme.palette().muted)
 	_style_settings_tab()
-	_refresh_tab_bar_selection()
 
 
 func is_open() -> bool:
@@ -193,22 +181,19 @@ func _play_grimoire_sfx() -> void:
 		player.play()
 
 
-func toggle() -> void:
-	if _root.visible:
-		close_menu()
-	else:
-		open_menu()
-
-
 func open_menu(filter_tag: String = "") -> void:
+	_compact_layout = Vector2.ZERO
+	_dimmer.color = ProfileMenuTheme.palette().background
 	_cancel_name_edit()
 	_hide_item_tooltip()
 	_hide_item_actions()
 	_decorate_mode = not filter_tag.is_empty()
 	_bag_grid.set_required_tag(filter_tag)
-	## Satchel is tab 0 (first).
+	var satchel := _page_index(SATCHEL_PAGE)
 	if _decorate_mode:
-		_tab_container.current_tab = 0
+		_tab_container.current_tab = satchel
+	elif _tab_container.current_tab == satchel or _tab_container.current_tab == _page_index(SETTINGS_PAGE):
+		_tab_container.current_tab = _page_index(DEFAULT_PAGE)
 	_character_editor.load_saved()
 	_refresh()
 	_lock_panel_size()
@@ -216,6 +201,32 @@ func open_menu(filter_tag: String = "") -> void:
 	_root.visible = true
 	if not was_open:
 		_play_grimoire_sfx()
+
+
+## Just the Witch page (name + appearance).
+func open_character() -> void:
+	_open_single_page(DEFAULT_PAGE, CHARACTER_LAYOUT_SIZE)
+
+
+## Just the Emotes page, sized and placed like the Character view.
+func open_emotes() -> void:
+	_open_single_page(EMOTES_PAGE, CHARACTER_LAYOUT_SIZE)
+
+
+## Just the Settings page.
+func open_settings() -> void:
+	_open_single_page(SETTINGS_PAGE, SETTINGS_LAYOUT_SIZE)
+
+
+func _open_single_page(page_name: String, layout_size: Vector2) -> void:
+	open_menu()
+	_compact_layout = layout_size
+	_dimmer.color = HomeMenuOverlay.DIM_COLOR
+	_tab_container.current_tab = _page_index(page_name)
+	_lock_panel_size()
+	## The previous page's minimum size lingers until the next layout pass and
+	## can stretch the panel, so size it again once that has settled.
+	_lock_panel_size.call_deferred()
 
 
 func close_menu() -> void:
@@ -242,167 +253,7 @@ func _refresh() -> void:
 		GameState.BAG_SLOT_COUNT,
 	]
 	_bag_grid.refresh()
-	_refresh_pets_tab()
 	_refresh_settings_tab()
-
-
-func _refresh_pets_tab() -> void:
-	if _pets_list == null:
-		return
-	for child in _pets_list.get_children():
-		child.queue_free()
-	_pet_row_edits.clear()
-	_renaming_uid = ""
-	var owned := GameState.get_owned_pets()
-	if _pets_hint:
-		if owned.is_empty():
-			_pets_hint.text = "No pets yet — visit the Pet Keeper in Forest Two."
-		else:
-			_pets_hint.text = "%d / %d companions" % [owned.size(), PetCatalog.MAX_OWNED_PETS]
-	var palette := ProfileMenuTheme.palette()
-	for entry in owned:
-		_pets_list.add_child(_make_pet_row(entry, palette))
-
-
-func _make_pet_row(entry: Dictionary, palette: MiniGameTheme.Palette) -> Control:
-	var uid := str(entry.get("uid", ""))
-	var pet_type := str(entry.get("type", ""))
-	var pet_name := str(entry.get("name", PetCatalog.display_name(pet_type)))
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.custom_minimum_size = Vector2(0, 64)
-
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(52, 52)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.texture = PetCatalog.icon_texture(pet_type, 52)
-	row.add_child(icon)
-
-	var hat_id := str(entry.get("hat", "")).strip_edges()
-	if PetHatCatalog.is_hat(hat_id):
-		var hat_btn := Button.new()
-		hat_btn.custom_minimum_size = Vector2(48, 48)
-		hat_btn.focus_mode = Control.FOCUS_NONE
-		hat_btn.tooltip_text = "Take off %s" % PetHatCatalog.display_name(hat_id)
-		hat_btn.icon = ItemCatalog.get_icon(hat_id)
-		hat_btn.expand_icon = true
-		hat_btn.add_theme_constant_override("icon_max_width", 28)
-		MiniGameTheme.style_wood_button(hat_btn, palette)
-		hat_btn.pressed.connect(_on_take_hat_off.bind(uid))
-		row.add_child(hat_btn)
-
-	var name_label := Label.new()
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.text = pet_name
-	name_label.add_theme_font_size_override("font_size", 17)
-	name_label.add_theme_color_override("font_color", palette.text)
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(name_label)
-
-	var name_edit := LineEdit.new()
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_edit.visible = false
-	name_edit.max_length = 16
-	name_edit.text = pet_name
-	name_edit.custom_minimum_size = Vector2(0, 48)
-	row.add_child(name_edit)
-
-	var rename_btn := Button.new()
-	rename_btn.text = "Rename"
-	rename_btn.custom_minimum_size = Vector2(96, 48)
-	MiniGameTheme.style_button(rename_btn, palette, palette.accent.darkened(0.08))
-	row.add_child(rename_btn)
-
-	var save_btn := Button.new()
-	save_btn.text = "Save"
-	save_btn.visible = false
-	save_btn.custom_minimum_size = Vector2(84, 48)
-	MiniGameTheme.style_button(save_btn, palette, palette.gold.darkened(0.05))
-	row.add_child(save_btn)
-
-	var cancel_btn := Button.new()
-	cancel_btn.text = "Cancel"
-	cancel_btn.visible = false
-	cancel_btn.custom_minimum_size = Vector2(84, 48)
-	MiniGameTheme.style_button(cancel_btn, palette, palette.accent.darkened(0.2))
-	row.add_child(cancel_btn)
-
-	_pet_row_edits[uid] = {
-		"label": name_label,
-		"edit": name_edit,
-		"rename": rename_btn,
-		"save": save_btn,
-		"cancel": cancel_btn,
-		"original": pet_name,
-	}
-
-	rename_btn.pressed.connect(_start_pet_rename.bind(uid))
-	save_btn.pressed.connect(_save_pet_rename.bind(uid))
-	cancel_btn.pressed.connect(_cancel_pet_rename.bind(uid))
-	name_edit.text_submitted.connect(func(_t: String) -> void: _save_pet_rename(uid))
-	return row
-
-
-func _on_take_hat_off(uid: String) -> void:
-	if not GameState.try_unequip_pet_hat(uid):
-		return
-	_refresh()
-	profile_updated.emit()
-
-
-func _start_pet_rename(uid: String) -> void:
-	if _renaming_uid != "" and _renaming_uid != uid:
-		_cancel_pet_rename(_renaming_uid)
-	var row: Dictionary = _pet_row_edits.get(uid, {})
-	if row.is_empty():
-		return
-	_renaming_uid = uid
-	row["label"].visible = false
-	row["edit"].visible = true
-	row["edit"].text = str(row["original"])
-	row["rename"].visible = false
-	row["save"].visible = true
-	row["cancel"].visible = true
-	row["edit"].grab_focus()
-
-
-func _save_pet_rename(uid: String) -> void:
-	var row: Dictionary = _pet_row_edits.get(uid, {})
-	if row.is_empty():
-		return
-	var cleaned: String = str(row["edit"].text).strip_edges()
-	if cleaned.is_empty():
-		_cancel_pet_rename(uid)
-		return
-	if GameState.rename_pet(uid, cleaned):
-		row["original"] = cleaned
-		row["label"].text = cleaned
-	_end_pet_rename_ui(uid)
-	profile_updated.emit()
-
-
-func _cancel_pet_rename(uid: String) -> void:
-	var row: Dictionary = _pet_row_edits.get(uid, {})
-	if row.is_empty():
-		return
-	row["edit"].text = str(row["original"])
-	_end_pet_rename_ui(uid)
-
-
-func _end_pet_rename_ui(uid: String) -> void:
-	var row: Dictionary = _pet_row_edits.get(uid, {})
-	if row.is_empty():
-		return
-	row["label"].visible = true
-	row["edit"].visible = false
-	row["rename"].visible = true
-	row["save"].visible = false
-	row["cancel"].visible = false
-	if _renaming_uid == uid:
-		_renaming_uid = ""
 
 
 func _apply_theme() -> void:
@@ -419,7 +270,48 @@ func _setup_settings_tab() -> void:
 		_save_quit_button.focus_mode = Control.FOCUS_NONE
 		if not _save_quit_button.pressed.is_connected(_on_save_quit_pressed):
 			_save_quit_button.pressed.connect(_on_save_quit_pressed)
+	_build_home_zoom_row()
+	_build_show_fps_check()
+	_style_settings_tab()
 	_refresh_settings_tab()
+
+
+func _build_home_zoom_row() -> void:
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box == null or _home_zoom_button != null:
+		return
+	var row := HBoxContainer.new()
+	row.name = "HomeZoomRow"
+	row.add_theme_constant_override("separation", 12)
+	var label := Label.new()
+	label.name = "HomeZoomLabel"
+	label.text = "Home zoom"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	row.add_child(label)
+	_home_zoom_button = Button.new()
+	_home_zoom_button.name = "HomeZoomButton"
+	_home_zoom_button.focus_mode = Control.FOCUS_NONE
+	_home_zoom_button.custom_minimum_size = Vector2(88, 52)
+	_home_zoom_button.add_theme_font_size_override("font_size", 18)
+	_home_zoom_button.pressed.connect(_on_home_zoom_pressed)
+	row.add_child(_home_zoom_button)
+	settings_box.add_child(row)
+	settings_box.move_child(row, 0)
+
+
+func _build_show_fps_check() -> void:
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box == null or _show_fps_check != null:
+		return
+	_show_fps_check = CheckBox.new()
+	_show_fps_check.name = "ShowFpsCheck"
+	_show_fps_check.focus_mode = Control.FOCUS_NONE
+	_show_fps_check.text = "Show FPS"
+	_show_fps_check.toggled.connect(GameState.set_show_fps)
+	settings_box.add_child(_show_fps_check)
+	settings_box.move_child(_show_fps_check, 1)
 
 
 func _style_settings_tab() -> void:
@@ -427,17 +319,43 @@ func _style_settings_tab() -> void:
 	if _everything_free_check != null:
 		MiniGameTheme.style_check_button(_everything_free_check, palette)
 		_everything_free_check.add_theme_font_size_override("font_size", 18)
+	if _show_fps_check != null:
+		MiniGameTheme.style_check_button(_show_fps_check, palette)
+		_show_fps_check.add_theme_font_size_override("font_size", 18)
 	if _save_quit_button != null:
 		MiniGameTheme.style_wood_button(_save_quit_button, palette)
 		_save_quit_button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
+	if _home_zoom_button != null:
+		MiniGameTheme.style_wood_button(_home_zoom_button, palette)
+		_home_zoom_button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
+		var label := _home_zoom_button.get_parent().get_node_or_null("HomeZoomLabel") as Label
+		if label != null:
+			label.add_theme_color_override("font_color", palette.text)
 
 
 func _refresh_settings_tab() -> void:
+	if _home_zoom_button != null:
+		_home_zoom_button.text = CottagePlayer.CAMERA_ZOOM_LABELS[_home_zoom_index()]
+	if _show_fps_check != null:
+		_show_fps_check.set_block_signals(true)
+		_show_fps_check.button_pressed = GameState.show_fps
+		_show_fps_check.set_block_signals(false)
 	if _everything_free_check == null:
 		return
 	_everything_free_check.set_block_signals(true)
 	_everything_free_check.button_pressed = GameState.everything_free
 	_everything_free_check.set_block_signals(false)
+
+
+func _home_zoom_index() -> int:
+	return clampi(GameState.cottage_camera_zoom_index, 0, CottagePlayer.CAMERA_ZOOM_LEVELS.size() - 1)
+
+
+func _on_home_zoom_pressed() -> void:
+	var next := (_home_zoom_index() + 1) % CottagePlayer.CAMERA_ZOOM_LEVELS.size()
+	GameState.cottage_camera_zoom_index = next
+	_refresh_settings_tab()
+	home_zoom_changed.emit(next)
 
 
 func _on_everything_free_toggled(pressed: bool) -> void:
@@ -446,8 +364,8 @@ func _on_everything_free_toggled(pressed: bool) -> void:
 
 func _on_save_quit_pressed() -> void:
 	close_menu()
-	GameState.save_and_return_to_title()
-	SceneManager.go_to_save_select()
+	GameState.save()
+	get_tree().quit()
 
 
 func _build_emotes_tab() -> void:
@@ -497,12 +415,9 @@ func _on_emote_pressed(emote_id: String) -> void:
 
 func _on_tab_changed(_tab_index: int) -> void:
 	_hide_item_tooltip()
-	_refresh_tab_bar_selection()
 	_lock_panel_size()
 	if _tab_container.get_tab_title(_tab_container.current_tab) == "Satchel":
 		_bag_grid.refresh()
-	elif _tab_container.get_tab_title(_tab_container.current_tab) == "Pets":
-		_refresh_pets_tab()
 	elif _tab_container.get_tab_title(_tab_container.current_tab) == "Settings":
 		_refresh_settings_tab()
 

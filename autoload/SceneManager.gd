@@ -5,8 +5,11 @@ extends Node
 const SAVE_SELECT := "res://scenes/boot/SaveSelect.tscn"
 const CHARACTER_CREATION := "res://scenes/character_creation/CharacterCreation.tscn"
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
-const HOME_INTERIOR_HUB := "res://scenes/cottage/HomeInteriorHub.tscn"
 const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
+const FORAGING_HUB := "res://scenes/foraging/ForagingHub.tscn"
+const FARM_HUB := "res://scenes/farm/FarmHub.tscn"
+const PET_SHOP_HUB := "res://scenes/pet_shop/PetShopHub.tscn"
+const ITEM_SHOP_HUB := "res://scenes/item_shop/ItemShopHub.tscn"
 const SPELL_SEEKER_SELECT := "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
 const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
 const WITCHY_WINGS_SETUP := "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
@@ -75,12 +78,20 @@ func go_to_cottage() -> void:
 	go_to(COTTAGE_HUB)
 
 
-func go_to_home_interior() -> void:
-	go_to(HOME_INTERIOR_HUB)
-
-
 func go_to_world_map() -> void:
 	go_to(WORLD_MAP)
+
+
+func go_to_foraging() -> void:
+	go_to(FORAGING_HUB)
+
+
+func go_to_farm() -> void:
+	go_to(FARM_HUB)
+
+
+func go_to_pet_shop() -> void:
+	go_to(PET_SHOP_HUB)
 
 
 func go_to_spell_seeker_select() -> void:

@@ -1,43 +1,44 @@
 class_name ForestTopHud
 extends RefCounted
 ## Single source of truth for forest play HUD chrome (indoor + outdoor).
-## `mount` builds the node tree; `setup` styles the top bar (clock, gold, G, camera).
+## `mount` builds the node tree; `setup` styles the top bar (gold, G, camera).
 
 const CHIP_DRAW_SCALE := 2
 const CHIP_CONTENT_PAD := 1.0
 const BUTTON_MIN := Vector2(40, 36)
-## Same size as the forest map (M) button.
-const ICON_BUTTON_SIZE := Vector2(56, 52)
 const LABEL_FONT_SIZE := 23
 const CURRENCY_TEX := preload("res://assets/ui/currency_gem.png")
 const CURRENCY_REGION := Rect2(10, 58, 13, 16)
+## 38×17 frame: 4px rim around a 30×9 cream window. Drawn at hotbar scale.
+const GOLD_COUNTER_TEX := preload("res://assets/ui/gold_counter.png")
+const GOLD_COUNTER_RIM := 4.0
+const GOLD_COUNTER_SCALE := 4
+const GOLD_COUNTER_PAD := Vector2(8.0, 0.0)
+const GOLD_COUNTER_INK := Color(0.447, 0.333, 0.216)
+const TOP_EDGE_MARGIN := 8.0
 const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.tres")
 const PROFILE_MENU_SCENE := preload("res://scenes/ui/PlayerProfileMenu.tscn")
-const BROOM_RIDER_SCRIPT := preload("res://scenes/broom_flight/BroomRiderVisual.gd")
 const FOREST_BG := Color(0.02149, 0.019294, 0.014118, 1)
 const INTERIOR_BG := Color(0.12, 0.1, 0.09, 1)
+## Integer scale keeps the pixel art crisp; 91px × 4 fits the 390px-wide viewport.
+const HOTBAR_SCALE := 4
+const HOTBAR_MARGIN_B := 8.0
+## Above UICanvas (bottom prompt bar), below the profile menu (20).
+const HOTBAR_LAYER := 11
 
 
-## Rider PNG is 67×64 with empty space on the top/left; the seated witch's
-## opaque center (skin + hair + eyes) is this canvas point.
-const BROOM_ICON_PERSON_CENTER := Vector2(29.5, 31.0)
-## Crop tight enough to fill the wood button without the empty canvas padding.
-const BROOM_ICON_CROP := Vector2i(48, 44)
-const BROOM_ICON_INSET := 6.0
-
-
-## Builds background, top bar, bottom prompt bar, and profile menu on `host`.
-## Returns { background, top_bar, gold_label, profile_button, camera_button,
-## profile_menu, bottom_bar }.
+## Builds background, top bar, bottom prompt bar, hotbar + home menu, and profile menu on `host`.
+## Returns { background, top_bar, gold_label,
+## profile_menu, bottom_bar, hotbar, home_menu }.
 static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	var empty := {
 		"background": null,
 		"top_bar": null,
 		"gold_label": null,
-		"profile_button": null,
-		"camera_button": null,
 		"profile_menu": null,
 		"bottom_bar": null,
+		"hotbar": null,
+		"home_menu": null,
 	}
 	if host == null:
 		return empty
@@ -58,6 +59,30 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	ui_canvas.layer = 10
 	host.add_child(ui_canvas)
 
+	var hotbar_canvas := CanvasLayer.new()
+	hotbar_canvas.name = "HotbarCanvas"
+	hotbar_canvas.layer = HOTBAR_LAYER
+	host.add_child(hotbar_canvas)
+	## Before the hotbar so the hotbar stays on top of the dim.
+	var home_menu := HomeMenuOverlay.new()
+	home_menu.name = "HomeMenuOverlay"
+	home_menu.pixel_scale = HOTBAR_SCALE
+	hotbar_canvas.add_child(home_menu)
+	var hotbar := Hotbar.new()
+	hotbar.name = "Hotbar"
+	hotbar.pixel_scale = HOTBAR_SCALE
+	var hotbar_size := Hotbar.BAR_TEX.get_size() * HOTBAR_SCALE
+	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar.offset_left = -hotbar_size.x * 0.5
+	hotbar.offset_right = hotbar_size.x * 0.5
+	hotbar.offset_top = -hotbar_size.y - HOTBAR_MARGIN_B
+	hotbar.offset_bottom = -HOTBAR_MARGIN_B
+	hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hotbar_canvas.add_child(hotbar)
+	home_menu.hotbar = hotbar
+	var hotbar_reserve := hotbar_size.y + HOTBAR_MARGIN_B
+
 	var profile_menu := PROFILE_MENU_SCENE.instantiate() as PlayerProfileMenu
 	profile_menu.name = "PlayerProfileMenu"
 	ui_canvas.add_child(profile_menu)
@@ -67,8 +92,8 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	bottom_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom_bar.anchor_top = 1.0
 	bottom_bar.anchor_bottom = 1.0
-	bottom_bar.offset_top = -76.0
-	bottom_bar.offset_bottom = 0.0
+	bottom_bar.offset_top = -76.0 - hotbar_reserve
+	bottom_bar.offset_bottom = -hotbar_reserve
 	bottom_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bottom_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom_bar.add_theme_constant_override("margin_left", 24)
@@ -91,7 +116,8 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	var top_bar := MarginContainer.new()
 	top_bar.name = "TopBar"
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 96.0
+	## Tall enough for a second wrapped row of buttons.
+	top_bar.offset_bottom = 108.0
 	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top_canvas.add_child(top_bar)
 	var flow := HFlowContainer.new()
@@ -106,27 +132,15 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	gold.text = "0"
 	gold.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	flow.add_child(gold)
-	var profile_btn := Button.new()
-	profile_btn.name = "ProfileButton"
-	profile_btn.custom_minimum_size = BUTTON_MIN
-	profile_btn.tooltip_text = "Grimoire"
-	profile_btn.text = "G"
-	flow.add_child(profile_btn)
-	var camera_btn := Button.new()
-	camera_btn.name = "CameraButton"
-	camera_btn.custom_minimum_size = BUTTON_MIN
-	camera_btn.tooltip_text = "Camera zoom"
-	camera_btn.text = "2x"
-	flow.add_child(camera_btn)
 
 	return {
 		"background": background,
 		"top_bar": top_bar,
 		"gold_label": gold,
-		"profile_button": profile_btn,
-		"camera_button": camera_btn,
 		"profile_menu": profile_menu,
 		"bottom_bar": bottom_bar,
+		"hotbar": hotbar,
+		"home_menu": home_menu,
 	}
 
 
@@ -149,23 +163,18 @@ static func setup(
 	var flow := _ensure_flow(top_bar)
 	result["flow"] = flow
 
-	## Desired order: Clock | FPS? | Gold | buttons…
-	var clock := ForestHudClock.attach_to_flow(flow, 0)
-	if clock != null:
-		style_cream_label(clock)
-
+	## Row order: FPS? | buttons…, with the gold counter pinned top-right past them.
 	var fps_label: Label = null
 	if bool(opts.get("show_fps", false)):
 		fps_label = opts.get("fps_label", null) as Label
 		if fps_label == null:
 			fps_label = _make_fps_label()
-		var fps_chip := _ensure_label_chip(flow, fps_label, "FpsChip", 1)
+		var fps_chip := _ensure_label_chip(flow, fps_label, "FpsChip", 0)
 		_lock_fps_chip_size(fps_chip, fps_label)
 		result["fps_label"] = fps_label
 
 	if gold_label != null:
-		var gold_idx := 2 if fps_label != null else 1
-		_ensure_gold_chip(flow, gold_label, gold_idx)
+		_ensure_gold_counter(top_bar, gold_label)
 
 	for button_v in buttons:
 		var button := button_v as Button
@@ -186,6 +195,9 @@ static func format_gold_amount(label: Label) -> void:
 		return
 	label.text = str(GameState.gold)
 	style_cream_label(label)
+	## Cream text would vanish on the counter's cream window.
+	label.add_theme_color_override("font_color", GOLD_COUNTER_INK)
+	label.add_theme_constant_override("outline_size", 0)
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
@@ -242,6 +254,7 @@ static func _ensure_flow(top_bar: MarginContainer) -> HFlowContainer:
 	if existing is HFlowContainer:
 		var reused := existing as HFlowContainer
 		reused.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reused.alignment = FlowContainer.ALIGNMENT_END
 		reused.add_theme_constant_override("h_separation", 6)
 		reused.add_theme_constant_override("v_separation", 6)
 		return reused
@@ -255,6 +268,7 @@ static func _ensure_flow(top_bar: MarginContainer) -> HFlowContainer:
 	var flow := HFlowContainer.new()
 	flow.name = "TopBarRow"
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.alignment = FlowContainer.ALIGNMENT_END
 	flow.add_theme_constant_override("h_separation", 6)
 	flow.add_theme_constant_override("v_separation", 6)
 	top_bar.add_child(flow)
@@ -263,28 +277,66 @@ static func _ensure_flow(top_bar: MarginContainer) -> HFlowContainer:
 	return flow
 
 
-static func _ensure_gold_chip(flow: HFlowContainer, label: Label, insert_index: int) -> PanelContainer:
-	var chip := _ensure_label_chip(flow, label, "GoldChip", insert_index)
-	if chip == null or label == null:
-		return chip
-	var row := chip.get_node_or_null("GoldRow") as HBoxContainer
-	if row == null:
-		row = HBoxContainer.new()
+## Gold counter art pinned to the screen's top-right corner (outside the
+## button row); the row's right margin grows to stay clear of it.
+static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> PanelContainer:
+	var host := top_bar.get_parent()
+	if host == null:
+		return null
+	var chip := host.get_node_or_null("GoldChip") as PanelContainer
+	if chip == null:
+		chip = PanelContainer.new()
+		chip.name = "GoldChip"
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_theme_stylebox_override("panel", _gold_counter_style())
+		chip.custom_minimum_size = GOLD_COUNTER_TEX.get_size() * GOLD_COUNTER_SCALE
+		chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		chip.offset_top = TOP_EDGE_MARGIN
+		chip.offset_right = -TOP_EDGE_MARGIN
+		chip.offset_left = chip.offset_right - chip.custom_minimum_size.x
+		chip.offset_bottom = chip.offset_top + chip.custom_minimum_size.y
+		host.add_child(chip)
+		var row := HBoxContainer.new()
 		row.name = "GoldRow"
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 4)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 6)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		var icon := _make_currency_icon(Vector2(22, 26))
-		var label_parent := label.get_parent()
-		if label_parent != null:
-			label_parent.remove_child(label)
-		row.add_child(icon)
-		row.add_child(label)
+		row.add_child(_make_currency_icon(Vector2(22, 26)))
 		chip.add_child(row)
+		chip.resized.connect(_reserve_gold_counter_space.bind(top_bar, chip))
+	var row := chip.get_node("GoldRow") as HBoxContainer
+	if label.get_parent() != row:
+		var old_parent := label.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(label)
+		row.add_child(label)
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reserve_gold_counter_space(top_bar, chip)
 	return chip
+
+
+static func _reserve_gold_counter_space(top_bar: MarginContainer, chip: Control) -> void:
+	if not is_instance_valid(top_bar) or not is_instance_valid(chip):
+		return
+	var width := maxf(chip.size.x, chip.custom_minimum_size.x)
+	top_bar.add_theme_constant_override("margin_right", int(TOP_EDGE_MARGIN + width + 6.0))
+
+
+static func _gold_counter_style() -> StyleBoxTexture:
+	var rim := GOLD_COUNTER_RIM * GOLD_COUNTER_SCALE
+	var style := StyleBoxTexture.new()
+	style.texture = WoodlandUi._scale_texture(GOLD_COUNTER_TEX, GOLD_COUNTER_SCALE)
+	style.texture_margin_left = rim
+	style.texture_margin_top = rim
+	style.texture_margin_right = rim
+	style.texture_margin_bottom = rim
+	style.content_margin_left = rim + GOLD_COUNTER_PAD.x
+	style.content_margin_right = rim + GOLD_COUNTER_PAD.x
+	style.content_margin_top = rim + GOLD_COUNTER_PAD.y
+	style.content_margin_bottom = rim + GOLD_COUNTER_PAD.y
+	return style
 
 
 static func _find_ancestor_chip(label: Label) -> PanelContainer:
@@ -385,63 +437,3 @@ static func _lock_fps_chip_size(chip: PanelContainer, label: Label) -> void:
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if chip != null:
 		chip.custom_minimum_size = min_size
-
-
-static func fill_broom_adventure_button(button: Button) -> void:
-	if button == null:
-		return
-	button.text = ""
-	button.icon = null
-	button.custom_minimum_size = ICON_BUTTON_SIZE
-	button.clip_contents = true
-	refresh_broom_adventure_button(button)
-
-
-static func refresh_broom_adventure_button(button: Button) -> void:
-	if button == null:
-		return
-	var pad := button.get_node_or_null("BroomPad") as MarginContainer
-	if pad == null:
-		pad = MarginContainer.new()
-		pad.name = "BroomPad"
-		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		pad.add_theme_constant_override("margin_left", int(BROOM_ICON_INSET))
-		pad.add_theme_constant_override("margin_top", int(BROOM_ICON_INSET))
-		pad.add_theme_constant_override("margin_right", int(BROOM_ICON_INSET))
-		pad.add_theme_constant_override("margin_bottom", int(BROOM_ICON_INSET))
-		button.add_child(pad)
-		var host := SubViewportContainer.new()
-		host.name = "BroomIcon"
-		host.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		host.stretch = true
-		host.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		pad.add_child(host)
-		var vp := SubViewport.new()
-		vp.name = "Viewport"
-		vp.transparent_bg = true
-		vp.disable_3d = true
-		vp.size = BROOM_ICON_CROP
-		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-		host.add_child(vp)
-		var rider: BroomRiderVisual = BROOM_RIDER_SCRIPT.new() as BroomRiderVisual
-		rider.name = "Rider"
-		rider.ground_shadow_enabled = false
-		vp.add_child(rider)
-		rider.set_sprite_height(BroomRiderVisual.RIDER_CANVAS_SIZE.y)
-		rider.set_facing_left(false)
-		rider.set_ground_shadow_enabled(false)
-		## Foot-anchored sprites: canvas pixel (x, y) lands at
-		## rider.position + (x - canvas_w/2, y - canvas_h). Put the witch at crop center.
-		var canvas := BroomRiderVisual.RIDER_CANVAS_SIZE
-		rider.position = Vector2(
-			float(BROOM_ICON_CROP.x) * 0.5 - BROOM_ICON_PERSON_CENTER.x + canvas.x * 0.5,
-			float(BROOM_ICON_CROP.y) * 0.5 - BROOM_ICON_PERSON_CENTER.y + canvas.y
-		)
-	var rider_node := pad.get_node_or_null("BroomIcon/Viewport/Rider") as BroomRiderVisual
-	if rider_node == null:
-		return
-	rider_node.setup(GameState.get_character_appearance())
-	rider_node.freeze_still()

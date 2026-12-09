@@ -14,8 +14,6 @@ script = ExtResource("1_script")
 bottom_ui_reserve = 100.0
 show_map_bounds_in_game = false
 map_bounds_fill = Color(0.85882354, 0.98039216, 0, 0.21176471)
-forest_home_spawn_tile = Vector2i(36, 3)
-
 [node name="Ground" type="TileMapLayer" parent="." unique_id=1910067823]
 visible = false
 texture_filter = 1
@@ -75,13 +73,6 @@ z_index = 5
 y_sort_enabled = true
 texture_filter = 1
 tile_set = ExtResource("2_tileset")
-
-[node name="ReturnZoneGuide" type="Node2D" parent="." unique_id=1819397161]
-z_index = 100
-z_as_relative = false
-texture_filter = 1
-script = ExtResource("5_zone")
-zone_rect = Rect2i(-1, 402, 2, 2)
 
 [node name="EastEntryZoneGuide" type="Node2D" parent="." unique_id=1570760953]
 z_index = 100
