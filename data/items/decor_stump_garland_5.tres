@@ -13,3 +13,4 @@ id = "decor_stump_garland_5"
 display_name = "Stump Garland (Purple)"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("stump")
+sale_cost = 120

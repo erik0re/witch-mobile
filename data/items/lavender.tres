@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/foraging/lavender.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://assets/plants/lavender_3.png" id="2_tex"]
 
 [resource]
 script = ExtResource("1")
@@ -9,3 +9,4 @@ id = "lavender"
 display_name = "Lavender"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
+sale_cost = 96

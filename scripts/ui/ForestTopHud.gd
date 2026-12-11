@@ -20,7 +20,8 @@ const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.t
 const PROFILE_MENU_SCENE := preload("res://scenes/ui/PlayerProfileMenu.tscn")
 const FOREST_BG := Color(0.02149, 0.019294, 0.014118, 1)
 const INTERIOR_BG := Color(0.12, 0.1, 0.09, 1)
-## Integer scale keeps the pixel art crisp; 91px × 4 fits the 390px-wide viewport.
+## Integer scale for the hotbar's wood frame and the pixel-art cards / lists
+## that match it (the hotbar's icons are drawn 1:1, see Hotbar.ICON_PX).
 const HOTBAR_SCALE := 4
 const HOTBAR_MARGIN_B := 8.0
 ## Above UICanvas (bottom prompt bar), below the profile menu (20).
@@ -71,7 +72,7 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	var hotbar := Hotbar.new()
 	hotbar.name = "Hotbar"
 	hotbar.pixel_scale = HOTBAR_SCALE
-	var hotbar_size := Hotbar.BAR_TEX.get_size() * HOTBAR_SCALE
+	var hotbar_size := Hotbar.bar_size()
 	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hotbar.offset_left = -hotbar_size.x * 0.5
 	hotbar.offset_right = hotbar_size.x * 0.5
@@ -175,6 +176,7 @@ static func setup(
 
 	if gold_label != null:
 		_ensure_gold_counter(top_bar, gold_label)
+	_ensure_renown_badge(top_bar)
 
 	for button_v in buttons:
 		var button := button_v as Button
@@ -315,6 +317,32 @@ static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> Pane
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reserve_gold_counter_space(top_bar, chip)
 	return chip
+
+
+## Renown level + bar pinned to the screen's top-left corner (outside the
+## button row); the row's left margin grows to stay clear of it.
+static func _ensure_renown_badge(top_bar: MarginContainer) -> RenownBadge:
+	var host := top_bar.get_parent()
+	if host == null:
+		return null
+	var badge := host.get_node_or_null("RenownBadge") as RenownBadge
+	if badge == null:
+		badge = RenownBadge.new()
+		badge.name = "RenownBadge"
+		badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		badge.offset_left = TOP_EDGE_MARGIN
+		badge.offset_top = TOP_EDGE_MARGIN
+		host.add_child(badge)
+		badge.resized.connect(_reserve_renown_space.bind(top_bar, badge))
+	_reserve_renown_space(top_bar, badge)
+	return badge
+
+
+static func _reserve_renown_space(top_bar: MarginContainer, badge: Control) -> void:
+	if not is_instance_valid(top_bar) or not is_instance_valid(badge):
+		return
+	var width := maxf(badge.size.x, badge.get_combined_minimum_size().x)
+	top_bar.add_theme_constant_override("margin_left", int(TOP_EDGE_MARGIN + width + 6.0))
 
 
 static func _reserve_gold_counter_space(top_bar: MarginContainer, chip: Control) -> void:

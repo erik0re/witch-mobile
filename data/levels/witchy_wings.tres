@@ -8,5 +8,5 @@ id = "witchy_wings"
 display_name = "Witchy Wings"
 location_id = "mini_games"
 challenge_index = 5
-scene_path = "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
+scene_path = "res://scenes/levels/witchy_wings.tscn"
 gold_reward = 0

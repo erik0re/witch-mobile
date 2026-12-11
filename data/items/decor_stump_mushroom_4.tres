@@ -13,3 +13,4 @@ id = "decor_stump_mushroom_4"
 display_name = "Stump Mushrooms (Yellow)"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("stump")
+sale_cost = 120

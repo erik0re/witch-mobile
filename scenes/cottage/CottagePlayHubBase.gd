@@ -3,8 +3,9 @@ extends Control
 ## Shared forest play HUD for outdoor + indoor hubs. Chrome is mounted from
 ## ForestTopHud (the visual source of truth). Subclasses supply the map.
 
-const MAP_OVERLAY_SCRIPT := preload("res://scenes/ui/ForestAreaMapOverlay.gd")
 const JOYSTICK_SCRIPT: GDScript = preload("res://scripts/ui/TouchJoystick.gd")
+## Above the joystick pad (5) so the card's dismiss pad gets taps first.
+const PET_CARD_LAYER := 9
 
 var _gold_label: Label
 var _profile_menu: PlayerProfileMenu
@@ -16,12 +17,13 @@ var _home_menu: HomeMenuOverlay
 var _play_map: Node2D
 var _player: Node2D = null
 var _joystick: CanvasLayer
-var _forest_map_overlay: ForestAreaMapOverlay
 var _fps_label: Label
 var _busy := false
-var _door_prompt: DoorPromptController
 var _shown_gold := -1
 var _away_popup: AwayReportPopup
+var _pet_card: PetInfoCard
+## Pet whose Dress up opened the inventory list (null when not dressing up).
+var _dress_up_pet: CottagePet
 
 
 func _enter_tree() -> void:
@@ -48,12 +50,14 @@ func _ready() -> void:
 		_profile_menu.profile_updated.connect(_on_profile_updated)
 		_profile_menu.emote_requested.connect(_on_emote_requested)
 		_profile_menu.home_zoom_changed.connect(_on_home_zoom_changed)
+		_profile_menu.back_requested.connect(_on_profile_back_requested)
 		_configure_profile_menu()
 	_setup_top_hud()
-	_setup_forest_map_overlay()
 	_setup_joystick()
-	_setup_door_prompt()
+	_setup_pet_card()
 	_hub_ready()
+	if SceneManager.take_adventure_menu_request() and _home_menu != null:
+		_home_menu.open_list(HomeButtonCatalog.ADVENTURE)
 	resized.connect(_layout_scene)
 	_layout_scene()
 	if size.x <= 0.0 or size.y <= 0.0:
@@ -61,8 +65,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _door_prompt != null:
-		_door_prompt.poll()
 	## Idle sales can change gold on any screen.
 	if GameState.gold != _shown_gold:
 		_refresh_player_labels()
@@ -82,10 +84,6 @@ func _process(delta: float) -> void:
 
 func _map_node_name() -> String:
 	return ""
-
-
-func _forest_area_id() -> String:
-	return "home"
 
 
 func _background_color() -> Color:
@@ -116,17 +114,42 @@ func _is_input_blocked() -> bool:
 	return false
 
 
-func _can_open_map() -> bool:
-	if _profile_menu != null and _profile_menu.is_open():
-		return false
-	return true
-
-
-func _map_overlay_player() -> Node2D:
-	return _player
-
-
 func _on_profile_updated_extra() -> void:
+	pass
+
+
+## Owned pet nodes that can be tapped for their card. Default: the map's
+## CottagePets plus any pets sitting on décor stumps.
+func _owned_pet_nodes() -> Array[CottagePet]:
+	var out: Array[CottagePet] = []
+	if _play_map == null:
+		return out
+	var roots: Array[Node] = []
+	var pets_root := _play_map.get_node_or_null("CottagePets")
+	if pets_root != null:
+		roots.append(pets_root)
+	var manager := _play_map.get_node_or_null("DecorManager")
+	if manager != null and manager.has_method("get_stumps"):
+		for stump_v in manager.call("get_stumps"):
+			var stump := stump_v as Node
+			if stump != null and stump.has_method("get_pet_slot"):
+				var slot := stump.call("get_pet_slot") as Node
+				if slot != null:
+					roots.append(slot)
+	for root in roots:
+		for child in root.get_children():
+			var pet := child as CottagePet
+			if pet != null and _is_owned_pet(pet):
+				out.append(pet)
+	return out
+
+
+## Job screens show a Swap button on the card.
+func _pet_card_allows_swap() -> bool:
+	return false
+
+
+func _on_pet_swap_requested(_pet: CottagePet) -> void:
 	pass
 
 
@@ -143,34 +166,6 @@ func _setup_top_hud() -> void:
 	_fps_label = hud.get("fps_label", null) as Label
 
 
-func _setup_forest_map_overlay() -> void:
-	_forest_map_overlay = MAP_OVERLAY_SCRIPT.new() as ForestAreaMapOverlay
-	_forest_map_overlay.name = "ForestAreaMapOverlay"
-	add_child(_forest_map_overlay)
-
-
-func _setup_door_prompt() -> void:
-	_door_prompt = DoorPromptController.new() as DoorPromptController
-	add_child(_door_prompt)
-	_door_prompt.setup(
-		self,
-		func() -> Node2D: return _play_map,
-		Callable(self, "_door_prompt_blocked"),
-	)
-
-
-func _door_prompt_blocked() -> bool:
-	if _is_input_blocked():
-		return true
-	if _profile_menu != null and _profile_menu.is_open():
-		return true
-	if _forest_map_overlay != null and _forest_map_overlay.is_open():
-		return true
-	if _home_menu != null and _home_menu.is_open():
-		return true
-	return false
-
-
 func _setup_joystick() -> void:
 	_joystick = JOYSTICK_SCRIPT.new() as CanvasLayer
 	_joystick.name = "VirtualJoystick"
@@ -180,12 +175,121 @@ func _setup_joystick() -> void:
 	_configure_joystick()
 
 
+## --- Pet card ---------------------------------------------------------------------
+
+
+func _setup_pet_card() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "PetCardLayer"
+	layer.layer = PET_CARD_LAYER
+	add_child(layer)
+	_pet_card = PetInfoCard.new()
+	_pet_card.name = "PetInfoCard"
+	_pet_card.pixel_scale = ForestTopHud.HOTBAR_SCALE
+	_pet_card.allow_swap = _pet_card_allows_swap()
+	_pet_card.find_pet = Callable(self, "_owned_pet_at_screen")
+	_pet_card.top_limit = func() -> float:
+		return _top_bar.get_global_rect().end.y if _top_bar != null else 0.0
+	layer.add_child(_pet_card)
+	_pet_card.dress_up_requested.connect(_on_pet_dress_up_requested)
+	_pet_card.take_off_requested.connect(_on_pet_take_off_requested)
+	_pet_card.swap_requested.connect(_on_pet_swap_requested)
+	if _home_menu != null:
+		_home_menu.list_cell_tapped.connect(_on_home_list_cell_tapped)
+		_home_menu.closed.connect(_on_dress_up_menu_closed)
+
+
+func _is_owned_pet(pet: CottagePet) -> bool:
+	return pet != null and not pet.pet_uid.is_empty() and not GameState.get_pet_by_uid(pet.pet_uid).is_empty()
+
+
+func _owned_pet_at_screen(screen_pos: Vector2) -> CottagePet:
+	var best: CottagePet = null
+	var best_d := INF
+	for pet in _owned_pet_nodes():
+		if not pet.is_visible_in_tree() or not pet.contains_screen_point(screen_pos):
+			continue
+		var feet := pet.get_global_transform_with_canvas() * Vector2.ZERO
+		var d := feet.distance_squared_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = pet
+	return best
+
+
+func show_pet_card(pet: CottagePet) -> void:
+	if _pet_card != null and _is_owned_pet(pet):
+		_pet_card.show_for(pet)
+
+
+## Joystick press filter: opens the card for an owned pet under the tap.
+func try_show_pet_card_at(screen_pos: Vector2) -> bool:
+	if _home_menu != null and _home_menu.is_open():
+		return false
+	if _profile_menu != null and _profile_menu.is_open():
+		return false
+	var pet := _owned_pet_at_screen(screen_pos)
+	if pet == null:
+		return false
+	show_pet_card(pet)
+	return true
+
+
+func _on_pet_dress_up_requested(pet: CottagePet) -> void:
+	if _home_menu == null:
+		return
+	_pet_card.close()
+	_dress_up_pet = pet
+	_home_menu.open_list(HomeButtonCatalog.INVENTORY, true)
+
+
+func _on_home_list_cell_tapped(list_id: StringName, key: String) -> void:
+	if list_id != HomeButtonCatalog.INVENTORY:
+		return
+	if _dress_up_pet != null:
+		_dress_up_with(key)
+	else:
+		_on_inventory_item_tapped(key)
+
+
+## An Inventory list item was tapped while not dressing up a pet.
+func _on_inventory_item_tapped(_item_id: String) -> void:
+	pass
+
+
+func _dress_up_with(item_id: String) -> void:
+	var pet := _dress_up_pet
+	_dress_up_pet = null
+	if is_instance_valid(pet) and GameState.try_equip_pet_hat(pet.pet_uid, item_id):
+		pet.set_hat(GameState.get_pet_hat(pet.pet_uid))
+	_home_menu.close()
+	_reopen_pet_card(pet)
+
+
+## Closing the inventory without choosing goes back to the card.
+func _on_dress_up_menu_closed() -> void:
+	if _dress_up_pet == null:
+		return
+	var pet := _dress_up_pet
+	_dress_up_pet = null
+	_reopen_pet_card(pet)
+
+
+func _reopen_pet_card(pet: CottagePet) -> void:
+	if is_instance_valid(pet):
+		show_pet_card(pet)
+
+
+func _on_pet_take_off_requested(pet: CottagePet) -> void:
+	if GameState.try_unequip_pet_hat(pet.pet_uid):
+		pet.set_hat("")
+	_pet_card.refresh()
+
+
 func _sync_joystick_input() -> void:
 	if _joystick == null:
 		return
 	var blocked := _busy or _is_input_blocked()
-	if _forest_map_overlay != null and _forest_map_overlay.is_open():
-		blocked = true
 	if _profile_menu != null and _profile_menu.is_open():
 		blocked = true
 	if _home_menu != null and _home_menu.is_open():
@@ -233,14 +337,6 @@ func _on_emote_requested(emote_id: String) -> void:
 		_player.call("show_emote", emote_id, 5.0)
 
 
-func open_forest_map() -> void:
-	if _forest_map_overlay == null:
-		return
-	if not _can_open_map():
-		return
-	_forest_map_overlay.toggle(_forest_area_id(), _map_overlay_player())
-
-
 func _on_hotbar_button_pressed(id: StringName) -> void:
 	if _home_menu == null:
 		return
@@ -269,10 +365,6 @@ func _on_home_button_activated(id: StringName) -> void:
 			HomeButtonCatalog.EMOTES:
 				_profile_menu.open_emotes()
 		return
-	if id == HomeButtonCatalog.ADVENTURE:
-		_home_menu.close()
-		SceneManager.go_to_world_map()
-		return
 	var scene := ""
 	match id:
 		HomeButtonCatalog.FORAGING:
@@ -283,6 +375,10 @@ func _on_home_button_activated(id: StringName) -> void:
 			scene = SceneManager.PET_SHOP_HUB
 		HomeButtonCatalog.SHOP:
 			scene = SceneManager.ITEM_SHOP_HUB
+		HomeButtonCatalog.WORKSHOP:
+			scene = SceneManager.WORKSHOP_HUB
+		HomeButtonCatalog.APIARY:
+			scene = SceneManager.APIARY_HUB
 		HomeButtonCatalog.GO_HOME:
 			scene = SceneManager.COTTAGE_HUB
 	if scene.is_empty():
@@ -290,6 +386,12 @@ func _on_home_button_activated(id: StringName) -> void:
 	_home_menu.close()
 	if scene != scene_file_path:
 		SceneManager.go_to(scene)
+
+
+func _on_profile_back_requested() -> void:
+	_profile_menu.close_menu()
+	if _home_menu != null:
+		_home_menu.open()
 
 
 func _on_home_zoom_changed(index: int) -> void:

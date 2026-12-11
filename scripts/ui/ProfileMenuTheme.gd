@@ -151,16 +151,16 @@ static func apply_to_menu_nodes(
 static func style_character_editor(editor: PlayerCharacterEditor, p: MiniGameTheme.Palette) -> void:
 	if editor == null:
 		return
-	var preview_frame := editor.get_node_or_null("EditorVBox/TopRow/PreviewFrame") as PanelContainer
+	var preview_frame := editor.get_node_or_null("EditorVBox/PreviewRow/PreviewFrame") as PanelContainer
 	if preview_frame:
 		preview_frame.add_theme_stylebox_override(
 			"panel", WoodlandUi.paper_textbox_style(WoodlandUi.paper_textbox_medium())
 		)
 	var save_button := editor.get_node_or_null("EditorVBox/Footer/SaveCharacterButton") as Button
 	if save_button:
-		save_button.custom_minimum_size = Vector2(0, 48)
+		save_button.custom_minimum_size = Vector2(0, 36)
 		MiniGameTheme.style_wood_button(save_button, p)
-		save_button.add_theme_font_size_override("font_size", 22)
+		save_button.add_theme_font_size_override("font_size", 18)
 	## The Save button greys out when nothing changed, so the hint's row is
 	## better spent on swatches.
 	var unsaved := editor.get_node_or_null("EditorVBox/Footer/UnsavedHint") as Label
@@ -170,10 +170,10 @@ static func style_character_editor(editor: PlayerCharacterEditor, p: MiniGameThe
 	if picker:
 		for button in picker.get_part_buttons():
 			_style_part_button(button, p)
-	var preview := editor.get_node_or_null("EditorVBox/TopRow/PreviewFrame/PreviewMargin/CharacterPreview") as Control
+	var preview := editor.get_node_or_null("EditorVBox/PreviewRow/PreviewFrame/PreviewMargin/CharacterPreview") as Control
 	if preview:
-		preview.custom_minimum_size = Vector2(88, 120)
-	var options_box := editor.get_node_or_null("EditorVBox/TopRow/OptionsScroll/OptionsBox") as VBoxContainer
+		preview.custom_minimum_size = Vector2(72, 88)
+	var options_box := editor.get_node_or_null("EditorVBox/OptionsScroll/OptionsBox") as VBoxContainer
 	if options_box:
 		for child in options_box.get_children():
 			if child is CharacterOptionRow:
@@ -187,28 +187,28 @@ static func style_option_row(row: CharacterOptionRow, p: MiniGameTheme.Palette) 
 	var right := row.get_node_or_null("RightButton") as Button
 	if title:
 		title.add_theme_color_override("font_color", NAME_CARD_INK)
-		title.add_theme_font_size_override("font_size", 17)
+		title.add_theme_font_size_override("font_size", 15)
 	if value:
 		value.add_theme_color_override("font_color", p.subtitle)
-		value.add_theme_font_size_override("font_size", 15)
+		value.add_theme_font_size_override("font_size", 13)
 	for arrow: Button in [left, right]:
 		if arrow == null:
 			continue
-		arrow.custom_minimum_size = Vector2(30, 44)
+		arrow.custom_minimum_size = Vector2(28, 32)
 		MiniGameTheme.style_wood_button(arrow, p)
-		arrow.add_theme_font_size_override("font_size", 22)
+		arrow.add_theme_font_size_override("font_size", 18)
 
 
 ## Recolor tabs: wood when idle, cream paper with ink text when selected.
 static func _style_part_button(button: Button, p: MiniGameTheme.Palette) -> void:
 	MiniGameTheme.style_wood_button(button, p)
-	button.custom_minimum_size.y = 36.0
+	button.custom_minimum_size.y = 28.0
 	var selected := WoodlandUi.paper_textbox_style(WoodlandUi.paper_textbox_small(), 0.0, Color.WHITE, -6.0)
 	button.add_theme_stylebox_override("pressed", selected)
 	button.add_theme_stylebox_override("hover_pressed", selected)
 	button.add_theme_color_override("font_pressed_color", NAME_CARD_INK)
 	button.add_theme_color_override("font_hover_pressed_color", NAME_CARD_INK)
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", 14)
 
 
 static func _style_tab_container(tab_container: TabContainer, p: MiniGameTheme.Palette) -> void:

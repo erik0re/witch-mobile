@@ -13,3 +13,4 @@ id = "hat_white_gold"
 display_name = "White Gold Hat"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("pet_hat")
+sale_cost = 150

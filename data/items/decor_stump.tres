@@ -1,4 +1,4 @@
-﻿[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/cottage/decor/stump/stump.png" id="2_tex"]
@@ -13,3 +13,4 @@ id = "decor_stump"
 display_name = "Hangout Stump"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("placeable")
+sale_cost = 250

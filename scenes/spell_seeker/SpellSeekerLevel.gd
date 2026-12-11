@@ -267,15 +267,11 @@ func settle_run_from_pause() -> void:
 			GameState.record_spell_seeker_run(level.id, _score)
 			if not GameState.is_level_completed(level.id):
 				GameState.complete_level(level)
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _on_continue_pressed() -> void:
-	var level := GameState.current_level
-	if level != null and level.location_id == "spell_seeker_hub":
-		SceneManager.go_to_spell_seeker_select()
-		return
-	SceneManager.go_to_world_map()
+	SceneManager.go_to_adventure_menu()
 
 
 func _apply_ui_theme() -> void:

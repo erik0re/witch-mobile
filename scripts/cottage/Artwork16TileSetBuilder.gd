@@ -12,7 +12,7 @@ const SOURCE_DEFS: Array[Dictionary] = [
 ]
 
 ## Extra atlases appended without rebuilding the hand-authored field sheets.
-## Paint these from Forest Home / Forest Two TileMap layers in the editor.
+## Paint these from Forest Home TileMap layers in the editor.
 const EXTRA_SOURCE_DEFS: Array[Dictionary] = [
 	{"id": 9, "name": "interior_tiles_a", "path": "res://assets/home/craftpix/sprites/interior_tiles_a.png"},
 	{"id": 10, "name": "interior_tiles_b", "path": "res://assets/home/craftpix/sprites/interior_tiles_b.png"},

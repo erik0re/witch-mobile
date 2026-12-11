@@ -45,15 +45,12 @@ var _is_moving := false
 var movement_enabled := true
 ## Touch joystick / external stick; takes priority over keyboard when non-zero.
 var _external_move := Vector2.ZERO
-var _bed_idle_timer := 0.0
-var _in_bed_sleep := false
 var _emote_bubble: NpcSpeechBubble
 var _wand_mode := false
 var _wand_tool := "hoe"
 ## Tile waiting for the wand upswing peak (hoe applies then).
 var _pending_hoe_tile: Variant = null
 var _wand_marker: Node2D
-const BED_SLEEP_DELAY := 1.0
 const FOOTSTEPS_GRASS_PATH := "res://assets/audio/sfx/footsteps_grass.wav"
 const FOOTSTEPS_INDOOR_PATH := "res://assets/audio/sfx/footsteps_mattress.wav"
 ## 3×3 cells centered on the player's feet tile.
@@ -178,8 +175,6 @@ func _setup_footsteps() -> void:
 func _is_indoors() -> bool:
 	var n: Node = get_parent()
 	while n != null:
-		if n is InteriorMapBase:
-			return true
 		if n.has_method("is_indoor_map") and bool(n.call("is_indoor_map")):
 			return true
 		n = n.get_parent()
@@ -505,7 +500,6 @@ func play_wand_wave() -> bool:
 		return false
 	if _character.is_playing_wand_wave():
 		return false
-	_wake_from_bed_sleep()
 	_is_moving = false
 	_idle_time = 0.0
 	_character.set_walking(false)
@@ -623,7 +617,6 @@ func _physics_process(delta: float) -> void:
 	var direction := _read_move_direction()
 	if direction != Vector2.ZERO:
 		_idle_time = 0.0
-		_wake_from_bed_sleep()
 		direction = direction.normalized()
 		var motion := direction * move_speed * delta
 		var map_root := get_parent() as Node2D
@@ -642,63 +635,11 @@ func _physics_process(delta: float) -> void:
 			# Idle keeps the last move's pose (front/back/SE/SW/NE/NW).
 			_apply_render_facing()
 			_sync_footstep_audio()
-	else:
-		_update_bed_sleep(delta)
 
 	_clamp_to_map()
 	_update_feet_shadow()
 	if _wand_mode:
 		_update_wand_marker()
-
-
-func _update_bed_sleep(delta: float) -> void:
-	var bed := _get_bed()
-	if bed == null or not bed.contains_feet(position):
-		_bed_idle_timer = 0.0
-		if _in_bed_sleep:
-			_wake_from_bed_sleep()
-		return
-	if _in_bed_sleep:
-		return
-	_bed_idle_timer += delta
-	if _bed_idle_timer < BED_SLEEP_DELAY:
-		return
-	_enter_bed_sleep()
-
-
-func _enter_bed_sleep() -> void:
-	_in_bed_sleep = true
-	## Face SE or SW so sleepy eyes show (flip handled on the overlay).
-	if _human_pose != CharacterPartCatalog.FACING_SE and _human_pose != CharacterPartCatalog.FACING_SW:
-		_human_pose = CharacterPartCatalog.FACING_SW if _facing == Facing.LEFT else CharacterPartCatalog.FACING_SE
-	_human_stride = "idle"
-	_facing = Facing.LEFT if _human_pose == CharacterPartCatalog.FACING_SW else Facing.RIGHT
-	_apply_render_facing()
-	if _character != null:
-		_character.set_sleepy(true)
-	## Persist until they move / leave the bed.
-	show_emote(EmoteCatalog.EMOTE_SLEEP, -1.0)
-
-
-func _wake_from_bed_sleep() -> void:
-	_bed_idle_timer = 0.0
-	if not _in_bed_sleep:
-		return
-	_in_bed_sleep = false
-	if _character != null:
-		_character.set_sleepy(false)
-	if _emote_bubble != null:
-		_emote_bubble.visible = false
-		_emote_bubble.clear_content()
-
-
-func _get_bed() -> HomeInteriorBed:
-	var map_root := get_parent()
-	if map_root == null:
-		return null
-	if map_root.has_method("get_bed"):
-		return map_root.call("get_bed") as HomeInteriorBed
-	return map_root.get_node_or_null("HomeBed") as HomeInteriorBed
 
 
 func _read_move_direction() -> Vector2:

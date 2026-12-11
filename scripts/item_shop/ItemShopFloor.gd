@@ -8,7 +8,7 @@ extends Control
 ## Idle pet: if a checked item is still in the bag and a table is empty, walk
 ## to that table, take one from the bag, and set it out for sale.
 
-signal pet_tapped
+signal pet_tapped(pet: ScriptedPet)
 ## Bag contents changed (an item was stocked or taken back).
 signal items_changed
 
@@ -66,6 +66,10 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	GameState.set_job_live(IdleSim.JOB_SHOP, false)
+
+
+func get_pet() -> ScriptedPet:
+	return _pet
 
 
 func set_pet(entry: Dictionary) -> void:
@@ -185,10 +189,10 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
-			if _pet.walk_toward(idle_spot(), WALK_SPEED, delta):
+			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
 				_pet.stand()
 		Phase.WALKING:
-			if _pet.walk_toward(_stand_point(_task_table), WALK_SPEED, delta):
+			if _pet.walk_toward(_stand_point(_task_table), _walk_speed(), delta):
 				_pet.face(_facing_toward(_task_table))
 				_pet.stand()
 				_begin_work()
@@ -196,6 +200,11 @@ func _process(delta: float) -> void:
 			_timer -= delta
 			if _timer <= 0.0:
 				_stock_table()
+
+
+## The pet's shop level speeds up its walk (PetLevels).
+func _walk_speed() -> float:
+	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid)
 
 
 func _pick_task() -> bool:
@@ -211,12 +220,9 @@ func _pick_task() -> bool:
 	return true
 
 
-## First checked item the bag still has, or "".
+## Next ticked item by the Items menu's priority, or "".
 func _next_item() -> String:
-	for item_id in GameState.shop_item_checks:
-		if GameState.count_item(item_id) > 0:
-			return item_id
-	return ""
+	return GameState.pick_shop_item()
 
 
 func _nearest_empty_table() -> int:
@@ -285,7 +291,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		accept_event()
-		pet_tapped.emit()
+		pet_tapped.emit(_pet)
 		return
 	for i in _tables.size():
 		if table_rect(i).has_point(button.position) and not GameState.get_shop_table(i).is_empty():

@@ -1,6 +1,6 @@
 class_name ForestTreeScatter
 extends Node
-## Seeded layered tree scatter for Forest Home / Forest Two.
+## Seeded layered tree scatter for Forest Home.
 ## Parts: shared shadow + trunk, one of six canopy color tops.
 ## Size 100–200%, ~50% horizontal flips. Spawns drain across frames.
 

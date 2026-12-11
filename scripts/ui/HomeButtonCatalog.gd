@@ -1,7 +1,8 @@
 class_name HomeButtonCatalog
 extends RefCounted
 ## Home menu buttons (in grid order) and which of them can go on the hotbar.
-## Optional per-button "tint" (self_modulate) and "label" (caption in the menu).
+## Each icon is the shared button frame with its symbol, at Hotbar.ICON_PX.
+## Optional per-button "label" (caption in the menu).
 
 const EDIT_HOTBAR := &"edit_hotbar"
 const INVENTORY := &"inventory"
@@ -11,69 +12,46 @@ const FARM := &"farm"
 const GO_HOME := &"go_home"
 const PET_ADOPTION := &"pet_adoption"
 const SHOP := &"shop"
+const WORKSHOP := &"workshop"
+const APIARY := &"apiary"
 const CHARACTER := &"character"
 const SETTINGS := &"settings"
 const EMOTES := &"emotes"
 const ADVENTURE := &"adventure"
+const REQUESTS := &"requests"
 
 const BUTTONS: Array[Dictionary] = [
 	{"id": PET_ADOPTION, "tex": preload("res://assets/ui/home_menu_icons/pet_adoption.png"), "label": "Adopt"},
 	{"id": FORAGING, "tex": preload("res://assets/ui/home_menu_icons/foraging.png"), "label": "Foraging"},
 	{"id": SHOP, "tex": preload("res://assets/ui/home_menu_icons/shop.png"), "label": "Shop"},
 	{"id": FARM, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Farm"},
+	## Crafting. Reuses the shop symbol, tinted, until the workshop has its own art.
+	{"id": WORKSHOP, "tex": preload("res://assets/ui/home_menu_icons/shop.png"), "label": "Workshop", "modulate": Color(1.15, 0.72, 0.38)},
+	## Beekeeping. Reuses the farm symbol, tinted gold, until the apiary has its own art.
+	{"id": APIARY, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Apiary", "modulate": Color(1.25, 0.95, 0.4)},
 	{"id": MY_PETS, "tex": preload("res://assets/ui/home_menu_icons/my_pets.png"), "label": "My Pets"},
 	{"id": EDIT_HOTBAR, "tex": preload("res://assets/ui/home_menu_icons/edit_hotbar.png"), "label": "Edit Hotbar"},
-	## Placeholder art: shop icon tinted blue until it gets its own icon.
-	{
-		"id": INVENTORY,
-		"tex": preload("res://assets/ui/home_menu_icons/shop.png"),
-		"tint": Color(0.7, 0.9, 1.7),
-		"label": "Inventory",
-	},
-	## The hotbar's home icon, recolored: travels back to Forest One.
-	{
-		"id": GO_HOME,
-		"tex": preload("res://assets/ui/home_button.png"),
-		"tint": Color(1.7, 0.95, 0.6),
-		"label": "Home",
-	},
-	## Placeholder art: farm icon tinted purple. Opens the witch's name/appearance.
-	{
-		"id": CHARACTER,
-		"tex": preload("res://assets/ui/home_menu_icons/farm.png"),
-		"tint": Color(1.5, 0.75, 1.7),
-		"label": "Character",
-	},
-	## Placeholder art: edit-hotbar icon tinted teal.
-	{
-		"id": SETTINGS,
-		"tex": preload("res://assets/ui/home_menu_icons/edit_hotbar.png"),
-		"tint": Color(0.65, 1.55, 1.35),
-		"label": "Settings",
-	},
-	## Placeholder art: my-pets icon tinted gold.
-	{
-		"id": EMOTES,
-		"tex": preload("res://assets/ui/home_menu_icons/my_pets.png"),
-		"tint": Color(1.6, 1.35, 0.5),
-		"label": "Emotes",
-	},
-	## Placeholder art: foraging icon tinted coral. Goes to the world map.
-	{
-		"id": ADVENTURE,
-		"tex": preload("res://assets/ui/home_menu_icons/foraging.png"),
-		"tint": Color(1.8, 0.7, 0.6),
-		"label": "Adventure",
-	},
+	{"id": INVENTORY, "tex": preload("res://assets/ui/home_menu_icons/inventory.png"), "label": "Inventory"},
+	## Travels back to Forest One.
+	{"id": GO_HOME, "tex": preload("res://assets/ui/home_menu_icons/go_home.png"), "label": "Home"},
+	## Opens the witch's name/appearance.
+	{"id": CHARACTER, "tex": preload("res://assets/ui/home_menu_icons/character.png"), "label": "Character"},
+	{"id": SETTINGS, "tex": preload("res://assets/ui/home_menu_icons/settings.png"), "label": "Settings"},
+	{"id": EMOTES, "tex": preload("res://assets/ui/home_menu_icons/emotes.png"), "label": "Emotes"},
+	## Opens the mini game list.
+	{"id": ADVENTURE, "tex": preload("res://assets/ui/home_menu_icons/adventure.png"), "label": "Adventure"},
+	## Requests board. Reuses the inventory symbol, tinted, until it has its own art.
+	{"id": REQUESTS, "tex": preload("res://assets/ui/home_menu_icons/inventory.png"), "label": "Requests", "modulate": Color(0.62, 0.48, 1.35)},
 ]
+
+
+static func modulate_for(id: StringName) -> Color:
+	var modulate: Variant = _entry(id).get("modulate", Color.WHITE)
+	return modulate if modulate is Color else Color.WHITE
 
 
 static func texture_for(id: StringName) -> Texture2D:
 	return _entry(id).get("tex") as Texture2D
-
-
-static func tint_for(id: StringName) -> Color:
-	return _entry(id).get("tint", Color.WHITE)
 
 
 static func label_for(id: StringName) -> String:

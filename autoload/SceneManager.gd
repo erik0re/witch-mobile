@@ -5,18 +5,12 @@ extends Node
 const SAVE_SELECT := "res://scenes/boot/SaveSelect.tscn"
 const CHARACTER_CREATION := "res://scenes/character_creation/CharacterCreation.tscn"
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
-const WORLD_MAP := "res://scenes/world_map/WorldMap.tscn"
 const FORAGING_HUB := "res://scenes/foraging/ForagingHub.tscn"
 const FARM_HUB := "res://scenes/farm/FarmHub.tscn"
 const PET_SHOP_HUB := "res://scenes/pet_shop/PetShopHub.tscn"
 const ITEM_SHOP_HUB := "res://scenes/item_shop/ItemShopHub.tscn"
-const SPELL_SEEKER_SELECT := "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
-const BROOM_SETUP := "res://scenes/broom_flight/BroomEndlessSetup.tscn"
-const WITCHY_WINGS_SETUP := "res://scenes/witchy_wings/WitchyWingsEndlessSetup.tscn"
-const WOLF_CHASE_SETUP := "res://scenes/match3/forest_chase/WolfChaseEndlessSetup.tscn"
-const LAVA_SETUP := "res://scenes/match3/lava/LavaEndlessSetup.tscn"
-const POTION_PIPES_SETUP := "res://scenes/potion_pipes/PotionPipesSetup.tscn"
-
+const WORKSHOP_HUB := "res://scenes/workshop/WorkshopHub.tscn"
+const APIARY_HUB := "res://scenes/apiary/ApiaryHub.tscn"
 const MIN_BLACK_SECONDS := 0.2
 const FADE_IN_SECONDS := 0.28
 const FADE_OUT_SECONDS := 0.35
@@ -28,6 +22,7 @@ var _rect: ColorRect
 var _label: Label
 var _busy := false
 var _queued_path := ""
+var _adventure_menu_requested := false
 var _fade_tween: Tween
 var _sfx: AudioStreamPlayer
 
@@ -78,8 +73,17 @@ func go_to_cottage() -> void:
 	go_to(COTTAGE_HUB)
 
 
-func go_to_world_map() -> void:
-	go_to(WORLD_MAP)
+## Leaving a mini game: back home with the Adventure (mini game list) popup open.
+func go_to_adventure_menu() -> void:
+	_adventure_menu_requested = true
+	go_to(COTTAGE_HUB)
+
+
+## True once after go_to_adventure_menu(); the arriving hub opens the popup.
+func take_adventure_menu_request() -> bool:
+	var requested := _adventure_menu_requested
+	_adventure_menu_requested = false
+	return requested
 
 
 func go_to_foraging() -> void:
@@ -94,56 +98,12 @@ func go_to_pet_shop() -> void:
 	go_to(PET_SHOP_HUB)
 
 
-func go_to_spell_seeker_select() -> void:
-	go_to(SPELL_SEEKER_SELECT)
+func go_to_workshop() -> void:
+	go_to(WORKSHOP_HUB)
 
 
-func go_to_broom_setup() -> void:
-	go_to(BROOM_SETUP)
-
-
-func go_to_broom_select() -> void:
-	go_to_broom_setup()
-
-
-func go_to_witchy_wings_setup() -> void:
-	go_to(WITCHY_WINGS_SETUP)
-
-
-func go_to_wolf_chase_setup() -> void:
-	go_to(WOLF_CHASE_SETUP)
-
-
-func go_to_lava_setup() -> void:
-	go_to(LAVA_SETUP)
-
-
-func go_to_potion_pipes_setup() -> void:
-	go_to(POTION_PIPES_SETUP)
-
-
-func go_to_level_selection() -> void:
-	get_tree().paused = false
-	var level := GameState.current_level
-	if level != null and level.location_id == "spell_seeker_hub":
-		go_to_spell_seeker_select()
-	elif level != null and level.location_id == "broom_flight_hub":
-		go_to_broom_setup()
-	elif level != null and level.id == "broom_flight_endless":
-		go_to_broom_setup()
-	elif level != null and level.id == "witchy_wings_endless":
-		go_to_witchy_wings_setup()
-	elif level != null and (
-		level.location_id == "wolf_chase_hub"
-		or level.id == "forest_wolf_chase_endless"
-	):
-		go_to_wolf_chase_setup()
-	elif level != null and level.id == "lava_endless":
-		go_to_lava_setup()
-	elif level != null and (level.id == "potion_pipes" or level.id == "potion_pipes_run"):
-		go_to_potion_pipes_setup()
-	else:
-		go_to_world_map()
+func go_to_apiary() -> void:
+	go_to(APIARY_HUB)
 
 
 func go_to_level(level: LevelDefinition) -> void:

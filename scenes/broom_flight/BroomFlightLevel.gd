@@ -451,18 +451,11 @@ func settle_run_from_pause() -> void:
 			if level != null and not GameState.is_level_completed(level.id):
 				GameState.complete_level(level)
 		_phase = Phase.DONE
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _on_continue_pressed() -> void:
-	if _endless_mode:
-		SceneManager.go_to_broom_setup()
-		return
-	var level := GameState.current_level
-	if level != null and level.location_id == "broom_flight_hub":
-		SceneManager.go_to_broom_select()
-		return
-	SceneManager.go_to_world_map()
+	SceneManager.go_to_adventure_menu()
 
 
 func _apply_ui_theme() -> void:

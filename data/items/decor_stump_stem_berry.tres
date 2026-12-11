@@ -1,4 +1,4 @@
-﻿[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/cottage/decor/stump/stem_top_berry.png" id="2_tex"]
@@ -13,3 +13,4 @@ id = "decor_stump_stem_berry"
 display_name = "Stump Stem (Berry)"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("stump")
+sale_cost = 120

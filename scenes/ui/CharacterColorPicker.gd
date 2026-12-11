@@ -15,9 +15,9 @@ const PART_SPECS := [
 ]
 
 const SWATCH_COLUMNS := CharacterColorPalettes.PICKER_COLUMN_COUNT
-const SWATCH_GAP := 4
-const SWATCH_MIN_SIZE := 24
-const SWATCH_MAX_SIZE := 44
+const SWATCH_GAP := 3
+const SWATCH_MIN_SIZE := 16
+const SWATCH_MAX_SIZE := 36
 const PREVIEW_BORDER_WIDTH := 3
 const SAVED_BORDER_WIDTH := 2
 
@@ -98,7 +98,7 @@ func _build_ui() -> void:
 		button.text = spec["title"]
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(0, 32)
+		button.custom_minimum_size = Vector2(0, 28)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func() -> void: _on_part_pressed(key))
 		parts_grid.add_child(button)

@@ -6,17 +6,20 @@ extends TextureRect
 
 signal button_pressed(id: StringName)
 
-const BAR_TEX := preload("res://assets/ui/hotbar.png")
-const HOME_TEX := preload("res://assets/ui/home_button.png")
+const HOME_TEX := preload("res://assets/ui/home_menu_icons/home_menu.png")
 const HOME_ID := &"home"
 ## Home plus 4 chosen buttons.
 const MAX_BUTTONS := 5
-## In hotbar art pixels; multiplied by `pixel_scale`. The bar has a 1px frame
-## around an 89px interior: 5 × 9px icons with 7px gaps and 8px at each end.
-const PAD_LEFT_ART_PX := 9
-const SLOT_GAP_ART_PX := 7
+## Button icons (frame + symbol) are drawn 1:1 at this size, here and in the
+## home menu. The medium wood bar fits MAX_BUTTONS of them with SLOT_GAP_PX
+## between and PAD_PX around.
+const ICON_PX := 64
+const SLOT_GAP_PX := 8
+## Clears the wood rim (WoodlandUi.WOOD_SLICE × pixel_scale = 12 px) with room to spare.
+const PAD_X_PX := 16
+const PAD_Y_PX := 16
 
-## Integer scale applied to the hotbar art and every button on it.
+## Scale of the wood bar's pixel art.
 var pixel_scale := 1
 
 ## Each slot: { "id": StringName, "permanent": bool, "button": TextureButton }.
@@ -25,22 +28,30 @@ var _row: HBoxContainer
 
 
 func _init() -> void:
-	texture = BAR_TEX
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	stretch_mode = TextureRect.STRETCH_SCALE
 	## Swallow taps so they don't start the joystick under the bar.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _ready() -> void:
+	var wood := Panel.new()
+	wood.name = "WoodBg"
+	wood.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wood.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	wood.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wood.add_theme_stylebox_override(
+		"panel", WoodlandUi.wood_textbox_style(WoodlandUi.wood_textbox_medium(), pixel_scale)
+	)
+	add_child(wood)
+
 	_row = HBoxContainer.new()
 	_row.name = "Slots"
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_row.add_theme_constant_override("separation", SLOT_GAP_ART_PX * pixel_scale)
+	_row.add_theme_constant_override("separation", SLOT_GAP_PX)
 	_row.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	_row.offset_left = PAD_LEFT_ART_PX * pixel_scale
+	_row.offset_left = PAD_X_PX
 	add_child(_row)
 	add_button(HOME_ID, HOME_TEX, true)
 	_restore_saved()
@@ -75,15 +86,23 @@ func is_full() -> bool:
 	return _slots.size() >= MAX_BUTTONS
 
 
-## Pixel-art icon button at an integer scale (also used by the home menu).
-static func make_pixel_button(id: StringName, tex: Texture2D, scale: int) -> TextureButton:
+## On-screen size of the bar.
+static func bar_size() -> Vector2:
+	return Vector2(
+		PAD_X_PX * 2 + ICON_PX * MAX_BUTTONS + SLOT_GAP_PX * (MAX_BUTTONS - 1),
+		PAD_Y_PX * 2 + ICON_PX
+	)
+
+
+## Icon button at ICON_PX (also used by the home menu).
+static func make_icon_button(id: StringName, tex: Texture2D) -> TextureButton:
 	var button := TextureButton.new()
 	button.name = "%sButton" % String(id).to_pascal_case()
 	button.texture_normal = tex
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	button.ignore_texture_size = true
 	button.stretch_mode = TextureButton.STRETCH_SCALE
-	button.custom_minimum_size = tex.get_size() * scale
+	button.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
 	button.focus_mode = Control.FOCUS_NONE
 	return button
 
@@ -146,8 +165,8 @@ func _restore_saved() -> void:
 
 
 func _append(id: StringName, tex: Texture2D, permanent: bool) -> TextureButton:
-	var button := make_pixel_button(id, tex, pixel_scale)
-	button.self_modulate = HomeButtonCatalog.tint_for(id)
+	var button := make_icon_button(id, tex)
+	button.self_modulate = HomeButtonCatalog.modulate_for(id)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(func() -> void: button_pressed.emit(id))
 	_row.add_child(button)

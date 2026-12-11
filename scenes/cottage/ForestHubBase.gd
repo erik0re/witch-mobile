@@ -1,6 +1,6 @@
 class_name ForestHubBase
 extends CottagePlayHubBase
-## Outdoor forest hubs (CottageHub, ForestTwoHub). HUD lives on CottagePlayHubBase.
+## Outdoor forest hubs (CottageHub). HUD lives on CottagePlayHubBase.
 ## Subclasses keep map-specific systems (dialogue, NPCs, décor).
 
 

@@ -12,12 +12,12 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 | `match3/` | Gem sprites (`earth_sign.png`, etc.), potions in `match3/potions/` |
 | `adventure/` | Pit backgrounds, lava overlays, hazard props |
 | `map/` | Map background (`map_background.png`), location pins (`icon_frog.png`, `icon_crow.png`) |
-| `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home / Forest Two. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_house_1/2/3.png`, `forest_tree_1..5.png` + matching `_shadow.png` |
+| `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_house_1/2/3.png`, `forest_tree_1..5.png` + matching `_shadow.png` |
 | `cottage/pet_seller/` | Pet Keeper idle frames (`idle_1.png` … `idle_4.png`) |
 | `cottage/pets/cat/` | Cat sit idle (`idle_1..3`) + walk-right (`walk_1..8`) |
 | `cottage/pets/toad/` | Toad idle (`idle_1`) + jump-right (`jump_2..4`; cycle idle→2→3→4) |
-| `cottage/npc/` | Forest Two villager idle frames (`idle_1.png` … `idle_4.png`) |
-| `cottage/npc_villagers/` | Additional Forest Two talkable villagers (`villager_1.png` … `villager_5.png`) |
+| `cottage/npc/` | Villager idle frames (`idle_1.png` … `idle_4.png`) — currently unused |
+| `cottage/npc_villagers/` | Villager sprites (`villager_1.png` … `villager_5.png`) — currently unused |
 | `witchy_wings/` | Witchy Wings backdrop — `sky_texture.png`, `cloud.png`, `hills_background.png`, `fireflies.png`, cloud-ride textures |
 | `ui/` | Buttons, panels, gold icon; stretchable menu frame (`menu_panel.png`); UI font Poco (`ui/fonts/poco/`); woodland UI kit (branches panels, wood/paper textboxes, signs, counters, buttons) |
 | `fonts/` | Legacy optional fonts (unused; project uses `ui/fonts/poco/`) |
@@ -68,7 +68,7 @@ in `CharacterPartCatalog.gd`.
 
 ## Forest TileMap atlases (scene builder)
 
-Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 16×16 sheets:
+Forest Home uses `artwork16_tileset.tres`. Extra 16×16 sheets:
 
 | Atlas id | Texture | Use |
 |---|---|---|
@@ -90,10 +90,6 @@ Forest Home / Forest Two / Home Interior share `artwork16_tileset.tres`. Extra 1
 | 24 | `sprites/forest_tree_5.png` | Small flower tree |
 | 25 | `sprites/forest_tree_5_shadow.png` | Soft ground shadow for flower tree |
 | 26 | `sprites/farm_plots.png` | Transparent farm plots (32×32 cells) |
-
-**One room home** (`scenes/cottage/HomeInterior.tscn`): open this scene (or `HomeInteriorHub.tscn`) to paint floors/walls with atlases 9–10. Walking into the orange door zone on Forest Home loads this map; its orange exit zone returns you outside. Generated Forest Two shops (Builder / Plant / Pet) use the same one-room layout at runtime.
-
-**Shop home** (`scenes/cottage/ShopHome.tscn`): Ash’s editable shop interior (**16×24** tiles — twice as tall as one-room homes). Open `ShopHome.tscn` (or `ShopHomeHub.tscn`) and paint Floor / Walls / WallDetail / Furniture / Decor / Foreground. **Walls and Furniture layer tiles are solid** (player can’t walk through). Use WallDetail / Decor for non-blocking trim. Orange exit zone (south) returns to Forest Two. Enter via the Witch Shop door outdoors. After layout is painted, we can bake/strip like other authored maps if needed.
 
 In the Godot TileMap editor, open the tileset atlas picker and select those sources to paint.
 

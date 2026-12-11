@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/workshop/candles/candle_black.png" id="2_tex"]
+
+[resource]
+script = ExtResource("1")
+id = "candle_black"
+display_name = "Black Candle"
+icon = ExtResource("2_tex")
+tags = PackedStringArray("candle")
+sale_cost = 1860

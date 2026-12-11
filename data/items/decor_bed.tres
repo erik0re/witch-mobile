@@ -13,3 +13,4 @@ id = "decor_bed"
 display_name = "Bed"
 icon = SubResource("AtlasTexture_icon")
 tags = PackedStringArray("placeable")
+sale_cost = 300

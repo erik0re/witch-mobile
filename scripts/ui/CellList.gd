@@ -1,32 +1,55 @@
 class_name CellList
 extends ScrollContainer
 ## Scrollable column of inventory_cell rows (icon, name, detail line).
-## Press and drag (finger or mouse) anywhere on the list to scroll it; a press
-## released without dragging is a tap on the cell under it.
+## Press and drag (finger or mouse) anywhere on the list to scroll it; a quick
+## press released without dragging is a tap on the cell under it, while a press
+## held for HOLD_TO_SCROLL_SECONDS only scrolls.
 ## Subclasses fill it in `refresh()`.
 
 ## `key` is the value passed to `_add_cell` for the tapped cell.
 signal cell_tapped(key: String)
+## The back arrow above the first cell was tapped (see `show_back_button`).
+signal back_requested
 
 ## Drags shorter than this (screen px) still count as a tap.
 const TAP_SLOP_PX := 10.0
+## A press held this long scrolls instead of tapping when released.
+const HOLD_TO_SCROLL_SECONDS := 0.3
 const CELL_TEX := preload("res://assets/ui/inventory_cell.png")
 ## Regions inside the 57×20 cell art, in art pixels.
 const ICON_RECT := Rect2i(4, 4, 12, 12)
 const NAME_RECT := Rect2i(18, 2, 37, 10)
 ## Left of the arrow tab in the bottom-right corner.
 const DETAIL_RECT := Rect2i(18, 12, 29, 7)
+## Three-line cells (make_cell with `third_text`): name, then two smaller lines;
+## the last stops short of the arrow tab.
+const LINE1_RECT := Rect2i(18, 1, 37, 7)
+const LINE2_RECT := Rect2i(18, 7, 37, 6)
+const LINE3_RECT := Rect2i(18, 13, 29, 6)
+const LINE1_FONT_SIZE := 16
+const LINE_FONT_SIZE := 13
+## The arrow tab's interior (bottom-right); flipped by open_cell_art().
+const ARROW_RECT := Rect2i(49, 14, 7, 5)
 const CELL_GAP_ART_PX := 2
 const NAME_FONT_SIZE := 18
 const DETAIL_FONT_SIZE := 16
 
+static var _open_cell_art: Texture2D
+
 var pixel_scale := 1
+## Set before adding to the tree: a back arrow sits above the first cell.
+var show_back_button := false
 
 var _column: VBoxContainer
-var _dragging := false
-## Sub-pixel drag left over after scrolling by whole pixels.
-var _drag_carry := 0.0
-var _drag_distance := 0.0
+var _pressing := false
+## The press became a scroll (moved past TAP_SLOP_PX or was held); it won't tap.
+var _scrolling := false
+var _held := 0.0
+var _press_pos := Vector2.ZERO
+var _press_scroll := 0
+## Finger driving the current press (-1 = none / mouse).
+var _touch_index := -1
+var _touch_seen := false
 
 
 func _ready() -> void:
@@ -37,38 +60,98 @@ func _ready() -> void:
 	_column.name = "Cells"
 	_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_column.add_theme_constant_override("separation", CELL_GAP_ART_PX * pixel_scale)
-	add_child(_column)
+	if not show_back_button:
+		add_child(_column)
+		return
+	var content := VBoxContainer.new()
+	content.name = "Content"
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", CELL_GAP_ART_PX * pixel_scale)
+	add_child(content)
+	var back := PlayerProfileMenu.make_back_arrow()
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.pressed.connect(func() -> void: back_requested.emit())
+	content.add_child(back)
+	content.add_child(_column)
 
 
-## Touch is emulated as mouse (project default), so the mouse events drive drag
-## scrolling for both; raw touch events are swallowed so ScrollContainer's
-## built-in touch drag doesn't scroll a second time.
+## Touches drive the list directly (finger down / drag / up); a real mouse does
+## the same on desktop. Once a touch has been seen, the mouse events Godot
+## emulates from touches are ignored so a drag doesn't scroll twice. Everything
+## is accepted so ScrollContainer's own touch drag stays out of it.
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+	var touch := event as InputEventScreenTouch
+	if touch != null:
+		_touch_seen = true
+		if touch.pressed and _touch_index < 0:
+			_touch_index = touch.index
+			_begin_press(touch.position)
+		elif not touch.pressed and touch.index == _touch_index:
+			_touch_index = -1
+			_end_press(touch.position, touch.canceled)
+		accept_event()
+		return
+	var drag := event as InputEventScreenDrag
+	if drag != null:
+		if drag.index == _touch_index:
+			_move_press(drag.position)
+		accept_event()
+		return
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) \
+			and event.device == InputEvent.DEVICE_ID_EMULATION and _touch_seen:
 		accept_event()
 		return
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
-		var was_dragging := _dragging
-		_dragging = button.pressed
-		_drag_carry = 0.0
 		if button.pressed:
-			_drag_distance = 0.0
-		elif was_dragging and _drag_distance < TAP_SLOP_PX:
-			_emit_tap(button.position)
+			_begin_press(button.position)
+		else:
+			_end_press(button.position, false)
 		accept_event()
 		return
 	var motion := event as InputEventMouseMotion
-	if motion != null and _dragging:
+	if motion != null and _pressing:
 		if not (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
-			_dragging = false
+			_end_press(motion.position, true)
 			return
-		_drag_distance += motion.relative.length()
-		_drag_carry -= motion.relative.y
-		var step := int(_drag_carry)
-		scroll_vertical += step
-		_drag_carry -= step
+		_move_press(motion.position)
 		accept_event()
+
+
+## Holding still past HOLD_TO_SCROLL_SECONDS turns the press into a scroll (no tap).
+func _process(delta: float) -> void:
+	if not _pressing or _scrolling:
+		return
+	_held += delta
+	if _held >= HOLD_TO_SCROLL_SECONDS:
+		_scrolling = true
+
+
+func _begin_press(local_pos: Vector2) -> void:
+	_pressing = true
+	_scrolling = false
+	_held = 0.0
+	_press_pos = local_pos
+	_press_scroll = scroll_vertical
+
+
+func _move_press(local_pos: Vector2) -> void:
+	if not _pressing:
+		return
+	if not _scrolling and local_pos.distance_to(_press_pos) > TAP_SLOP_PX:
+		_scrolling = true
+	if _scrolling:
+		scroll_vertical = _press_scroll - roundi(local_pos.y - _press_pos.y)
+
+
+## A press released quickly without moving is a tap on the cell under it.
+func _end_press(local_pos: Vector2, canceled: bool) -> void:
+	if not _pressing:
+		return
+	_pressing = false
+	if not canceled and not _scrolling and local_pos.distance_to(_press_pos) <= TAP_SLOP_PX:
+		_emit_tap(local_pos)
+	_scrolling = false
 
 
 func _emit_tap(local_pos: Vector2) -> void:
@@ -76,8 +159,22 @@ func _emit_tap(local_pos: Vector2) -> void:
 	for cell in _column.get_children():
 		var control := cell as Control
 		if control != null and control.has_meta("key") and control.get_global_rect().has_point(point):
-			cell_tapped.emit(str(control.get_meta("key")))
+			## A button inside the cell handles its own tap (touches reach the list too).
+			if not _button_at(control, point):
+				cell_tapped.emit(str(control.get_meta("key")))
 			return
+
+
+static func _button_at(node: Node, point: Vector2) -> bool:
+	for child in node.get_children():
+		var control := child as Control
+		if control == null or not control.is_visible_in_tree():
+			continue
+		if control is BaseButton and control.get_global_rect().has_point(point):
+			return true
+		if _button_at(control, point):
+			return true
+	return false
 
 
 func cell_size() -> Vector2:
@@ -103,43 +200,74 @@ func _add_empty_message(text: String) -> void:
 	_column.add_child(empty)
 
 
-func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text: String) -> Control:
-	var cell := TextureRect.new()
+func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text: String, third_text: Variant = null) -> Control:
+	var cell := make_cell(icon_tex, name_text, detail_text, pixel_scale, third_text)
 	cell.name = "Cell_%s" % key
 	cell.set_meta("key", key)
-	cell.texture = CELL_TEX
-	cell.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cell.stretch_mode = TextureRect.STRETCH_SCALE
-	cell.custom_minimum_size = cell_size()
 	cell.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	## Pass so drags scroll the list.
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
-
-	if icon_tex != null:
-		var icon := TextureRect.new()
-		icon.name = "Icon"
-		icon.texture = icon_tex
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_place(icon, ICON_RECT)
-		cell.add_child(icon)
-
-	var name_label := _make_label("Name", name_text, NAME_FONT_SIZE)
-	_place(name_label, NAME_RECT)
-	cell.add_child(name_label)
-
-	var detail_label := _make_label("Detail", detail_text, DETAIL_FONT_SIZE)
-	_place(detail_label, DETAIL_RECT)
-	cell.add_child(detail_label)
-
 	_column.add_child(cell)
 	return cell
 
 
-func _make_label(label_name: String, text: String, font_size: int) -> Label:
+## One inventory_cell row (icon, name, detail) at `scale` screen px per art px;
+## also used outside lists (the pet card). A `third_text` String switches to the
+## three-line layout with a "Line3" label under the detail.
+static func make_cell(icon_tex: Texture2D, name_text: String, detail_text: String, scale: int, third_text: Variant = null) -> TextureRect:
+	var cell := TextureRect.new()
+	cell.texture = CELL_TEX
+	cell.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cell.stretch_mode = TextureRect.STRETCH_SCALE
+	cell.custom_minimum_size = CELL_TEX.get_size() * scale
+	cell.size = cell.custom_minimum_size
+
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.texture = icon_tex
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place_scaled(icon, ICON_RECT, scale)
+	cell.add_child(icon)
+
+	var name_label := make_label("Name", name_text, NAME_FONT_SIZE)
+	_place_scaled(name_label, NAME_RECT, scale)
+	cell.add_child(name_label)
+
+	var detail_label := make_label("Detail", detail_text, DETAIL_FONT_SIZE)
+	_place_scaled(detail_label, DETAIL_RECT, scale)
+	cell.add_child(detail_label)
+
+	if third_text is String:
+		name_label.add_theme_font_size_override("font_size", LINE1_FONT_SIZE)
+		_place_scaled(name_label, LINE1_RECT, scale)
+		detail_label.add_theme_font_size_override("font_size", LINE_FONT_SIZE)
+		_place_scaled(detail_label, LINE2_RECT, scale)
+		var third_label := make_label("Line3", third_text, LINE_FONT_SIZE)
+		_place_scaled(third_label, LINE3_RECT, scale)
+		cell.add_child(third_label)
+	return cell
+
+
+## The cell art with its arrow tab pointing down (whatever it unfolds is open).
+static func open_cell_art() -> Texture2D:
+	if _open_cell_art != null:
+		return _open_cell_art
+	var img := CELL_TEX.get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var arrow := img.get_region(ARROW_RECT)
+	arrow.flip_y()
+	img.blit_rect(arrow, Rect2i(Vector2i.ZERO, ARROW_RECT.size), ARROW_RECT.position)
+	_open_cell_art = ImageTexture.create_from_image(img)
+	return _open_cell_art
+
+
+static func make_label(label_name: String, text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.name = label_name
 	label.text = text
@@ -153,6 +281,7 @@ func _make_label(label_name: String, text: String, font_size: int) -> Label:
 	return label
 
 
-func _place(control: Control, art_rect: Rect2i) -> void:
-	control.position = Vector2(art_rect.position * pixel_scale)
-	control.size = Vector2(art_rect.size * pixel_scale)
+static func _place_scaled(control: Control, art_rect: Rect2i, scale: int) -> void:
+	control.position = Vector2(art_rect.position * scale)
+	control.size = Vector2(art_rect.size * scale)
+

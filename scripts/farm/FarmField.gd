@@ -8,10 +8,16 @@ extends Control
 ## plant a checked seed (if the bag has one) in an empty plot.
 ## Plots are dry dirt at rest. Planting: seeds go in (plot saved as seeded, seed
 ## taken from the bag), then the pet waters it. Harvest: the flower shakes for
-## FarmCatalog.HARVEST_SECONDS, then goes into the bag and the plot is back to
-## dry dirt.
+## its plant's PlantCatalog harvest time, then goes into the bag and the plot
+## is back to dry dirt.
+##
+## The player can help: pressing and holding a ready flower harvests it too.
+## Each harvester ticks the plot's harvest time down at its own rate (the
+## player at 1x, the pet faster with its farming level), so working together
+## adds up. Letting go keeps the progress. The pet's shop level speeds up its
+## walk (PetLevels).
 
-signal pet_tapped
+signal pet_tapped(pet: ScriptedPet)
 signal seed_planted(seed_id: String)
 signal crop_harvested(item_id: String)
 
@@ -19,8 +25,12 @@ enum Task { NONE, PLANT, WATER, HARVEST }
 enum Phase { IDLE, WALKING, WORKING }
 
 const ART_SCALE := 5
+## The dry dirt base is drawn at full detail; it sets the plot size.
+const BASE_ART_SCALE := 1
 const PLOT_GAP_ART_PX := 3
 const PET_SCALE := 2.5
+## Grown plants' stems sit this far down the plot (0 = top, 1 = bottom).
+const PLANT_BASE_Y := 0.75
 const WALK_SPEED := 90.0
 ## Planting / watering beat lengths, in seconds.
 const STEP_SECONDS := 0.6
@@ -42,7 +52,12 @@ var _step := 0
 var _timer := 0.0
 var _think_left := 0.0
 var _refresh_left := 0.0
-var _shake_tween: Tween
+## Plot index -> harvest seconds left (once anyone has started harvesting it).
+var _harvest_left: Dictionary = {}
+## Plot index -> the Plant layer's shake Tween while it's being harvested.
+var _shakes: Dictionary = {}
+## Plot the player is holding down on, or -1.
+var _held_plot := -1
 
 
 func _ready() -> void:
@@ -67,6 +82,10 @@ func _exit_tree() -> void:
 
 func has_pet() -> bool:
 	return _pet != null
+
+
+func get_pet() -> ScriptedPet:
+	return _pet
 
 
 func set_pet(entry: Dictionary) -> void:
@@ -101,7 +120,7 @@ func idle_spot() -> Vector2:
 
 
 func _plot_px() -> float:
-	return float(FarmCatalog.DRY_DIRT_TEX.get_width() * ART_SCALE)
+	return float(FarmCatalog.DRY_DIRT_TEX.get_width() * BASE_ART_SCALE)
 
 
 func _grid_rect() -> Rect2:
@@ -141,16 +160,25 @@ func _make_plot(index: int) -> Control:
 	return plot
 
 
-## Shows `tex` centered on the plot (null hides the layer).
+## Shows `tex` centered on the plot (null hides the layer). Grown plants stand
+## on PLANT_BASE_Y instead, at FarmCatalog.PLANT_ART_SCALE.
 func _set_layer(plot: Control, layer_name: String, tex: Texture2D) -> void:
 	var rect := plot.get_node(layer_name) as TextureRect
 	if rect.texture == tex:
 		return
 	rect.texture = tex
 	rect.visible = tex != null
-	if tex != null:
-		rect.size = tex.get_size() * ART_SCALE
-		rect.position = ((plot.size - rect.size) * 0.5).round()
+	if tex == null:
+		return
+	if layer_name == "Plant" and tex != FarmCatalog.SEED_TEX:
+		rect.size = tex.get_size() * FarmCatalog.PLANT_ART_SCALE
+		rect.position = Vector2(
+			(plot.size.x - rect.size.x) * 0.5,
+			plot.size.y * PLANT_BASE_Y - rect.size.y
+		).round()
+		return
+	rect.size = tex.get_size() * (BASE_ART_SCALE if layer_name == "Base" else ART_SCALE)
+	rect.position = ((plot.size - rect.size) * 0.5).round()
 
 
 func _refresh_plots() -> void:
@@ -171,6 +199,7 @@ func _process(delta: float) -> void:
 	if _refresh_left <= 0.0:
 		_refresh_left = VISUAL_REFRESH_SECONDS
 		_refresh_plots()
+	_tick_harvests(delta)
 	if _pet == null:
 		return
 	match _phase:
@@ -180,14 +209,17 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
-			if _pet.walk_toward(idle_spot(), WALK_SPEED, delta):
+			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
 				_pet.stand()
 		Phase.WALKING:
-			if _pet.walk_toward(_stand_point(_task_plot), WALK_SPEED, delta):
+			if _pet.walk_toward(_stand_point(_task_plot), _walk_speed(), delta):
 				_pet.face(1.0)
 				_pet.stand()
 				_begin_work()
 		Phase.WORKING:
+			## Harvests finish in _tick_harvests.
+			if _task == Task.HARVEST:
+				return
 			_timer -= delta
 			if _timer <= 0.0:
 				_advance_work()
@@ -210,12 +242,9 @@ func _pick_task() -> bool:
 	return _start_task(Task.PLANT, empty)
 
 
-## First checked seed the bag still has, or "".
+## Next ticked seed by the Seeds menu's priority, or "".
 func _next_seed() -> String:
-	for seed_id in GameState.farm_seed_checks:
-		if FarmCatalog.is_seed(seed_id) and GameState.count_item(seed_id) > 0:
-			return seed_id
-	return ""
+	return GameState.pick_seed_to_plant()
 
 
 func _nearest_plot(stage: FarmCatalog.Stage) -> int:
@@ -265,8 +294,7 @@ func _begin_work() -> void:
 			if stage != FarmCatalog.Stage.READY:
 				_finish_task()
 				return
-			_timer = FarmCatalog.HARVEST_SECONDS
-			_start_plant_shake()
+			_begin_harvest(_task_plot)
 
 
 func _advance_work() -> void:
@@ -275,9 +303,6 @@ func _advance_work() -> void:
 			_advance_plant()
 		Task.WATER:
 			_water(_task_plot)
-			_finish_task()
-		Task.HARVEST:
-			_harvest(_task_plot)
 			_finish_task()
 
 
@@ -306,8 +331,50 @@ func _water(index: int) -> void:
 	_refresh_plots()
 
 
+## --- Harvesting (pet and player) --------------------------------------------------
+
+
+func _walk_speed() -> float:
+	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid)
+
+
+## Counts down from the plant's harvest time, set by whoever starts first.
+func _begin_harvest(index: int) -> void:
+	if not _harvest_left.has(index):
+		var crop := FarmCatalog.crop_for(str(GameState.get_farm_plot(index).get("seed", "")))
+		_harvest_left[index] = PlantCatalog.harvest_seconds(crop)
+	_update_shake(index)
+
+
+## Seconds of harvest time removed per second: 1 for the player, more for the
+## pet as its farming level cuts its harvest time; 0 when nobody's on it.
+func _harvest_rate(index: int) -> float:
+	var rate := 0.0
+	if _pet != null and _phase == Phase.WORKING and _task == Task.HARVEST and _task_plot == index:
+		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
+	if _held_plot == index:
+		rate += 1.0
+	return rate
+
+
+func _tick_harvests(delta: float) -> void:
+	for index in _harvest_left.keys():
+		var rate := _harvest_rate(index)
+		if rate <= 0.0:
+			continue
+		_harvest_left[index] = float(_harvest_left[index]) - delta * rate
+		if float(_harvest_left[index]) > 0.0:
+			continue
+		if _held_plot == index:
+			_held_plot = -1
+		_harvest(index)
+		if _task == Task.HARVEST and _task_plot == index:
+			_finish_task()
+
+
 func _harvest(index: int) -> void:
-	_stop_plant_shake()
+	_harvest_left.erase(index)
+	_stop_plant_shake(index)
 	var seed_id := str(GameState.get_farm_plot(index).get("seed", ""))
 	var crop := FarmCatalog.crop_for(seed_id)
 	GameState.set_farm_plot(index, {})
@@ -324,31 +391,78 @@ func _harvest(index: int) -> void:
 
 
 func _finish_task() -> void:
+	var plot := _task_plot
 	_task = Task.NONE
 	_task_plot = -1
 	_phase = Phase.IDLE
 	_think_left = 0.0
+	if plot >= 0 and _harvest_left.has(plot):
+		_update_shake(plot)
 
 
-func _start_plant_shake() -> void:
-	var node := _plots[_task_plot].get_node("Plant") as Control
+## Shakes the plot's flower while anyone is harvesting it.
+func _update_shake(index: int) -> void:
+	if _harvest_rate(index) > 0.0:
+		_start_plant_shake(index)
+	else:
+		_stop_plant_shake(index)
+
+
+func _start_plant_shake(index: int) -> void:
+	if _shakes.has(index):
+		return
+	var node := _plots[index].get_node("Plant") as Control
 	var base := node.position
-	_shake_tween = node.create_tween().set_loops()
-	_shake_tween.tween_property(node, "position", base + Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC)
-	_shake_tween.tween_property(node, "position", base - Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC * 2.0)
-	_shake_tween.tween_property(node, "position", base, SHAKE_SWING_SEC)
+	node.set_meta("shake_base", base)
+	var tween := node.create_tween().set_loops()
+	tween.tween_property(node, "position", base + Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC)
+	tween.tween_property(node, "position", base - Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC * 2.0)
+	tween.tween_property(node, "position", base, SHAKE_SWING_SEC)
+	_shakes[index] = tween
 
 
-func _stop_plant_shake() -> void:
-	if _shake_tween != null:
-		_shake_tween.kill()
-		_shake_tween = null
+func _stop_plant_shake(index: int) -> void:
+	var tween := _shakes.get(index) as Tween
+	if tween == null:
+		return
+	tween.kill()
+	_shakes.erase(index)
+	var node := _plots[index].get_node("Plant") as Control
+	if node.has_meta("shake_base"):
+		node.position = node.get_meta("shake_base")
+
+
+## Ready plot whose flower art is under `canvas_point`, or -1 (top-most first,
+## since tall flowers overlap the plots above them).
+func _ready_plot_at(canvas_point: Vector2) -> int:
+	var now := Time.get_unix_time_from_system()
+	for i in range(_plots.size() - 1, -1, -1):
+		var plant := _plots[i].get_node("Plant") as Control
+		if not plant.visible or not plant.get_global_rect().has_point(canvas_point):
+			continue
+		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) == FarmCatalog.Stage.READY:
+			return i
+	return -1
 
 
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+	if not button.pressed:
+		if _held_plot >= 0:
+			var released := _held_plot
+			_held_plot = -1
+			_update_shake(released)
+			accept_event()
+		return
+	var point := get_global_transform_with_canvas() * button.position
+	if _pet != null and _pet.contains_screen_point(point):
 		accept_event()
-		pet_tapped.emit()
+		pet_tapped.emit(_pet)
+		return
+	var plot := _ready_plot_at(get_global_transform() * button.position)
+	if plot >= 0:
+		accept_event()
+		_held_plot = plot
+		_begin_harvest(plot)

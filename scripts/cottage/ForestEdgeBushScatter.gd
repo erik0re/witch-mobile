@@ -1,6 +1,6 @@
 class_name ForestEdgeBushScatter
 extends Node
-## Edge canopy ring around Forest Home / Forest Two.
+## Edge canopy ring around Forest Home.
 ## Uses trees_v2 tops (scaled, upright) so foliage hangs over the border — no
 ## collision, high z so you walk under any overhang.
 

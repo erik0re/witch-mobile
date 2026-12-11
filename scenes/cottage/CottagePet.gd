@@ -112,6 +112,12 @@ func _ready() -> void:
 	_refresh_map_bounds()
 	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
 	_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
+	GameState.pet_hat_changed.connect(_on_pet_hat_changed)
+
+
+func _on_pet_hat_changed(uid: String) -> void:
+	if not pet_uid.is_empty() and uid == pet_uid:
+		set_hat(GameState.get_pet_hat(uid))
 
 
 func setup(id: String, spawn_pos: Vector2 = Vector2.INF, display_name: String = "", uid: String = "") -> void:
@@ -209,7 +215,7 @@ func set_hat(hat_id: String) -> void:
 	_hat_id = hat_id.strip_edges()
 	if _hat_sprite == null:
 		return
-	if _hat_id.is_empty() or not _HAT_CATALOG.is_hat(_hat_id):
+	if _hat_id.is_empty() or not _HAT_CATALOG.can_wear(_hat_id):
 		_hat_id = ""
 		_hat_sprite.texture = null
 		_hat_sprite.visible = false
@@ -339,11 +345,12 @@ func _place_hat() -> void:
 	_sync_hat_anchor()
 	## Origin = opaque sit point, then scale.x flips around that — not the canvas edge.
 	var sit: Vector2 = _HAT_CATALOG.sit_offset(_hat_id)
+	var fit: float = _HAT_CATALOG.wear_scale(_hat_id)
 	_hat_sprite.centered = false
 	_hat_sprite.position = Vector2.ZERO
 	_hat_sprite.offset = sit
 	_hat_sprite.flip_h = false
-	_hat_sprite.scale.x = 1.0 if _facing_right else -1.0
+	_hat_sprite.scale = Vector2(fit if _facing_right else -fit, fit)
 
 
 func _physics_process(delta: float) -> void:
@@ -682,7 +689,7 @@ func _find_nearby_stump() -> Node2D:
 		return null
 	var manager := map_root.get_node_or_null("DecorManager")
 	if manager != null and manager.has_method("get_nearby_sit_stump"):
-		## Use forest-local position — ForestTwo is scaled, so global dist is wrong.
+		## Use forest-local position — the forest may be scaled, so global dist is wrong.
 		return manager.call("get_nearby_sit_stump", position, HANGOUT_SEEK_RADIUS) as Node2D
 	return null
 
@@ -881,7 +888,7 @@ func _reparent_to_forest_pets(world_pos: Vector2) -> void:
 
 func _restore_world_sort_z() -> void:
 	## CottagePets / AmbientPets sit on world band z=5; relative 0 keeps abs=5.
-	## (Direct ForestTwo child would need z=5 — rare fallback only.)
+	## (Direct forest child would need z=5 — rare fallback only.)
 	z_as_relative = true
 	var parent_node := get_parent()
 	if parent_node != null and parent_node.z_index >= 5:
@@ -973,7 +980,7 @@ func _set_facing(dx: float) -> void:
 	_apply_body_scale()
 	if _hat_sprite != null:
 		_hat_sprite.flip_h = false
-		_hat_sprite.scale.x = 1.0 if _facing_right else -1.0
+		_hat_sprite.scale.x = absf(_hat_sprite.scale.y) * (1.0 if _facing_right else -1.0)
 	_sync_hat_anchor()
 
 

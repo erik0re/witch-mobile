@@ -32,6 +32,9 @@ const HATS: Array[Dictionary] = [
 ]
 
 const ROOT := "res://assets/cottage/pets/hats"
+## Any other item can be worn too (Dress up); its icon is shrunk so its larger
+## side is at most this many art px.
+const WORN_ITEM_MAX_PX := 14.0
 
 static var _used_by_rid: Dictionary = {} ## RID -> Rect2 of opaque pixels
 
@@ -106,6 +109,22 @@ static func is_hat(item_id: String) -> bool:
 	return ItemCatalog.has_tag(item_id, TAG_HAT)
 
 
+## True for hats and for any other known item (its icon becomes the hat).
+static func can_wear(item_id: String) -> bool:
+	return is_hat(item_id) or ItemCatalog.get_item(item_id) != null
+
+
+## Scale for the worn art: hats are authored at size; other icons shrink to fit.
+static func wear_scale(item_id: String) -> float:
+	if texture_path(item_id) != "":
+		return 1.0
+	var used := texture_used_rect(load_texture(item_id))
+	var longest := maxf(used.size.x, used.size.y)
+	if longest <= WORN_ITEM_MAX_PX:
+		return 1.0
+	return WORN_ITEM_MAX_PX / longest
+
+
 static func display_name(item_id: String) -> String:
 	for entry in HATS:
 		if str(entry.get("id", "")) == item_id:
@@ -123,7 +142,7 @@ static func texture_path(item_id: String) -> String:
 static func load_texture(item_id: String) -> Texture2D:
 	var path := texture_path(item_id)
 	if path.is_empty():
-		return null
+		return ItemCatalog.get_icon(item_id)
 	return PetCatalog.load_texture(path)
 
 

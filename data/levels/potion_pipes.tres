@@ -8,5 +8,5 @@ id = "potion_pipes"
 display_name = "Pipes"
 location_id = "mini_games"
 challenge_index = 6
-scene_path = "res://scenes/potion_pipes/PotionPipesSetup.tscn"
+scene_path = "res://scenes/levels/potion_pipes.tscn"
 gold_reward = 50

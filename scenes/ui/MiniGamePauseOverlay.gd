@@ -100,7 +100,7 @@ func _quit_to_selection() -> void:
 		host.call("settle_run_from_pause")
 		return
 	GameState.award_current_level_gold_if_needed()
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _play_hud() -> MiniGamePlayHud:

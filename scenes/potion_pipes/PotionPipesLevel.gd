@@ -193,11 +193,11 @@ func settle_run_from_pause() -> void:
 		_round_active = false
 		_board.set_input_enabled(false)
 		GameState.record_potion_pipes_run(_level, _score)
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _on_continue_pressed() -> void:
-	SceneManager.go_to_potion_pipes_setup()
+	SceneManager.go_to_adventure_menu()
 
 
 func _update_hud() -> void:

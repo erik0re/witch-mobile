@@ -12,3 +12,4 @@ script = ExtResource("1")
 id = "wood"
 display_name = "Wood"
 icon = SubResource("AtlasTexture_wood")
+sale_cost = 20

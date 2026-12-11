@@ -202,7 +202,7 @@ func settle_run_from_pause() -> void:
 			GameState.record_lava_endless_run(floor_index, _hud.score)
 		else:
 			_award_gold_on_win()
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _award_gold_on_win() -> void:
@@ -215,10 +215,7 @@ func _award_gold_on_win() -> void:
 
 
 func _on_continue_pressed() -> void:
-	if _endless_mode:
-		SceneManager.go_to_lava_setup()
-		return
-	SceneManager.go_to_world_map()
+	SceneManager.go_to_adventure_menu()
 
 
 func _apply_ui_theme() -> void:

@@ -1,19 +1,39 @@
 class_name ForagingField
 extends Control
 ## The foraging screen's play area. A pet walks a generated left-to-right path;
-## forage items scattered near the path are gathered when they come within the
+## forage items scattered over the field are gathered when they come within the
 ## pet's gather radius (pet stops and the item shakes for its gather time, then
 ## the item goes into the bag).
 ##
 ## Run loop: the pet walks off the right edge, a new path + items appear, and the
 ## pet walks back in from the left along the path and off the right again.
+##
+## Each item takes its plant's PlantCatalog harvest time. The player can help:
+## pressing and holding an item gathers it too. Each gatherer ticks the item's
+## time down at its own rate (the player at 1x, the pet faster with its farming
+## level), so working together adds up. Letting go keeps the progress. The
+## pet's foraging level widens its gather radius and its shop level speeds up
+## its walk (PetLevels).
 
-signal pet_tapped
+signal pet_tapped(pet: ScriptedPet)
 signal item_gathered(item_id: String)
 
 enum State { NONE, LEAVING, FOLLOWING, GATHERING }
 
-const PATH_TEX := preload("res://assets/foraging/path_tile.png")
+## Two-wide dirt path sheet: each path cell is drawn as 2x2 PATH_PART_PX parts.
+const PATH_SHEET := preload("res://assets/home/craftpix/sprites/paths_large.png")
+const PATH_PART_PX := 16
+const PATH_ART_SCALE := 2
+## Sheet cell for each quarter of a path cell, indexed by quarter
+## (top-left, top-right, bottom-left, bottom-right) then by which of the
+## quarter's two outer sides connect to a neighbour cell:
+## [neither, horizontal only, vertical only, both].
+const PATH_PARTS := [
+	[Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3)],
+	[Vector2i(4, 7), Vector2i(5, 1), Vector2i(4, 0), Vector2i(4, 1)],
+	[Vector2i(1, 4), Vector2i(2, 4), Vector2i(5, 5), Vector2i(5, 4)],
+	[Vector2i(6, 6), Vector2i(7, 2), Vector2i(6, 5), Vector2i(6, 2)],
+]
 const ART_SCALE := 4
 const PET_SCALE := 3.0
 const WALK_SPEED := 80.0
@@ -24,15 +44,16 @@ const SHAKE_SWING_SEC := 0.06
 const FEET_OFFSET_TILES := 0.3
 ## How far past the screen edges the pet starts / finishes.
 const OFFSCREEN_PX := 64.0
-## Gather radius from the pet to an item's center, in path tiles.
+## Gather radius from the pet to the nearest edge of an item's art, in path tiles.
 const GATHER_RADIUS_TILES := 1.5
+## Blank gap kept between every path tile and any item's art, in path tiles.
+const PATH_BUFFER_TILES := 0.5
+## Placement tries per item before giving up on it.
+const PLACE_ATTEMPTS := 60
 ## Chance of a vertical run in each column, and its max length in tiles.
 const TURN_CHANCE := 0.45
 const MAX_TURN_RUN := 3
 const ITEMS_PER_PATH := 5
-## Share of items placed right beside the path (the rest are one tile farther).
-const NEAR_ITEM_SHARE := 0.7
-
 ## Region the path and items are generated in, in field-local px.
 var play_rect := Rect2()
 
@@ -45,11 +66,12 @@ var _state := State.NONE
 var _paused := false
 var _route: Array[Vector2] = []
 var _route_index := 0
-## { node: TextureRect, item_id, gather_seconds, seed_item_id, seed_chance, center }
+## { node: TextureRect, item_id, harvest_seconds, seed_item_id, seed_chance, center, rect }
+## plus, once someone starts gathering it, "left" (seconds) and "shake" (Tween).
 var _items: Array[Dictionary] = []
+## Item the pet is gathering / the player is holding down on ({} when none).
 var _gather_item: Dictionary = {}
-var _gather_left := 0.0
-var _shake_tween: Tween
+var _held_item: Dictionary = {}
 var _leave_target := Vector2.ZERO
 
 
@@ -82,6 +104,10 @@ func _make_layer(layer_name: String) -> Control:
 
 func has_pet() -> bool:
 	return _pet != null
+
+
+func get_pet() -> ScriptedPet:
+	return _pet
 
 
 func get_state() -> State:
@@ -122,11 +148,13 @@ func replace_pet(entry: Dictionary) -> void:
 
 func set_paused(paused: bool) -> void:
 	_paused = paused
-	if _shake_tween != null:
-		if paused:
-			_shake_tween.pause()
-		else:
-			_shake_tween.play()
+	for item in _items:
+		var tween := item.get("shake") as Tween
+		if tween != null:
+			if paused:
+				tween.pause()
+			else:
+				tween.play()
 	if _pet != null and paused:
 		_pet.stand()
 
@@ -153,18 +181,17 @@ func _begin_leaving() -> void:
 
 
 func _process(delta: float) -> void:
-	if _pet == null or _paused:
+	if _paused:
+		return
+	_tick_gathers(delta)
+	if _pet == null:
 		return
 	match _state:
 		State.LEAVING:
-			if _pet.walk_toward(_leave_target, WALK_SPEED, delta):
+			if _pet.walk_toward(_leave_target, _walk_speed(), delta):
 				_enter_new_path(false)
 		State.FOLLOWING:
 			_follow(delta)
-		State.GATHERING:
-			_gather_left -= delta
-			if _gather_left <= 0.0:
-				_finish_gather()
 
 
 func _follow(delta: float) -> void:
@@ -172,11 +199,10 @@ func _follow(delta: float) -> void:
 	if not item.is_empty():
 		_state = State.GATHERING
 		_gather_item = item
-		_gather_left = float(item["gather_seconds"])
 		_pet.stand()
-		_start_item_shake(item["node"])
+		_begin_gather(item)
 		return
-	if _pet.walk_toward(_route[_route_index], WALK_SPEED, delta):
+	if _pet.walk_toward(_route[_route_index], _walk_speed(), delta):
 		_route_index += 1
 		if _route_index >= _route.size():
 			_enter_new_path(true)
@@ -196,28 +222,84 @@ func _enter_new_path(regenerate: bool) -> void:
 func _item_in_range() -> Dictionary:
 	if _pet.position.x < 0.0 or _pet.position.x > size.x:
 		return {}
-	var radius := GATHER_RADIUS_TILES * _tile_px()
+	var radius := GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(_pet.pet_uid)
 	var body := _pet.position - Vector2(0.0, FEET_OFFSET_TILES * _tile_px())
 	for item in _items:
-		if body.distance_to(item["center"]) <= radius:
+		var rect: Rect2 = item["rect"]
+		if body.distance_to(body.clamp(rect.position, rect.end)) <= radius:
 			return item
 	return {}
 
 
-func _start_item_shake(node: Control) -> void:
+## --- Gathering (pet and player) ---------------------------------------------------
+
+
+func _walk_speed() -> float:
+	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid)
+
+
+## "left" counts down from the plant's harvest time, set by whoever starts first.
+func _begin_gather(item: Dictionary) -> void:
+	if not item.has("left"):
+		item["left"] = float(item["harvest_seconds"])
+	_update_shake(item)
+
+
+## Seconds of harvest time removed per second: 1 for the player, more for the
+## pet as its farming level cuts its harvest time; 0 when nobody's on it.
+func _gather_rate(item: Dictionary) -> float:
+	var rate := 0.0
+	if _state == State.GATHERING and is_same(item, _gather_item) and _pet != null:
+		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
+	if is_same(item, _held_item):
+		rate += 1.0
+	return rate
+
+
+func _tick_gathers(delta: float) -> void:
+	var targets: Array[Dictionary] = []
+	for item in [_gather_item, _held_item]:
+		## The same item can be in both slots; tick it once, for everyone on it.
+		if item.has("left") and not targets.any(func(t: Dictionary) -> bool: return is_same(t, item)):
+			targets.append(item)
+	for item in targets:
+		item["left"] = float(item["left"]) - delta * _gather_rate(item)
+		if float(item["left"]) <= 0.0:
+			_finish_gather(item)
+
+
+## Shakes the item while anyone is gathering it.
+func _update_shake(item: Dictionary) -> void:
+	var tween := item.get("shake") as Tween
+	if _gather_rate(item) > 0.0:
+		if tween == null:
+			_start_item_shake(item)
+	elif tween != null:
+		tween.kill()
+		item.erase("shake")
+		(item["node"] as Control).position = (item["rect"] as Rect2).position
+
+
+func _start_item_shake(item: Dictionary) -> void:
+	var node := item["node"] as Control
 	var base := node.position
-	_shake_tween = node.create_tween().set_loops()
-	_shake_tween.tween_property(node, "position", base + Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC)
-	_shake_tween.tween_property(node, "position", base - Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC * 2.0)
-	_shake_tween.tween_property(node, "position", base, SHAKE_SWING_SEC)
+	var tween := node.create_tween().set_loops()
+	tween.tween_property(node, "position", base + Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC)
+	tween.tween_property(node, "position", base - Vector2(SHAKE_PX, 0.0), SHAKE_SWING_SEC * 2.0)
+	tween.tween_property(node, "position", base, SHAKE_SWING_SEC)
+	item["shake"] = tween
 
 
-func _finish_gather() -> void:
-	if _shake_tween != null:
-		_shake_tween.kill()
-		_shake_tween = null
-	var item := _gather_item
-	_gather_item = {}
+func _finish_gather(item: Dictionary) -> void:
+	var tween := item.get("shake") as Tween
+	if tween != null:
+		tween.kill()
+	if is_same(item, _held_item):
+		_held_item = {}
+	if is_same(item, _gather_item):
+		_gather_item = {}
+		if _state == State.GATHERING:
+			_state = State.FOLLOWING
 	_items.erase(item)
 	(item["node"] as Node).queue_free()
 	var item_id := str(item["item_id"])
@@ -230,31 +312,55 @@ func _finish_gather() -> void:
 		GameState.add_item(seed_id, 1)
 		PickupPopup.spawn(self, seed_id, center, 1, 1)
 		item_gathered.emit(seed_id)
-	_state = State.FOLLOWING
+
+
+func _item_at(local_point: Vector2) -> Dictionary:
+	if not _item_layer.visible:
+		return {}
+	for i in range(_items.size() - 1, -1, -1):
+		if (_items[i]["rect"] as Rect2).has_point(local_point):
+			return _items[i]
+	return {}
 
 
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if _pet == null or not Rect2(Vector2.ZERO, size).has_point(_pet.position):
+	if not button.pressed:
+		if not _held_item.is_empty():
+			var released := _held_item
+			_held_item = {}
+			_update_shake(released)
+			accept_event()
 		return
-	if _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+	if _pet != null and Rect2(Vector2.ZERO, size).has_point(_pet.position) \
+			and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		accept_event()
-		pet_tapped.emit()
+		pet_tapped.emit(_pet)
+		return
+	if _paused:
+		return
+	var item := _item_at(button.position)
+	if not item.is_empty():
+		accept_event()
+		_held_item = item
+		_begin_gather(item)
 
 
 ## --- Path + item generation ---------------------------------------------------
 
 
 func _tile_px() -> float:
-	return float(PATH_TEX.get_width() * ART_SCALE)
+	return float(PATH_PART_PX * 2 * PATH_ART_SCALE)
 
 
 func _generate_path() -> void:
 	_clear_layer(_path_layer)
 	_clear_layer(_item_layer)
 	_items.clear()
+	_held_item = {}
+	_gather_item = {}
 	var tile := _tile_px()
 	var area := play_rect if play_rect.has_area() else Rect2(Vector2.ZERO, size)
 	var cols := maxi(2, ceili(area.size.x / tile))
@@ -262,7 +368,7 @@ func _generate_path() -> void:
 	var origin := Vector2(
 		area.position.x + (area.size.x - cols * tile) * 0.5,
 		area.position.y + (area.size.y - rows * tile) * 0.5
-	)
+	).round()
 
 	var cells: Array[Vector2i] = []
 	var row := _rng.randi_range(floori(rows * 0.25), rows - 1 - floori(rows * 0.25))
@@ -285,66 +391,86 @@ func _generate_path() -> void:
 	var feet := Vector2(0.0, FEET_OFFSET_TILES * tile)
 	_route.clear()
 	_route.append(Vector2(-OFFSCREEN_PX, _cell_center(cells[0], origin, tile).y) + feet)
-	for cell in cells:
-		_add_tile(_path_layer, PATH_TEX, _cell_center(cell, origin, tile))
-		_route.append(_cell_center(cell, origin, tile) + feet)
+	for i in cells.size():
+		var prev := cells[i] + Vector2i.LEFT if i == 0 else cells[i - 1]
+		var next := cells[i] + Vector2i.RIGHT if i == cells.size() - 1 else cells[i + 1]
+		_add_path_cell(cells[i], [prev - cells[i], next - cells[i]], origin, tile)
+		_route.append(_cell_center(cells[i], origin, tile) + feet)
 	_route.append(Vector2(size.x + OFFSCREEN_PX, _route[_route.size() - 1].y))
 
-	_scatter_items(cells, cols, rows, origin, tile)
+	_scatter_items(cells, origin, tile, area)
 
 
-func _scatter_items(path: Array[Vector2i], cols: int, rows: int, origin: Vector2, tile: float) -> void:
-	var near: Array[Vector2i] = []
-	var far: Array[Vector2i] = []
-	for col in cols:
-		for row in rows:
-			var cell := Vector2i(col, row)
-			var dist := _distance_to_path(cell, path)
-			if dist == 1:
-				near.append(cell)
-			elif dist == 2:
-				far.append(cell)
-	near.shuffle()
-	far.shuffle()
+## Items grow anywhere in `area`, never on the path or within PATH_BUFFER_TILES
+## of it and never overlapping each other. Only those that end up within the
+## pet's gather radius of the path get picked by the pet; the player can hold
+## any of them.
+func _scatter_items(path: Array[Vector2i], origin: Vector2, tile: float, area: Rect2) -> void:
+	var buffer := PATH_BUFFER_TILES * tile
+	var keep_out: Array[Rect2] = []
+	for cell in path:
+		keep_out.append(Rect2(origin + Vector2(cell) * tile, Vector2(tile, tile)).grow(buffer))
 	for _i in ITEMS_PER_PATH:
-		var pool := near if (_rng.randf() < NEAR_ITEM_SHARE and not near.is_empty()) or far.is_empty() else far
-		if pool.is_empty():
+		var forage := ForageCatalog.pick(_rng, GameState.forage_level)
+		var tex: Texture2D = forage["tex"]
+		var item_size := tex.get_size() * ForageCatalog.ITEM_ART_SCALE
+		var room := area.size - item_size
+		if room.x < 0.0 or room.y < 0.0:
+			continue
+		for _attempt in PLACE_ATTEMPTS:
+			var top_left := area.position + Vector2(_rng.randf_range(0.0, room.x), _rng.randf_range(0.0, room.y))
+			var rect := Rect2(top_left.floor(), item_size)
+			if not area.encloses(rect) or _rect_hits(rect, keep_out):
+				continue
+			keep_out.append(rect)
+			var center := rect.get_center()
+			_items.append({
+				"node": _add_tile(_item_layer, tex, center, ForageCatalog.ITEM_ART_SCALE),
+				"item_id": str(forage["item_id"]),
+				"harvest_seconds": PlantCatalog.harvest_seconds(str(forage["item_id"])),
+				"seed_item_id": str(forage.get("seed_item_id", "")),
+				"seed_chance": float(forage.get("seed_chance", 0.0)),
+				"center": center,
+				"rect": rect,
+			})
 			break
-		var cell: Vector2i = pool.pop_back()
-		var forage := ForageCatalog.pick(_rng)
-		var jitter := Vector2(_rng.randf_range(-0.15, 0.15), _rng.randf_range(-0.15, 0.15)) * tile
-		var center := _cell_center(cell, origin, tile) + jitter
-		var node := _add_tile(_item_layer, forage["tex"], center)
-		_items.append({
-			"node": node,
-			"item_id": str(forage["item_id"]),
-			"gather_seconds": float(forage["gather_seconds"]),
-			"seed_item_id": str(forage.get("seed_item_id", "")),
-			"seed_chance": float(forage.get("seed_chance", 0.0)),
-			"center": center,
-		})
 
 
-## Chebyshev distance from `cell` to the nearest path cell.
-func _distance_to_path(cell: Vector2i, path: Array[Vector2i]) -> int:
-	var best := 1 << 30
-	for p in path:
-		best = mini(best, maxi(absi(cell.x - p.x), absi(cell.y - p.y)))
-	return best
+func _rect_hits(rect: Rect2, others: Array[Rect2]) -> bool:
+	for other in others:
+		if rect.intersects(other):
+			return true
+	return false
+
+
+## Draws one path cell from four sheet parts, picked by which sides (`links`,
+## unit offsets to the neighbouring path cells) the path continues through.
+func _add_path_cell(cell: Vector2i, links: Array, origin: Vector2, tile: float) -> void:
+	var part_px := tile * 0.5
+	for quarter in 4:
+		var q := Vector2i(quarter % 2, quarter >> 1)
+		var h_open := links.has(Vector2i.LEFT if q.x == 0 else Vector2i.RIGHT)
+		var v_open := links.has(Vector2i.UP if q.y == 0 else Vector2i.DOWN)
+		var part: Vector2i = PATH_PARTS[quarter][int(h_open) + 2 * int(v_open)]
+		var tex := AtlasTexture.new()
+		tex.atlas = PATH_SHEET
+		tex.region = Rect2(Vector2(part * PATH_PART_PX), Vector2(PATH_PART_PX, PATH_PART_PX))
+		var top_left := origin + Vector2(cell) * tile + Vector2(q) * part_px
+		_add_tile(_path_layer, tex, top_left + Vector2(part_px, part_px) * 0.5, PATH_ART_SCALE)
 
 
 func _cell_center(cell: Vector2i, origin: Vector2, tile: float) -> Vector2:
 	return origin + (Vector2(cell) + Vector2(0.5, 0.5)) * tile
 
 
-func _add_tile(layer: Control, tex: Texture2D, center: Vector2) -> TextureRect:
+func _add_tile(layer: Control, tex: Texture2D, center: Vector2, art_scale: int = ART_SCALE) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture = tex
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.size = tex.get_size() * ART_SCALE
+	rect.size = tex.get_size() * art_scale
 	rect.position = center - rect.size * 0.5
 	layer.add_child(rect)
 	return rect

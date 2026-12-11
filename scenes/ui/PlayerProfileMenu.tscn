@@ -114,10 +114,10 @@ script = ExtResource("2_bag_grid")
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
 
 [node name="MeVBox" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch"]
 layout_mode = 2
@@ -127,10 +127,10 @@ theme_override_constants/separation = 10
 
 [node name="StatCardMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
 layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 4
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 2
 
 [node name="StatCard" type="PanelContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin"]
 unique_name_in_owner = true
@@ -146,8 +146,9 @@ theme_override_constants/separation = 8
 
 [node name="NameLabel" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-text = "Witch"
+text = ""
 
 [node name="NameValue" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/StatCardMargin/StatCard/StatVBox/NameRow"]
 unique_name_in_owner = true
@@ -188,8 +189,8 @@ text = "✕"
 [node name="CharacterEditorMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_right = 12
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_right = 4
 
 [node name="CharacterEditor" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterEditorMargin" instance=ExtResource("3_character_editor")]
 unique_name_in_owner = true

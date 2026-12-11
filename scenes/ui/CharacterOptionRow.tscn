@@ -9,7 +9,7 @@ script = ExtResource("1_script")
 
 [node name="LeftButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = "<"
 
@@ -35,6 +35,6 @@ horizontal_alignment = 1
 
 [node name="RightButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = ">"

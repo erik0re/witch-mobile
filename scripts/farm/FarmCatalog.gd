@@ -13,36 +13,54 @@ const COLS := 4
 const ROWS := 5
 const PLOT_COUNT := COLS * ROWS
 const STAGE_SECONDS := 10.0
-const HARVEST_SECONDS := 10.0
 
 ## Every plot is dry dirt at rest; watering and growth stack on top.
 const DRY_DIRT_TEX := preload("res://assets/farm/dry_dirt.png")
 const WATER_TEX := preload("res://assets/farm/water.png")
 const WET_DIRT_TEX := preload("res://assets/farm/wet_dirt.png")
 
-## seed item id -> crop. Stage textures share one 8×9 frame so they stack.
-## `seed_chance`: odds a harvest also gives back one of the seed.
-const SEEDS: Dictionary = {
-	"lavender_seed": {
-		"crop_item_id": "lavender",
-		"seed_chance": 0.5,
-		"seed_tex": preload("res://assets/farm/seed.png"),
-		"sprout_tex": preload("res://assets/farm/sprout.png"),
-		"bud_tex": preload("res://assets/farm/bud.png"),
-		"flower_tex": preload("res://assets/farm/lavender.png"),
-	},
-}
+const SEED_TEX := preload("res://assets/farm/seed.png")
+## The plant art (sprout / bud / flower) is drawn at this scale instead of the
+## farm's ART_SCALE, standing on the plot's bottom edge.
+const PLANT_ART_SCALE := 2
+
+## seed item id -> crop. Filled from ForageCatalog.HERBS (common to rare).
+static var SEEDS: Dictionary = {}
+
+
+static func _ensure_seeds() -> void:
+	if not SEEDS.is_empty():
+		return
+	for plant in ForageCatalog.HERBS:
+		SEEDS["%s_seed" % plant] = {
+			"crop_item_id": plant,
+			"seed_chance": 0.5,
+			"sprout_tex": load("res://assets/plants/%s_1.png" % plant),
+			"bud_tex": load("res://assets/plants/%s_2.png" % plant),
+			"flower_tex": load("res://assets/plants/%s_3.png" % plant),
+		}
+
+
+static func all_seed_ids() -> Array[String]:
+	_ensure_seeds()
+	var ids: Array[String] = []
+	for plant in ForageCatalog.HERBS:
+		ids.append("%s_seed" % plant)
+	return ids
 
 
 static func is_seed(item_id: String) -> bool:
+	_ensure_seeds()
 	return SEEDS.has(item_id)
 
 
 static func crop_for(seed_id: String) -> String:
+	_ensure_seeds()
 	return str(SEEDS.get(seed_id, {}).get("crop_item_id", ""))
 
 
 static func seed_chance(seed_id: String) -> float:
+	_ensure_seeds()
 	return float(SEEDS.get(seed_id, {}).get("seed_chance", 0.0))
 
 
@@ -77,10 +95,11 @@ static func ground_tex(stage: Stage) -> Texture2D:
 
 
 static func plant_tex(seed_id: String, stage: Stage) -> Texture2D:
+	_ensure_seeds()
 	var seed: Dictionary = SEEDS.get(seed_id, {})
 	match stage:
 		Stage.DRY, Stage.WATER, Stage.WET:
-			return seed.get("seed_tex")
+			return SEED_TEX if not seed.is_empty() else null
 		Stage.SPROUT:
 			return seed.get("sprout_tex")
 		Stage.BUD:

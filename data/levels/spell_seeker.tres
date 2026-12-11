@@ -8,6 +8,6 @@ id = "spell_seeker"
 display_name = "Spells"
 location_id = "mini_games"
 challenge_index = 4
-scene_path = "res://scenes/spell_seeker/SpellSeekerSelect.tscn"
+scene_path = "res://scenes/levels/spell_seeker.tscn"
 gold_reward = 0
 score_goal = 0

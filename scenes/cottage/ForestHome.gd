@@ -24,7 +24,7 @@ extends Node2D
 @export var yard_clearing_side_tiles: int = 4
 @export var yard_clearing_below_tiles: int = 9
 
-## Procedural filler under authored ground (same shader as Forest Two).
+## Procedural filler under authored ground.
 @export var filler_ground_seed: float = 17.0
 
 const TILE_SIZE := TileMath.TILE_PX
@@ -35,9 +35,11 @@ const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushS
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
 const CLOUD_SHADOW_SCRIPT := preload("res://scripts/cottage/CloudShadowOverlay.gd")
 const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
+const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.gd")
 
 var _transitioning := false
 var _farm_tillage: FarmPlotTillage
+var _decor_manager: ForestDecorManager
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
 var _tree_scatter: ForestTreeScatter
@@ -69,6 +71,10 @@ func _ready() -> void:
 	_setup_farm_tillage()
 	_upgrade_buildings_house()
 	_spawn_home_pets()
+	## Stumps are placed and decorated only on the playable home map, not when
+	## this map is drawn as a job screen's backdrop (parent is a SubViewport).
+	if hub != null:
+		_setup_decor()
 	_apply_pending_spawn()
 
 
@@ -90,6 +96,19 @@ func _setup_farm_tillage() -> void:
 		_farm_tillage = FARM_TILLAGE_SCRIPT.new() as FarmPlotTillage
 		add_child(_farm_tillage)
 	_farm_tillage.setup(self, "forest_home")
+
+
+func _setup_decor() -> void:
+	_decor_manager = get_node_or_null("DecorManager") as ForestDecorManager
+	if _decor_manager == null:
+		_decor_manager = DECOR_MANAGER_SCRIPT.new() as ForestDecorManager
+		_decor_manager.name = "DecorManager"
+		add_child(_decor_manager)
+	_decor_manager.setup(self)
+
+
+func get_decor_manager() -> ForestDecorManager:
+	return _decor_manager
 
 
 func _upgrade_buildings_house() -> void:
@@ -240,10 +259,6 @@ func _apply_pending_spawn() -> void:
 	CottageMapLib.apply_pending_spawn(
 		self, Vector2i(8, 13), CottagePlayer.Facing.FORWARD
 	)
-
-
-func door_scene_id() -> StringName:
-	return &"forest_home"
 
 
 func _ensure_tileset() -> void:

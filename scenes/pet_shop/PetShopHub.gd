@@ -7,10 +7,6 @@ func _map_node_name() -> String:
 	return "PetShopMap"
 
 
-func _forest_area_id() -> String:
-	return "home"
-
-
 func _background_color() -> Color:
 	return ForestTopHud.INTERIOR_BG
 
@@ -33,12 +29,6 @@ func _hub_ready() -> void:
 	card.find_pet = Callable(self, "_pet_at_screen")
 	card.top_limit = func() -> float:
 		return _top_bar.get_global_rect().end.y if _top_bar != null else 0.0
-
-
-func _door_prompt_blocked() -> bool:
-	if super._door_prompt_blocked():
-		return true
-	return _adopt_card() != null and _adopt_card().is_open()
 
 
 func try_tap_at_screen(screen_pos: Vector2) -> bool:

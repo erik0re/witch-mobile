@@ -1,14 +1,15 @@
 class_name ItemShopHub
 extends PetJobHubBase
 ## Item shop screen: the pet shop's wood floor + carpet, two columns of tables
-## (ItemShopFloor), and the Items drop-up just above the hotbar's left end.
+## (ItemShopFloor), and the Items drop-up centered just above the hotbar.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper reopens the pet list to swap.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 ## Tables are centered between these margins.
 const FLOOR_MARGIN_TOP := 120.0
-const FLOOR_MARGIN_BOTTOM := 130.0
+## Room above the hotbar for the drop-up menu.
+const FLOOR_GAP_ABOVE_HOTBAR := 54.0
 const ITEM_MENU_GAP := 0.0
 
 var _floor_art: TextureRect
@@ -26,6 +27,10 @@ func _job_active() -> bool:
 
 func _job_pet_uid() -> String:
 	return str(GameState.get_shop_pet().get("uid", ""))
+
+
+func _job_pet_node() -> CottagePet:
+	return _floor.get_pet() if _floor != null else null
 
 
 func _assign_job_pet(uid: String) -> bool:
@@ -47,7 +52,7 @@ func _build_job_ui() -> void:
 	_floor.name = "ItemShopFloor"
 	_floor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_floor)
-	_floor.pet_tapped.connect(open_pet_picker)
+	_floor.pet_tapped.connect(show_pet_card)
 	_floor.items_changed.connect(_refresh_item_menu)
 
 	_item_menu = ItemShopMenu.new()
@@ -85,9 +90,12 @@ func _layout_job_ui() -> void:
 		0.0,
 		FLOOR_MARGIN_TOP,
 		size.x,
-		maxf(0.0, size.y - FLOOR_MARGIN_TOP - FLOOR_MARGIN_BOTTOM)
+		maxf(0.0, size.y - FLOOR_MARGIN_TOP - MenuPanelLayout.hotbar_reserve() - FLOOR_GAP_ABOVE_HOTBAR)
 	)
 	_floor.layout_tables()
 	if _hotbar != null:
 		var bar := _hotbar.get_global_rect()
-		_item_menu.position = Vector2(bar.position.x, bar.position.y - _item_menu.size.y - ITEM_MENU_GAP)
+		_item_menu.position = Vector2(
+			bar.position.x + (bar.size.x - _item_menu.size.x) * 0.5,
+			bar.position.y - _item_menu.size.y - ITEM_MENU_GAP
+		)

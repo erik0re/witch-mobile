@@ -1,6 +1,6 @@
 class_name ForestDecorManager
 extends Node2D
-## Spawns / edits / decorates outdoor hangout stumps in Forest Two.
+## Spawns / edits / decorates outdoor hangout stumps in the home forest.
 
 signal placement_started
 signal placement_finished
@@ -58,7 +58,7 @@ func get_stumps() -> Array:
 
 
 func try_tap_at_screen(screen_pos: Vector2) -> bool:
-	## Preferred: screen-space hit (correct under ForestTwo fit-scale + camera).
+	## Preferred: screen-space hit (correct under forest fit-scale + camera).
 	if _edit_stump != null:
 		return false
 	var stump := get_stump_at_screen(screen_pos)
@@ -112,7 +112,7 @@ func get_stump_at_world(world_pos: Vector2) -> ForestDecorStump:
 
 
 func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDecorStump:
-	## `forest_pos` is ForestTwo-local (same space as stump feet).
+	## `forest_pos` is forest-local (same space as stump feet).
 	var best: ForestDecorStump = null
 	var best_d := radius
 	for stump_v in _stumps.values():
@@ -197,8 +197,6 @@ func cancel_edit(return_to_inventory_if_new: bool = true) -> void:
 	_edit_stump = null
 	_placing_new = false
 	placement_finished.emit()
-	if _forest != null and _forest.has_method("notify_nav_obstacles_changed"):
-		_forest.call("notify_nav_obstacles_changed")
 
 
 func finish_edit() -> bool:
@@ -220,8 +218,6 @@ func finish_edit() -> bool:
 	_exit_edit_input()
 	placement_finished.emit()
 	gold_or_bag_changed.emit()
-	if _forest != null and _forest.has_method("notify_nav_obstacles_changed"):
-		_forest.call("notify_nav_obstacles_changed")
 	return true
 
 
@@ -249,8 +245,6 @@ func pick_up(stump: ForestDecorStump) -> bool:
 	stump.queue_free()
 	_hide_actions()
 	gold_or_bag_changed.emit()
-	if _forest != null and _forest.has_method("notify_nav_obstacles_changed"):
-		_forest.call("notify_nav_obstacles_changed")
 	return true
 
 
@@ -434,7 +428,7 @@ func _build_action_ui() -> void:
 	_action_buttons = VBoxContainer.new()
 	_action_buttons.add_theme_constant_override("separation", 6)
 	margin.add_child(_action_buttons)
-	## Hub is still in `_ready` when ForestTwo sets up — defer reparent to hub.
+	## Hub is still in `_ready` when the forest sets up — defer reparent to hub.
 	call_deferred("_host_action_ui")
 
 
@@ -605,7 +599,7 @@ func _make_uid() -> String:
 func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary) -> ForestDecorStump:
 	var stump := ForestDecorStump.new()
 	stump.name = "DecorStump_%s" % uid
-	## Must be a direct ForestTwo child so trunk collision / nav see it.
+	## Must be a direct forest child so trunk collision sees it.
 	_forest.add_child(stump)
 	stump.configure(uid, world_pos, decor)
 	stump.tapped.connect(_on_stump_tapped)
@@ -620,8 +614,7 @@ func _spawn_from_entry(entry: Dictionary) -> void:
 	var item_id := str(entry.get("item_id", DecorCatalog.ITEM_STUMP))
 	if item_id != DecorCatalog.ITEM_STUMP and not DecorCatalog.is_outdoor_placeable(item_id):
 		return
-	if not str(entry.get("scene", "")).is_empty():
-		## Interior furniture — handled by InteriorFurnitureManager.
+	if str(entry.get("scene", "")) != GameState.HOME_DECOR_SCENE:
 		return
 	var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 	var decor: Dictionary = entry.get("decorations", {}) as Dictionary

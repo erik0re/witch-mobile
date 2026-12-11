@@ -87,7 +87,7 @@ func _ready() -> void:
 	_result_panel.visible = false
 	_hud.restart_pressed.connect(_restart_run)
 	_retry_button.pressed.connect(_restart_run)
-	_continue_button.pressed.connect(func() -> void: SceneManager.go_to_witchy_wings_setup())
+	_continue_button.pressed.connect(func() -> void: SceneManager.go_to_adventure_menu())
 	_player.died.connect(_on_player_died)
 	_player.terrain = _terrain
 	if _top_hud:
@@ -358,7 +358,7 @@ func settle_run_from_pause() -> void:
 	if _phase != Phase.DONE:
 		_phase = Phase.DONE
 		GameState.record_witchy_wings_endless_run(_distance_m)
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _on_player_died() -> void:

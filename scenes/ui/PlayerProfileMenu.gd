@@ -8,18 +8,18 @@ signal decorate_mode_closed
 signal emote_requested(emote_id: String)
 ## Settings' Home zoom was changed (index into CottagePlayer.CAMERA_ZOOM_LEVELS).
 signal home_zoom_changed(index: int)
+## A back arrow (Character or Settings page) was tapped.
+signal back_requested
 
 ## Same W×H on every page (content scrolls inside). Nearly full phone width.
-const SIDE_CLEAR_PX := 10
-const TOP_HUD_CLEAR_PX := 56
+## Single-page views (Character / Emotes / Settings) use MenuPanelLayout's
+## size and placement, shared with the home menu and Adventure.
+const SIDE_CLEAR_PX := MenuPanelLayout.SIDE_CLEAR_PX
+const TOP_HUD_CLEAR_PX := MenuPanelLayout.TOP_HUD_CLEAR_PX
 const BOTTOM_CLEAR_PX := 14
 const EXTRA_SHORTEN_PX := 40
-## Single-page views (open_character / open_settings) are laid out at these
-## sizes, then drawn at full size, or scaled down only as far as needed to fit
-## the screen width.
-const CHARACTER_LAYOUT_SIZE := Vector2(370.0, 820.0)
-const SETTINGS_LAYOUT_SIZE := Vector2(370.0, 460.0)
-const COMPACT_MAX_SCALE := 1.0
+## Character / Settings back arrow: how much the arrow_sign art is enlarged.
+const BACK_ARROW_SCALE := 1.5
 ## Each page opens on its own (Witch / Emotes / Settings from the home menu,
 ## Satchel as the item picker in decorate mode); there is no tab bar.
 const DEFAULT_PAGE := "Witch"
@@ -57,10 +57,13 @@ var _item_action_panel: PanelContainer
 var _item_action_buttons: VBoxContainer
 var _pending_item_id := ""
 var _decorate_mode := false
-## Layout size of the current single-page view; ZERO for the full Grimoire.
-var _compact_layout := Vector2.ZERO
+## A single-page view is open (MenuPanelLayout); false for the full Grimoire.
+var _compact := false
 var _home_zoom_button: Button
 var _show_fps_check: CheckBox
+var _money_edit: LineEdit
+var _renown_edit: LineEdit
+var _back_button: TextureButton
 
 
 func _ready() -> void:
@@ -82,6 +85,61 @@ func _ready() -> void:
 	_build_item_action_panel()
 	_build_emotes_tab()
 	_setup_settings_tab()
+	_build_back_buttons()
+
+
+## Back arrows at the top left of the Character page (in a row with the name
+## card) and the Settings and Emotes pages (first item).
+func _build_back_buttons() -> void:
+	_back_button = _make_back_button()
+	_back_button.visible = false
+	var card_margin := _stat_card.get_parent() as Control
+	var page := card_margin.get_parent()
+	var row := HBoxContainer.new()
+	row.name = "HeaderRow"
+	row.add_theme_constant_override("separation", 0)
+	page.add_child(row)
+	page.move_child(row, card_margin.get_index())
+	card_margin.reparent(row, false)
+	card_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_back_button)
+	row.move_child(_back_button, 0)
+	var settings_back := _make_back_button()
+	settings_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var settings_box := _everything_free_check.get_parent()
+	settings_box.add_child(settings_back)
+	settings_box.move_child(settings_back, 0)
+	var emotes_back := _make_back_button()
+	emotes_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var emotes_box := _emotes_grid.get_parent()
+	emotes_box.add_child(emotes_back)
+	emotes_box.move_child(emotes_back, 0)
+
+
+func _make_back_button() -> TextureButton:
+	var button := make_back_arrow()
+	button.pressed.connect(func() -> void: back_requested.emit())
+	return button
+
+
+## The left-pointing arrow_sign back button used on the menu pages.
+static func make_back_arrow() -> TextureButton:
+	var tex := WoodlandUi.arrow_sign_texture()
+	var button := TextureButton.new()
+	button.name = "BackButton"
+	button.texture_normal = tex
+	button.flip_h = true
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = "Back"
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if tex != null:
+		button.custom_minimum_size = tex.get_size() * BACK_ARROW_SCALE
+	button.button_down.connect(func() -> void: button.modulate = Color(0.75, 0.75, 0.75))
+	button.button_up.connect(func() -> void: button.modulate = Color.WHITE)
+	return button
 
 
 func _page_index(page_name: String) -> int:
@@ -103,15 +161,13 @@ func _lock_panel_size() -> void:
 	var width := maxf(300.0, vp.x - float(SIDE_CLEAR_PX * 2))
 	var height := maxf(360.0, vp.y - TOP_HUD_CLEAR_PX - BOTTOM_CLEAR_PX - EXTRA_SHORTEN_PX)
 	var fixed := Vector2(width, height)
-	if _compact_layout != Vector2.ZERO:
+	if _compact:
 		## Between the top bar and the hotbar; shorter pages center in that gap.
-		var hotbar_reserve := Hotbar.BAR_TEX.get_size().y * ForestTopHud.HOTBAR_SCALE + ForestTopHud.HOTBAR_MARGIN_B
 		if _shell != null:
 			_shell.add_theme_constant_override("margin_top", TOP_HUD_CLEAR_PX)
-			_shell.add_theme_constant_override("margin_bottom", int(hotbar_reserve))
-		var s := minf(COMPACT_MAX_SCALE, (vp.x - float(SIDE_CLEAR_PX * 2)) / _compact_layout.x)
-		var max_h := (vp.y - hotbar_reserve - TOP_HUD_CLEAR_PX) / s
-		var layout := Vector2(_compact_layout.x, minf(_compact_layout.y, max_h))
+			_shell.add_theme_constant_override("margin_bottom", int(MenuPanelLayout.hotbar_reserve()))
+		var s := MenuPanelLayout.scale_for(vp)
+		var layout := MenuPanelLayout.layout_size(vp)
 		fixed = layout * s
 		width = layout.x
 		if _panel != null:
@@ -182,7 +238,8 @@ func _play_grimoire_sfx() -> void:
 
 
 func open_menu(filter_tag: String = "") -> void:
-	_compact_layout = Vector2.ZERO
+	_compact = false
+	_back_button.visible = false
 	_dimmer.color = ProfileMenuTheme.palette().background
 	_cancel_name_edit()
 	_hide_item_tooltip()
@@ -205,22 +262,23 @@ func open_menu(filter_tag: String = "") -> void:
 
 ## Just the Witch page (name + appearance).
 func open_character() -> void:
-	_open_single_page(DEFAULT_PAGE, CHARACTER_LAYOUT_SIZE)
+	_open_single_page(DEFAULT_PAGE)
+	_back_button.visible = true
 
 
-## Just the Emotes page, sized and placed like the Character view.
+## Just the Emotes page.
 func open_emotes() -> void:
-	_open_single_page(EMOTES_PAGE, CHARACTER_LAYOUT_SIZE)
+	_open_single_page(EMOTES_PAGE)
 
 
 ## Just the Settings page.
 func open_settings() -> void:
-	_open_single_page(SETTINGS_PAGE, SETTINGS_LAYOUT_SIZE)
+	_open_single_page(SETTINGS_PAGE)
 
 
-func _open_single_page(page_name: String, layout_size: Vector2) -> void:
+func _open_single_page(page_name: String) -> void:
 	open_menu()
-	_compact_layout = layout_size
+	_compact = true
 	_dimmer.color = HomeMenuOverlay.DIM_COLOR
 	_tab_container.current_tab = _page_index(page_name)
 	_lock_panel_size()
@@ -272,6 +330,7 @@ func _setup_settings_tab() -> void:
 			_save_quit_button.pressed.connect(_on_save_quit_pressed)
 	_build_home_zoom_row()
 	_build_show_fps_check()
+	_build_cheat_rows()
 	_style_settings_tab()
 	_refresh_settings_tab()
 
@@ -314,6 +373,98 @@ func _build_show_fps_check() -> void:
 	settings_box.move_child(_show_fps_check, 1)
 
 
+func _build_cheat_rows() -> void:
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box == null or _money_edit != null:
+		return
+	_money_edit = _make_number_edit("MoneyEdit")
+	_money_edit.text_submitted.connect(func(text: String) -> void: _apply_money(text))
+	_money_edit.focus_exited.connect(func() -> void: _apply_money(_money_edit.text))
+	var money_row := _make_labeled_row("Money", _money_edit)
+	settings_box.add_child(money_row)
+
+	_renown_edit = _make_number_edit("RenownEdit")
+	_renown_edit.text_submitted.connect(func(_text: String) -> void: _apply_renown())
+	var renown_row := _make_labeled_row("Renown", _renown_edit)
+	settings_box.add_child(renown_row)
+	var set_renown := _make_settings_button("Set renown")
+	set_renown.pressed.connect(_apply_renown)
+	settings_box.add_child(set_renown)
+
+	var clear_bag := _make_settings_button("Clear inventory")
+	clear_bag.pressed.connect(_on_clear_bag_pressed)
+	settings_box.add_child(clear_bag)
+	if _save_quit_button != null:
+		settings_box.move_child(_save_quit_button, settings_box.get_child_count() - 1)
+
+
+func _make_labeled_row(caption: String, edit: LineEdit) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var label := Label.new()
+	label.name = "Label"
+	label.text = caption
+	label.custom_minimum_size = Vector2(88, 0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	row.add_child(label)
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(edit)
+	return row
+
+
+func _make_number_edit(node_name: String) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.name = node_name
+	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	edit.context_menu_enabled = false
+	edit.max_length = 9
+	edit.custom_minimum_size = Vector2(0, 48)
+	return edit
+
+
+func _make_settings_button(caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0, 52)
+	button.add_theme_font_size_override("font_size", 18)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return button
+
+
+func _apply_money(text: String) -> void:
+	var trimmed := text.strip_edges()
+	if not trimmed.is_valid_int():
+		if _money_edit != null:
+			_money_edit.text = str(GameState.gold)
+		return
+	GameState.set_gold(int(trimmed))
+	if _money_edit != null:
+		_money_edit.text = str(GameState.gold)
+
+
+func _apply_renown() -> void:
+	if _renown_edit == null:
+		return
+	var trimmed := _renown_edit.text.strip_edges()
+	if not trimmed.is_valid_int():
+		_renown_edit.text = str(GameState.get_renown_level())
+		return
+	GameState.set_renown_level(int(trimmed))
+	_renown_edit.text = str(GameState.get_renown_level())
+
+
+func _on_clear_bag_pressed() -> void:
+	GameState.clear_bag()
+	_bag_capacity_label.text = "%d / %d charms stowed" % [
+		GameState.count_used_bag_slots(),
+		GameState.BAG_SLOT_COUNT,
+	]
+	_bag_grid.refresh()
+
+
 func _style_settings_tab() -> void:
 	var palette := ProfileMenuTheme.palette()
 	if _everything_free_check != null:
@@ -331,6 +482,26 @@ func _style_settings_tab() -> void:
 		var label := _home_zoom_button.get_parent().get_node_or_null("HomeZoomLabel") as Label
 		if label != null:
 			label.add_theme_color_override("font_color", palette.text)
+	for edit in [_money_edit, _renown_edit]:
+		if edit == null:
+			continue
+		var box := WoodlandUi.paper_textbox_style(WoodlandUi.paper_textbox_small())
+		edit.add_theme_stylebox_override("normal", box)
+		edit.add_theme_stylebox_override("focus", box)
+		edit.add_theme_color_override("font_color", ProfileMenuTheme.NAME_CARD_INK)
+		edit.add_theme_color_override("caret_color", ProfileMenuTheme.NAME_CARD_INK)
+		edit.add_theme_font_size_override("font_size", 18)
+		var caption := edit.get_parent().get_node_or_null("Label") as Label
+		if caption != null:
+			caption.add_theme_color_override("font_color", palette.text)
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box != null:
+		for child in settings_box.get_children():
+			var button := child as Button
+			if button == null or button == _save_quit_button:
+				continue
+			MiniGameTheme.style_wood_button(button, palette)
+			button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
 
 
 func _refresh_settings_tab() -> void:
@@ -340,6 +511,10 @@ func _refresh_settings_tab() -> void:
 		_show_fps_check.set_block_signals(true)
 		_show_fps_check.button_pressed = GameState.show_fps
 		_show_fps_check.set_block_signals(false)
+	if _money_edit != null and not _money_edit.has_focus():
+		_money_edit.text = str(GameState.gold)
+	if _renown_edit != null and not _renown_edit.has_focus():
+		_renown_edit.text = str(GameState.get_renown_level())
 	if _everything_free_check == null:
 		return
 	_everything_free_check.set_block_signals(true)

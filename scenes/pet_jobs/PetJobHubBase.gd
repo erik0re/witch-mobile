@@ -3,7 +3,8 @@ extends CottagePlayHubBase
 ## Shared screen for jobs a pet is assigned to (foraging, farming): the shared
 ## HUD + hotbar and — while no pet has the job — a centered "Choose a pet"
 ## button. (Getting back home is the home menu's Go home button.) Choosing opens the My Pets list; tapping a
-## pet there assigns it. Subclasses build the job's play area.
+## pet there assigns it. Tapping the working pet opens its card, whose Swap
+## button opens the same list. Subclasses build the job's play area.
 
 const CHOOSE_BUTTON_SIZE := Vector2(240.0, 64.0)
 
@@ -32,6 +33,11 @@ func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 
 func _job_pet_uid() -> String:
 	return ""
+
+
+## The pet node doing the job, or null.
+func _job_pet_node() -> CottagePet:
+	return null
 
 
 ## Build the play area (before the buttons, so they draw on top).
@@ -66,6 +72,23 @@ func _is_input_blocked() -> bool:
 	return true
 
 
+func _owned_pet_nodes() -> Array[CottagePet]:
+	var out: Array[CottagePet] = []
+	var pet := _job_pet_node()
+	if _is_owned_pet(pet):
+		out.append(pet)
+	return out
+
+
+func _pet_card_allows_swap() -> bool:
+	return true
+
+
+func _on_pet_swap_requested(_pet: CottagePet) -> void:
+	_pet_card.close()
+	open_pet_picker()
+
+
 func _hub_ready() -> void:
 	var focus := _backdrop_focus_tile()
 	if focus.x >= 0.0:
@@ -92,6 +115,7 @@ func _hub_ready() -> void:
 	if _home_menu != null:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
 		_home_menu.closed.connect(_on_home_menu_closed)
+		_home_menu.returned_to_menu.connect(_on_home_menu_closed)
 
 
 static func make_wood_button(text: String, font_size: int) -> Button:

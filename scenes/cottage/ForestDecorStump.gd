@@ -47,7 +47,7 @@ var _decor_breeze_finished: Callable = Callable()
 
 
 func _ready() -> void:
-	## Feet-anchored sort unit (like trees/houses). Parent ForestTwo y-sorts siblings
+	## Feet-anchored sort unit (like trees/houses). Parent forest y-sorts siblings
 	## by position.y — no per-frame z hacks, or north-side actors draw over the stem.
 	y_sort_enabled = false
 	z_as_relative = true
@@ -78,7 +78,7 @@ func set_feet_world(feet: Vector2) -> void:
 
 
 func get_sit_world_position() -> Vector2:
-	## ForestTwo-local point on the light circular stump top.
+	## Forest-local point on the light circular stump top.
 	return get_feet_world() + DecorCatalog.PET_SIT_OFFSET
 
 
@@ -118,6 +118,7 @@ func to_save_dict() -> Dictionary:
 	return {
 		"uid": decor_uid,
 		"item_id": item_id,
+		"scene": GameState.HOME_DECOR_SCENE,
 		"x": feet.x,
 		"y": feet.y,
 		"decorations": decorations.duplicate(true),
@@ -154,7 +155,7 @@ func refresh_collision_state(map_root: Node2D) -> void:
 
 
 func contains_world_point(world_pos: Vector2) -> bool:
-	## `world_pos` is global (same space as NPC talk hits). ForestTwo is scaled.
+	## `world_pos` is global ; the forest may be scaled.
 	## Hit box is authored relative to visual feet, not the raised sort origin.
 	var feet_global := to_global(_feet_local())
 	var center := feet_global + Vector2(0.0, -22.0) * _forest_scale()
@@ -168,7 +169,7 @@ func contains_screen_point(screen_pos: Vector2) -> bool:
 
 
 func talk_hit_rect_screen() -> Rect2:
-	## Screen-space tap target (accounts for camera + ForestTwo fit scale).
+	## Screen-space tap target (accounts for camera + forest fit scale).
 	var feet := _feet_local()
 	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-20.0, -72.0))
 	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(20.0, 8.0))

@@ -18,7 +18,6 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://autoload/GameState.gd"
-GameClock="*res://autoload/GameClock.gd"
 SceneManager="*res://autoload/SceneManager.gd"
 LevelRegistry="*res://autoload/LevelRegistry.gd"
 ItemRegistry="*res://autoload/ItemRegistry.gd"

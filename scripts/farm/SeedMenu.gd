@@ -1,13 +1,19 @@
 class_name SeedMenu
 extends Control
-## "Seeds" drop-up in the farm's bottom-left, just above the hotbar. Tapping the
+## "Seeds" drop-up centered just above the hotbar. Tapping the
 ## header unfolds a list of the bag's plantable seeds upward, one cell each with
 ## a checkbox. Checked seeds (GameState.farm_seed_checks) get planted by the
 ## farm pet whenever there's an empty plot. ItemShopMenu reuses this with its own
 ## title, items, and checks via the hooks below.
 ##
-## This control is the header; the cell list sits above it (negative y) and
-## scrolls once it would run past MENU_TOP_LIMIT.
+## Checked rows sit in an Active section (top). Their order is the planting
+## priority: press and hold one, then drag it. Unchecked rows sit below in an
+## Inactive section, A to Z, and can't be reordered. A finger drag scrolls the
+## list. A "Priority: Ordered / Random" toggle sits above it: ordered plants the
+## topmost ticked seed first, random picks evenly among the ticked seeds.
+##
+## This control is the header; the toggle and cell list sit above it (negative y)
+## and the list scrolls once it would run past MENU_TOP_LIMIT.
 
 signal checks_changed
 
@@ -15,24 +21,57 @@ const CLOSED_TEX := preload("res://assets/farm/seed_menu_closed.png")
 const OPEN_TEX := preload("res://assets/farm/seed_menu_open.png")
 const CELL_TEX := preload("res://assets/farm/seed_cell.png")
 const ART_SCALE := 4
-## Regions in art pixels (header + cells are 36×8).
-const HEADER_TEXT_RECT := Rect2i(3, 1, 24, 7)
+## The 36×8 header / cell art is stretched to this width through its plain middle
+## (nine-slice), keeping the borders, arrow, and checkbox crisp.
+const WIDTH_ART_PX := 72
+const HEIGHT_ART_PX := 8
+## Unstretched columns at each end of the art: [left, right].
+const HEADER_MARGINS := Vector2i(2, 9)
+const CELL_MARGINS := Vector2i(9, 2)
+## The priority toggle uses the header art minus its arrow.
+const TOGGLE_REGION := Rect2(0, 0, 28, 8)
+const TOGGLE_MARGINS := Vector2i(2, 2)
+## Regions in art pixels, on the WIDTH_ART_PX-wide header / cells.
+const HEADER_TEXT_RECT := Rect2i(3, 1, 60, 7)
 const CHECK_RECT := Rect2i(2, 2, 5, 5)
-const CELL_TEXT_RECT := Rect2i(10, 1, 25, 7)
+const CELL_TEXT_RECT := Rect2i(10, 1, 61, 7)
+const TOGGLE_TEXT_RECT := Rect2i(3, 1, 66, 7)
 const CELL_GAP_ART_PX := 0
 const HEADER_FONT_SIZE := 18
 const CELL_FONT_SIZE := 14
+const SECTION_FONT_SIZE := 13
+const SECTION_H := 22.0
 const CHECK_COLOR := Color8(51, 47, 6)
 ## The unfolded list never reaches above this screen y (keeps clear of the top HUD).
 const MENU_TOP_LIMIT := 130.0
 ## A press that moves farther than this is a scroll, not a checkbox tap.
 const TAP_SLOP_PX := 12.0
+## Holding a row this long (without scrolling) picks it up to drag-reorder.
+const LONG_PRESS_SECONDS := 0.35
+## A picked-up row is brightened and nudged right so it reads as lifted.
+const DRAG_MODULATE := Color(1.25, 1.25, 1.1)
+const DRAG_NUDGE_PX := 8.0
+## Dragging within this far of the list's top / bottom edge scrolls it.
+const DRAG_EDGE_PX := 24.0
+const DRAG_SCROLL_SPEED := 240.0
 
 var _open := false
-var _header: TextureRect
+var _header: Control
+var _priority_button: Control
+var _priority_label: Label
 var _scroll: ScrollContainer
 var _list: VBoxContainer
-var _press_pos := Vector2.INF
+## "", "press", "scroll", or "drag" (a lifted active row).
+var _gesture := ""
+var _press_id := ""
+var _press_global := Vector2.ZERO
+var _press_scroll := 0
+var _press_time := 0.0
+var _touch_index := -1
+var _touch_seen := false
+var _drag_cell: Control
+var _drag_y := 0.0
+var _refresh_after_drag := false
 
 
 ## --- Hooks ----------------------------------------------------------------------
@@ -46,15 +85,9 @@ func _empty_text() -> String:
 	return "No seeds yet"
 
 
-## Item ids to list, first one nearest the header.
+## Item ids to list, top to bottom.
 func _menu_items() -> Array[String]:
-	var out: Array[String] = []
-	GameState.ensure_bag_initialized()
-	for slot in GameState.bag_slots:
-		var item_id := str(slot.get("item_id", ""))
-		if FarmCatalog.is_seed(item_id) and int(slot.get("quantity", 0)) > 0 and item_id not in out:
-			out.append(item_id)
-	return out
+	return GameState.seed_priority_order()
 
 
 func _is_checked(item_id: String) -> bool:
@@ -71,15 +104,42 @@ func _cell_text(item_id: String) -> String:
 	return "%s x%d" % [seed_name, GameState.count_item(item_id)]
 
 
+func _has_priority_toggle() -> bool:
+	return true
+
+
+func _can_reorder() -> bool:
+	return true
+
+
+## Checked rows gather at the top (Active) and only those can be dragged.
+## Menus that are one flat list override this to false.
+func _groups_checked() -> bool:
+	return true
+
+
+## `item_ids` is every row, top to bottom, after a drag.
+func _set_order(item_ids: Array[String]) -> void:
+	GameState.set_seed_priority_order(item_ids)
+
+
+func _is_priority_random() -> bool:
+	return GameState.farm_priority_random
+
+
+func _set_priority_random(random: bool) -> void:
+	GameState.set_farm_priority_random(random)
+
+
 ## --- Menu -----------------------------------------------------------------------
 
 
 func _ready() -> void:
-	custom_minimum_size = CLOSED_TEX.get_size() * ART_SCALE
+	custom_minimum_size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX) * ART_SCALE
 	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_header = _make_art_rect(CLOSED_TEX)
+	_header = _make_art_rect(CLOSED_TEX, HEADER_MARGINS)
 	_header.name = "Header"
 	_header.mouse_filter = Control.MOUSE_FILTER_STOP
 	_header.gui_input.connect(_on_header_input)
@@ -88,10 +148,21 @@ func _ready() -> void:
 	_place(title, HEADER_TEXT_RECT)
 	_header.add_child(title)
 
+	_priority_button = _make_art_rect(CLOSED_TEX, TOGGLE_MARGINS, TOGGLE_REGION)
+	_priority_button.name = "Priority"
+	_priority_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_priority_button.gui_input.connect(_on_priority_input)
+	_priority_button.visible = false
+	add_child(_priority_button)
+	_priority_label = _make_label("", CELL_FONT_SIZE)
+	_place(_priority_label, TOGGLE_TEXT_RECT)
+	_priority_button.add_child(_priority_label)
+
 	_scroll = ScrollContainer.new()
 	_scroll.name = "Cells"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scroll.visible = false
 	add_child(_scroll)
 	_list = VBoxContainer.new()
@@ -99,16 +170,25 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", CELL_GAP_ART_PX * ART_SCALE)
 	_list.mouse_filter = Control.MOUSE_FILTER_PASS
 	_scroll.add_child(_list)
+	if not GameState.bag_changed.is_connected(_on_bag_changed):
+		GameState.bag_changed.connect(_on_bag_changed)
 
 
 func is_open() -> bool:
 	return _open
 
 
+func _on_bag_changed() -> void:
+	if _open:
+		refresh()
+
+
 func set_open(open: bool) -> void:
 	_open = open
-	_header.texture = OPEN_TEX if open else CLOSED_TEX
+	_cancel_gesture()
+	(_header.get_node("Art") as NinePatchRect).texture = OPEN_TEX if open else CLOSED_TEX
 	_scroll.visible = open
+	_priority_button.visible = open and _has_priority_toggle()
 	if open:
 		refresh()
 
@@ -119,38 +199,80 @@ func toggle() -> void:
 
 ## Rebuilds the cells from the bag (call after items are used / gained).
 func refresh() -> void:
+	if _drag_cell != null:
+		_refresh_after_drag = true
+		return
+	_cancel_gesture()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
 	var items := _menu_items()
-	var cell_h := float(CELL_TEX.get_height() * ART_SCALE)
+	var cell_h := float(HEIGHT_ART_PX * ART_SCALE)
 	var gap := float(CELL_GAP_ART_PX * ART_SCALE)
+	var toggle_h := cell_h if _has_priority_toggle() else 0.0
 	if items.is_empty():
 		var empty := _make_label(_empty_text(), CELL_FONT_SIZE)
 		empty.custom_minimum_size = Vector2(size.x, cell_h)
 		_list.add_child(empty)
-	## Listed top-down, so add in reverse to keep the first item by the header.
-	for i in range(items.size() - 1, -1, -1):
-		_list.add_child(_make_cell(items[i]))
-	var count := maxi(1, items.size())
-	var content_h := count * cell_h + (count - 1) * gap
-	var max_h := maxf(cell_h, global_position.y - gap - MENU_TOP_LIMIT)
+	elif _groups_checked():
+		var active: Array[String] = []
+		var inactive: Array[String] = []
+		for item_id in items:
+			if _is_checked(item_id):
+				active.append(item_id)
+			else:
+				inactive.append(item_id)
+		if not active.is_empty():
+			_list.add_child(_make_section("Active"))
+			for item_id in active:
+				_list.add_child(_make_cell(item_id, true))
+		if not inactive.is_empty():
+			_list.add_child(_make_section("Inactive"))
+			for item_id in inactive:
+				_list.add_child(_make_cell(item_id, false))
+	else:
+		for item_id in items:
+			_list.add_child(_make_cell(item_id, _can_reorder()))
+	var content_h := 0.0
+	var sep := float(_list.get_theme_constant("separation"))
+	var count := _list.get_child_count()
+	for i in count:
+		var row := _list.get_child(i) as Control
+		content_h += row.custom_minimum_size.y
+		if i < count - 1:
+			content_h += sep
+	_list.custom_minimum_size = Vector2(size.x, content_h)
+	var max_h := maxf(cell_h, global_position.y - gap - toggle_h - MENU_TOP_LIMIT)
 	var h := minf(content_h, max_h)
 	_scroll.size = Vector2(size.x, h)
 	_scroll.position = Vector2(0.0, -h - gap)
-	_scroll_to_bottom.call_deferred()
+	_scroll.scroll_vertical = 0
+	_priority_button.position = Vector2(0.0, _scroll.position.y - toggle_h)
+	_refresh_priority_label()
 
 
-func _scroll_to_bottom() -> void:
-	_scroll.scroll_vertical = int(_list.size.y)
+func _refresh_priority_label() -> void:
+	_priority_label.text = "Priority: Random" if _is_priority_random() else "Priority: Ordered"
 
 
-func _make_cell(item_id: String) -> Control:
-	var cell := _make_art_rect(CELL_TEX)
+func _make_section(text: String) -> Control:
+	var label := _make_label(text, SECTION_FONT_SIZE)
+	label.name = "Section_%s" % text
+	label.custom_minimum_size = Vector2(size.x, SECTION_H)
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.gui_input.connect(_on_row_input.bind("", label))
+	return label
+
+
+func _make_cell(item_id: String, reorderable: bool) -> Control:
+	var cell := _make_art_rect(CELL_TEX, CELL_MARGINS)
 	cell.name = "Cell_%s" % item_id
+	cell.set_meta("item_id", item_id)
+	cell.set_meta("reorderable", reorderable)
 	cell.custom_minimum_size = cell.size
-	cell.mouse_filter = Control.MOUSE_FILTER_PASS
-	cell.gui_input.connect(_on_cell_input.bind(item_id))
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	cell.gui_input.connect(_on_row_input.bind(item_id, cell))
 
 	var check := CheckMark.new()
 	check.name = "Check"
@@ -172,25 +294,197 @@ func _on_header_input(event: InputEvent) -> void:
 		toggle()
 
 
-## Toggles on release so dragging the list scrolls instead of ticking boxes.
-func _on_cell_input(event: InputEvent, item_id: String) -> void:
+func _on_priority_input(event: InputEvent) -> void:
+	if _is_press(event):
+		accept_event()
+		_set_priority_random(not _is_priority_random())
+		_refresh_priority_label()
+
+
+## A press starts here. Moving the finger scrolls; holding still on an active
+## row lifts it so the next drag reorders. Release is followed in `_input` so
+## the gesture keeps tracking after the finger leaves the row.
+func _on_row_input(event: InputEvent, item_id: String, row: Control) -> void:
+	if _is_emulated_mouse(event):
+		accept_event()
+		return
+	var touch := event as InputEventScreenTouch
+	if touch != null:
+		_touch_seen = true
+		if touch.pressed and _gesture.is_empty():
+			_touch_index = touch.index
+			_begin_press(item_id, _pointer_global(row, event))
+		accept_event()
+		return
 	var button := event as InputEventMouseButton
-	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+		if _gesture.is_empty() and _touch_index < 0:
+			_begin_press(item_id, button.global_position)
+		accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if _gesture.is_empty():
 		return
-	if button.pressed:
-		_press_pos = button.global_position
+	if _is_emulated_mouse(event):
+		get_viewport().set_input_as_handled()
 		return
-	if _press_pos == Vector2.INF or button.global_position.distance_to(_press_pos) > TAP_SLOP_PX:
-		_press_pos = Vector2.INF
+	var drag := event as InputEventScreenDrag
+	if drag != null:
+		if _touch_index < 0 or drag.index == _touch_index:
+			_move_press(drag.position)
+		get_viewport().set_input_as_handled()
 		return
-	_press_pos = Vector2.INF
-	accept_event()
-	var checked := not _is_checked(item_id)
-	_set_checked(item_id, checked)
-	var cell := _list.get_node_or_null("Cell_%s" % item_id)
-	if cell != null:
-		cell.get_node("Check").visible = checked
+	var touch := event as InputEventScreenTouch
+	if touch != null and not touch.pressed and (_touch_index < 0 or touch.index == _touch_index):
+		_touch_index = -1
+		_end_press(touch.position, touch.canceled)
+		get_viewport().set_input_as_handled()
+		return
+	if _touch_index >= 0:
+		return
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		_move_press(motion.global_position)
+		get_viewport().set_input_as_handled()
+		return
+	var button := event as InputEventMouseButton
+	if button != null and not button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+		_end_press(button.global_position, false)
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if not _open:
+		return
+	if _gesture == "drag" and _drag_cell != null:
+		var top := _scroll.global_position.y
+		var bottom := top + _scroll.size.y
+		if _drag_y < top + DRAG_EDGE_PX:
+			_scroll.scroll_vertical -= int(DRAG_SCROLL_SPEED * delta)
+		elif _drag_y > bottom - DRAG_EDGE_PX:
+			_scroll.scroll_vertical += int(DRAG_SCROLL_SPEED * delta)
+		_drag_to(_drag_y)
+	elif _gesture == "press" and _row_can_reorder(_press_id):
+		_press_time += delta
+		if _press_time >= LONG_PRESS_SECONDS:
+			_pick_up(_press_id)
+
+
+func _begin_press(item_id: String, global_pos: Vector2) -> void:
+	_gesture = "press"
+	_press_id = item_id
+	_press_global = global_pos
+	_press_scroll = _scroll.scroll_vertical
+	_press_time = 0.0
+
+
+func _move_press(global_pos: Vector2) -> void:
+	if _gesture == "drag":
+		_drag_y = global_pos.y
+		_drag_to(_drag_y)
+		return
+	if _gesture != "press" and _gesture != "scroll":
+		return
+	if _gesture == "press" and global_pos.distance_to(_press_global) > TAP_SLOP_PX:
+		_gesture = "scroll"
+		_press_id = ""
+	if _gesture == "scroll":
+		_scroll.scroll_vertical = _press_scroll - roundi(global_pos.y - _press_global.y)
+
+
+func _end_press(global_pos: Vector2, canceled: bool) -> void:
+	var gesture := _gesture
+	var item_id := _press_id
+	var held := _press_time >= LONG_PRESS_SECONDS
+	var moved := global_pos.distance_to(_press_global) > TAP_SLOP_PX
+	_gesture = ""
+	_press_id = ""
+	_press_time = 0.0
+	if gesture == "drag" or _drag_cell != null:
+		_drop()
+		return
+	if canceled or gesture == "scroll" or moved or held or item_id.is_empty():
+		return
+	_set_checked(item_id, not _is_checked(item_id))
+	var scroll := _scroll.scroll_vertical
+	refresh()
+	_restore_scroll.call_deferred(scroll)
 	checks_changed.emit()
+
+
+func _cancel_gesture() -> void:
+	_gesture = ""
+	_press_id = ""
+	_press_time = 0.0
+	_touch_index = -1
+	_drag_cell = null
+
+
+func _row_can_reorder(item_id: String) -> bool:
+	if item_id.is_empty() or not _can_reorder():
+		return false
+	if _groups_checked() and not _is_checked(item_id):
+		return false
+	return true
+
+
+func _pick_up(item_id: String) -> void:
+	_press_id = ""
+	for cell in _list.get_children():
+		if not cell.has_meta("item_id") or str(cell.get_meta("item_id")) != item_id:
+			continue
+		if not bool(cell.get_meta("reorderable", false)):
+			return
+		_drag_cell = cell
+		break
+	if _drag_cell == null:
+		return
+	_gesture = "drag"
+	_drag_y = _press_global.y
+	_drag_cell.modulate = DRAG_MODULATE
+	for part in _drag_cell.get_children():
+		part.position.x += DRAG_NUDGE_PX
+
+
+## Moves the held row into the active slot under screen y `y`.
+func _drag_to(y: float) -> void:
+	if _drag_cell == null:
+		return
+	var cells: Array[Control] = []
+	for child in _list.get_children():
+		var row := child as Control
+		if row == null or not row.has_meta("item_id"):
+			continue
+		if not bool(row.get_meta("reorderable", false)):
+			continue
+		cells.append(row)
+	if cells.is_empty():
+		return
+	var dest := cells[cells.size() - 1].get_index()
+	for row in cells:
+		if y < row.get_global_rect().get_center().y:
+			dest = row.get_index()
+			break
+	if dest != _drag_cell.get_index():
+		_list.move_child(_drag_cell, dest)
+
+
+func _drop() -> void:
+	var order: Array[String] = []
+	for cell in _list.get_children():
+		if cell.has_meta("item_id"):
+			order.append(str(cell.get_meta("item_id")))
+	_drag_cell = null
+	_refresh_after_drag = false
+	_set_order(order)
+	var scroll := _scroll.scroll_vertical
+	refresh()
+	_restore_scroll.call_deferred(scroll)
+
+
+func _restore_scroll(value: int) -> void:
+	_scroll.scroll_vertical = value
 
 
 func _is_press(event: InputEvent) -> bool:
@@ -198,14 +492,37 @@ func _is_press(event: InputEvent) -> bool:
 	return button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT
 
 
-func _make_art_rect(tex: Texture2D) -> TextureRect:
-	var rect := TextureRect.new()
-	rect.texture = tex
-	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_SCALE
-	rect.size = tex.get_size() * ART_SCALE
-	return rect
+func _is_emulated_mouse(event: InputEvent) -> bool:
+	return _touch_seen and event.device == InputEvent.DEVICE_ID_EMULATION \
+			and (event is InputEventMouseButton or event is InputEventMouseMotion)
+
+
+## gui_input positions are local to the row; this puts them in viewport space,
+## matching ScreenDrag.position and mouse global_position.
+func _pointer_global(row: Control, event: InputEvent) -> Vector2:
+	var mouse := event as InputEventMouse
+	if mouse != null:
+		return mouse.global_position
+	return row.get_global_transform_with_canvas() * event.position
+
+
+## A screen-sized holder whose "Art" child is the nine-slice drawn at art size and
+## scaled up (patch margins are in screen pixels, so they'd stay thin otherwise).
+func _make_art_rect(tex: Texture2D, margins: Vector2i, region := Rect2()) -> Control:
+	var holder := Control.new()
+	holder.size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX) * ART_SCALE
+	var art := NinePatchRect.new()
+	art.name = "Art"
+	art.texture = tex
+	art.region_rect = region
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.patch_margin_left = margins.x
+	art.patch_margin_right = margins.y
+	art.size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX)
+	art.scale = Vector2.ONE * ART_SCALE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(art)
+	return holder
 
 
 func _make_label(text: String, font_size: int) -> Label:

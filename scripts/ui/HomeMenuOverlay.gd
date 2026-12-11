@@ -15,30 +15,38 @@ signal closed
 signal button_pressed(id: StringName)
 ## A cell was tapped on the list page opened by menu button `list_id`.
 signal list_cell_tapped(list_id: StringName, key: String)
+## A page's back arrow swapped it for the button grid (the menu stays open).
+signal returned_to_menu
 
-const MENU_TEX := preload("res://assets/ui/home_menu.png")
 const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
 const OPEN_LAYER := 35
 const GRID_COLUMNS := 3
-## In menu art pixels: 1px frame, then 9px spacing around and between the 9px
-## icons, which fills the 63px interior evenly across 3 columns.
-const FRAME_ART_PX := 1
-const GRID_SPACING_ART_PX := 9
+## Spacing between the menu icons, in hotbar art pixels (× pixel_scale). Rows
+## leave room for the captions under the icons.
+const GRID_H_SPACING_ART_PX := 3
+const GRID_V_SPACING_ART_PX := 9
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
 const CAPTION_FONT_SIZE := 16
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
-const LIST_MARGIN_BOTTOM := 92.0
+## Gap between a list and the top of the hotbar.
+const LIST_GAP_ABOVE_HOTBAR := 16.0
 
 var pixel_scale := 1
 var hotbar: Hotbar
 
-var _menu: TextureRect
-## Menu button id -> the CellList page it opens in place of the menu.
+var _menu: PanelContainer
+var _adventure: AdventurePanel
+## Menu button id -> the page (CellList or AdventurePanel) it opens in place of the menu.
 var _lists: Dictionary = {}
 var _closed_layer := 0
+var _back_closes := false
+## Pet uid while the Inventory list is open to pick that pet's hat from My Pets
+## ("" otherwise). Inventory taps then go to the hat, not list_cell_tapped.
+var _dress_up_uid := ""
+var _pet_list: PetList
 var _choosing := false
 var _buttons: Dictionary = {}
 var _pulses: Dictionary = {}
@@ -57,46 +65,69 @@ func _ready() -> void:
 	dim.gui_input.connect(_on_dim_gui_input)
 	add_child(dim)
 
-	var menu := TextureRect.new()
+	## Same branch frame, paper, size and place as the Character / Settings pages.
+	var menu := PanelContainer.new()
 	menu.name = "HomeMenu"
-	menu.texture = MENU_TEX
-	menu.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	menu.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	menu.stretch_mode = TextureRect.STRETCH_SCALE
 	## Taps on the panel itself must not reach the dimmer.
 	menu.mouse_filter = Control.MOUSE_FILTER_STOP
-	var menu_size := MENU_TEX.get_size() * pixel_scale
-	menu.set_anchors_preset(Control.PRESET_CENTER)
-	menu.offset_left = -menu_size.x * 0.5
-	menu.offset_right = menu_size.x * 0.5
-	menu.offset_top = -menu_size.y * 0.5
-	menu.offset_bottom = menu_size.y * 0.5
-	menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(menu)
+	MiniGameTheme.apply_menu_frame(menu, MiniGameTheme.MenuFrameKind.BRANCHES)
+
+	var center := CenterContainer.new()
+	center.name = "Center"
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(center)
 
 	var grid := GridContainer.new()
 	grid.name = "ButtonGrid"
 	grid.columns = GRID_COLUMNS
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var spacing := GRID_SPACING_ART_PX * pixel_scale
-	grid.add_theme_constant_override("h_separation", spacing)
-	grid.add_theme_constant_override("v_separation", spacing)
-	var inset := (FRAME_ART_PX + GRID_SPACING_ART_PX) * pixel_scale
-	grid.position = Vector2(inset, inset)
-	menu.add_child(grid)
+	grid.add_theme_constant_override("h_separation", GRID_H_SPACING_ART_PX * pixel_scale)
+	grid.add_theme_constant_override("v_separation", GRID_V_SPACING_ART_PX * pixel_scale)
+	center.add_child(grid)
 	for entry in HomeButtonCatalog.BUTTONS:
 		var id: StringName = entry["id"]
-		var button := Hotbar.make_pixel_button(id, entry["tex"], pixel_scale)
-		button.self_modulate = HomeButtonCatalog.tint_for(id)
+		var button := Hotbar.make_icon_button(id, entry["tex"])
+		button.self_modulate = HomeButtonCatalog.modulate_for(id)
 		button.pressed.connect(_on_menu_button_pressed.bind(id))
 		grid.add_child(button)
 		_add_caption(button, HomeButtonCatalog.label_for(id))
 		_buttons[id] = button
 	_menu = menu
 
-	_add_list(HomeButtonCatalog.INVENTORY, InventoryList.new(), "InventoryList")
-	_add_list(HomeButtonCatalog.MY_PETS, PetList.new(), "PetList")
+	var inventory := InventoryList.new()
+	inventory.show_back_button = true
+	inventory.back_requested.connect(_on_list_back)
+	_add_list(HomeButtonCatalog.INVENTORY, inventory, "InventoryList")
+	var pets := PetList.new()
+	pets.show_back_button = true
+	pets.back_requested.connect(_back_to_menu)
+	pets.dress_up_requested.connect(_start_pet_dress_up)
+	_add_list(HomeButtonCatalog.MY_PETS, pets, "PetList")
+	_pet_list = pets
+	_adventure = AdventurePanel.new()
+	_adventure.name = "AdventurePanel"
+	_adventure.visible = false
+	_adventure.back_requested.connect(_back_to_menu)
+	add_child(_adventure)
+	_lists[HomeButtonCatalog.ADVENTURE] = _adventure
+	var requests := RequestsPanel.new()
+	requests.name = "RequestsPanel"
+	requests.visible = false
+	requests.back_requested.connect(_back_to_menu)
+	add_child(requests)
+	_lists[HomeButtonCatalog.REQUESTS] = requests
+	_place_panels()
+	get_viewport().size_changed.connect(_place_panels)
+
+
+func _place_panels() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	MenuPanelLayout.place(_menu, vp)
+	MenuPanelLayout.place(_adventure, vp)
+	var requests := _lists.get(HomeButtonCatalog.REQUESTS) as Control
+	if requests != null:
+		MenuPanelLayout.place(requests, vp)
 
 
 func _add_list(id: StringName, list: CellList, list_name: String) -> void:
@@ -110,9 +141,14 @@ func _add_list(id: StringName, list: CellList, list_name: String) -> void:
 	list.offset_left = -list_half_w
 	list.offset_right = list_half_w
 	list.offset_top = LIST_MARGIN_TOP
-	list.offset_bottom = -LIST_MARGIN_BOTTOM
+	list.offset_bottom = -(MenuPanelLayout.hotbar_reserve() + LIST_GAP_ABOVE_HOTBAR)
 	list.visible = false
-	list.cell_tapped.connect(func(key: String) -> void: list_cell_tapped.emit(id, key))
+	list.cell_tapped.connect(func(key: String) -> void:
+		if id == HomeButtonCatalog.INVENTORY and not _dress_up_uid.is_empty():
+			_finish_pet_dress_up(key)
+		else:
+			list_cell_tapped.emit(id, key)
+	)
 	add_child(list)
 	_lists[id] = list
 
@@ -125,16 +161,14 @@ func _add_caption(button: TextureButton, text: String) -> void:
 	caption.name = "Caption"
 	caption.text = text
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ForestTopHud.style_cream_label(caption)
 	caption.add_theme_font_size_override("font_size", CAPTION_FONT_SIZE)
-	## The default 2px outline swallows the cream fill at this size.
-	caption.add_theme_constant_override("outline_size", 1)
+	caption.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	var gap := GRID_SPACING_ART_PX * pixel_scale
-	var width := button.custom_minimum_size.x + gap
-	caption.position = Vector2(-gap * 0.5, button.custom_minimum_size.y)
-	caption.size = Vector2(width, gap)
+	var h_gap := GRID_H_SPACING_ART_PX * pixel_scale
+	var width := button.custom_minimum_size.x + h_gap
+	caption.position = Vector2(-h_gap * 0.5, button.custom_minimum_size.y)
+	caption.size = Vector2(width, GRID_V_SPACING_ART_PX * pixel_scale)
 	button.add_child(caption)
 
 
@@ -147,17 +181,22 @@ func has_list(id: StringName) -> bool:
 
 
 func is_showing_list(id: StringName) -> bool:
-	var list := _lists.get(id) as CellList
+	var list := _lists.get(id) as Control
 	return is_open() and list != null and list.visible
 
 
 ## Swaps the menu panel for the list page `id` opens; the dim stays.
-func open_list(id: StringName) -> void:
-	var list := _lists.get(id) as CellList
+## `back_closes`: the list was opened for another screen's task (dressing up a
+## pet, decorating), so its back button closes the overlay to return there
+## instead of going to the home menu.
+func open_list(id: StringName, back_closes: bool = false) -> void:
+	var list := _lists.get(id) as Control
 	if list == null:
 		return
+	_back_closes = back_closes
+	_dress_up_uid = ""
 	_hide_pages()
-	list.refresh()
+	list.call("refresh")
 	list.visible = true
 	_show()
 
@@ -165,7 +204,7 @@ func open_list(id: StringName) -> void:
 func _hide_pages() -> void:
 	_menu.visible = false
 	for other in _lists.values():
-		(other as CellList).visible = false
+		(other as Control).visible = false
 
 
 func is_choosing() -> bool:
@@ -235,9 +274,45 @@ func toggle() -> void:
 
 
 func open() -> void:
+	_dress_up_uid = ""
 	_hide_pages()
 	_menu.visible = true
 	_show()
+
+
+func _back_to_menu() -> void:
+	open()
+	returned_to_menu.emit()
+
+
+## My Pets' Dress up: the Inventory list picks pet `uid`'s hat, then (or on back)
+## returns to My Pets with that pet unfolded.
+func _start_pet_dress_up(uid: String) -> void:
+	open_list(HomeButtonCatalog.INVENTORY)
+	_dress_up_uid = uid
+
+
+## Items that can't be worn are ignored (the list stays open).
+func _finish_pet_dress_up(item_id: String) -> void:
+	if GameState.try_equip_pet_hat(_dress_up_uid, item_id):
+		_return_to_pet_list()
+
+
+func _return_to_pet_list() -> void:
+	var uid := _dress_up_uid
+	_dress_up_uid = ""
+	open_list(HomeButtonCatalog.MY_PETS)
+	_pet_list.expand(uid)
+
+
+func _on_list_back() -> void:
+	if not _dress_up_uid.is_empty():
+		_return_to_pet_list()
+		return
+	if _back_closes:
+		close()
+	else:
+		_back_to_menu()
 
 
 func _show() -> void:
@@ -254,6 +329,7 @@ func _show() -> void:
 func close() -> void:
 	if not is_open():
 		return
+	_dress_up_uid = ""
 	visible = false
 	var canvas := get_parent() as CanvasLayer
 	if canvas != null:

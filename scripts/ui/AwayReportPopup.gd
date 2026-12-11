@@ -1,15 +1,23 @@
 class_name AwayReportPopup
 extends CanvasLayer
 ## "While you were away" summary of idle earnings (GameState.away_report):
-## how long the pets worked, items gathered, and shop sales. Dismissed with OK.
+## how long the pets worked, items gathered, and shop sales. The item list
+## scrolls when it is taller than the screen. Title and OK stay on screen.
+## Dismissed with OK.
 
 signal closed
 
 const LAYER := 60
 const ICON_SIZE := 32
 const PANEL_WIDTH := 300.0
+const SCREEN_MARGIN := 24.0
+## Room left so the scrollbar doesn't push a row wider than the page.
+const SCROLL_GUTTER := 16.0
 
 var _report: Dictionary = {}
+var _panel: PanelContainer
+var _scroll: ScrollContainer
+var _list: VBoxContainer
 
 
 static func format_duration(seconds: float) -> String:
@@ -42,14 +50,16 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
-	MiniGameTheme.style_paper_page(panel)
-	center.add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	MiniGameTheme.style_paper_page(_panel)
+	center.add_child(_panel)
 
+	var inner := _content_width()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
+	_panel.add_child(box)
 
 	var title := _label("While you were away", 24, palette.title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -61,11 +71,27 @@ func _ready() -> void:
 	var duration_label := _label(duration, 16, palette.text)
 	duration_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	duration_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	duration_label.custom_minimum_size.x = inner
 	box.add_child(duration_label)
 
+	_scroll = ScrollContainer.new()
+	_scroll.name = "ListScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.add_child(_scroll)
+
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 8)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll.add_child(_list)
+
+	var text_w := maxf(80.0, inner - ICON_SIZE - 10.0 - SCROLL_GUTTER)
 	var items: Dictionary = _report.get("items", {})
 	for item_id in items:
-		box.add_child(_item_row(str(item_id), int(items[item_id]), palette))
+		_list.add_child(_item_row(str(item_id), int(items[item_id]), palette, text_w))
 
 	var gold := int(_report.get("gold", 0))
 	if gold > 0:
@@ -73,9 +99,12 @@ func _ready() -> void:
 		var line := "+%dg from %d sale%s" % [gold, sold, "" if sold == 1 else "s"]
 		var gold_label := _label(line, 18, palette.text)
 		gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gold_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gold_label.custom_minimum_size.x = inner
 		box.add_child(gold_label)
 
 	var ok := Button.new()
+	ok.name = "OkButton"
 	ok.text = "OK"
 	ok.focus_mode = Control.FOCUS_NONE
 	ok.custom_minimum_size = Vector2(140, 48)
@@ -86,19 +115,49 @@ func _ready() -> void:
 	ok.pressed.connect(_on_ok)
 	box.add_child(ok)
 
+	_fit_to_screen()
+	get_viewport().size_changed.connect(_fit_to_screen)
 
-func _item_row(item_id: String, count: int, palette: MiniGameTheme.Palette) -> Control:
+
+func _content_width() -> float:
+	var style := _panel.get_theme_stylebox("panel")
+	if style == null:
+		return PANEL_WIDTH
+	return PANEL_WIDTH - style.get_content_margin(SIDE_LEFT) - style.get_content_margin(SIDE_RIGHT)
+
+
+## Keeps the page inside the screen. A short list stays short; a long one
+## scrolls between the title and the OK button.
+func _fit_to_screen() -> void:
+	if _panel == null or _scroll == null or _list == null:
+		return
+	var view_h := get_viewport().get_visible_rect().size.y
+	var max_panel := maxf(160.0, view_h - SCREEN_MARGIN * 2.0)
+	_scroll.custom_minimum_size.y = 0
+	var chrome := _panel.get_combined_minimum_size().y
+	var list_h := _list.get_combined_minimum_size().y
+	var room := max_panel - chrome
+	_scroll.custom_minimum_size.y = clampf(list_h, 0.0, maxf(0.0, room))
+
+
+func _item_row(item_id: String, count: int, palette: MiniGameTheme.Palette, text_w: float) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
 	icon.texture = ItemCatalog.get_icon(item_id)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	row.add_child(_label("%s x%d" % [ItemCatalog.get_display_name(item_id), count], 18, palette.text))
+	var name := _label("%s x%d" % [ItemCatalog.get_display_name(item_id), count], 18, palette.text)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.custom_minimum_size.x = text_w
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(name)
 	return row
 
 

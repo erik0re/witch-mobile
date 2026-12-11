@@ -21,32 +21,6 @@ static func apply_nearest_filter(map: Node2D) -> void:
 					(nested as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-## Push zone rect/colors/visibility into a ForestZoneGuide child (if present).
-static func sync_zone_guide(
-	map: Node2D,
-	guide_name: String,
-	zone_tiles: Rect2i,
-	outline: Color,
-	fill: Color,
-	show_zone: bool,
-) -> void:
-	var guide := map.get_node_or_null(guide_name) as Node2D
-	if guide == null:
-		return
-	if guide.has_method("set_zone_rect"):
-		guide.set_zone_rect(zone_tiles)
-	if "outline_color" in guide:
-		guide.outline_color = outline
-	if "fill_color" in guide:
-		guide.fill_color = fill
-	if "show_guide" in guide:
-		guide.show_guide = show_zone
-	if "tile_size" in guide:
-		guide.tile_size = TileMath.TILE_PX
-	guide.visible = show_zone
-	guide.queue_redraw()
-
-
 ## Place the map's Player at the pending spawn tile (or a default) and apply
 ## pending facing. Consumes the GameState handoff either way. Pass NO_SPAWN_TILE
 ## / NO_FACING to keep the scene-placed position or facing when nothing pends.

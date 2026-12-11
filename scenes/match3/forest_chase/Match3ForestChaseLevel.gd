@@ -246,7 +246,7 @@ func settle_run_from_pause() -> void:
 		_hud.stop_timer()
 		GameState.record_wolf_chase_endless_run(_chase.get_distance_meters(), _hud.score)
 		_award_gold_on_win()
-	SceneManager.go_to_level_selection()
+	SceneManager.go_to_adventure_menu()
 
 
 func _award_gold_on_win() -> void:
@@ -287,7 +287,7 @@ func _apply_level_config() -> void:
 
 
 func _on_continue_pressed() -> void:
-	SceneManager.go_to_wolf_chase_setup()
+	SceneManager.go_to_adventure_menu()
 
 
 func _apply_ui_theme() -> void:
