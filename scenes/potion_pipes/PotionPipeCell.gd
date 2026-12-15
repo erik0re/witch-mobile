@@ -193,13 +193,6 @@ static func openings_for(pipe_kind: Kind, rot: int) -> int:
 			return 0
 
 
-static func kind_can_open(pipe_kind: Kind, need_mask: int) -> bool:
-	for rot in range(4):
-		if (openings_for(pipe_kind, rot) & need_mask) == need_mask:
-			return true
-	return false
-
-
 static func color_for_mask(mask: int) -> Color:
 	match mask:
 		C_RED:

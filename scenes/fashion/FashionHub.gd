@@ -197,12 +197,8 @@ func _make_row(item_id: String) -> Control:
 
 
 func _on_buy(item_id: String) -> void:
-	var price := DecorCatalog.buy_price(item_id)
-	if GameState.gold < GameState.buy_price(price):
-		PickupPopup.spawn_text(self, "Not enough gold", size * 0.5)
-		return
 	if not GameState.try_buy_decor(item_id):
-		PickupPopup.spawn_text(self, "Bag is full", size * 0.5)
+		PickupPopup.spawn_text(self, "Not enough gold", size * 0.5)
 		return
 	_refresh_player_labels()
 	_refresh_decor()

@@ -34,11 +34,9 @@ const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd
 const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
 const CLOUD_SHADOW_SCRIPT := preload("res://scripts/cottage/CloudShadowOverlay.gd")
-const FARM_TILLAGE_SCRIPT := preload("res://scripts/cottage/FarmPlotTillage.gd")
 const DECOR_MANAGER_SCRIPT := preload("res://scenes/cottage/ForestDecorManager.gd")
 
 var _transitioning := false
-var _farm_tillage: FarmPlotTillage
 var _decor_manager: ForestDecorManager
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
@@ -68,34 +66,20 @@ func _ready() -> void:
 	_setup_edge_bush_scatter()
 	_setup_wind()
 	_setup_cloud_shadows()
-	_setup_farm_tillage()
 	_upgrade_buildings_house()
 	_spawn_home_pets()
 	## Stumps are placed and decorated only on the playable home map, not when
 	## this map is drawn as a job screen's backdrop (parent is a SubViewport).
 	if hub != null:
 		_setup_decor()
-	_apply_pending_spawn()
-
-
-func refresh_pet_from_save() -> void:
-	_spawn_home_pets()
+	## Just south of the stump-house door, facing the camera.
+	CottageMapLib.place_player(self, Vector2i(8, 13), CottagePlayer.Facing.FORWARD)
 
 
 func _spawn_home_pets() -> void:
 	var home := Vector2((Vector2(pet_home_tile) + Vector2(0.5, 0.5)) * float(TILE_SIZE))
 	var radius := pet_wander_radius_tiles * float(TILE_SIZE)
 	CottageMapLib.spawn_owned_home_pets(self, home, radius)
-
-
-func _setup_farm_tillage() -> void:
-	var existing := get_node_or_null("FarmPlotTillage") as FarmPlotTillage
-	if existing != null:
-		_farm_tillage = existing
-	else:
-		_farm_tillage = FARM_TILLAGE_SCRIPT.new() as FarmPlotTillage
-		add_child(_farm_tillage)
-	_farm_tillage.setup(self, "forest_home")
 
 
 func _setup_decor() -> void:
@@ -233,10 +217,6 @@ func await_initial_load() -> void:
 		await _edge_bush_scatter.await_spawn_queue_idle()
 
 
-func begin_scene_transition() -> void:
-	_transitioning = true
-
-
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		if show_map_bounds:
@@ -252,13 +232,6 @@ func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO, size_px)
 		draw_rect(rect, map_bounds_fill, true)
 		draw_rect(rect, map_bounds_color, false, 2.0)
-
-
-func _apply_pending_spawn() -> void:
-	## Default: just south of the stump-house door, facing the camera.
-	CottageMapLib.apply_pending_spawn(
-		self, Vector2i(8, 13), CottagePlayer.Facing.FORWARD
-	)
 
 
 func _ensure_tileset() -> void:

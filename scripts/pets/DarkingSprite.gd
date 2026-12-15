@@ -5,7 +5,6 @@ extends Node2D
 const CANVAS := 32
 const FEET_Y := 26.0
 const ORIGIN := Vector2(-16.0, -FEET_Y)
-const BODY_CENTER := Vector2(15.5, 17.0)
 
 const QUAD_DIRS := {
 	"bl": Vector2(-1.0, 1.0),

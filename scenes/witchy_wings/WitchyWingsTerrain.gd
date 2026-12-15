@@ -18,14 +18,6 @@ enum HillFillMode {
 	DIAGONAL_PEAK_LIGHT_INV, ## 5 — peak light with light/dark swapped
 }
 
-const HILL_FILL_LABELS: Array[String] = [
-	"1. Per-hill stretch",
-	"2. Diagonal tall blend",
-	"3. Diagonal wide + soft",
-	"4. Diagonal drift",
-	"5. Diagonal compact",
-	"6. Diagonal peak light inverted",
-]
 
 const BASE_Y := 420.0
 const SLICE_WIDTH := 12.0
@@ -45,7 +37,6 @@ const MAX_HILL_HEIGHT := 5000.0
 ## Hill run must be at least this fraction of its rise (no skinny tall spikes).
 const MIN_WIDTH_TO_HEIGHT := 1.5
 const PAD_TOP := 24.0
-const PAD_BOTTOM := 24.0
 
 const HILL_TEXTURE_PATH := "res://assets/witchy_wings/hill_texture.png"
 const CLOUD_HILL_TEXTURE_PATH := "res://assets/witchy_wings/cloud_hill_texture.png"
@@ -129,11 +120,6 @@ func _process(delta: float) -> void:
 func set_hill_steepness(value: float) -> void:
 	# Affects newly generated hills only (already-built terrain stays).
 	hill_steepness = clampf(value, 0.0, 1.5)
-
-
-func set_hill_fill_mode(mode: int) -> void:
-	hill_fill_mode = clampi(mode, 0, HILL_FILL_LABELS.size() - 1)
-	_rebuild_visual_only()
 
 
 func set_cloud_ride_layer(enabled: bool) -> void:
@@ -230,18 +216,6 @@ func sync_visual_floor(floor_y: float) -> void:
 	if cloud_ride_layer:
 		return
 	_rebuild_visual_only()
-
-
-func get_end_x() -> float:
-	return _end_x
-
-
-func get_segment_count() -> int:
-	return maxi(0, _keypoints.size() - 1)
-
-
-func get_live_slice_count() -> int:
-	return _slice_shapes.size()
 
 
 func sample_surface_y(x: float) -> float:
@@ -611,20 +585,6 @@ func _mode_v(depth_world: float, world_tex_h: float, tex_h: float, params: Dicti
 	return t * tex_h
 
 
-func _world_tex_height_for_segment(seg_width: float, aspect: float) -> float:
-	var params := _fill_params()
-	return seg_width * aspect * float(params["height_scale"])
-
-
-func _avg_surface_y() -> float:
-	if _surface.is_empty():
-		return BASE_Y
-	var sum := 0.0
-	for p in _surface:
-		sum += p.y
-	return sum / float(_surface.size())
-
-
 func _poly_at(bucket: Array[Polygon2D], index: int, texture: Texture2D, parent: Node = null) -> Polygon2D:
 	while bucket.size() <= index:
 		var vis := Polygon2D.new()
@@ -641,21 +601,9 @@ func _poly_at(bucket: Array[Polygon2D], index: int, texture: Texture2D, parent: 
 	return bucket[index]
 
 
-func _update_visual_floors() -> void:
-	# Floor changes affect ridge-band / V mapping — rebuild fills.
-	_rebuild_uv_fill_visuals()
-
-
 func _hide_shader_fill() -> void:
 	if _shader_fill != null:
 		_shader_fill.visible = false
-
-
-func _hide_uv_fill_visuals() -> void:
-	for vis in _hill_visuals:
-		vis.visible = false
-	for vis in _cloud_shadow_visuals:
-		vis.visible = false
 
 
 func _clear_uv_fill_visuals() -> void:

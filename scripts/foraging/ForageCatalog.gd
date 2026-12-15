@@ -73,14 +73,6 @@ static func level_id_for(number: int) -> String:
 	return "level_%d" % number
 
 
-static func level_ids() -> Array[String]:
-	_ensure_levels()
-	var out: Array[String] = []
-	for n in level_count():
-		out.append(level_id_for(n + 1))
-	return out
-
-
 ## Levels the player may pick: 1 through their renown level.
 static func unlocked_level_ids(renown_level: int) -> Array[String]:
 	var out: Array[String] = []
@@ -96,10 +88,6 @@ static func is_unlocked(level_id: String, renown_level: int) -> bool:
 static func highest_unlocked_id(renown_level: int) -> String:
 	var ids := unlocked_level_ids(renown_level)
 	return ids[ids.size() - 1]
-
-
-static func has_level(level_id: String) -> bool:
-	return not _level(level_id).is_empty()
 
 
 static func level_name(level_id: String) -> String:
@@ -267,18 +255,6 @@ static func first_level_for(plant_id: String) -> int:
 		if float(chances.get(plant_id, 0.0)) > 0.0:
 			return n + 1
 	return 0
-
-
-## Foraging level where this plant is the most common find.
-static func peak_level_for(plant_id: String) -> int:
-	var best_level := 0
-	var best := -1.0
-	for n in level_count():
-		var chance := float(_level(level_id_for(n + 1)).get("chances", {}).get(plant_id, 0.0))
-		if chance > best:
-			best = chance
-			best_level = n + 1
-	return best_level
 
 
 ## Plants that show up on some foraging level this renown has unlocked,

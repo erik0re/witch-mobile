@@ -48,13 +48,6 @@ static func get_icon(item_id: String) -> Texture2D:
 	return item.icon if item != null else null
 
 
-static func get_tags(item_id: String) -> PackedStringArray:
-	var item := get_item(item_id)
-	if item == null:
-		return PackedStringArray()
-	return item.tags
-
-
 static func has_tag(item_id: String, tag: String) -> bool:
 	if item_id.is_empty() or tag.is_empty():
 		return false

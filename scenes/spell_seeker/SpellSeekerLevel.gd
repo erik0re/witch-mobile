@@ -123,10 +123,6 @@ func _start_level_async() -> void:
 	_on_selection_changed()
 
 
-func _start_level() -> void:
-	_start_level_async()
-
-
 func _restart_level() -> void:
 	_start_level_async()
 

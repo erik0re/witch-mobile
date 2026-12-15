@@ -54,12 +54,6 @@ const ANIM_WAND_WAVE := "wand_wave"
 ## Playback ping-pongs: side 1…8…1, front/back 1…7…1.
 const HUMAN_WAND_WAVE_FRAME_COUNT := 8
 const HUMAN_WAND_WAVE_FRAME_COUNT_CARDINAL := 7
-const HUMAN_WAND_WAVE_PLAYBACK: Array[int] = [
-	1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1,
-]
-const HUMAN_WAND_WAVE_PLAYBACK_CARDINAL: Array[int] = [
-	1, 2, 3, 4, 5, 6, 7, 7, 6, 5, 4, 3, 2, 1,
-]
 ## Shared wand prop art (short body). Grip = opaque bottom-center (see human_wand_grip_point).
 const WAND_PROP_DIR := "props/wand/"
 ## Fallback if wand textures fail to load; real grip is measured from opaque pixels.
@@ -125,10 +119,6 @@ static func clear_texture_cache() -> void:
 	_wand_grip_cache = Vector2.INF
 
 
-static func is_human_appearance(appearance: CharacterAppearance) -> bool:
-	return appearance != null and appearance.is_human()
-
-
 static func asset_root(_appearance: CharacterAppearance = null) -> String:
 	return ROOT_HUMAN
 
@@ -187,23 +177,6 @@ static func is_side_facing(facing: String) -> bool:
 		or facing == FACING_SW
 		or facing == FACING_SE
 	)
-
-
-static func is_diagonal_facing(facing: String) -> bool:
-	return (
-		facing == FACING_SW
-		or facing == FACING_SE
-		or facing == FACING_FWD_E
-		or facing == FACING_FWD_W
-		or facing == FACING_HUMAN_FRONT
-		or facing == FACING_HUMAN_BACK
-		or facing == FACING_NW
-		or facing == FACING_NE
-	)
-
-
-static func human_is_back_view(pose: String) -> bool:
-	return pose == FACING_HUMAN_BACK
 
 
 ## Body sheet folder for a pose/stride (files on disk).
@@ -376,10 +349,6 @@ static func human_wand_grip_point(pose: String, stride: String) -> Vector2:
 	return grip
 
 
-static func human_wand_wave_stride_for_pose(_pose: String) -> String:
-	return ANIM_WAND_WAVE
-
-
 ## Map facing+anim call sites onto pose/stride.
 static func human_pose_stride_from_facing_anim(facing: String, anim: String) -> Dictionary:
 	var pose := FACING_SE
@@ -469,12 +438,6 @@ static func human_wand_wave_frame_count(pose: String = "") -> int:
 	if pose == FACING_HUMAN_FRONT or pose == FACING_HUMAN_BACK:
 		return HUMAN_WAND_WAVE_FRAME_COUNT_CARDINAL
 	return HUMAN_WAND_WAVE_FRAME_COUNT
-
-
-static func human_wand_wave_playback(pose: String = "") -> Array[int]:
-	if pose == FACING_HUMAN_FRONT or pose == FACING_HUMAN_BACK:
-		return HUMAN_WAND_WAVE_PLAYBACK_CARDINAL
-	return HUMAN_WAND_WAVE_PLAYBACK
 
 
 static func human_frame_count(
@@ -725,16 +688,6 @@ static func normalize_facing(facing: String, _appearance: CharacterAppearance = 
 			return FACING_SE
 
 
-static func layer_specs_for_facing(
-	facing: String,
-	_appearance: CharacterAppearance = null,
-	_anim: String = ANIM_IDLE,
-) -> Array:
-	if human_is_back_view(normalize_facing(facing)):
-		return HUMAN_BODY_LAYER_SPECS
-	return HUMAN_LAYER_SPECS
-
-
 static func layer_specs_for_human_stride(pose: String, stride: String) -> Array:
 	var specs: Array = HUMAN_LAYER_SPECS
 	if stride == "back" or (stride == "idle" and pose == FACING_HUMAN_BACK):
@@ -838,19 +791,6 @@ static func resolve_human_state_layers(
 	return layers
 
 
-static func resolve_layers(
-	appearance: CharacterAppearance,
-	facing: String,
-	frame: int,
-	anim: String = ANIM_IDLE,
-) -> Array:
-	var resolved := appearance if appearance != null else CharacterAppearance.defaults()
-	var mapped := human_pose_stride_from_facing_anim(facing, anim)
-	return resolve_human_state_layers(
-		resolved, str(mapped.pose), str(mapped.stride), frame, frame
-	)
-
-
 static func reference_texture_human(
 	pose: String,
 	stride: String,
@@ -864,17 +804,6 @@ static func reference_texture_human(
 		asset_root(appearance),
 		"%s/%s/frame_%d/skin_medium.png" % [body_side, body_anim, clamped],
 	)
-
-
-static func reference_texture(
-	facing: String,
-	frame: int = HUMAN_PREVIEW_FRAME,
-	appearance: CharacterAppearance = null,
-	anim: String = ANIM_IDLE,
-) -> Texture2D:
-	var resolved := appearance if appearance != null else CharacterAppearance.defaults()
-	var mapped := human_pose_stride_from_facing_anim(facing, anim)
-	return reference_texture_human(str(mapped.pose), str(mapped.stride), frame, resolved)
 
 
 static func _resolve_human_layer_path(

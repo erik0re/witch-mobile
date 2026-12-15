@@ -13,7 +13,6 @@ const SPELL_SEEKER_LEVEL := "res://data/levels/spell_seeker_prime.tres"
 
 ## `challenge` is a card from the mini_games location.
 static func start(challenge: LevelDefinition) -> void:
-	GameState.current_location = LevelRegistry.get_location("mini_games")
 	var level: LevelDefinition
 	match challenge.id:
 		"forest_wolf_chase":
@@ -23,7 +22,6 @@ static func start(challenge: LevelDefinition) -> void:
 		"spell_seeker":
 			level = load(SPELL_SEEKER_LEVEL) as LevelDefinition
 		"witchy_wings":
-			GameState.witchy_wings_cloud_ride_layer = true
 			level = _endless_level("witchy_wings_endless", "Witchy Wings", WITCHY_WINGS_SCENE)
 		"potion_pipes":
 			level = _endless_level("potion_pipes_run", "Potion Pipes", POTION_PIPES_SCENE)

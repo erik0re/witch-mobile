@@ -15,16 +15,23 @@ are relative to the project root.
 | --- | --- |
 | `autoload/` | Global singletons (see §2) |
 | `scenes/boot/` | Boot scene (first scene, routes to creation or cottage) |
-| `scenes/cottage/` | The main world: hubs, maps, player, NPCs, pets, furniture |
+| `scenes/cottage/` | The main world: home hub, Forest Home map, player, pets, stumps |
+| `scenes/pet_jobs/` | `PetJobHubBase`, the shared base for every job screen |
+| `scenes/foraging/`, `scenes/mining/`, `scenes/farm/`, `scenes/apiary/`, `scenes/item_shop/`, `scenes/workshop/` | Job screens (one hub each) |
+| `scenes/pet_shop/`, `scenes/fashion/` | Pet shop (plus the floating pet cards) and fashion store |
 | `scenes/character/` | `LayeredCharacterSprite` (composited character renderer) |
 | `scenes/character_creation/` | Character creator flow |
 | `scenes/ui/` | Shared world UI (HUDs, overlays, profile menu) |
-| `scenes/match3/`, `scenes/broom_flight/`, `scenes/witchy_wings/`, `scenes/spell_seeker/` | Minigames |
-| `scripts/cottage/` | World logic libraries (grid math, streaming, scatters, tilesets) |
+| `scenes/match3/`, `scenes/broom_flight/`, `scenes/witchy_wings/`, `scenes/spell_seeker/`, `scenes/potion_pipes/` | Minigames |
+| `scripts/<job>/` | Each job's catalog, field or floor, drop-up menus, and upgrades panel |
+| `scripts/cottage/` | World logic libraries (grid math, scatters, tilesets) |
+| `scripts/pets/` | Pet catalog, hats, levels, and sprite helpers |
+| `scripts/circle/` | Summoning circle mark and buffs |
 | `scripts/character/` | Appearance model, part catalog, palettes, anchors |
-| `scripts/ui/` | Theme + UI helper libraries |
-| `scripts/items/`, `scripts/decor/` | Item and decor catalogs |
-| `data/` | `.tres` content resources (levels, locations) |
+| `scripts/ui/` | Theme + UI helper libraries, `UpgradesPanel` base |
+| `scripts/items/`, `scripts/decor/` | Item, plant, and decor catalogs |
+| `scripts/idle/`, `scripts/renown/`, `scripts/requests/` | Offline sim, renown levels, request board |
+| `data/` | `.tres` content resources (items, levels, locations) |
 | `assets/` | Textures, fonts, audio (with Godot `.import` files) |
 | `tools/` | CLI pipeline scripts run with a desktop Godot binary (see §10) |
 
@@ -32,16 +39,17 @@ are relative to the project root.
 
 Declared in `project.godot`, available by name from any script:
 
-- **`GameState`** (`autoload/GameState.gd`) — the save file in memory. Gold,
-  character appearance, pets, outdoor stumps, tilled farm cells per scene,
-  daily flags, plus *transient handoff* state used during scene changes
-  (pending spawn tile/facing).
-  `save()` / `_load_save_data()` serialize to JSON in `user://`.
+- **`GameState`** (`autoload/GameState.gd`) — the save file in memory: gold,
+  renown, character appearance, the bag, pets, stumps, every job's state, and
+  the summoning circle. The file is split into labeled sections (lifecycle,
+  player, gold and renown, bag, pets, one per job, circle, saving, save
+  migrations). `save()` / `_apply_save_data()` serialize to JSON in
+  `user://saves/`.
 - **`SceneManager`** (`autoload/SceneManager.gd`) — all scene changes go
   through `SceneManager.go_to(path)`. Threaded load behind a fade-to-black
   overlay, so destination `_ready()` work is hidden.
 - **`LevelRegistry`** — loads `data/levels/` and `data/locations/` `.tres`
-  resources for the world map / minigame select screens.
+  resources for the Adventure mini game list.
 - **`ItemRegistry`** — thin facade over `ItemCatalog` (id → definition, name,
   icon).
 
@@ -53,15 +61,13 @@ Boot ──► CharacterCreation (first run)
   └────► CottageHub (ForestHome map)
              │  home menu / hotbar
              ▼
-         Foraging / Farm / Item shop / Pet shop hubs
+         Job hubs (Foraging, Mining, Farm, Apiary, Item shop, Workshop),
+         Pet shop, Fashion store
          Adventure popup (home menu) ──► minigames (MiniGameLauncher)
 ```
 
-Travel between maps is a *handoff*: the departing scene writes
-`GameState.set_pending_spawn(tile)` / `set_pending_facing(...)`, then calls
-`SceneManager.go_to(...)`. The destination
-map consumes those in `_ready()` via `CottageMapLib.apply_pending_spawn(...)`.
-Nothing about travel is persisted — it lives only across one transition.
+Forest Home always places the player just south of the stump-house door
+(`CottageMapLib.place_player`).
 
 ## 4. The world grid — single source of truth
 
@@ -72,10 +78,9 @@ Nothing about travel is persisted — it lives only across one transition.
   `cell_key` / `parse_cell_key` (for dictionary persistence), and
   `screen_to_local` (screen → map-local, camera and map scale included).
 - **`scripts/cottage/CottageMapLib.gd`** (`class_name CottageMapLib`) — shared
-  map-scene behaviors: `apply_pending_spawn(map, default_tile,
-  default_facing)` places the player (sentinels `NO_SPAWN_TILE` / `NO_FACING`
-  mean "keep the scene-placed position"); `apply_nearest_filter(map)` applies
-  crisp pixel filtering to a map and its children.
+  map-scene behaviors: `place_player(map, tile, facing)`,
+  `spawn_owned_home_pets(...)`, and `apply_nearest_filter(map)` (crisp pixel
+  filtering on a map and its children).
 - **`scripts/cottage/Artwork16TileSetBuilder.gd`** — builds/repairs the shared
   `artwork16_tileset.tres` (ground sheets + interior/house/paths atlases).
   `ensure_map_tileset(map, repair_field_animations)` is the one entry point:
@@ -101,18 +106,11 @@ camera zoom, touch joystick, pet info card); **`ForestHubBase`** adds the
 forest specifics, and `CottageHub.gd` names Forest Home and routes taps and
 Inventory list picks to the stump décor manager and pet cards.
 
-Wand-mode HUD lives on `CottagePlayer` (not the hub).
-
 ## 6. Forest systems
 
 - **Scatters** — `ForestTreeScatter`, `ForestFlowerScatter`,
   `ForestEdgeBushScatter` (`scripts/cottage/`): deterministic, seed-based
   decoration. Nothing scattered is saved — the seed regenerates it.
-- **`scripts/cottage/FarmPlotTillage.gd`** — wand-hoe farm plots. Builds a
-  private one-tile `TileSet` by downscaling the 32×32 `farm_plots.png` dirt
-  cell to the 16px grid, paints a dedicated `FarmPlots` TileMapLayer, and
-  persists tilled cells in `GameState.farm_tilled` (per scene id, coordinates
-  as `cell_key` strings).
 - **`scenes/cottage/ForestDecorManager.gd`** — player-placed hangout stumps
   in Forest Home: tap a `decor_stump` in the Inventory list to place it, tap a
   stump for Pick up / Move / Decorate (decorations come from the Inventory
@@ -125,10 +123,8 @@ Wand-mode HUD lives on `CottagePlayer` (not the hub).
 - **`scenes/cottage/CottagePlayer.gd`** — joystick/keyboard movement,
   map-bounds clamping (reads the walkable-rect API from whatever map it is
   parented to), camera zoom cycling, facing with hysteresis
-  (`FACING_KEEP_BIAS` keeps the current axis so diagonals don't flicker), and
-  **wand mode**: a 3×3 target-tile highlight around the player; tapping a tile
-  faces the player toward it, plays the wand animation, and applies the
-  current tool (currently the hoe → `FarmPlotTillage.toggle`).
+  (`FACING_KEEP_*_BIAS` keeps the current axis so diagonals don't flicker),
+  footsteps, and emote bubbles.
 - **`scenes/cottage/CottagePet.gd`** — pets with follow/wander behavior.
 - **`scripts/cottage/GroundShadow2D.gd`** — the single shared ground-shadow
   implementation. `ensure_child(parent)` mounts a soft elliptical shadow;
@@ -160,7 +156,7 @@ The pipeline, from data to pixels:
    and recoloring (hue-preserving shading).
 5. **`scenes/character/LayeredCharacterSprite.gd`** — the renderer: stacks
    `Sprite2D` layers (body, head, hair, outfit, wand), applies anchors,
-   flips, walk/wand animation state machines, and the optional built-in
+   flips, walk and idle-breath animation, and the optional built-in
    preview shadow (actors in the world disable it and mount `GroundShadow2D`
    at actor level instead, so hops don't move the shadow).
 
@@ -171,14 +167,14 @@ chase actors, and the witchy-wings rider.
 
 `GameState` is the single owner of persistence:
 
-- `_to_save_data()` / `_load_save_data()` map fields ⇄ one JSON dictionary.
-- World state: gold, appearance, pets, outdoor stumps,
-  farm-tilled cells (`farm_tilled[scene_id][cell_key] = true`), daily flags.
-- Migrations run on load (e.g. legacy palette remapping in
-  `CharacterAppearance.from_dict`; stumps from the removed Forest Two go back
-  to the bag with their decorations).
-- Transient handoff fields (pending spawn/facing) are *not*
-  saved; they are consumed by the next scene's `_ready()`.
+- `save()` / `_apply_save_data()` map fields ⇄ one JSON dictionary per save
+  slot. `begin_save_batch()` / `end_save_batch()` group many changes into one
+  write.
+- Migrations run on load (the "Save migrations" section of `GameState`, plus
+  legacy palette remapping in `CharacterAppearance.from_dict`). Stumps from the
+  removed Forest Two go back to the bag with their decorations.
+- The bag has no hard limit: `add_item` grows it past `BAG_SLOT_COUNT`, so
+  adding an item always succeeds.
 
 ## 10. Minigames
 
@@ -205,7 +201,7 @@ textures and styleboxes).
   (`assets/ui/fonts/`; only the fonts actually shipped remain).
 - **`scripts/ui/TouchJoystick.gd`** — floating virtual joystick as a
   `CanvasLayer`; binds to a player, supports a press filter so taps can be
-  claimed by furniture placement or wand targeting first.
+  claimed by stump placement or other taps first.
 - **`scripts/ui/ForestTopHud.gd`**, `PlayerProfileMenu` — top status bar
   (incl. the broom adventure button), bottom hotbar, profile/emote/inventory.
 - **`scripts/ui/Hotbar.gd`** — bottom hotbar (home + up to 4 chosen buttons);
@@ -222,14 +218,23 @@ textures and styleboxes).
   (tap a walking pet) is the same cell + drop-down floating over the pet.
   `GameState.pet_hat_changed` lets every `CottagePet` update its hat.
 - **`scenes/pet_jobs/PetJobHubBase.gd`** — shared base for screens a pet is
-  assigned to (Foraging, Farm): HUD + hotbar and a centered "Choose a pet"
-  button while the job has no pet (the home menu's orange Home button, which
-  can also go on the hotbar, returns to Forest One); picking from the My Pets list
-  assigns it (`GameState.start_foraging` / `start_farming` set the pet's
-  `location` and the job's active flag; the job's previous pet goes home).
+  assigned to (Foraging, Mining, Farm, Apiary, Item shop, Workshop): HUD +
+  hotbar and a centered "Choose a pet" button while the job has no pet (the
+  home menu's orange Home button, which can also go on the hotbar, returns to
+  Forest One); picking from the My Pets list assigns it (`GameState.start_*`
+  set the pet's `location` and the job's active flag; the job's previous pet
+  goes home). It also builds the shared pieces: the play area above the
+  hotbar (`job_play_rect`), drop-up menus centered over the hotbar
+  (`add_drop_up` / `place_drop_up`), and the top-right up arrow that opens the
+  job's `UpgradesPanel` (`add_upgrades`). `MiningHub` extends `ForagingHub`
+  and only swaps the field, level list, and ground.
   Pets whose location is `home` wander outside the stump house in Forest One.
-  `scripts/cottage/ScriptedPet.gd` is a CottagePet without the wander AI.
-- **`scripts/cottage/PetLevels.gd`** — per-job pet levels (foraging, farming,
+  `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
+- **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Apiary, and
+  Workshop upgrades panels: dimmer, branch frame, title, and buy rows
+  (`add_buy_row` / `set_row`). Subclasses fill in `_title`, `_build_rows`, and
+  `_refresh`.
+- **`scripts/pets/PetLevels.gd`** — per-job pet levels (foraging, farming,
   shop, crafting, beekeeping; max 20). Pets earn 1 XP per minute stationed on an active job,
   awarded from `GameState._tick_idle` (so offline time counts, up to the idle
   cap); totals live in each `owned_pets` entry's `"xp"`. Level L costs
@@ -237,7 +242,8 @@ textures and styleboxes).
   level 10 is about 155 hours, and level 20 is about 708 hours. A level 1 pet has a short gather
   radius, harvests and crafts slowly, and walks slowly; level 20 is about
   twice the reach and a bit over half the work time. The pet card
-  (`PetInfoCard`) shows each job's level and XP bar. Each level gives a bonus
+  (`PetInfoCard`, which shares `FloatingPetCard` with the pet shop's
+  `PetAdoptCard`) shows each job's level and XP bar. Each level gives a bonus
   that applies on every job and in `IdleSim`: foraging widens the gather
   radius, farming cuts harvest time, shop speeds up walking, crafting shortens
   drying time, and beekeeping shortens the hive cycle.
@@ -305,7 +311,7 @@ textures and styleboxes).
   Every 10 seconds a stocked item has a chance to sell
   (`ItemShopCatalog.sale_chance`): 10% at renown 1, plus half a percent per
   level after that (37% at level 55).
-- **`scripts/plants/PlantCatalog.gd`** — each plant's harvest time (shared by
+- **`scripts/items/PlantCatalog.gd`** — each plant's harvest time (shared by
   foraging and farming; the player harvests at base time, pets faster with
   their farming level).
 - **`scenes/foraging/ForagingHub`** — Foraging screen: plain background.
@@ -389,10 +395,9 @@ These are development-time scripts, not shipped code:
 ## 13. Conventions
 
 - **Grid math**: never hand-roll `floor(pos / 16)` — use `TileMath`.
-- **Scene travel**: never `change_scene` directly — write pending spawn state
-  to `GameState`, then `SceneManager.go_to`.
+- **Scene travel**: never `change_scene` directly — use `SceneManager.go_to`.
 - **Shared behavior**: base classes for scene families
-  (`CottagePlayHubBase`, `PetJobHubBase`), static libraries for cross-family
+  (`CottagePlayHubBase`, `PetJobHubBase`, `UpgradesPanel`, `FloatingPetCard`), static libraries for cross-family
   helpers (`TileMath`, `CottageMapLib`, `Artwork16TileSetBuilder`). Virtual
   hook methods are prefixed the same as private methods and documented at the
   bottom of the base class.

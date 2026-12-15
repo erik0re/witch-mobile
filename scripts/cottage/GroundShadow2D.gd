@@ -148,16 +148,6 @@ func apply_size(size: Vector2, alpha: float = -1.0, contact_nudge_frac: float = 
 		_rebuild()
 
 
-func set_shadow_color(color: Color) -> void:
-	_color = color
-	_rebuild()
-
-
-func set_smoothing(amount: float) -> void:
-	_smoothing = clampf(amount, 0.0, 1.0)
-	_rebuild()
-
-
 func _ensure_sprite() -> void:
 	if _sprite != null and is_instance_valid(_sprite):
 		return

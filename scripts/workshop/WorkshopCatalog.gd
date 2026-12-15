@@ -316,20 +316,6 @@ static func is_jar(item_id: String) -> bool:
 	return item_id in JAR_IDS
 
 
-## Jars first, then the candles the station still pours.
-static func craft_recipes() -> Array[String]:
-	var out: Array[String] = []
-	for jar_id in JAR_IDS:
-		out.append(jar_id)
-	for color in CANDLE_COLORS:
-		out.append(candle_id(color))
-	return out
-
-
-static func is_craft_recipe(recipe: String) -> bool:
-	return is_jar(recipe) or not color_from_candle(recipe).is_empty()
-
-
 static func jar_ingredients(jar_id: String) -> Array[String]:
 	var out: Array[String] = []
 	var raw: Variant = JAR_INGREDIENTS.get(jar_id, [])

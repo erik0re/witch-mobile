@@ -17,6 +17,8 @@ const FACING_KEEP_FRONT_BIAS := 0.78
 ## Leave a side facing when |y| exceeds |x| times this (higher = wider side cone).
 const FACING_KEEP_SIDE_BIAS := 1.7
 const WALK_STOP_GRACE := 0.07
+const FOOTSTEPS_GRASS_PATH := "res://assets/audio/sfx/footsteps_grass.wav"
+const FOOTSTEPS_INDOOR_PATH := "res://assets/audio/sfx/footsteps_mattress.wav"
 
 enum Facing { FORWARD, BACKWARD, LEFT, RIGHT }
 
@@ -46,19 +48,6 @@ var movement_enabled := true
 ## Touch joystick / external stick; takes priority over keyboard when non-zero.
 var _external_move := Vector2.ZERO
 var _emote_bubble: NpcSpeechBubble
-var _wand_mode := false
-var _wand_tool := "hoe"
-## Tile waiting for the wand upswing peak (hoe applies then).
-var _pending_hoe_tile: Variant = null
-var _wand_marker: Node2D
-const FOOTSTEPS_GRASS_PATH := "res://assets/audio/sfx/footsteps_grass.wav"
-const FOOTSTEPS_INDOOR_PATH := "res://assets/audio/sfx/footsteps_mattress.wav"
-## 3×3 cells centered on the player's feet tile.
-const WAND_NEIGHBOR_OFFSETS: Array[Vector2i] = [
-	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
-	Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
-	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
-]
 
 
 func _ready() -> void:
@@ -77,7 +66,6 @@ func _ready() -> void:
 	_setup_feet_shadow()
 	_update_feet_shadow()
 	_setup_emote_bubble()
-	call_deferred("_setup_wand_mode")
 
 
 func _setup_emote_bubble() -> void:
@@ -128,14 +116,6 @@ func apply_spawn_facing(facing: int) -> void:
 	_apply_render_facing()
 
 
-func is_facing_right() -> bool:
-	return _facing == Facing.RIGHT
-
-
-func is_facing_left() -> bool:
-	return _facing == Facing.LEFT
-
-
 func is_moving() -> bool:
 	return _is_moving
 
@@ -159,8 +139,6 @@ func set_external_move_direction(direction: Vector2) -> void:
 func refresh_appearance() -> void:
 	if _character:
 		_character.refresh_appearance()
-	if not can_use_wand() and _wand_mode:
-		set_wand_mode(false)
 
 
 func _setup_footsteps() -> void:
@@ -251,20 +229,6 @@ func _update_feet_shadow() -> void:
 	_feet_shadow.apply_size(size, alpha)
 
 
-func get_camera_zoom_index() -> int:
-	return _camera_zoom_index
-
-
-func get_camera_zoom_label() -> String:
-	return CAMERA_ZOOM_LABELS[_camera_zoom_index]
-
-
-func cycle_camera_zoom() -> void:
-	_camera_zoom_index = (_camera_zoom_index + 1) % CAMERA_ZOOM_LEVELS.size()
-	_apply_camera_zoom()
-	_persist_camera_zoom()
-
-
 func set_camera_zoom_index(index: int) -> void:
 	_camera_zoom_index = clampi(index, 0, CAMERA_ZOOM_LEVELS.size() - 1)
 	_apply_camera_zoom()
@@ -282,17 +246,6 @@ func _restore_camera_zoom_from_game_state() -> void:
 
 func _persist_camera_zoom() -> void:
 	GameState.cottage_camera_zoom_index = _camera_zoom_index
-
-
-func _sync_camera_zoom_index_from_export() -> void:
-	var best_idx := 0
-	var best_diff := INF
-	for i in range(CAMERA_ZOOM_LEVELS.size()):
-		var diff := absf(camera_zoom - CAMERA_ZOOM_LEVELS[i])
-		if diff < best_diff:
-			best_diff = diff
-			best_idx = i
-	_camera_zoom_index = best_idx
 
 
 func _setup_camera() -> void:
@@ -353,259 +306,7 @@ func _camera_padding_tiles() -> Vector4:
 	return Vector4(d, d, d, d)
 
 
-func can_use_wand() -> bool:
-	return _uses_human_body()
-
-
-func is_wand_mode() -> bool:
-	return _wand_mode
-
-
-func get_wand_tool() -> String:
-	return _wand_tool
-
-
-func set_wand_tool(tool_id: String) -> void:
-	if tool_id.is_empty():
-		return
-	_wand_tool = tool_id
-
-
-func toggle_wand_mode() -> void:
-	set_wand_mode(not _wand_mode)
-
-
-func set_wand_mode(enabled: bool) -> void:
-	if not can_use_wand():
-		enabled = false
-	if _wand_mode == enabled:
-		_update_wand_marker()
-		return
-	_wand_mode = enabled
-	_update_wand_marker()
-
-
-func get_wand_feet_tile() -> Vector2i:
-	return _world_to_tile(position)
-
-
-func get_wand_neighbor_tiles() -> Array[Vector2i]:
-	var feet := get_wand_feet_tile()
-	var out: Array[Vector2i] = []
-	for off in WAND_NEIGHBOR_OFFSETS:
-		out.append(feet + off)
-	return out
-
-
-## Legacy helper: tile in front of the player (facing direction).
-func get_wand_target_tile() -> Vector2i:
-	return get_wand_feet_tile() + _facing_tile_offset()
-
-
-func try_wand_target_tap(screen_pos: Vector2) -> bool:
-	if not _wand_mode or not can_use_wand():
-		return false
-	var tile_v: Variant = _resolve_wand_tap_tile(screen_pos)
-	if tile_v == null:
-		## Still consume taps during a swing so they don't fall through to walk.
-		return _character != null and _character.is_playing_wand_wave()
-	var tile: Vector2i = tile_v
-
-	## Mid-swing: after the peak, reverse back up and hoe the new tile at the
-	## next peak. During the required upswing, ignore extra taps.
-	if _character != null and _character.is_playing_wand_wave():
-		if _character.is_wand_wave_ascending() and (
-			_character.get_wand_wave_frame() < _character.get_wand_wave_peak_frame()
-		):
-			return true
-		_face_toward_tile_while_wanding(tile)
-		_pending_hoe_tile = tile
-		_character.retrigger_wand_wave()
-		return true
-
-	_face_toward_tile(tile)
-	_pending_hoe_tile = tile
-	play_wand_wave()
-	return true
-
-
-func _apply_wand_tool_at(tile: Vector2i) -> void:
-	if _wand_tool != "hoe":
-		return
-	var map_root := get_parent()
-	if map_root == null:
-		return
-	var tillage := map_root.get_node_or_null("FarmPlotTillage")
-	if tillage != null and tillage.has_method("toggle_at_tile"):
-		tillage.call("toggle_at_tile", tile)
-
-
-func _resolve_wand_tap_tile(screen_pos: Vector2) -> Variant:
-	var feet := get_wand_feet_tile()
-	## Prefer marker-local hit tests (handles forest scale / camera).
-	if _wand_marker != null and is_instance_valid(_wand_marker) and _wand_marker.visible:
-		var local := _wand_marker.get_global_transform_with_canvas().affine_inverse() * screen_pos
-		var s := float(_tile_size)
-		var pad := 3.0
-		for off in WAND_NEIGHBOR_OFFSETS:
-			var origin := Vector2(off) * s
-			var r := Rect2(origin - Vector2(pad, pad), Vector2(s + pad * 2.0, s + pad * 2.0))
-			if r.has_point(local):
-				return feet + off
-		return null
-	var map_root := get_parent() as Node2D
-	if map_root == null:
-		return null
-	var world := _screen_to_map_local(screen_pos, map_root)
-	var tapped := _world_to_tile(world)
-	for off in WAND_NEIGHBOR_OFFSETS:
-		if feet + off == tapped:
-			return tapped
-	return null
-
-
-func _face_toward_tile(tile: Vector2i) -> void:
-	var feet := get_wand_feet_tile()
-	var delta := Vector2(tile - feet)
-	if delta == Vector2.ZERO:
-		## Digging underfoot — keep current facing.
-		return
-	_update_facing(delta.normalized())
-
-
-func _face_toward_tile_while_wanding(tile: Vector2i) -> void:
-	## Update facing mid-swing without resetting the wand frame via set_human_state.
-	var feet := get_wand_feet_tile()
-	var delta := Vector2(tile - feet)
-	if delta == Vector2.ZERO or _character == null:
-		return
-	var direction := delta.normalized()
-	if _uses_human_body():
-		var state := CharacterPartCatalog.human_walk_state(
-			direction, absf(direction.x) >= absf(direction.y)
-		)
-		_human_pose = str(state.pose)
-		_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
-		if absf(direction.x) >= absf(direction.y):
-			_facing = Facing.LEFT if direction.x < 0.0 else Facing.RIGHT
-		else:
-			_facing = Facing.BACKWARD if direction.y < 0.0 else Facing.FORWARD
-		_character.set_wand_wave_pose(_human_pose)
-		return
-	_update_facing(direction)
-
-
-func play_wand_wave() -> bool:
-	if _character == null or not _uses_human_body():
-		return false
-	if _character.is_playing_wand_wave():
-		return false
-	_is_moving = false
-	_idle_time = 0.0
-	_character.set_walking(false)
-	_sync_footstep_audio()
-	_human_stride = CharacterPartCatalog.ANIM_WAND_WAVE
-	var started := _character.play_wand_wave(
-		Callable(self, "_on_wand_wave_finished"),
-		Callable(self, "_on_wand_wave_peak"),
-	)
-	if started:
-		movement_enabled = false
-	else:
-		_human_stride = "idle"
-		_pending_hoe_tile = null
-	return started
-
-
-func _on_wand_wave_peak() -> void:
-	if _pending_hoe_tile == null:
-		return
-	var tile: Vector2i = _pending_hoe_tile
-	_pending_hoe_tile = null
-	_apply_wand_tool_at(tile)
-
-
-func _on_wand_wave_finished() -> void:
-	_pending_hoe_tile = null
-	_human_stride = "idle"
-	movement_enabled = true
-	_apply_render_facing()
-	_update_wand_marker()
-
-
-func _setup_wand_mode() -> void:
-	_ensure_wand_marker()
-	_update_wand_marker()
-
-
-func _ensure_wand_marker() -> void:
-	var map_root := get_parent() as Node2D
-	if map_root == null:
-		return
-	if _wand_marker != null and is_instance_valid(_wand_marker):
-		return
-	_wand_marker = Node2D.new()
-	_wand_marker.name = "WandTargetMarker"
-	_wand_marker.z_index = 3
-	_wand_marker.y_sort_enabled = false
-	_wand_marker.visible = false
-	_wand_marker.z_as_relative = false
-	map_root.add_child(_wand_marker)
-	_wand_marker.draw.connect(_draw_wand_marker)
-
-
-func _facing_tile_offset() -> Vector2i:
-	match _facing:
-		Facing.BACKWARD:
-			return Vector2i(0, -1)
-		Facing.LEFT:
-			return Vector2i(-1, 0)
-		Facing.RIGHT:
-			return Vector2i(1, 0)
-		_:
-			return Vector2i(0, 1)
-
-
-func _world_to_tile(world_pos: Vector2) -> Vector2i:
-	return TileMath.world_to_tile(world_pos, _tile_size)
-
-
-func _screen_to_map_local(screen_pos: Vector2, map_root: Node2D) -> Vector2:
-	## Include map scale/position (forest fit), not just the viewport canvas.
-	return TileMath.screen_to_local(map_root, screen_pos)
-
-
-func _update_wand_marker() -> void:
-	_ensure_wand_marker()
-	if _wand_marker == null:
-		return
-	var show_marker := _wand_mode and can_use_wand()
-	_wand_marker.visible = show_marker
-	if not show_marker:
-		return
-	## Anchor at the player's feet cell; neighbors draw around it.
-	var feet := get_wand_feet_tile()
-	_wand_marker.position = Vector2(float(feet.x * _tile_size), float(feet.y * _tile_size))
-	_wand_marker.queue_redraw()
-
-
-func _draw_wand_marker() -> void:
-	if _wand_marker == null:
-		return
-	var s := float(_tile_size)
-	var fill := Color(1.0, 0.92, 0.55, 0.28)
-	var edge := Color(1.0, 0.95, 0.7, 0.95)
-	for off in WAND_NEIGHBOR_OFFSETS:
-		var origin := Vector2(off) * s
-		var rect := Rect2(origin, Vector2(s, s))
-		_wand_marker.draw_rect(rect, fill, true)
-		_wand_marker.draw_rect(rect, edge, false, 1.5)
-
-
 func _physics_process(delta: float) -> void:
-	if _character != null and _character.is_playing_wand_wave():
-		_update_feet_shadow()
-		return
 	if not movement_enabled:
 		if _is_moving:
 			_is_moving = false
@@ -638,8 +339,6 @@ func _physics_process(delta: float) -> void:
 
 	_clamp_to_map()
 	_update_feet_shadow()
-	if _wand_mode:
-		_update_wand_marker()
 
 
 func _read_move_direction() -> Vector2:

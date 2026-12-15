@@ -70,12 +70,6 @@ func show_emote(emote_id: String, duration_sec: float = 5.0) -> void:
 	_elapsed = 0.0
 
 
-func hit_rect_global() -> Rect2:
-	_ensure_sprites()
-	var half := Vector2(14.0, 12.0)
-	return Rect2(global_position - half, half * 2.0)
-
-
 func _process(delta: float) -> void:
 	if not visible:
 		return

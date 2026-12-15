@@ -36,13 +36,6 @@ static func cell_key(cell: Vector2i) -> StringName:
 	return StringName("%d,%d" % [cell.x, cell.y])
 
 
-static func parse_cell_key(key: StringName) -> Vector2i:
-	var parts := String(key).split(",")
-	if parts.size() < 2:
-		return Vector2i.ZERO
-	return Vector2i(int(parts[0]), int(parts[1]))
-
-
 ## Screen (viewport) position to a CanvasItem's local space, including camera
 ## and any map scale applied by hub fitting.
 static func screen_to_local(item: CanvasItem, screen_pos: Vector2) -> Vector2:

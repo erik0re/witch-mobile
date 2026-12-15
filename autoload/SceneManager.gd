@@ -2,7 +2,6 @@ extends Node
 ## Central scene changes with a fade-to-black loading screen.
 ## Black covers threaded load + destination initial setup; stays up at least 1s.
 
-const SAVE_SELECT := "res://scenes/boot/SaveSelect.tscn"
 const CHARACTER_CREATION := "res://scenes/character_creation/CharacterCreation.tscn"
 const COTTAGE_HUB := "res://scenes/cottage/CottageHub.tscn"
 const FORAGING_HUB := "res://scenes/foraging/ForagingHub.tscn"
@@ -17,7 +16,6 @@ const MIN_BLACK_SECONDS := 0.2
 const FADE_IN_SECONDS := 0.28
 const FADE_OUT_SECONDS := 0.35
 const OVERLAY_LAYER := 128
-const DOOR_SFX_PATH := "res://assets/audio/sfx/door_wood.wav"
 
 var _layer: CanvasLayer
 var _rect: ColorRect
@@ -38,19 +36,6 @@ func _ready() -> void:
 	add_child(_sfx)
 
 
-func play_door() -> void:
-	if _sfx == null:
-		return
-	if _sfx.stream == null:
-		var stream := load(DOOR_SFX_PATH)
-		if stream == null:
-			push_warning("SceneManager: missing door sfx at %s" % DOOR_SFX_PATH)
-			return
-		_sfx.stream = stream
-	_sfx.volume_db = -6.0
-	_sfx.play()
-
-
 func go_to(path: String) -> void:
 	if path.is_empty():
 		push_warning("SceneManager: empty scene path.")
@@ -61,10 +46,6 @@ func go_to(path: String) -> void:
 	_busy = true
 	_queued_path = ""
 	_transition(path)
-
-
-func go_to_save_select() -> void:
-	go_to(SAVE_SELECT)
 
 
 func go_to_character_creation() -> void:
@@ -86,26 +67,6 @@ func take_adventure_menu_request() -> bool:
 	var requested := _adventure_menu_requested
 	_adventure_menu_requested = false
 	return requested
-
-
-func go_to_foraging() -> void:
-	go_to(FORAGING_HUB)
-
-
-func go_to_farm() -> void:
-	go_to(FARM_HUB)
-
-
-func go_to_pet_shop() -> void:
-	go_to(PET_SHOP_HUB)
-
-
-func go_to_workshop() -> void:
-	go_to(WORKSHOP_HUB)
-
-
-func go_to_apiary() -> void:
-	go_to(APIARY_HUB)
 
 
 func go_to_level(level: LevelDefinition) -> void:

@@ -26,10 +26,6 @@ func _ready() -> void:
 		_apply_feet_anchor()
 
 
-func uses_layered_appearance() -> bool:
-	return _uses_layered()
-
-
 func refresh_appearance() -> void:
 	if not _uses_layered():
 		return
@@ -53,10 +49,6 @@ func setup_sprite_height(height_px: float) -> void:
 		_layered.set_sprite_height(_sprite_height_px)
 	elif _sprite:
 		_apply_feet_anchor()
-
-
-func get_visual_height() -> float:
-	return _sprite_height_px
 
 
 func set_cell_position(world_feet_pos: Vector2, facing: Facing = Facing.RIGHT) -> void:
@@ -213,5 +205,3 @@ func _apply_feet_anchor() -> void:
 	_sprite.offset = Vector2(0.0, -tex_height * 0.5)
 
 
-func _scale_sprite() -> void:
-	_apply_feet_anchor()

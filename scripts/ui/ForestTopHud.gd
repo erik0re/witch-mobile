@@ -204,20 +204,6 @@ static func format_gold_amount(label: Label) -> void:
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
-static func insert_currency_icon_before(label: Label, icon_size: Vector2 = Vector2(22, 26)) -> void:
-	if label == null:
-		return
-	var parent := label.get_parent()
-	if parent == null:
-		return
-	if parent.get_node_or_null("CurrencyIcon") != null:
-		return
-	var icon := _make_currency_icon(icon_size)
-	var idx := label.get_index()
-	parent.add_child(icon)
-	parent.move_child(icon, idx)
-
-
 static func currency_icon_texture() -> AtlasTexture:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = CURRENCY_TEX

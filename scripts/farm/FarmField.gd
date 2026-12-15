@@ -614,7 +614,7 @@ func refresh_assignment_chip() -> void:
 
 
 ## Forgets the plot's seed and, if something is growing, puts that seed back
-## in the bag. Returns false when the bag can't take it, leaving the plot as it was.
+## in the bag. Returns false for an index that isn't a plot.
 func clear_plot(index: int) -> bool:
 	if index < 0 or index >= GameState.get_farm_plot_count():
 		return false
@@ -627,9 +627,7 @@ func clear_plot(index: int) -> bool:
 			_held_plot = -1
 	var seed_id := str(GameState.get_farm_plot(index).get("seed", ""))
 	if not seed_id.is_empty():
-		if GameState.add_item(seed_id, 1) > 0:
-			PickupPopup.spawn_text(self, "Bag is full", plot_rect(index).get_center())
-			return false
+		GameState.add_item(seed_id, 1)
 		GameState.set_farm_plot(index, {})
 		_refresh_plots()
 	GameState.set_farm_assignment(index, "")

@@ -7,7 +7,6 @@ const MENU_FRAME_BORDER_NAME := "MenuFrameBorder"
 const MENU_FRAME_CONTENT_NAME := "FrameContent"
 ## Matches MenuFrameBackground cream span in menu_panel.png (70×64).
 const MENU_TEX_WIDTH := 70.0
-const MENU_TEX_HEIGHT := 64.0
 const MENU_CREAM_SRC_LEFT := 9.0
 const MENU_CREAM_SRC_RIGHT := 6.0
 const MENU_CREAM_SRC_TOP := 24.0
@@ -23,8 +22,6 @@ const _META_MENU_FRAME_REFRESHING := &"_witch_menu_frame_refreshing"
 const _META_MENU_FRAME_WIDTH := &"_witch_menu_frame_width"
 const _META_MENU_FRAME_HEIGHT := &"_witch_menu_frame_height"
 const _META_MENU_FRAME_ADOPT_QUEUED := &"_witch_menu_frame_adopt_queued"
-## Extra right inset so OptionButton arrow sits inside the cream, not the frame.
-const PAPER_OPTION_ARROW_PAD := 16.0
 
 enum MenuFrameKind {
 	PANEL,
@@ -180,14 +177,6 @@ static func menu_panel_texture() -> Texture2D:
 
 static func panel_style(_palette: Palette = null) -> StyleBox:
 	return menu_frame_style(MenuFrameKind.PANEL)
-
-
-static func result_overlay_style(_palette: Palette = null) -> StyleBox:
-	return menu_frame_style(MenuFrameKind.RESULT)
-
-
-static func card_style(_palette: Palette, _accent: Color, completed: bool) -> StyleBox:
-	return menu_frame_style(MenuFrameKind.CARD, completed)
 
 
 ## Frame fills the full panel. Content is wrapped in FrameContent with cream insets.
@@ -446,28 +435,12 @@ static func _on_menu_frame_resized(control: Control) -> void:
 		_refresh_menu_frame(control)
 
 
-static func hud_style(palette: Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = palette.hud_fill
-	style.border_color = palette.panel_border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(16)
-	return style
-
-
 static func play_frame_style(palette: Palette) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = palette.play_frame_fill
 	style.border_color = palette.panel_border
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(20)
-	return style
-
-
-static func badge_style(accent: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = accent.darkened(0.04)
-	style.set_corner_radius_all(19)
 	return style
 
 
@@ -479,19 +452,6 @@ static func button_style(fill: Color, corner: int = 14) -> StyleBoxFlat:
 	style.content_margin_right = 10
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
-	return style
-
-
-static func option_style(palette: Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = palette.panel_fill.lightened(0.04)
-	style.border_color = palette.panel_border.lightened(0.12)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
 	return style
 
 
@@ -608,29 +568,6 @@ static func style_paper_card(panel: PanelContainer, palette: Palette) -> void:
 		panel.add_theme_stylebox_override("panel", flat)
 		return
 	panel.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(tex))
-
-
-static func style_option_button(option: OptionButton, palette: Palette) -> void:
-	if option == null:
-		return
-	var tex := WoodlandUi.paper_textbox_small()
-	if tex == null:
-		var flat := option_style(palette)
-		option.add_theme_stylebox_override("normal", flat)
-		option.add_theme_stylebox_override("hover", flat)
-		option.add_theme_stylebox_override("pressed", flat)
-		option.add_theme_stylebox_override("focus", flat)
-		option.add_theme_color_override("font_color", palette.text)
-		return
-	var style := WoodlandUi.paper_textbox_style(tex, PAPER_OPTION_ARROW_PAD)
-	option.custom_minimum_size.y = maxf(option.custom_minimum_size.y, 36.0)
-	option.add_theme_stylebox_override("normal", style)
-	option.add_theme_stylebox_override("hover", style)
-	option.add_theme_stylebox_override("pressed", style)
-	option.add_theme_stylebox_override("focus", style)
-	option.add_theme_color_override("font_color", palette.text)
-	option.add_theme_color_override("font_hover_color", palette.title)
-	option.add_theme_color_override("font_pressed_color", palette.title)
 
 
 static func style_check_button(check: BaseButton, palette: Palette) -> void:

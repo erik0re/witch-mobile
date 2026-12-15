@@ -26,11 +26,6 @@ const MATCH_POP_DURATION := 0.18
 ## 1.0 = normal; 1.5 ≈ lighten halfway toward white (symbol stays readable).
 const MATCH_FLASH_BRIGHTNESS := 1.5
 const MATCH_FLASH_SCALE := 1.14
-const BACKING_GRID := 3
-const BACKING_SQUARE_COUNT := 9
-const BACKING_BURST_DURATION := 0.24
-const BACKING_BURST_DISTANCE := 0.28
-const BACKING_BURST_ROTATION := 0.28
 const FALL_ANIM_DURATION_PER_CELL := 0.11
 const FALL_ANIM_MIN := 0.2
 const CASCADE_PAUSE := 0.08
@@ -69,15 +64,9 @@ const SPECIAL_SHAKE_SPEED := 3.1
 const SPECIAL_SHAKE_ANGLE := 0.16 ## ~9 degrees
 const SPECIAL_SPAWN_DURATION := 0.58
 const MUSHROOM_GLOW_REST := Color(0.5, 0.9, 0.56, 0.14)
-const MUSHROOM_GLOW_PEAK := Color(0.52, 0.95, 0.6, 0.42)
-const MUSHROOM_GROW_SCALE := 1.24
-const MUSHROOM_FLASH_COLOR := Color(2.4, 2.6, 2.0, 1.0)
-const MUSHROOM_TRANSFORM_GROW_DURATION := 0.24
-const MUSHROOM_MUSHROOM_FLASH_DURATION := 0.14
 const MUSHROOM_GEM_MORPH_DURATION := 0.34
 const MUSHROOM_TRANSFORM_SETTLE_DURATION := 0.12
 const RISING_TILES_RISE_DURATION := 0.34
-const RISING_GRID_ROWS := 8
 const RISING_COL_HEIGHT_MIN := 3
 const RISING_COL_HEIGHT_MAX := 8
 
@@ -98,13 +87,6 @@ const GEM_FLASH_PATHS: Array[String] = [
 ]
 
 const SLOT_COLOR := Color(0.18, 0.2, 0.24, 0.55)
-const BACKING_COLORS: Array[Color] = [
-	Color(0.94, 0.9, 0.82),   # earth
-	Color(0.88, 0.93, 0.97),  # water
-	Color(0.91, 0.92, 0.95),  # air
-	Color(0.93, 0.9, 0.96),   # spirit
-	Color(0.96, 0.9, 0.86),   # fire
-]
 
 @export var grid_width: int = 6
 @export var grid_height: int = 9
@@ -278,10 +260,6 @@ func refit_to_area(area_size: Vector2, forced_cell_size: int = -1) -> void:
 	_refresh_all_gems()
 
 
-func refit_layout() -> void:
-	refit_to_area(_fit_area_size)
-
-
 func _update_cell_layouts() -> void:
 	var gem_draw_size := _gem_draw_size()
 	for y in range(grid_height):
@@ -321,11 +299,6 @@ func set_playable_column_range(min_x: int, max_x: int) -> void:
 	_playable_col_max = max_x
 
 
-func clear_playable_column_range() -> void:
-	_playable_col_min = -1
-	_playable_col_max = -1
-
-
 func _playable_range_active() -> bool:
 	return _playable_col_min >= 0 and _playable_col_max >= _playable_col_min
 
@@ -346,16 +319,8 @@ func is_busy() -> bool:
 	return _busy or _match_clear_in_progress or _shuffle_in_progress
 
 
-func is_shuffling() -> bool:
-	return _shuffle_in_progress
-
-
 func is_board_ready() -> bool:
 	return _is_grid_valid() and not _gem_views.is_empty()
-
-
-func has_playable_moves() -> bool:
-	return _has_possible_moves()
 
 
 func uses_skip_instead_of_shuffle() -> bool:
@@ -368,19 +333,6 @@ func _grid_stride() -> float:
 
 func _cell_gap() -> float:
 	return float(GRID_GAP)
-
-
-static func grid_gap() -> int:
-	return GRID_GAP
-
-
-func _gem_cell_inset() -> float:
-	# Signs carry transparent padding in the PNG; layout gap supplies the rest.
-	return 0.0
-
-
-func _content_inset_ratio() -> float:
-	return float(GRID_GAP) / maxf(1.0, float(cell_size))
 
 
 func _gem_draw_size() -> float:
@@ -927,18 +879,6 @@ func _spawn_cell_views(x: int, y: int) -> void:
 
 
 func _refresh_backing_cell(_pos: Vector2i) -> void:
-	pass
-
-
-func _reset_backing_cell(_pos: Vector2i) -> void:
-	pass
-
-
-func _start_backing_burst(_matches: Array[Vector2i], _generation: int) -> Tween:
-	return null
-
-
-func _finalize_backing_burst(_matches: Array[Vector2i], _generation: int) -> void:
 	pass
 
 
@@ -1765,10 +1705,6 @@ func _find_matches() -> Array[Vector2i]:
 	return result
 
 
-func _has_matches_in_playable_range() -> bool:
-	return _has_matches_in_playable_window()
-
-
 func _board_has_matches_for_shuffle() -> bool:
 	## Shuffle only cares about matches the player can interact with.
 	return _has_matches_in_playable_window()
@@ -2473,26 +2409,6 @@ func _deferred_ensure_starting_playability() -> void:
 	ensure_starting_playability_silent()
 
 
-func _deferred_ensure_playable_board() -> void:
-	if not is_inside_tree() or not is_board_ready():
-		return
-	if _has_possible_moves():
-		return
-	if uses_skip_instead_of_shuffle():
-		ensure_starting_playability_silent()
-		return
-	await _ensure_playable_board(_board_generation)
-
-
-func _run_immediate_chase_playability_recovery() -> void:
-	if not is_inside_tree() or not is_board_ready():
-		return
-	if _has_possible_moves():
-		return
-	_pending_playability_recovery = false
-	await _animate_board_shuffle(_board_generation)
-
-
 func run_pending_playability_recovery() -> void:
 	if not _pending_playability_recovery:
 		return
@@ -2513,16 +2429,6 @@ func _ensure_playable_board(generation: int) -> void:
 		_pending_playability_recovery = true
 		return
 	await _animate_board_shuffle(generation)
-
-
-func _try_recover_playability_without_fill(generation: int) -> void:
-	if not _is_generation_current(generation):
-		return
-	if _has_possible_moves():
-		return
-	if _shuffle_until_playable():
-		_refresh_all_gems()
-		_reset_gem_positions()
 
 
 func _animate_board_shuffle(generation: int) -> void:
@@ -2630,17 +2536,6 @@ func get_cell_foot_center(grid_pos: Vector2i) -> Vector2:
 	return position + _cell_origin(grid_pos) + Vector2(float(cell_size) * 0.5, float(cell_size))
 
 
-## Walkable floor row for chase actors when a column has no gems.
-## Empty columns are elevation 0 — always the bottom grid row (not cached hill height).
-func get_chase_walk_row(_x: int) -> int:
-	return maxi(0, grid_height - 1)
-
-
-func _chase_height_to_walk_row(h: int) -> int:
-	h = clampi(h, 0, grid_height)
-	return maxi(0, grid_height - maxi(1, h))
-
-
 func get_gem_at(pos: Vector2i) -> int:
 	return _get_gem(pos)
 
@@ -2693,12 +2588,6 @@ func _is_match_gem(gem_type: int) -> bool:
 	return gem_type >= 0 and gem_type < MATCH_GEM_TYPES and gem_type in _active_gem_type_indices()
 
 
-func _refresh_cell_visual(pos: Vector2i) -> void:
-	var gem := _gem_at(pos)
-	if gem:
-		_update_gem_visual(gem)
-
-
 func _is_in_bounds(pos: Vector2i) -> bool:
 	return pos.x >= 0 and pos.x < grid_width and pos.y >= 0 and pos.y < grid_height
 
@@ -2725,13 +2614,6 @@ func _wait_if_current(generation: int, seconds: float) -> void:
 func _refresh_all_gems() -> void:
 	for gem in _gem_views:
 		_update_gem_visual(gem)
-
-
-func _refresh_matched_gems(matches: Array[Vector2i]) -> void:
-	for pos in matches:
-		var gem := _gem_at(pos)
-		if gem:
-			_update_gem_visual(gem)
 
 
 func _update_gem_visual(gem: Sprite2D) -> void:
@@ -3534,14 +3416,6 @@ func _start_shuffle_hide_tween() -> void:
 		_active_tween.tween_property(gem, "rotation", PI * 0.85, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_active_tween.tween_property(gem, "scale", base_scale * 0.3, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_active_tween.tween_property(gem, "modulate:a", 0.0, SHUFFLE_HIDE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-
-
-func _animate_shuffle_hide_spin_drop(_generation: int) -> void:
-	_start_shuffle_hide_tween()
-	if _active_tween == null:
-		return
-	await _active_tween.finished
-	_active_tween = null
 
 
 func _animate_shuffle_reveal_spin_drop(generation: int) -> void:

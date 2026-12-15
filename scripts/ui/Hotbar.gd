@@ -107,21 +107,6 @@ static func make_icon_button(id: StringName, tex: Texture2D, icon_px: int = ICON
 	return button
 
 
-## Returns false if the button is missing or permanent.
-func remove_button(id: StringName) -> bool:
-	for i in _slots.size():
-		var slot: Dictionary = _slots[i]
-		if slot["id"] != id:
-			continue
-		if slot["permanent"]:
-			return false
-		(slot["button"] as TextureButton).queue_free()
-		_slots.remove_at(i)
-		_save()
-		return true
-	return false
-
-
 func has_button(id: StringName) -> bool:
 	return get_button(id) != null
 
@@ -131,21 +116,6 @@ func get_button(id: StringName) -> TextureButton:
 		if slot["id"] == id:
 			return slot["button"] as TextureButton
 	return null
-
-
-func is_permanent(id: StringName) -> bool:
-	for slot in _slots:
-		if slot["id"] == id:
-			return bool(slot["permanent"])
-	return false
-
-
-## Displayed button ids, left to right.
-func get_button_ids() -> Array[StringName]:
-	var ids: Array[StringName] = []
-	for slot in _slots:
-		ids.append(slot["id"] as StringName)
-	return ids
 
 
 func _save() -> void:

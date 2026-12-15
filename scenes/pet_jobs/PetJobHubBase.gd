@@ -1,16 +1,29 @@
 class_name PetJobHubBase
 extends CottagePlayHubBase
-## Shared screen for jobs a pet is assigned to (foraging, farming): the shared
-## HUD + hotbar and — while no pet has the job — a centered "Choose a pet"
-## button. (Getting back home is the home menu's Go home button.) Choosing opens the My Pets list; tapping a
-## pet there assigns it. Tapping the working pet opens its card, whose Swap
-## button opens the same list. Subclasses build the job's play area.
+## Shared screen for jobs a pet is assigned to (foraging, mining, farm, apiary,
+## workshop, shop): the HUD and hotbar and, while no pet has the job, a
+## centered "Choose a pet" button that opens the My Pets list. Tapping the
+## working pet opens its card, whose Swap button opens the same list.
+## Subclasses build the play area and may add an upgrades arrow and drop-up
+## lists with the helpers below.
 
 const CHOOSE_BUTTON_SIZE := Vector2(240.0, 64.0)
+## The play area (plots, hives, tables) starts below the top bar and the
+## upgrades arrow, and stops this far above the hotbar to leave room for the
+## drop-up menus.
+const PLAY_MARGIN_TOP := 188.0
+const PLAY_GAP_ABOVE_HOTBAR := 54.0
+const UPGRADE_BUTTON_SIZE := 64.0
+const UPGRADE_ARROW_SIZE := 30.0
+const UPGRADES_LAYER := 36
+## Drop-up menus sit above the play area's chips and squares.
+const DROP_UP_Z := 20
 
 var _choose_button: Button
 var _picking := false
 var _backdrop: ForestBackdrop
+var _upgrade_button: Button
+var _upgrades: UpgradesPanel
 
 
 ## --- Virtual hooks ------------------------------------------------------------
@@ -56,6 +69,11 @@ func _on_picker_opened() -> void:
 
 
 func _on_picker_closed() -> void:
+	pass
+
+
+## Close drop-ups and chips before the upgrades panel opens.
+func _before_upgrades_open() -> void:
 	pass
 
 
@@ -116,6 +134,99 @@ func _hub_ready() -> void:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
 		_home_menu.closed.connect(_on_home_menu_closed)
 		_home_menu.returned_to_menu.connect(_on_home_menu_closed)
+
+
+## Adds the up-arrow button at the top right and `panel` on its own layer.
+func add_upgrades(panel: UpgradesPanel) -> void:
+	_upgrade_button = Button.new()
+	_upgrade_button.name = "UpgradesButton"
+	_upgrade_button.focus_mode = Control.FOCUS_NONE
+	_upgrade_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	MiniGameTheme.style_paper_button(_upgrade_button, ProfileMenuTheme.palette())
+	_upgrade_button.custom_minimum_size = Vector2(UPGRADE_BUTTON_SIZE, UPGRADE_BUTTON_SIZE)
+	_upgrade_button.size = _upgrade_button.custom_minimum_size
+	_upgrade_button.pressed.connect(_on_upgrade_pressed)
+	var arrow := TextureRect.new()
+	arrow.name = "Arrow"
+	arrow.texture = WoodlandUi.arrow_sign_texture()
+	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	arrow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.size = Vector2(UPGRADE_ARROW_SIZE, UPGRADE_ARROW_SIZE)
+	arrow.pivot_offset = arrow.size * 0.5
+	arrow.rotation = -PI * 0.5
+	arrow.position = (_upgrade_button.size - arrow.size) * 0.5
+	_upgrade_button.add_child(arrow)
+	add_child(_upgrade_button)
+
+	var layer := CanvasLayer.new()
+	layer.name = "UpgradesLayer"
+	layer.layer = UPGRADES_LAYER
+	add_child(layer)
+	_upgrades = panel
+	_upgrades.name = "UpgradesPanel"
+	layer.add_child(_upgrades)
+
+
+func _on_upgrade_pressed() -> void:
+	if _upgrades.is_open():
+		_upgrades.close()
+		return
+	_before_upgrades_open()
+	_upgrades.open()
+
+
+## Screen area for the job's field, between the upgrades arrow and the hotbar.
+func job_play_rect(gap_above_hotbar: float = PLAY_GAP_ABOVE_HOTBAR, top: float = PLAY_MARGIN_TOP) -> Rect2:
+	var height := size.y - top - MenuPanelLayout.hotbar_reserve() - gap_above_hotbar
+	return Rect2(0.0, top, size.x, maxf(0.0, height))
+
+
+func place_upgrade_button() -> void:
+	if _upgrade_button != null:
+		var btn := _upgrade_button.size
+		_upgrade_button.position = Vector2(size.x - btn.x - 10.0, PLAY_MARGIN_TOP - btn.y - 8.0)
+
+
+## Sets up a pick-one drop-up list (seeds, shop items, recipes) that hides
+## itself when it closes.
+func add_drop_up(menu: SeedMenu, picked: Callable, cleared: Callable) -> void:
+	menu.set_pick_one(true)
+	menu.set_allow_clear(true)
+	menu.visible = false
+	menu.z_index = DROP_UP_Z
+	add_child(menu)
+	menu.item_picked.connect(picked)
+	menu.cleared.connect(cleared)
+	menu.closed.connect(func() -> void: menu.visible = false)
+
+
+## Centers a visible drop-up over the hotbar. An open list is refreshed, since
+## its height depends on where it sits.
+func place_drop_up(menu: SeedMenu, refresh_open: bool = true) -> void:
+	if _hotbar == null or menu == null or not menu.visible:
+		return
+	var bar := _hotbar.get_global_rect()
+	menu.position = Vector2(
+		bar.position.x + (bar.size.x - menu.size.x) * 0.5,
+		bar.position.y - menu.size.y
+	)
+	if refresh_open and menu.is_open():
+		menu.refresh()
+
+
+## Full-screen tiled floor art for the indoor jobs (shop, workshop).
+static func make_floor_art(tex: Texture2D) -> TextureRect:
+	var art := TextureRect.new()
+	art.name = "FloorArt"
+	art.texture = tex
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return art
 
 
 static func make_wood_button(text: String, font_size: int) -> Button:

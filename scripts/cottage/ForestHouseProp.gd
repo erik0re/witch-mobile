@@ -74,10 +74,6 @@ static func spawn(
 	return root
 
 
-static func door_prompt_radius_px() -> float:
-	return DOOR_PROMPT_RADIUS_PX
-
-
 static func door_anchor_world(tex: Texture2D, feet_world: Vector2) -> Vector2:
 	if tex == null:
 		return feet_world

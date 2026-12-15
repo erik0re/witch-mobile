@@ -1,8 +1,8 @@
 class_name CottagePet
 extends Node2D
 
-const _DARKING_SCRIPT := preload("res://scripts/cottage/DarkingSprite.gd")
-const _HAT_CATALOG := preload("res://scripts/cottage/PetHatCatalog.gd")
+const _DARKING_SCRIPT := preload("res://scripts/pets/DarkingSprite.gd")
+const _HAT_CATALOG := preload("res://scripts/pets/PetHatCatalog.gd")
 const PET_ART_SCALE := 0.75
 const BALL_DIAMETER := 22
 ## First opaque row of the darking quad art (32px canvas).
@@ -168,10 +168,6 @@ func is_hanging_out() -> bool:
 	return _hangout_stump != null and is_instance_valid(_hangout_stump)
 
 
-func is_climbing_stump() -> bool:
-	return _climbing
-
-
 func get_climb_stump() -> Node2D:
 	return _climb_stump if _climbing and is_instance_valid(_climb_stump) else null
 
@@ -223,11 +219,6 @@ func set_hat(hat_id: String) -> void:
 	_hat_sprite.texture = _HAT_CATALOG.load_texture(_hat_id)
 	_hat_sprite.visible = _hat_sprite.texture != null
 	_place_hat()
-
-
-func set_tint(tint: Color) -> void:
-	_tint = tint
-	_apply_tint()
 
 
 func _apply_tint() -> void:

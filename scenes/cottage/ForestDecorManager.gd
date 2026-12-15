@@ -49,10 +49,6 @@ func is_decorating() -> bool:
 	return not _decorate_uid.is_empty()
 
 
-func get_decorate_uid() -> String:
-	return _decorate_uid
-
-
 func get_stumps() -> Array:
 	return _stumps.values()
 
@@ -62,16 +58,6 @@ func try_tap_at_screen(screen_pos: Vector2) -> bool:
 	if _edit_stump != null:
 		return false
 	var stump := get_stump_at_screen(screen_pos)
-	if stump == null:
-		return false
-	_on_stump_tapped(stump)
-	return true
-
-
-func try_tap_at_world(world_pos: Vector2) -> bool:
-	if _edit_stump != null:
-		return false
-	var stump := get_stump_at_world(world_pos)
 	if stump == null:
 		return false
 	_on_stump_tapped(stump)
@@ -89,22 +75,6 @@ func get_stump_at_screen(screen_pos: Vector2) -> ForestDecorStump:
 			continue
 		var screen_center := stump.get_global_transform_with_canvas() * Vector2.ZERO
 		var d := screen_pos.distance_squared_to(screen_center)
-		if d < best_d:
-			best_d = d
-			best = stump
-	return best
-
-
-func get_stump_at_world(world_pos: Vector2) -> ForestDecorStump:
-	var best: ForestDecorStump = null
-	var best_d := INF
-	for stump_v in _stumps.values():
-		var stump := stump_v as ForestDecorStump
-		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
-			continue
-		if not stump.contains_world_point(world_pos):
-			continue
-		var d := world_pos.distance_squared_to(stump.global_position)
 		if d < best_d:
 			best_d = d
 			best = stump
@@ -227,14 +197,6 @@ func pick_up(stump: ForestDecorStump) -> bool:
 	if stump == null or stump.is_edit_mode():
 		return false
 	var entry := stump.to_save_dict()
-	## Ensure inventory room for stump + each attached decoration.
-	var needed := 1
-	for slot_key in entry.get("decorations", {}).keys():
-		if not str(entry["decorations"][slot_key]).is_empty():
-			needed += 1
-	if GameState.remaining_bag_slots() < needed and not _can_stack_returns(entry):
-		## Still try — add_item stacks when possible.
-		pass
 	GameState.remove_placed_decor(stump.decor_uid)
 	GameState.add_item(stump.item_id, 1)
 	if stump.item_id == DecorCatalog.ITEM_STUMP:
@@ -664,10 +626,3 @@ func _release_pets_from(stump: ForestDecorStump) -> void:
 			pet.global_position = keep_pos
 			if pet.has_method("leave_hangout"):
 				pet.call("leave_hangout")
-
-
-func _can_stack_returns(_entry: Dictionary) -> bool:
-	## Best-effort: if every return item already has a stack, room isn't needed.
-	if GameState.count_item(DecorCatalog.ITEM_STUMP) > 0:
-		pass
-	return GameState.remaining_bag_slots() > 0

@@ -1,18 +1,17 @@
 class_name ForagingHub
 extends PetJobHubBase
-## Foraging screen: a screen of the home forest as the background. Picking a pet sends it foraging along
-## ForagingField's generated paths. Tapping the pet pauses it and reopens the
-## pet list to swap foragers. The Levels drop-up, centered just above the
-## hotbar, picks the foraging level (what the pet finds).
+## Foraging screen: a screen of the home forest as the background. Picking a
+## pet sends it along ForagingField's generated path. Tapping the pet pauses
+## it and reopens the pet list to swap. The Levels drop-up, centered just
+## above the hotbar, picks the level (what the pet finds). MiningHub reuses
+## this screen with its own field, level list, and ground.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
-## Play area below the top bar and above the Levels menu.
+## The walking path has no upgrades arrow, so it starts right below the top bar.
 const FIELD_MARGIN_TOP := 120.0
-## Room above the hotbar for the drop-up menu.
-const FIELD_GAP_ABOVE_HOTBAR := 54.0
 
 var _field: ForagingField
-var _level_menu: ForageLevelMenu
+var _level_menu: SeedMenu
 
 
 func _background_color() -> Color:
@@ -27,26 +26,38 @@ func _job_active() -> bool:
 	return GameState.is_foraging_active()
 
 
-func _job_pet_uid() -> String:
-	return str(GameState.get_foraging_pet().get("uid", ""))
-
-
-func _job_pet_node() -> CottagePet:
-	return _field.get_pet() if _field != null else null
+func _job_entry() -> Dictionary:
+	return GameState.get_foraging_pet()
 
 
 func _assign_job_pet(uid: String) -> bool:
 	return GameState.start_foraging(uid)
 
 
+func _make_field() -> ForagingField:
+	return ForagingField.new()
+
+
+func _make_level_menu() -> SeedMenu:
+	return ForageLevelMenu.new()
+
+
+func _job_pet_uid() -> String:
+	return str(_job_entry().get("uid", ""))
+
+
+func _job_pet_node() -> CottagePet:
+	return _field.get_pet() if _field != null else null
+
+
 func _build_job_ui() -> void:
-	_field = ForagingField.new()
-	_field.name = "ForagingField"
+	_field = _make_field()
+	_field.name = "Field"
 	_field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_field)
 	_field.pet_tapped.connect(show_pet_card)
 
-	_level_menu = ForageLevelMenu.new()
+	_level_menu = _make_level_menu()
 	_level_menu.name = "LevelMenu"
 	add_child(_level_menu)
 	GameState.renown_changed.connect(func() -> void:
@@ -57,11 +68,11 @@ func _build_job_ui() -> void:
 	_layout_field.call_deferred()
 	if _job_active():
 		## Deferred so the field has its laid-out size before the path is generated.
-		_field.resume.call_deferred(GameState.get_foraging_pet())
+		_field.resume.call_deferred(_job_entry())
 
 
 func _on_job_pet_assigned(uid: String, previous_uid: String) -> void:
-	var entry := GameState.get_foraging_pet()
+	var entry := _job_entry()
 	if not _field.has_pet():
 		_field.start(entry, _choose_button.get_rect().get_center())
 	elif uid != previous_uid:
@@ -84,15 +95,5 @@ func _layout_scene() -> void:
 func _layout_field() -> void:
 	if _field == null:
 		return
-	_field.play_rect = Rect2(
-		0.0,
-		FIELD_MARGIN_TOP,
-		size.x,
-		maxf(0.0, size.y - FIELD_MARGIN_TOP - MenuPanelLayout.hotbar_reserve() - FIELD_GAP_ABOVE_HOTBAR)
-	)
-	if _hotbar != null and _level_menu != null:
-		var bar := _hotbar.get_global_rect()
-		_level_menu.position = Vector2(
-			bar.position.x + (bar.size.x - _level_menu.size.x) * 0.5,
-			bar.position.y - _level_menu.size.y
-		)
+	_field.play_rect = job_play_rect(PLAY_GAP_ABOVE_HOTBAR, FIELD_MARGIN_TOP)
+	place_drop_up(_level_menu, false)

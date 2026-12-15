@@ -113,10 +113,6 @@ func configure_chase(config: WolfChaseConfig) -> void:
 		_endless_extend_chunk = config.endless_extend_chunk
 
 
-func is_endless_mode() -> bool:
-	return _endless_mode
-
-
 func get_distance_meters() -> int:
 	return _witch_pos.x * METERS_PER_COLUMN
 
@@ -180,14 +176,6 @@ func _find_exit_cell() -> Vector2i:
 
 func _ground_row() -> int:
 	return maxi(0, _grid_rows - 1)
-
-
-func _exit_row() -> int:
-	return _ground_row()
-
-
-func _ground_spawn_cell(col: int) -> Vector2i:
-	return _find_spawn_cell(col)
 
 
 # Actor movement vs the next column stand (top gem, or ground floor if empty):
@@ -330,14 +318,6 @@ func _stand_cell_in_column(x: int) -> Vector2i:
 	return _ground_floor_cell(x)
 
 
-func _surface_gem_row_in_column(x: int) -> int:
-	return _top_gem_row_in_column(x)
-
-
-func _column_top_cell(col: int) -> Vector2i:
-	return _stand_cell_in_column(col)
-
-
 func _top_gem_row_in_column(x: int) -> int:
 	if x < 0 or x >= _grid_cols:
 		return -1
@@ -410,11 +390,6 @@ func _hide_wolf() -> void:
 
 func get_cell_size() -> int:
 	return _cell_size
-
-
-func get_board_fit_size() -> Vector2:
-	var visible_cols := mini(VISIBLE_COLS, _grid_cols)
-	return Vector2(_axis_span_cols_for(visible_cols), _axis_span_rows(_grid_rows))
 
 
 func get_board_refit_size() -> Vector2:
@@ -578,10 +553,6 @@ func _scroll_x_for_scroll_col(col: int) -> float:
 	var target := -float(col) * stride
 	var min_x := mini(0.0, size.x - board_w)
 	return clampf(target, min_x, 0.0)
-
-
-func _scroll_x_for_witch_col(witch_col: int) -> float:
-	return _scroll_x_for_scroll_col(_scroll_col_for_witch_col(witch_col))
 
 
 func _camera_target() -> Vector2:
@@ -1043,20 +1014,6 @@ func _punch_target_below(actor_pos: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-func _walk_witch_to(target: Vector2i, generation: int) -> void:
-	if generation != _chase_generation:
-		return
-	_sync_actor_to_surface_stand(true)
-	var from_pos := _actor_grid_pos(true)
-	if from_pos == target and _is_column_surface_cell(target) and _actor_visual_offset_ok(true):
-		return
-	if not _is_column_surface_cell(target):
-		return
-	if not _can_actor_step_to(true, from_pos, target):
-		return
-	await _animate_actor_step_to(true, target, generation, true)
-
-
 func _kill_actor_move_tween() -> void:
 	if _actor_move_tween != null and _actor_move_tween.is_valid():
 		_actor_move_tween.kill()
@@ -1173,20 +1130,6 @@ func _settle_actor_visual_to_grid(is_witch: bool, generation: int) -> void:
 	await _wolf.walk_to(expected, facing)
 
 
-func _walk_wolf_to(target: Vector2i, generation: int) -> void:
-	if generation != _chase_generation:
-		return
-	_sync_actor_to_surface_stand(false)
-	var from_pos := _actor_grid_pos(false)
-	if from_pos == target and _is_column_surface_cell(target) and _actor_visual_offset_ok(false):
-		return
-	if not _is_column_surface_cell(target):
-		return
-	if not _can_actor_step_to(false, from_pos, target):
-		return
-	await _animate_actor_step_to(false, target, generation, true)
-
-
 func _pick_right_step(from_pos: Vector2i, is_witch: bool) -> Vector2i:
 	if not _is_column_surface_cell(from_pos):
 		return from_pos
@@ -1233,23 +1176,6 @@ func _validate_actor_position(is_witch: bool) -> void:
 func _snap_actor_toward_surface_sync(is_witch: bool) -> void:
 	while not _is_column_surface_cell(_actor_grid_pos(is_witch)):
 		if not _correct_actor_one_step_sync(is_witch):
-			return
-
-
-func _correct_actor_toward_surface(is_witch: bool, generation: int, animated: bool) -> void:
-	while generation == _chase_generation or generation < 0:
-		if _is_column_surface_cell(_actor_grid_pos(is_witch)):
-			return
-		var moved := false
-		if animated:
-			moved = await _correct_actor_one_step(is_witch, generation, true)
-		else:
-			moved = _correct_actor_one_step_sync(is_witch)
-		if not moved:
-			return
-		if not animated:
-			continue
-		if generation < 0 or generation != _chase_generation:
 			return
 
 

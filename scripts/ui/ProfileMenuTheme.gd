@@ -24,21 +24,6 @@ static func palette() -> MiniGameTheme.Palette:
 	return p
 
 
-static func header_bar_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = p.title.darkened(0.12)
-	style.border_color = p.panel_border
-	style.border_width_bottom = 2
-	style.set_corner_radius_all(p.panel_corner)
-	style.corner_radius_bottom_left = 0
-	style.corner_radius_bottom_right = 0
-	style.content_margin_left = 14
-	style.content_margin_top = 10
-	style.content_margin_right = 10
-	style.content_margin_bottom = 8
-	return style
-
-
 ## Dark brown text on the name card's cream paper.
 const NAME_CARD_INK := Color(0.36, 0.25, 0.18)
 
@@ -63,19 +48,6 @@ static func inventory_slot_style(p: MiniGameTheme.Palette, hovered: bool = false
 	return style
 
 
-static func tooltip_style(_p: MiniGameTheme.Palette) -> StyleBox:
-	return MiniGameTheme.menu_frame_style(MiniGameTheme.MenuFrameKind.PANEL)
-
-
-static func tab_bar_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = p.hud_fill.darkened(0.04)
-	style.border_color = p.panel_border.lightened(0.06)
-	style.set_border_width_all(0)
-	style.border_width_bottom = 2
-	return style
-
-
 static func tab_selected_style(p: MiniGameTheme.Palette) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = p.panel_fill
@@ -96,10 +68,6 @@ static func tab_unselected_style(_p: MiniGameTheme.Palette) -> StyleBoxFlat:
 	style.content_margin_right = 12
 	style.content_margin_bottom = 4
 	return style
-
-
-static func icon_button_style(_p: MiniGameTheme.Palette, fill: Color) -> StyleBoxFlat:
-	return MiniGameTheme.button_style(fill, 12)
 
 
 static func apply_to_menu_nodes(
@@ -231,12 +199,3 @@ static func _style_name_edit(edit: LineEdit) -> void:
 	edit.add_theme_color_override("caret_color", NAME_CARD_INK)
 	edit.add_theme_font_size_override("font_size", 16)
 	edit.custom_minimum_size = Vector2(0, 48)
-
-
-static func _style_close_button(button: Button, p: MiniGameTheme.Palette) -> void:
-	var fill := p.title.darkened(0.02)
-	button.add_theme_stylebox_override("normal", icon_button_style(p, fill))
-	button.add_theme_stylebox_override("hover", icon_button_style(p, fill.lightened(0.12)))
-	button.add_theme_stylebox_override("pressed", icon_button_style(p, fill.darkened(0.1)))
-	button.add_theme_color_override("font_color", Color(0.94, 0.88, 0.78))
-	button.add_theme_font_size_override("font_size", 18)

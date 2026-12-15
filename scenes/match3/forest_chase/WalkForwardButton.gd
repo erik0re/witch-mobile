@@ -37,10 +37,6 @@ func _on_resized() -> void:
 	queue_redraw()
 
 
-func get_mode() -> Mode:
-	return _mode
-
-
 func set_disabled(value: bool) -> void:
 	if disabled == value:
 		return

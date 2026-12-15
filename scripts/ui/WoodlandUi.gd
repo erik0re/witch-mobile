@@ -19,7 +19,6 @@ const PATH_COUNTER_7 := "res://assets/ui/point_counter_7slot.png"
 
 ## Full-sheet cream hole for branches_panel_fullscreen.png (91×192).
 const BRANCHES_TEX_W := 91.0
-const BRANCHES_TEX_H := 192.0
 const BRANCHES_CREAM_L := 8.0
 const BRANCHES_CREAM_T := 9.0
 const BRANCHES_CREAM_R := 7.0
@@ -177,21 +176,6 @@ static func check_box_texture_scaled(factor: int = 2) -> Texture2D:
 
 static func checked_paper_box_texture_scaled(factor: int = 2) -> Texture2D:
 	return _scale_texture(checked_paper_box_texture(), factor)
-
-
-static func texture_style(
-	tex: Texture2D,
-	content_margin: Vector4 = Vector4(10, 4, 10, 4),
-	modulate: Color = Color.WHITE,
-) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = tex
-	style.modulate_color = modulate
-	style.content_margin_left = content_margin.x
-	style.content_margin_top = content_margin.y
-	style.content_margin_right = content_margin.z
-	style.content_margin_bottom = content_margin.w
-	return style
 
 
 static func paper_content_margins(extra_right: float = 0.0, extra_pad: float = 0.0) -> Vector4:

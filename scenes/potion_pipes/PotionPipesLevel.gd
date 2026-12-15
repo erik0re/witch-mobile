@@ -170,20 +170,6 @@ func _advance_level() -> void:
 	_fill_empty_bottles()
 
 
-func _on_run_over(won: bool) -> void:
-	_round_active = false
-	_hud.stop_timer()
-	_board.set_input_enabled(false)
-	var new_high := GameState.record_potion_pipes_run(_level, _score)
-	var gold_earned := GameState.gold_for_score(_score)
-	var headline := "The bottles went dry!" if not won else "Every bottle is full!"
-	_result_label.text = _UI.with_high_score_headline(
-		"%s\nLevel %d · %d pts\n+%d gold" % [headline, _level, _score, gold_earned],
-		new_high
-	)
-	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
-
-
 func _restart_level() -> void:
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, false)
 	_start_level_async()

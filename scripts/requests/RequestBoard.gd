@@ -56,18 +56,6 @@ static func gold_for_request(request: Dictionary) -> int:
 	return total
 
 
-static func difficulty_label(difficulty: String) -> String:
-	match difficulty:
-		EASY:
-			return "Easy"
-		MEDIUM:
-			return "Medium"
-		HARD:
-			return "Hard"
-		_:
-			return difficulty.capitalize()
-
-
 static func signature(request: Dictionary) -> String:
 	var parts: Array[String] = []
 	for line in request.get("lines", []):

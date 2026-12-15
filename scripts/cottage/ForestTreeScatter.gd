@@ -111,15 +111,6 @@ func _process(_delta: float) -> void:
 		_notify_nav_obstacles_changed()
 
 
-func await_chunk_spawns(chunk: Vector2i) -> void:
-	var guard := 900
-	while guard > 0:
-		if _trees_by_chunk.has(chunk) and int(_pending_spawns.get(chunk, 0)) <= 0:
-			return
-		await get_tree().process_frame
-		guard -= 1
-
-
 func await_spawn_queue_idle() -> void:
 	var guard := 1800
 	while guard > 0 and not _spawn_queue.is_empty():

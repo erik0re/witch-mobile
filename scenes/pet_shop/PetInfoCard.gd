@@ -1,5 +1,5 @@
 class_name PetInfoCard
-extends Control
+extends FloatingPetCard
 ## Card that floats over one of the player's pets (at home or on a job). It's
 ## the pet's My Pets cell (name, species, where it's stationed); tapping it
 ## unfolds a drop-down with the pet's PetStatsPanel and PetDressStrip (Dress up
@@ -9,19 +9,11 @@ extends Control
 signal dress_up_requested(pet: CottagePet)
 signal take_off_requested(pet: CottagePet)
 signal swap_requested(pet: CottagePet)
-signal dismissed
 
 const STATS_REFRESH_SECONDS := 0.5
 
-var pixel_scale := 4
 ## Shows a Swap button (job screens: pick a different pet for the job).
 var allow_swap := false
-## (screen_pos: Vector2) -> CottagePet. Lets a tap on another pet swap cards.
-var find_pet: Callable
-## () -> float. Screen y the card must stay below (bottom of the top HUD).
-var top_limit: Callable
-var _pet: CottagePet
-var _card: Control
 var _cell: TextureRect
 var _name_label: Label
 var _type_label: Label
@@ -29,25 +21,13 @@ var _location_label: Label
 var _drop: Control
 var _stats: PetStatsPanel
 var _dress: PetDressStrip
-var _dismiss: Control
 ## Uid of the pet whose drop-down is open ("" = folded). Survives a close so the
 ## card reopens unfolded after dressing that pet up.
 var _expanded_uid := ""
 var _stats_refresh_left := 0.0
 
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visible = false
-
-	_dismiss = Control.new()
-	_dismiss.name = "Dismiss"
-	_dismiss.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dismiss.mouse_filter = Control.MOUSE_FILTER_STOP
-	_dismiss.gui_input.connect(_on_dismiss_gui_input)
-	add_child(_dismiss)
-
+func _build_card() -> void:
 	_card = Control.new()
 	_card.name = "Card"
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -82,37 +62,9 @@ func _ready() -> void:
 	_layout_card()
 
 
-func is_open() -> bool:
-	return visible and _pet != null
-
-
-func shown_pet() -> CottagePet:
-	return _pet
-
-
-func show_for(pet: CottagePet) -> void:
-	if pet == null:
-		close()
-		return
-	_pet = pet
-	if _expanded_uid != pet.pet_uid:
+func _on_pet_changing(next: CottagePet) -> void:
+	if _expanded_uid != next.pet_uid:
 		_expanded_uid = ""
-	_refresh_copy()
-	visible = true
-	_follow_pet()
-
-
-func close() -> void:
-	var was_open := visible
-	visible = false
-	_pet = null
-	if was_open:
-		dismissed.emit()
-
-
-func refresh() -> void:
-	if is_open():
-		_refresh_copy()
 
 
 func is_expanded() -> bool:
@@ -129,13 +81,8 @@ func set_expanded(expanded: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	if not visible:
-		return
-	if _pet == null or not is_instance_valid(_pet) or not _pet.is_visible_in_tree():
-		close()
-		return
-	_follow_pet()
-	if not is_expanded():
+	super._process(delta)
+	if not is_open() or not is_expanded():
 		return
 	_stats_refresh_left -= delta
 	if _stats_refresh_left <= 0.0:
@@ -183,52 +130,17 @@ func _refresh_copy() -> void:
 
 
 static func location_text(location: String) -> String:
-	if location == GameState.PET_LOCATION_FORAGING:
-		return "Foraging"
-	if location == GameState.PET_LOCATION_FARMING:
-		return "Farming"
-	if location == GameState.PET_LOCATION_SHOP:
-		return "At the shop"
-	if location == GameState.PET_LOCATION_WORKSHOP:
-		return "At the workshop"
-	if location == GameState.PET_LOCATION_APIARY:
-		return "At the apiary"
-	if location == GameState.PET_LOCATION_MINING:
-		return "Mining"
+	match location:
+		GameState.PET_LOCATION_FORAGING:
+			return "Foraging"
+		GameState.PET_LOCATION_FARMING:
+			return "Farming"
+		GameState.PET_LOCATION_SHOP:
+			return "At the shop"
+		GameState.PET_LOCATION_WORKSHOP:
+			return "At the workshop"
+		GameState.PET_LOCATION_APIARY:
+			return "At the apiary"
+		GameState.PET_LOCATION_MINING:
+			return "Mining"
 	return "At home"
-
-
-func _follow_pet() -> void:
-	if _pet == null or not _pet.is_inside_tree():
-		return
-	## Midpoint of the pet's art, so the card sits centered on the pet.
-	var mid_y := _pet.visual_top_local() * 0.5
-	var center := _pet.get_global_transform_with_canvas() * Vector2(0.0, mid_y)
-	var pos := center - _card.size * 0.5
-	var min_y := float(top_limit.call()) if top_limit.is_valid() else 0.0
-	var view := get_viewport_rect().size
-	pos.x = clampf(pos.x, 0.0, maxf(0.0, view.x - _card.size.x))
-	pos.y = clampf(pos.y, min_y, maxf(min_y, view.y - _card.size.y))
-	_card.position = pos.round()
-
-
-func _on_dismiss_gui_input(event: InputEvent) -> void:
-	var screen := Vector2.ZERO
-	var pressed := false
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		pressed = touch.pressed
-		screen = touch.position
-	elif event is InputEventMouseButton:
-		var mouse := event as InputEventMouseButton
-		pressed = mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
-		screen = mouse.position
-	if not pressed:
-		return
-	_dismiss.accept_event()
-	if find_pet.is_valid():
-		var other := find_pet.call(screen) as CottagePet
-		if other != null:
-			show_for(other)
-			return
-	close()

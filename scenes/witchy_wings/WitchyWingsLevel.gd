@@ -140,7 +140,7 @@ func _apply_ui_theme() -> void:
 func _fit_world() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var play_top := float(_UI.play_content_top_inset(get_viewport()))
+	var play_top := float(_UI.chrome_top_inset(get_viewport()))
 	var play_size := Vector2(size.x, maxf(1.0, size.y - play_top))
 	_world_scale = minf(play_size.x / DESIGN_WIDTH, play_size.y / DESIGN_HEIGHT)
 	_world.scale = Vector2(_world_scale, _world_scale)
@@ -309,11 +309,6 @@ func _smooth_hill_steepness(delta: float) -> void:
 		return
 	hill_steepness = move_toward(hill_steepness, _steepness_target, STEEPNESS_LERP_PER_SEC * delta)
 	_terrain.set_hill_steepness(hill_steepness)
-
-
-func _advance_hill_steepness() -> void:
-	# Kept for compatibility; steepness now advances via _advance_hill_steepness_target.
-	_advance_hill_steepness_target()
 
 
 func _update_stats_hud() -> void:

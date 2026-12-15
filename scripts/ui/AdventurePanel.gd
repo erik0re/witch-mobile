@@ -7,12 +7,6 @@ extends PanelContainer
 signal back_requested
 
 const MINI_GAMES_LOCATION_ID := "mini_games"
-const ACCENTS: Array[Color] = [
-	Color(0.62, 0.48, 0.88),
-	Color(0.38, 0.62, 0.92),
-	Color(0.92, 0.48, 0.28),
-	Color(0.42, 0.72, 0.48),
-]
 const TITLE_FONT_SIZE := 26
 
 var _list: VBoxContainer
@@ -86,8 +80,7 @@ func refresh() -> void:
 		return a.challenge_index < b.challenge_index
 	)
 	var palette := MiniGameTheme.map_palette()
-	for i in challenges.size():
-		var accent := ACCENTS[i % ACCENTS.size()]
-		_list.add_child(MiniGameUi.make_world_map_card(challenges[i], palette, accent, MiniGameLauncher.start))
+	for challenge: LevelDefinition in challenges:
+		_list.add_child(MiniGameUi.make_challenge_card(challenge, palette, MiniGameLauncher.start))
 	for title in ["Jelly Blobs of Doom", "Poker", "Battle Ship"]:
 		_list.add_child(MiniGameUi.make_locked_game_button(title, palette))

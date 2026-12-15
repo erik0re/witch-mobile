@@ -419,7 +419,7 @@ func assign_table(index: int, item_id: String) -> void:
 
 
 ## Forgets the table's item and, if something is sitting there, puts it back
-## in the bag. Returns false when the bag can't take it, leaving the table as it was.
+## in the bag. Returns false for an index that isn't a table.
 func clear_table(index: int) -> bool:
 	if index < 0 or index >= GameState.get_shop_table_count():
 		return false
@@ -427,9 +427,7 @@ func clear_table(index: int) -> bool:
 		_finish_task()
 	var item_id := str(GameState.get_shop_table(index).get("item_id", ""))
 	if not item_id.is_empty():
-		if GameState.add_item(item_id, 1) > 0:
-			PickupPopup.spawn_text(self, "Bag is full", table_rect(index).get_center())
-			return false
+		GameState.add_item(item_id, 1)
 		GameState.set_shop_table(index, {})
 		_refresh_tables()
 		items_changed.emit()
@@ -503,15 +501,6 @@ func _build_remove_popup() -> void:
 	add_child(_remove_button)
 
 
-func _open_remove_popup(index: int) -> void:
-	_remove_table = index
-	_remove_pad.visible = true
-	_remove_button.visible = true
-	move_child(_remove_pad, get_child_count() - 1)
-	move_child(_remove_button, get_child_count() - 1)
-	_place_remove_button(index)
-
-
 ## Centered over the table, nudged inward so it stays on screen.
 func _place_remove_button(index: int) -> void:
 	var rect := table_rect(index)
@@ -541,9 +530,7 @@ func _on_remove_pressed() -> void:
 	var item_id := str(GameState.get_shop_table(index).get("item_id", ""))
 	if item_id.is_empty():
 		return
-	if GameState.add_item(item_id, 1) > 0:
-		PickupPopup.spawn_text(self, "Bag is full", table_rect(index).get_center())
-		return
+	GameState.add_item(item_id, 1)
 	GameState.set_shop_table(index, {})
 	_refresh_tables()
 	items_changed.emit()

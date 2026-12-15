@@ -4,7 +4,6 @@ extends CanvasLayer
 
 signal restart_pressed
 
-const HUD_BAR_HEIGHT := 52.0
 
 var score: int = 0
 var moves: int = 0
@@ -148,10 +147,6 @@ func stop_timer() -> void:
 
 func is_running() -> bool:
 	return _running
-
-
-func get_elapsed_seconds() -> float:
-	return _elapsed_seconds
 
 
 func get_elapsed_display() -> String:

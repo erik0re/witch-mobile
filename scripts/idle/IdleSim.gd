@@ -81,8 +81,7 @@ static func _circle_pace(gs: Node, kind: String, at: float) -> float:
 static func _credit(gs: Node, report: Variant, item_id: String) -> void:
 	if item_id.is_empty():
 		return
-	if gs.add_item(item_id, 1) > 0:
-		return
+	gs.add_item(item_id, 1)
 	if report != null:
 		var items: Dictionary = report["items"]
 		items[item_id] = int(items.get(item_id, 0)) + 1
@@ -489,23 +488,9 @@ static func _assigned_craft_slot(gs: Node, kind: String, count: int) -> int:
 	return -1
 
 
-static func _empty_drying_slot(gs: Node) -> int:
-	for i in gs.drying_slot_count():
-		if gs.get_drying_slot(i).is_empty():
-			return i
-	return -1
-
-
 static func _ready_tincture_slot(gs: Node, at: float) -> int:
 	for i in gs.get_workshop_table_count("tincture"):
 		if gs.tincture_ready_at(i, at):
-			return i
-	return -1
-
-
-static func _empty_tincture_slot(gs: Node) -> int:
-	for i in gs.get_workshop_table_count("tincture"):
-		if gs.get_tincture_slot(i).is_empty():
 			return i
 	return -1
 
@@ -517,13 +502,6 @@ static func _ready_candle_slot(gs: Node, at: float) -> int:
 	return -1
 
 
-static func _empty_candle_slot(gs: Node) -> int:
-	for i in gs.get_workshop_table_count("candle"):
-		if gs.get_candle_slot(i).is_empty():
-			return i
-	return -1
-
-
 static func _ready_jar_slot(gs: Node, at: float) -> int:
 	for i in gs.get_workshop_table_count("jar"):
 		if gs.jar_ready_at(i, at):
@@ -531,8 +509,3 @@ static func _ready_jar_slot(gs: Node, at: float) -> int:
 	return -1
 
 
-static func _empty_jar_slot(gs: Node) -> int:
-	for i in gs.get_workshop_table_count("jar"):
-		if gs.get_jar_slot(i).is_empty():
-			return i
-	return -1

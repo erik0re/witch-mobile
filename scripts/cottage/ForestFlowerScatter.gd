@@ -108,19 +108,6 @@ func scatter_map(map_size_tiles: Vector2i) -> void:
 			_queue_cell(Vector2i(x, y), map_chunk)
 
 
-## Kept for streamer compatibility; places one map column.
-func scatter_column(x: int, y0: int, height: int) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var chunk := Vector2i(x, y0)
-	if not _by_chunk.has(chunk):
-		_by_chunk[chunk] = []
-	for local_y in range(0, height, cell_step):
-		var cell := Vector2i(x, y0 + local_y)
-		if _queue_cell(cell, chunk):
-			out.append(cell)
-	return out
-
-
 func scatter_chunk(chunk: Vector2i, chunk_size: int) -> void:
 	if _by_chunk.has(chunk):
 		return

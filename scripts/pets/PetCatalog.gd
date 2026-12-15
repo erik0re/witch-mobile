@@ -20,7 +20,6 @@ const DARKING_PETS: Array[String] = [
 const MAX_OWNED_PETS := 10
 ## Cost to adopt each pet slot, 1st through 10th (one entry per slot).
 const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000, 12000, 16000, 20000, 25000, 30000, 40000]
-const TRADE_FEE := 100
 const RANDOM_NAMES: Array[String] = [
 	"Willow", "Nettle", "Moth", "Bramble", "Pebble", "Soot", "Fig", "Twig",
 	"Cinder", "Moss", "Pip", "Rue", "Hazel", "Thistle", "Ink", "Bean",

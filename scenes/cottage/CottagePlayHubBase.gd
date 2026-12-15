@@ -438,5 +438,3 @@ func _layout_scene() -> void:
 		_play_map.fit_to_viewport()
 
 
-func get_bottom_bar() -> MarginContainer:
-	return _bottom_bar

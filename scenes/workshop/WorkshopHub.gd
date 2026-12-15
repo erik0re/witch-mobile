@@ -6,25 +6,18 @@ extends PetJobHubBase
 ## Picking a pet makes it the crafter (GameState.start_workshop).
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
-const FLOOR_MARGIN_TOP := 188.0
-const UPGRADE_BUTTON_SIZE := 64.0
-const UPGRADE_ARROW_SIZE := 30.0
 const ACTION_BUTTON_H := 52.0
+## Taller than the other jobs' gap: Swap and Sell sit above the hotbar.
 const FLOOR_GAP_ABOVE_HOTBAR := 70.0
-const MENU_GAP := 0.0
 const SELL_RED := Color(0.78, 0.16, 0.14)
 const SELL_ORANGE := Color(0.95, 0.52, 0.12)
 
 var _floor_art: TextureRect
 var _floor: WorkshopFloor
-var _menu: DryingMenu
-var _tinctures: TinctureMenu
-var _candles: CandleMenu
-var _jars: JarMenu
+## One recipe list per station kind ("dry", "tincture", "candle", "jar").
+var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
-var _upgrade_button: Button
-var _upgrades: WorkshopUpgradesPanel
 var _swap_button: Button
 var _sell_button: Button
 var _focus_kind := ""
@@ -53,14 +46,7 @@ func _assign_job_pet(uid: String) -> bool:
 
 
 func _build_job_ui() -> void:
-	_floor_art = TextureRect.new()
-	_floor_art.name = "FloorArt"
-	_floor_art.texture = FLOOR_TEX
-	_floor_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_floor_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_floor_art.stretch_mode = TextureRect.STRETCH_SCALE
-	_floor_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_floor_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_floor_art = make_floor_art(FLOOR_TEX)
 	add_child(_floor_art)
 
 	_floor = WorkshopFloor.new()
@@ -73,23 +59,18 @@ func _build_job_ui() -> void:
 	_floor.move_changed.connect(_on_move_changed)
 	_floor.items_changed.connect(_refresh_menu)
 
-	_menu = DryingMenu.new()
-	_menu.name = "DryingMenu"
-	_prepare_menu(_menu)
-	add_child(_menu)
-	_tinctures = TinctureMenu.new()
-	_tinctures.name = "TinctureMenu"
-	_prepare_menu(_tinctures)
-	add_child(_tinctures)
-	_candles = CandleMenu.new()
-	_candles.name = "CandleMenu"
-	_prepare_menu(_candles)
-	add_child(_candles)
-	_jars = JarMenu.new()
-	_jars.name = "JarMenu"
-	_prepare_menu(_jars)
-	add_child(_jars)
-	_build_upgrade_button()
+	_menus = {
+		"dry": DryingMenu.new(),
+		"tincture": TinctureMenu.new(),
+		"candle": CandleMenu.new(),
+		"jar": JarMenu.new(),
+	}
+	for kind in _menus:
+		var menu: SeedMenu = _menus[kind]
+		menu.name = "%sMenu" % str(kind).capitalize()
+		add_drop_up(menu, _on_assignment_picked, _on_assignment_cleared)
+	add_upgrades(WorkshopUpgradesPanel.new())
+	_upgrades.upgraded.connect(_floor.layout_station)
 	_build_action_buttons()
 
 	if _job_active():
@@ -101,37 +82,16 @@ func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 	_floor.set_pet(GameState.get_workshop_pet())
 
 
-func _prepare_menu(menu: SeedMenu) -> void:
-	menu.visible = false
-	menu.set_pick_one(true)
-	menu.set_allow_clear(true)
-	menu.item_picked.connect(_on_assignment_picked)
-	menu.cleared.connect(_on_assignment_cleared)
-	menu.closed.connect(_on_menu_closed)
-
-
 func _open_assignment(kind: String, slot: int) -> void:
 	_assign_kind = kind
 	_assign_slot = slot
 	_close_menus()
-	var menu := _menu_for(kind)
+	var menu: SeedMenu = _menus.get(kind, _menus["dry"])
 	menu.visible = true
 	## Height is measured from where the menu sits, so place it before opening.
 	_layout_job_ui()
 	menu.set_open(true)
 	_layout_job_ui()
-
-
-func _menu_for(kind: String) -> SeedMenu:
-	match kind:
-		"tincture":
-			return _tinctures
-		"candle":
-			return _candles
-		"jar":
-			return _jars
-		_:
-			return _menu
 
 
 func _on_assignment_picked(item_id: String) -> void:
@@ -148,27 +108,16 @@ func _on_assignment_cleared() -> void:
 	_close_menus()
 
 
-func _on_menu_closed() -> void:
-	for menu in [_menu, _tinctures, _candles, _jars]:
-		if menu != null and not menu.is_open():
-			menu.visible = false
-
-
 func _close_menus() -> void:
-	for menu in [_menu, _tinctures, _candles, _jars]:
-		if menu != null and menu.is_open():
+	for menu: SeedMenu in _menus.values():
+		if menu.is_open():
 			menu.set_open(false)
 
 
 func _refresh_menu() -> void:
-	if _menu.is_open():
-		_menu.refresh()
-	if _tinctures.is_open():
-		_tinctures.refresh()
-	if _candles.is_open():
-		_candles.refresh()
-	if _jars.is_open():
-		_jars.refresh()
+	for menu: SeedMenu in _menus.values():
+		if menu.is_open():
+			menu.refresh()
 
 
 func _layout_scene() -> void:
@@ -179,62 +128,12 @@ func _layout_scene() -> void:
 func _layout_job_ui() -> void:
 	if _floor == null or size.x <= 0.0:
 		return
-	_floor.play_rect = Rect2(
-		0.0,
-		FLOOR_MARGIN_TOP,
-		size.x,
-		maxf(0.0, size.y - FLOOR_MARGIN_TOP - MenuPanelLayout.hotbar_reserve() - FLOOR_GAP_ABOVE_HOTBAR)
-	)
+	_floor.play_rect = job_play_rect(FLOOR_GAP_ABOVE_HOTBAR)
 	_floor.layout_station()
-	_place_upgrade_button()
+	place_upgrade_button()
 	_place_action_buttons()
-	if _hotbar == null:
-		return
-	var bar := _hotbar.get_global_rect()
-	for menu in [_menu, _tinctures, _candles, _jars]:
-		if menu == null or not menu.visible:
-			continue
-		menu.position = Vector2(
-			bar.position.x + (bar.size.x - menu.size.x) * 0.5,
-			bar.position.y - menu.size.y - MENU_GAP
-		)
-		if menu.is_open():
-			menu.refresh()
-
-
-func _build_upgrade_button() -> void:
-	_upgrade_button = Button.new()
-	_upgrade_button.name = "WorkshopUpgradesButton"
-	_upgrade_button.focus_mode = Control.FOCUS_NONE
-	_upgrade_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_upgrade_button.custom_minimum_size = Vector2(UPGRADE_BUTTON_SIZE, UPGRADE_BUTTON_SIZE)
-	_upgrade_button.size = _upgrade_button.custom_minimum_size
-	MiniGameTheme.style_paper_button(_upgrade_button, ProfileMenuTheme.palette())
-	_upgrade_button.custom_minimum_size = Vector2(UPGRADE_BUTTON_SIZE, UPGRADE_BUTTON_SIZE)
-	_upgrade_button.size = _upgrade_button.custom_minimum_size
-	_upgrade_button.pressed.connect(_on_upgrade_pressed)
-	var arrow := TextureRect.new()
-	arrow.name = "Arrow"
-	arrow.texture = WoodlandUi.arrow_sign_texture()
-	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	arrow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	arrow.size = Vector2(UPGRADE_ARROW_SIZE, UPGRADE_ARROW_SIZE)
-	arrow.pivot_offset = arrow.size * 0.5
-	arrow.rotation = -PI * 0.5
-	arrow.position = (_upgrade_button.size - arrow.size) * 0.5
-	_upgrade_button.add_child(arrow)
-	add_child(_upgrade_button)
-
-	var layer := CanvasLayer.new()
-	layer.name = "WorkshopUpgradesLayer"
-	layer.layer = 36
-	add_child(layer)
-	_upgrades = WorkshopUpgradesPanel.new()
-	_upgrades.name = "WorkshopUpgradesPanel"
-	layer.add_child(_upgrades)
-	_upgrades.table_bought.connect(func() -> void: _floor.layout_station())
+	for menu: SeedMenu in _menus.values():
+		place_drop_up(menu)
 
 
 func _build_action_buttons() -> void:
@@ -259,16 +158,6 @@ func _build_action_buttons() -> void:
 	_style_sell()
 
 
-func _place_upgrade_button() -> void:
-	if _upgrade_button == null:
-		return
-	var btn := _upgrade_button.size
-	_upgrade_button.position = Vector2(
-		size.x - btn.x - 10.0,
-		FLOOR_MARGIN_TOP - btn.y - 8.0
-	)
-
-
 func _place_action_buttons() -> void:
 	if _swap_button == null or _sell_button == null:
 		return
@@ -280,15 +169,11 @@ func _place_action_buttons() -> void:
 	_sell_button.size = Vector2(width, ACTION_BUTTON_H)
 
 
-func _on_upgrade_pressed() -> void:
-	if _upgrades.is_open():
-		_upgrades.close()
-		return
+func _before_upgrades_open() -> void:
 	_close_menus()
 	_floor.dismiss_chip()
 	if _floor.is_moving():
 		_floor.cancel_move()
-	_upgrades.open()
 
 
 func _on_table_focus(kind: String, index: int) -> void:
@@ -334,10 +219,8 @@ func _on_sell_pressed() -> void:
 	_style_sell()
 	var kind := _focus_kind
 	var index := _focus_index
-	if not GameState.try_sell_workshop_table(kind, index):
-		PickupPopup.spawn_text(self, "Bag is full", size * 0.5)
-		return
-	_floor.dismiss_chip()
+	if GameState.try_sell_workshop_table(kind, index):
+		_floor.dismiss_chip()
 
 
 func _style_sell() -> void:

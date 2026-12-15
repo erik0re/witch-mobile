@@ -3,7 +3,6 @@ extends RefCounted
 
 const SCREEN_MARGIN := 18
 const PLAY_CHROME_EDGE_GAP := 6
-const PLAY_HEADER_HEIGHT := 44
 const PLAY_HUD_BAR_HEIGHT := 52
 const PLAY_CONTENT_GAP := 6
 const BROOM_HUD_STRIP_HEIGHT := 64
@@ -68,17 +67,16 @@ static func set_result_panel_visible(panel: Control, dimmer: ColorRect, visible:
 		panel.visible = visible
 
 
-static func make_world_map_card(
+## One Adventure list row: the mini game's name and a Play button.
+static func make_challenge_card(
 	challenge: LevelDefinition,
 	palette: MiniGameTheme.Palette,
-	accent: Color,
 	on_play: Callable,
 ) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size.y = 56
 	MiniGameTheme.style_paper_card(card, palette)
-	var _accent := accent
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	card.add_child(row)
@@ -161,19 +159,6 @@ static func decorate_pause_overlay(overlay: CanvasLayer, palette: MiniGameTheme.
 		MiniGameTheme.style_wood_button(button, palette)
 
 
-static func decorate_play_header(header: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
-	var panel := header.get_node_or_null("HeaderRoot/HeaderPanel") as PanelContainer
-	if panel != null:
-		MiniGameTheme.style_paper_hud_bar(panel)
-	var pause_button := header.get_node_or_null("%PauseButton") as Button
-	var book_button := header.get_node_or_null("%EncyclopediaButton") as Button
-	for button in [pause_button, book_button]:
-		if button == null:
-			continue
-		button.custom_minimum_size = Vector2(72, 34)
-		MiniGameTheme.style_paper_button(button, palette)
-
-
 static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGameTheme.Palette) -> void:
 	var book_panel := overlay.get_node_or_null("OverlayRoot/Center/BookPanel") as PanelContainer
 	if book_panel != null:
@@ -189,11 +174,6 @@ static func decorate_encyclopedia_overlay(overlay: CanvasLayer, palette: MiniGam
 
 static func configure_play_chrome(root: Node, theme_id: String, palette: MiniGameTheme.Palette) -> void:
 	ensure_play_layout_helper(root)
-	var header := root.find_child("MiniGamePlayHeader", true, false) as CanvasLayer
-	if header != null and find_play_hud(root) == null:
-		header.theme_id = theme_id
-		decorate_play_header(header, palette)
-		apply_play_header_layout(header)
 	var encyclopedia := root.find_child("MiniGameEncyclopediaOverlay", true, false) as CanvasLayer
 	if encyclopedia != null:
 		encyclopedia.theme_id = theme_id
@@ -220,21 +200,14 @@ static func ensure_play_layout_helper(root: Node) -> void:
 	root.add_child(helper)
 
 
-static func play_header_top(viewport: Viewport) -> int:
-	var safe := _safe_area_insets(viewport)
-	return safe.top + PLAY_CHROME_EDGE_GAP
+## Screen y of the top of the play HUD bar (below the safe area).
+static func hud_bar_top(viewport: Viewport) -> int:
+	return _safe_area_insets(viewport).top + PLAY_CHROME_EDGE_GAP
 
 
+## Screen y where play content starts, below the HUD bar.
 static func chrome_top_inset(viewport: Viewport) -> int:
 	return hud_bar_top(viewport) + PLAY_HUD_BAR_HEIGHT + PLAY_CONTENT_GAP
-
-
-static func hud_bar_top(viewport: Viewport) -> int:
-	return play_header_top(viewport)
-
-
-static func play_content_top_inset(viewport: Viewport) -> int:
-	return chrome_top_inset(viewport)
 
 
 static func apply_play_shell_layout(root: Control) -> void:
@@ -248,27 +221,9 @@ static func apply_play_shell_layout(root: Control) -> void:
 		margin.add_theme_constant_override("margin_left", SCREEN_MARGIN + safe.left)
 		margin.add_theme_constant_override("margin_right", SCREEN_MARGIN + safe.right)
 		margin.add_theme_constant_override("margin_bottom", SCREEN_MARGIN + safe.bottom)
-		margin.add_theme_constant_override("margin_top", play_content_top_inset(viewport))
+		margin.add_theme_constant_override("margin_top", chrome_top_inset(viewport))
 	_tune_play_layout(root)
 	apply_broom_shell_layout(root)
-
-
-static func apply_play_header_layout(header: CanvasLayer) -> void:
-	var header_root := header.get_node_or_null("HeaderRoot") as Control
-	if header_root == null:
-		return
-	var viewport := header.get_viewport()
-	var safe := _safe_area_insets(viewport)
-	header_root.anchor_left = 0.0
-	header_root.anchor_top = 0.0
-	header_root.anchor_right = 1.0
-	header_root.anchor_bottom = 0.0
-	var top := play_header_top(viewport)
-	header_root.offset_left = safe.left + SCREEN_MARGIN
-	header_root.offset_top = top
-	header_root.offset_right = -(safe.right + SCREEN_MARGIN)
-	header_root.offset_bottom = top + PLAY_HEADER_HEIGHT
-	header_root.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 
 static func find_play_hud(root: Node) -> MiniGamePlayHud:
@@ -284,9 +239,6 @@ static func find_play_hud(root: Node) -> MiniGamePlayHud:
 static func apply_play_hud_layout(hud: CanvasLayer) -> void:
 	if hud == null:
 		return
-	var leftover_header := hud.get_node_or_null("HeaderRoot") as Control
-	if leftover_header != null:
-		leftover_header.visible = false
 	var hud_root := hud.get_node_or_null("HudRoot") as Control
 	if hud_root == null:
 		return
@@ -319,11 +271,6 @@ static func apply_broom_shell_layout(root: Control) -> void:
 	top_hud.offset_right = 0.0
 	top_hud.offset_bottom = top + float(BROOM_HUD_STRIP_HEIGHT)
 	top_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
-
-
-static func broom_play_top_inset(viewport: Viewport, _endless_mode: bool) -> float:
-	return float(play_content_top_inset(viewport))
-
 
 static func _tune_play_layout(root: Control) -> void:
 	var compact := root.size.y > 0.0 and root.size.y < float(COMPACT_HEIGHT_THRESHOLD)
@@ -377,16 +324,6 @@ static func _safe_area_insets(viewport: Viewport) -> Dictionary:
 	return result
 
 
-static func apply_play_header_clearance(_root: Node) -> void:
-	pass
-
-
-static func decorate_broom_top_hud(hud: PanelContainer, palette: MiniGameTheme.Palette) -> void:
-	if hud == null:
-		return
-	hud.add_theme_stylebox_override("panel", MiniGameTheme.hud_style(palette))
-
-
 static func make_process_always(node: Node) -> void:
 	node.process_mode = Node.PROCESS_MODE_ALWAYS
 	for child in node.get_children():
@@ -429,13 +366,6 @@ static func decorate_result_panel(panel: Control, palette: MiniGameTheme.Palette
 			MiniGameTheme.style_wood_button(button, palette)
 
 
-static func _set_uniform_margin(margin: MarginContainer, value: int) -> void:
-	margin.add_theme_constant_override("margin_left", value)
-	margin.add_theme_constant_override("margin_top", value)
-	margin.add_theme_constant_override("margin_right", value)
-	margin.add_theme_constant_override("margin_bottom", value)
-
-
 static func _style_play_labels(root: Node, palette: MiniGameTheme.Palette) -> void:
 	for name in ["TitleLabel", "ModeLabel", "HintLabel", "MentorLabel", "ChainLabel", "ScrollLabel", "ScoreLabel"]:
 		var label := _find_descendant_label(root, name)
@@ -458,25 +388,6 @@ static func _style_play_action_buttons(root: Node, palette: MiniGameTheme.Palett
 		if button == null:
 			continue
 		button.custom_minimum_size.y = 44
-		MiniGameTheme.style_wood_button(button, palette)
-
-
-static func _style_hud_labels(hud: PanelContainer, palette: MiniGameTheme.Palette) -> void:
-	for child in hud.find_children("*", "Label", true, false):
-		var label := child as Label
-		if label == null:
-			continue
-		label.add_theme_color_override("font_color", palette.text)
-		if label.name == "TimerLabel":
-			label.add_theme_font_size_override("font_size", 24)
-
-
-static func _style_hud_buttons(hud: PanelContainer, palette: MiniGameTheme.Palette) -> void:
-	for child in hud.find_children("*", "Button", true, false):
-		var button := child as Button
-		if button == null:
-			continue
-		button.custom_minimum_size = Vector2(80, 36)
 		MiniGameTheme.style_wood_button(button, palette)
 
 

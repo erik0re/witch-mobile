@@ -110,15 +110,6 @@ func hide_satchel() -> void:
 		_satchel.visible = false
 
 
-func get_satchel_global_position() -> Vector2:
-	if _satchel == null:
-		return global_position
-	return _satchel.global_position + Vector2(
-		_package_region.size.x * _satchel.scale.x * 0.5,
-		_package_region.size.y * _satchel.scale.y * 0.5,
-	)
-
-
 func detach_satchel_for_transfer(world_parent: Node) -> Sprite2D:
 	if _satchel == null:
 		return null
@@ -144,10 +135,6 @@ func apply_config(config: BroomConfig) -> void:
 	_flap_velocity = config.flap_velocity
 	_max_fall_speed = config.max_fall_speed
 	_forward_speed = config.forward_speed if config.forward_speed > 0.0 else DEFAULT_FORWARD_SPEED
-
-
-func get_feet_y() -> float:
-	return position.y
 
 
 func face_left() -> void:

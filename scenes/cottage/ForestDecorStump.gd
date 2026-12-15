@@ -109,10 +109,6 @@ func set_decoration(slot: String, decoration_item_id: String) -> void:
 	_refresh_visuals()
 
 
-func clear_decoration(slot: String) -> void:
-	set_decoration(slot, "")
-
-
 func to_save_dict() -> Dictionary:
 	var feet := get_feet_world()
 	return {
@@ -241,7 +237,7 @@ func _build_layers() -> void:
 	add_child(_arrows)
 	_circle = Node2D.new()
 	_circle.name = "Circle"
-	_circle.set_script(load("res://scripts/decor/SummoningCircleMark.gd"))
+	_circle.set_script(load("res://scripts/circle/SummoningCircleMark.gd"))
 	_circle.position = _feet_local()
 	_circle.z_as_relative = true
 	_circle.z_index = 0
@@ -366,10 +362,6 @@ func _rebuild_arrows() -> void:
 		])
 		arrow.color = Color(1.0, 1.0, 1.0, 0.85)
 		_arrows.add_child(arrow)
-
-
-func _build_arrows() -> void:
-	_rebuild_arrows()
 
 
 func _apply_decorations_dict(decor: Dictionary) -> void:

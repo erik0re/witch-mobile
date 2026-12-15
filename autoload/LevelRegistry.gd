@@ -41,7 +41,3 @@ func get_location(location_id: String) -> LocationDefinition:
 		if location.id == location_id:
 			return location
 	return null
-
-
-func get_level(level_id: String) -> LevelDefinition:
-	return levels_by_id.get(level_id, null)

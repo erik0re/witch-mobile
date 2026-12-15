@@ -134,22 +134,6 @@ func set_ride_speed(speed: float, max_speed: float) -> void:
 		_snap_to_frame_one()
 
 
-func set_speed_driven(enabled: bool) -> void:
-	_speed_driven = enabled
-	if not enabled:
-		return
-	if _ride_speed <= 0.001:
-		_snap_to_frame_one()
-
-
-## Stop the 2-frame bob (HUD icons, still portraits).
-func freeze_still() -> void:
-	_speed_driven = true
-	_ride_speed = 0.0
-	set_process(false)
-	_snap_to_frame_one()
-
-
 static func make_ground_shadow_texture() -> ImageTexture:
 	return GroundShadow2D.make_texture(
 		float(GROUND_SHADOW_TEX_SIZE.x),

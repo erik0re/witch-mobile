@@ -209,28 +209,6 @@ func _process(delta: float) -> void:
 		mat.set_shader_parameter("player_velocity", Vector2.ZERO)
 
 
-func apply_pattern_to(mat: ShaderMaterial) -> void:
-	if mat == null:
-		return
-	var src := material as ShaderMaterial
-	if src != null:
-		for key in ["base_color", "stripe_color"]:
-			var val: Variant = src.get_shader_parameter(key)
-			if val != null:
-				mat.set_shader_parameter(key, val)
-	mat.set_shader_parameter("seed", ground_seed)
-	mat.set_shader_parameter("stripe_freq", stripe_freq)
-	mat.set_shader_parameter("stripe_thickness", stripe_thickness)
-	mat.set_shader_parameter("stripe_edge_soft", stripe_edge_soft)
-	mat.set_shader_parameter("stripe_angle_deg", stripe_angle_deg)
-	mat.set_shader_parameter("stripe_bend_freq", stripe_bend_freq)
-	mat.set_shader_parameter("stripe_bend_amp", stripe_bend_amp)
-	mat.set_shader_parameter("edge_noise_scale", edge_noise_scale)
-	mat.set_shader_parameter("edge_noise_amp", edge_noise_amp)
-	mat.set_shader_parameter("edge_noise_fine_scale", edge_noise_fine_scale)
-	mat.set_shader_parameter("edge_noise_fine_amp", edge_noise_fine_amp)
-
-
 func set_wind_state(
 	gust: float,
 	dir: Vector2,

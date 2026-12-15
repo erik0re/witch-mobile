@@ -71,16 +71,6 @@ static func migrate_legacy_color_index(index: int) -> int:
 	return old_row * PALETTE_COLUMNS + new_col
 
 
-## NPC skin: warm-skin column (1) or oranges column (2) only.
-const NPC_SKIN_COLUMNS: Array[int] = [1, 2]
-
-
-static func random_npc_skin_color_index(rng: RandomNumberGenerator) -> int:
-	var col: int = NPC_SKIN_COLUMNS[rng.randi_range(0, NPC_SKIN_COLUMNS.size() - 1)]
-	var row := rng.randi_range(0, PALETTE_ROWS - 1)
-	return row * PALETTE_COLUMNS + col
-
-
 static func palette_color(index: int) -> Color:
 	return _master_palette[posmod(index, COLOR_COUNT)]
 
@@ -113,28 +103,12 @@ static func skin_dark_from_medium(medium: Color) -> Color:
 	)
 
 
-## Soft dark contour derived from skin — for silhouette outlines.
-static func skin_outline_from_medium(medium: Color) -> Color:
-	var hue := medium.h + 0.01
-	if hue >= 1.0:
-		hue -= 1.0
-	return Color.from_hsv(
-		hue,
-		clampf(medium.s * 0.85, 0.0, 1.0),
-		clampf(medium.v * 0.42, 0.12, 0.48),
-		medium.a,
-	)
-
 static func skin_light_color(index: int) -> Color:
 	return skin_light_from_medium(skin_color(index))
 
 
 static func skin_dark_color(index: int) -> Color:
 	return skin_dark_from_medium(skin_color(index))
-
-
-static func skin_outline_color(index: int) -> Color:
-	return skin_outline_from_medium(skin_color(index))
 
 
 static func hair_color(index: int) -> Color:
@@ -177,10 +151,6 @@ static func hair_highlight_color(index: int) -> Color:
 
 
 static func eye_color(index: int) -> Color:
-	return palette_color(index)
-
-
-static func shoe_color(index: int) -> Color:
 	return palette_color(index)
 
 

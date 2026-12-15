@@ -21,10 +21,6 @@ static func get_font(_font_id: String = "") -> Font:
 	return _font
 
 
-static func font_size_for(_font_id: String = "") -> int:
-	return DEFAULT_SIZE
-
-
 static func apply_to_tree(tree: SceneTree, _font_id: String = "") -> void:
 	if tree == null:
 		return

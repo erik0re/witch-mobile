@@ -28,10 +28,6 @@ static func farm_unlocked(renown_level: int) -> bool:
 	return renown_level >= FARM_LEVEL
 
 
-static func fashion_unlocked(renown_level: int) -> bool:
-	return renown_level >= FASHION_LEVEL
-
-
 static func drying_unlocked(renown_level: int) -> bool:
 	return renown_level >= DRYING_LEVEL
 

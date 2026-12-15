@@ -29,7 +29,3 @@ func _apply() -> void:
 	var hud := _UI.find_play_hud(_root)
 	if hud != null:
 		_UI.apply_play_hud_layout(hud)
-	else:
-		var header := _root.find_child("MiniGamePlayHeader", true, false) as CanvasLayer
-		if header != null:
-			_UI.apply_play_header_layout(header)

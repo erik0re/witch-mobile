@@ -7,21 +7,6 @@ const ART_STYLE_HUMAN := "human"
 ## Kept for save compatibility / anchor keys; only short ships now.
 const BODY_TYPE_SHORT := "short"
 
-const OPTION_KEYS := [
-	"art_style",
-	"bangs",
-	"hair",
-	"hair_highlights",
-	"hair_color",
-	"hair_highlight_color",
-	"skin_color",
-	"eye_color",
-	"shoes_color",
-	"top",
-	"top_color",
-	"bottoms",
-	"bottoms_color",
-]
 
 var art_style: String = ART_STYLE_HUMAN
 var body_type: String = BODY_TYPE_SHORT

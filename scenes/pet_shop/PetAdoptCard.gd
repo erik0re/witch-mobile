@@ -1,11 +1,10 @@
 class_name PetAdoptCard
-extends Control
+extends FloatingPetCard
 ## Profile card that floats above a shop pet. Buy is a two-tap confirm:
 ## yellow (buy.png) then orange (buy_confirm.png). Grey and inert if the
 ## player can't afford the current adopt slot.
 
 signal buy_confirmed(pet: CottagePet)
-signal dismissed
 
 const CARD_TEX := preload("res://assets/cottage/pet_shop/profile_card.png")
 const BUY_TEX := preload("res://assets/cottage/pet_shop/buy.png")
@@ -19,43 +18,25 @@ const BUY_ART_POS := Vector2(48, 13)
 const FONT_SIZE := 13
 const GREY := Color(0.48, 0.48, 0.48, 1.0)
 
-var pixel_scale := 4
-## (screen_pos: Vector2) -> CottagePet. Lets a tap on another pet swap cards.
-var find_pet: Callable
-## () -> float. Screen y the card must stay below (bottom of the top HUD).
-var top_limit: Callable
-var _pet: CottagePet
 var _confirming := false
 var _can_buy := true
-var _card: TextureRect
 var _portrait: TextureRect
 var _name_label: Label
 var _type_label: Label
 var _price_label: Label
 var _buy: TextureButton
-var _dismiss: Control
 
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visible = false
-
-	_dismiss = Control.new()
-	_dismiss.name = "Dismiss"
-	_dismiss.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dismiss.mouse_filter = Control.MOUSE_FILTER_STOP
-	_dismiss.gui_input.connect(_on_dismiss_gui_input)
-	add_child(_dismiss)
-
-	_card = TextureRect.new()
-	_card.name = "Card"
-	_card.texture = CARD_TEX
-	_card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_card.stretch_mode = TextureRect.STRETCH_SCALE
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_card)
+func _build_card() -> void:
+	var card := TextureRect.new()
+	card.name = "Card"
+	card.texture = CARD_TEX
+	card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card.stretch_mode = TextureRect.STRETCH_SCALE
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(card)
+	_card = card
 
 	_portrait = TextureRect.new()
 	_portrait.name = "Portrait"
@@ -85,48 +66,13 @@ func _ready() -> void:
 	_layout_card()
 
 
-func is_open() -> bool:
-	return visible and _pet != null
-
-
-func shown_pet() -> CottagePet:
-	return _pet
-
-
-func show_for(pet: CottagePet) -> void:
-	if pet == null:
-		close()
-		return
-	if _pet != pet:
+func _on_pet_changing(next: CottagePet) -> void:
+	if next != _pet:
 		_confirming = false
-	_pet = pet
-	_refresh_copy()
-	visible = true
-	_follow_pet()
 
 
-func close() -> void:
-	var was_open := visible
-	visible = false
-	_pet = null
+func _on_closed() -> void:
 	_confirming = false
-	if was_open:
-		dismissed.emit()
-
-
-func refresh() -> void:
-	if not is_open():
-		return
-	_refresh_copy()
-
-
-func _process(_delta: float) -> void:
-	if not is_open():
-		return
-	if _pet == null or not is_instance_valid(_pet) or not _pet.visible:
-		close()
-		return
-	_follow_pet()
 
 
 func _layout_card() -> void:
@@ -188,19 +134,6 @@ func _refresh_copy() -> void:
 	_buy.mouse_filter = Control.MOUSE_FILTER_STOP if _can_buy else Control.MOUSE_FILTER_IGNORE
 
 
-func _follow_pet() -> void:
-	if _pet == null or not _pet.is_inside_tree():
-		return
-	var mid_y := _pet.visual_top_local() * 0.5
-	var center := _pet.get_global_transform_with_canvas() * Vector2(0.0, mid_y)
-	var pos := center - _card.size * 0.5
-	var min_y := float(top_limit.call()) if top_limit.is_valid() else 0.0
-	var view := get_viewport_rect().size
-	pos.x = clampf(pos.x, 0.0, maxf(0.0, view.x - _card.size.x))
-	pos.y = clampf(pos.y, min_y, maxf(min_y, view.y - _card.size.y))
-	_card.position = pos.round()
-
-
 func _on_buy_pressed() -> void:
 	if not _can_buy or _pet == null:
 		return
@@ -209,26 +142,3 @@ func _on_buy_pressed() -> void:
 		_refresh_copy()
 		return
 	buy_confirmed.emit(_pet)
-
-
-func _on_dismiss_gui_input(event: InputEvent) -> void:
-	var screen := Vector2.ZERO
-	var pressed := false
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		pressed = touch.pressed
-		screen = touch.position
-	elif event is InputEventMouseButton:
-		var mouse := event as InputEventMouseButton
-		pressed = mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
-		screen = mouse.position
-	if not pressed:
-		return
-	if find_pet.is_valid():
-		var other: CottagePet = find_pet.call(screen) as CottagePet
-		if other != null:
-			show_for(other)
-			_dismiss.accept_event()
-			return
-	close()
-	_dismiss.accept_event()

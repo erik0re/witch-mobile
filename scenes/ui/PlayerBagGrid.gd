@@ -42,10 +42,6 @@ func clear_required_tag() -> void:
 	set_required_tag("")
 
 
-func get_required_tag() -> String:
-	return _required_tag
-
-
 func refresh() -> void:
 	GameState.ensure_bag_initialized()
 	for i in SLOT_COUNT:

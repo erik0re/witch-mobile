@@ -1,11 +1,8 @@
 class_name CottageMapLib
 extends RefCounted
 ## Shared map-scene helpers used by every cottage map (interiors + forests):
-## zone guide syncing, pending-spawn application, and display filtering.
+## player spawn placement, home pets, and display filtering.
 
-## Sentinels: "no default" — keep the player's scene-placed position/facing.
-const NO_SPAWN_TILE := Vector2i(-1, -1)
-const NO_FACING := -1
 const _COTTAGE_PET_SCRIPT := preload("res://scenes/cottage/CottagePet.gd")
 
 
@@ -21,23 +18,14 @@ static func apply_nearest_filter(map: Node2D) -> void:
 					(nested as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-## Place the map's Player at the pending spawn tile (or a default) and apply
-## pending facing. Consumes the GameState handoff either way. Pass NO_SPAWN_TILE
-## / NO_FACING to keep the scene-placed position or facing when nothing pends.
-static func apply_pending_spawn(map: Node2D, default_tile: Vector2i, default_facing: int) -> void:
-	var player := map.get_node_or_null("Player") as Node2D
-	if player == null:
+## Places the map's Player on `tile`, facing `facing` (a CottagePlayer.Facing).
+static func place_player(map: Node2D, tile: Vector2i, facing: int) -> void:
+	## Duck-typed: maps are @tool scripts and the Player isn't.
+	var player := map.get_node_or_null("Player")
+	if player == null or not player.has_method("apply_spawn_tile"):
 		return
-	var tile := GameState.consume_pending_spawn()
-	if tile.x < 0 or tile.y < 0:
-		tile = default_tile
-	if tile.x >= 0 and tile.y >= 0 and player.has_method("apply_spawn_tile"):
-		player.apply_spawn_tile(tile)
-	var facing := GameState.consume_pending_facing()
-	if facing < 0:
-		facing = default_facing
-	if facing >= 0 and player.has_method("apply_spawn_facing"):
-		player.apply_spawn_facing(facing)
+	player.call("apply_spawn_tile", tile)
+	player.call("apply_spawn_facing", facing)
 
 
 ## Spawn every owned pet whose location is home onto `map`, wandering `home`.

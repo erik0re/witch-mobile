@@ -46,10 +46,6 @@ static func make_scalp_key(
 	return "%s|%s|%s|%d|%d" % [body_type, pose, stride, frame, style]
 
 
-func has_face_anchor(body_type: String, pose: String, stride: String, frame: int) -> bool:
-	return face.has(make_key(body_type, pose, stride, frame))
-
-
 ## Returns Vector2.INF when no anchor is baked for this state.
 func face_anchor(body_type: String, pose: String, stride: String, frame: int) -> Vector2:
 	return face.get(make_key(body_type, pose, stride, frame), Vector2.INF) as Vector2
@@ -57,16 +53,6 @@ func face_anchor(body_type: String, pose: String, stride: String, frame: int) ->
 
 func set_face_anchor(body_type: String, pose: String, stride: String, frame: int, point: Vector2) -> void:
 	face[make_key(body_type, pose, stride, frame)] = point
-
-
-func has_scalp_anchor(
-	body_type: String,
-	pose: String,
-	stride: String,
-	frame: int,
-	style: int,
-) -> bool:
-	return scalp.has(make_scalp_key(body_type, pose, stride, frame, style))
 
 
 ## Returns Vector2.INF when no scalp anchor is baked for this state/style.
@@ -89,10 +75,6 @@ func set_scalp_anchor(
 	point: Vector2,
 ) -> void:
 	scalp[make_scalp_key(body_type, pose, stride, frame, style)] = point
-
-
-func has_hand_anchor(body_type: String, pose: String, stride: String, frame: int) -> bool:
-	return hand.has(make_key(body_type, pose, stride, frame))
 
 
 ## Returns Vector2.INF when no hand anchor is baked for this state.

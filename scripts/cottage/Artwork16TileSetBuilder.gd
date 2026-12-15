@@ -334,23 +334,6 @@ static func _restore_atlas_physics(tileset: TileSet, source_id: int, snap: Dicti
 			td.set_collision_polygon_points(0, td.get_collision_polygons_count(0) - 1, poly)
 
 
-static func has_flower_animations(tileset: TileSet) -> bool:
-	## Legacy name: true if any sheet-1 tile still has a multi-frame animation.
-	return _sheet1_has_animations(tileset)
-
-
-static func _sheet1_has_animations(tileset: TileSet) -> bool:
-	if tileset == null or not tileset.has_source(1):
-		return false
-	var atlas := tileset.get_source(1) as TileSetAtlasSource
-	if atlas == null:
-		return false
-	for i in range(atlas.get_tiles_count()):
-		if atlas.get_tile_animation_frames_count(atlas.get_tile_id(i)) > 1:
-			return true
-	return false
-
-
 ## Strips every animation on sheet 1 and restores flower atlas cells. Saves if changed.
 static func repair_sheet1_field_animations(tileset: TileSet) -> bool:
 	if tileset == null or not tileset.has_source(1):

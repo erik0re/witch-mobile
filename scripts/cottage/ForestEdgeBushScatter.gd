@@ -57,7 +57,6 @@ const OUTER_RING_OUTWARD_MULT := 1.5
 var _forest: Node2D
 var _seed: int = 91
 var _map_size_tiles: Vector2i = Vector2i.ZERO
-var _gap_rects: Array[Rect2i] = []
 var _bushes_by_chunk: Dictionary = {}
 var _spawn_queue: Array[Dictionary] = []
 var _pending_spawns: Dictionary = {}
@@ -81,11 +80,6 @@ func _ensure_shade_material() -> void:
 		_shade_material.shader = CANOPY_SHADE_SHADER
 	_shade_material.set_shader_parameter("shade_color", canopy_shade_color)
 	_shade_material.set_shader_parameter("shade_amount", canopy_shade_amount)
-
-
-func set_gap_rects(_rects: Array) -> void:
-	## Call-site compat — canopy stays continuous through exits/entries.
-	_gap_rects.clear()
 
 
 func _process(_delta: float) -> void:
@@ -183,10 +177,6 @@ func _chunk_touches_edge(chunk: Vector2i, chunk_size: int) -> bool:
 	)
 
 
-func _is_edge_cell(cell: Vector2i) -> bool:
-	return _cell_edge_mask(cell) != 0
-
-
 func _cell_edge_mask(cell: Vector2i) -> int:
 	if _map_size_tiles.x <= 0 or _map_size_tiles.y <= 0:
 		return 0
@@ -201,49 +191,6 @@ func _cell_edge_mask(cell: Vector2i) -> int:
 	if cell.y >= _map_size_tiles.y - d:
 		mask |= SIDE_SOUTH
 	return mask
-
-
-func _rect_touching_map_edges(rect: Rect2i) -> int:
-	## Which map borders the unpadded zone sits on (ignores pad — pad must not
-	## spill a side-exit gap onto a perpendicular edge / corner).
-	if _map_size_tiles.x <= 0 or _map_size_tiles.y <= 0:
-		return 0
-	var d := edge_depth_tiles
-	var x0 := rect.position.x
-	var y0 := rect.position.y
-	var x1 := rect.position.x + maxi(rect.size.x, 1) - 1
-	var y1 := rect.position.y + maxi(rect.size.y, 1) - 1
-	var mask := 0
-	if x0 < d:
-		mask |= SIDE_WEST
-	if x1 >= _map_size_tiles.x - d:
-		mask |= SIDE_EAST
-	if y0 < d:
-		mask |= SIDE_NORTH
-	if y1 >= _map_size_tiles.y - d:
-		mask |= SIDE_SOUTH
-	return mask
-
-
-func _in_gap(cell: Vector2i) -> bool:
-	var cell_edges := _cell_edge_mask(cell)
-	if cell_edges == 0:
-		return false
-	var pad := gap_pad_tiles
-	for rect in _gap_rects:
-		var zone_edges := _rect_touching_map_edges(rect)
-		if zone_edges == 0:
-			continue
-		## Only clear cells that share a border with the exit/entry itself.
-		if (cell_edges & zone_edges) == 0:
-			continue
-		var expanded := Rect2i(
-			rect.position - Vector2i(pad, pad),
-			rect.size + Vector2i(pad * 2, pad * 2)
-		)
-		if expanded.has_point(cell):
-			return true
-	return false
 
 
 func _stride_indices(length: int) -> Array[int]:

@@ -12,15 +12,10 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 | `match3/` | Gem sprites (`earth_sign.png`, etc.), potions in `match3/potions/` |
 | `map/` | Map background (`map_background.png`), location pins (`icon_frog.png`, `icon_crow.png`) |
 | `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_house_1/2/3.png`, `forest_tree_1..5.png` + matching `_shadow.png` |
-| `cottage/pet_seller/` | Pet Keeper idle frames (`idle_1.png` … `idle_4.png`) |
 | `cottage/pets/cat/` | Cat sit idle (`idle_1..3`) + walk-right (`walk_1..8`) |
 | `cottage/pets/toad/` | Toad idle (`idle_1`) + jump-right (`jump_2..4`; cycle idle→2→3→4) |
-| `cottage/npc/` | Villager idle frames (`idle_1.png` … `idle_4.png`) — currently unused |
-| `cottage/npc_villagers/` | Villager sprites (`villager_1.png` … `villager_5.png`) — currently unused |
 | `witchy_wings/` | Witchy Wings backdrop — `sky_texture.png`, `cloud.png`, `hills_background.png`, `fireflies.png`, cloud-ride textures |
 | `ui/` | Buttons, panels, gold icon; stretchable menu frame (`menu_panel.png`); UI font Poco (`ui/fonts/poco/`); woodland UI kit (branches panels, wood/paper textboxes, signs, counters, buttons) |
-| `fonts/` | Legacy optional fonts (unused; project uses `ui/fonts/poco/`) |
-
 ## Export sizes (recommended)
 
 - **World tiles:** 48×48 or 64×64 px, seamless where tiles repeat

@@ -63,23 +63,12 @@ static func rocks() -> Array[String]:
 	return _rocks
 
 
-## Renown that opens mining level `number` (1-based). Level 1 opens at renown 15.
-static func renown_for_level(number: int) -> int:
-	return RenownUnlocks.MINING_LEVEL + number - 1
-
-
 static func unlocked_count(renown_level: int) -> int:
 	return mini(level_count(), maxi(0, renown_level - (RenownUnlocks.MINING_LEVEL - 1)))
 
 
 static func level_id_for(number: int) -> String:
 	return "mine_%d" % number
-
-
-static func level_number(level_id: String) -> int:
-	if not level_id.begins_with("mine_"):
-		return 0
-	return int(level_id.substr("mine_".length()))
 
 
 static func unlocked_level_ids(renown_level: int) -> Array[String]:
@@ -145,20 +134,6 @@ static func _chances_for(number: int) -> Dictionary:
 		chances[list[start + slot]] = TIER_CHANCES[slot]
 	chances[fossil_for_level(number)] = FOSSIL_CHANCE
 	return chances
-
-
-## Stones sitting in this level's three rock rates.
-static func stones_for_level(number: int) -> Array[String]:
-	var out: Array[String] = []
-	if number < 1 or number > level_count():
-		return out
-	var start := number - 1
-	var list := rocks()
-	for slot in TIER_CHANCES.size():
-		var item_id := list[start + slot]
-		if ORES.find(item_id) < 0:
-			out.append(item_id)
-	return out
 
 
 static func unlocked_stones(renown_level: int) -> Array[String]:

@@ -12,10 +12,6 @@ extends Control
 ## this screen is closed (IdleSim finishes and hangs the next ones).
 
 signal pet_tapped(pet: ScriptedPet)
-signal station_pressed
-signal tincture_pressed
-signal candle_pressed
-signal jar_pressed
 signal assignment_requested(kind: String, slot: int)
 signal focus_changed(kind: String, index: int)
 signal move_changed(active: bool)
@@ -266,20 +262,6 @@ func _on_workshop_tables_changed() -> void:
 	if not _focus_kind.is_empty() and _focus_table >= GameState.get_workshop_table_count(_focus_kind):
 		_hide_focus()
 	layout_station()
-
-
-func _tint_locked_rows() -> void:
-	var level := GameState.get_renown_level()
-	_tint_row(_tables, RenownUnlocks.drying_unlocked(level))
-	_tint_row(_tincture_tables, RenownUnlocks.tincture_unlocked(level))
-	_tint_row(_candle_tables, RenownUnlocks.candle_unlocked(level))
-	_tint_row(_jar_tables, RenownUnlocks.jar_unlocked(level))
-
-
-func _tint_row(tables: Array, open: bool) -> void:
-	var color := Color.WHITE if open else Color(0.42, 0.42, 0.42, 1.0)
-	for table in tables:
-		(table as CanvasItem).modulate = color
 
 
 func _make_table(index: int, kind: String) -> TextureRect:

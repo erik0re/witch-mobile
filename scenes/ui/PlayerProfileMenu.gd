@@ -639,18 +639,6 @@ func _on_bag_slot_pressed(
 	_show_item_actions(item_id, display_name, anchor_global_pos)
 
 
-func close_after_decorate_success() -> void:
-	## Close decorate inventory without treating it as a cancel.
-	var was_open := _root.visible
-	_decorate_mode = false
-	_bag_grid.clear_required_tag()
-	_hide_item_tooltip()
-	_hide_item_actions()
-	_root.visible = false
-	if was_open:
-		_play_grimoire_sfx()
-
-
 func _build_item_action_panel() -> void:
 	_item_action_panel = PanelContainer.new()
 	_item_action_panel.name = "ItemActionPanel"

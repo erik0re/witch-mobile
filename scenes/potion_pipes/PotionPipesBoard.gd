@@ -114,10 +114,6 @@ func get_cell(x: int, y: int) -> PotionPipeCell:
 	return _cells[y * COLS + x] as PotionPipeCell
 
 
-func cell_side() -> float:
-	return _cell_side
-
-
 func sink_cells() -> Array[PotionPipeCell]:
 	var out: Array[PotionPipeCell] = []
 	for x in range(COLS):
@@ -125,10 +121,6 @@ func sink_cells() -> Array[PotionPipeCell]:
 		if cell != null and cell.kind == PotionPipeCell.Kind.SINK:
 			out.append(cell)
 	return out
-
-
-func active_sink_count() -> int:
-	return sink_cells().size()
 
 
 func set_sink_layout(sink_count: int) -> void:

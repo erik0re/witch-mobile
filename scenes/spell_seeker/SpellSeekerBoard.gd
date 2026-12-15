@@ -146,10 +146,6 @@ func uses_sequence_step() -> bool:
 	return _step_mode == SpellSeekerConfig.StepMode.SEQUENCE_STEP
 
 
-func get_tile_values() -> Array[int]:
-	return _get_tile_values()
-
-
 func uses_symbol_tiles() -> bool:
 	return not _tile_symbols.is_empty()
 
@@ -182,10 +178,6 @@ func consume_joined_primes() -> Array[int]:
 	var joined := _primes_joined.duplicate()
 	_primes_joined.clear()
 	return joined
-
-
-func get_selection_gold_count() -> int:
-	return _count_gold_in_cells(_selected)
 
 
 func get_selection_score_multiplier() -> int:

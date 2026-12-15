@@ -149,7 +149,7 @@ func _exit_stand_position() -> Vector2:
 
 
 func _play_top_inset() -> float:
-	return _UI.broom_play_top_inset(get_viewport(), _endless_mode)
+	return float(_UI.chrome_top_inset(get_viewport()))
 
 
 func _fit_world() -> void:
@@ -243,10 +243,6 @@ func _start_run_async() -> void:
 	_fit_world()
 	await _loading.finish_loading()
 	_phase = Phase.WAITING
-
-
-func _start_run() -> void:
-	_start_run_async()
 
 
 func _restart_run() -> void:

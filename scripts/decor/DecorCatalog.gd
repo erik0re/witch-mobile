@@ -109,10 +109,6 @@ static func is_placeable(item_id: String) -> bool:
 	)
 
 
-static func is_interior_placeable(item_id: String) -> bool:
-	return item_id == ITEM_BED
-
-
 static func is_outdoor_placeable(item_id: String) -> bool:
 	return item_id == ITEM_STUMP or item_id == ITEM_CIRCLE or is_stump_decoration(item_id)
 

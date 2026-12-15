@@ -241,10 +241,6 @@ func _hide_pages() -> void:
 		(other as Control).visible = false
 
 
-func is_choosing() -> bool:
-	return _choosing
-
-
 func start_choosing() -> void:
 	if hotbar == null:
 		return

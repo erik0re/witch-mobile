@@ -121,14 +121,6 @@ func get_pet() -> ScriptedPet:
 	return _pet
 
 
-func get_state() -> State:
-	return _state
-
-
-func is_paused() -> bool:
-	return _paused
-
-
 ## First send-off: the pet appears at `from`, walks off the right edge, and the
 ## path is revealed once it's gone.
 func start(entry: Dictionary, from: Vector2) -> void:
