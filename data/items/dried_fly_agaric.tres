@@ -9,4 +9,4 @@ id = "dried_fly_agaric"
 display_name = "Dried Fly Agaric"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1248
+sale_cost = 656

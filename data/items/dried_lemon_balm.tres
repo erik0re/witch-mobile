@@ -9,4 +9,4 @@ id = "dried_lemon_balm"
 display_name = "Dried Lemon Balm"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 320
+sale_cost = 8

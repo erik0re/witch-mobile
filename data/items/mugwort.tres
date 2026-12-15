@@ -9,4 +9,4 @@ id = "mugwort"
 display_name = "Mugwort"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 576
+sale_cost = 208

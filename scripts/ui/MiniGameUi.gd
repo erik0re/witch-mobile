@@ -105,6 +105,19 @@ static func make_world_map_card(
 	return card
 
 
+static func make_locked_game_button(title: String, palette: MiniGameTheme.Palette) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.disabled = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 56
+	button.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(button, palette)
+	return button
+
+
 static func decorate_play_screen(root: Node, palette: MiniGameTheme.Palette) -> void:
 	var background := root.get_node_or_null("Background") as ColorRect
 	if background != null:

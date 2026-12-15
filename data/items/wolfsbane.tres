@@ -9,4 +9,4 @@ id = "wolfsbane"
 display_name = "Wolfsbane"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 736
+sale_cost = 812

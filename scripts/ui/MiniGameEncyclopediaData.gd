@@ -21,34 +21,18 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					),
 				},
 				{
+					"title": "Higher primes",
+					"body": (
+						"Prime Steps starts at 2, 3, 5, and 7. "
+						+ "Every 1000 points the next prime joins the sequence "
+						+ "and can appear on tiles that drop in."
+					),
+				},
+				{
 					"title": "Cursed tiles",
 					"body": (
 						"Cursed tiles (*) spread to the tile below after each cast. "
 						+ "In endless mode, survive as long as you can before the curse reaches the bottom."
-					),
-				},
-			]
-		"lava":
-			return [
-				{
-					"title": "Matching gems",
-					"body": (
-						"Swap adjacent gems to make lines of three or more. "
-						+ "Matches open a drain so lava can escape."
-					),
-				},
-				{
-					"title": "Lava and drains",
-					"body": (
-						"Each move pours more lava into the pit. "
-						+ "Clear a column to drain it, then descend to the next chamber."
-					),
-				},
-				{
-					"title": "Endless descent",
-					"body": (
-						"In endless mode there is no final floor — keep draining and dropping "
-						+ "deeper for the best run you can manage."
 					),
 				},
 			]

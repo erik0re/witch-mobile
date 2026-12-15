@@ -1,8 +1,7 @@
 class_name TinctureMenu
 extends SeedMenu
-## "Tinctures" drop-up: one row per dried herb in the bag. Checked tinctures
-## are what the crafter brews, in top-to-bottom order (press and hold a row to
-## drag it) or evenly at random.
+## "Tinctures" drop-up: one brew for the table that was tapped, including
+## plants whose dried herb is not in the bag yet.
 
 
 func _title() -> String:
@@ -14,7 +13,10 @@ func _empty_text() -> String:
 
 
 func _menu_items() -> Array[String]:
-	return GameState.tincture_priority_order()
+	var level := GameState.get_renown_level()
+	if not RenownUnlocks.tincture_unlocked(level):
+		return []
+	return RenownUnlocks.plants(level)
 
 
 func _is_checked(plant_id: String) -> bool:

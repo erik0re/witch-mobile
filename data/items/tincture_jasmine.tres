@@ -9,4 +9,4 @@ id = "tincture_jasmine"
 display_name = "Jasmine Tincture (Silver)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1104
+sale_cost = 152

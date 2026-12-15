@@ -1,6 +1,7 @@
 class_name DecorCatalog
 extends RefCounted
-## Outdoor décor sold by Ash — hangout stump + stump-tagged attachments.
+## Outdoor décor sold in the fashion store: hangout stump, stump attachments,
+## and the summoning circle.
 
 const TAG_STUMP := "stump"
 const TAG_PLACEABLE := "placeable"
@@ -8,6 +9,7 @@ const SHOP_PRICE := 10
 
 const ITEM_STUMP := "decor_stump"
 const ITEM_BED := "decor_bed"
+const ITEM_CIRCLE := "decor_summoning_circle"
 const ITEM_GARLAND := "decor_stump_garland"
 const ITEM_GARLAND_2 := "decor_stump_garland_2"
 const ITEM_GARLAND_3 := "decor_stump_garland_3"
@@ -24,6 +26,11 @@ const ITEM_STEM_LEAF := "decor_stump_stem_leaf"
 const ITEM_STEM_BERRY := "decor_stump_stem_berry"
 const ITEM_STEM_BLOOM := "decor_stump_stem_bloom"
 const ITEM_STEM_BUD := "decor_stump_stem_bud"
+
+## World radius of the summoning circle, and the width of its outline.
+const CIRCLE_RADIUS := 36.0
+const CIRCLE_LINE := 5.0
+const CIRCLE_COLOR := Color(0.25, 0.95, 1.0, 0.95)
 
 const TEX_STUMP := "res://assets/cottage/decor/stump/stump.png"
 const TEX_GARLAND := "res://assets/cottage/decor/stump/garland.png"
@@ -79,7 +86,19 @@ static func shop_item_ids() -> PackedStringArray:
 		ITEM_STEM_BERRY,
 		ITEM_STEM_BLOOM,
 		ITEM_STEM_BUD,
+		ITEM_CIRCLE,
 	])
+
+
+static func is_sold(item_id: String) -> bool:
+	return item_id in shop_item_ids()
+
+
+## What the fashion store charges. Twice the item's sale value.
+static func buy_price(item_id: String) -> int:
+	var item := ItemCatalog.get_item(item_id)
+	var sale := item.sale_cost if item != null else 100
+	return maxi(1, sale * 2)
 
 
 static func is_placeable(item_id: String) -> bool:
@@ -95,7 +114,12 @@ static func is_interior_placeable(item_id: String) -> bool:
 
 
 static func is_outdoor_placeable(item_id: String) -> bool:
-	return item_id == ITEM_STUMP
+	return item_id == ITEM_STUMP or item_id == ITEM_CIRCLE or is_stump_decoration(item_id)
+
+
+## Pieces that show in the inventory Decor tab.
+static func is_inventory_decor(item_id: String) -> bool:
+	return is_outdoor_placeable(item_id)
 
 
 static func is_stump_decoration(item_id: String) -> bool:
@@ -154,6 +178,12 @@ static func stem_top_texture_path(item_id: String) -> String:
 			return TEX_TOP_BUD
 		_:
 			return ""
+
+
+static func prop_texture_path(item_id: String) -> String:
+	if item_id.begins_with("decor_stump_stem_"):
+		return stem_top_texture_path(item_id)
+	return layer_texture_path(item_id)
 
 
 static func load_texture(path: String) -> Texture2D:

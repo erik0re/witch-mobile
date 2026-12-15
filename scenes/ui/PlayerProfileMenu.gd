@@ -394,6 +394,18 @@ func _build_cheat_rows() -> void:
 	var clear_bag := _make_settings_button("Clear inventory")
 	clear_bag.pressed.connect(_on_clear_bag_pressed)
 	settings_box.add_child(clear_bag)
+	var reset_levels := _make_settings_button("Reset pet levels")
+	reset_levels.pressed.connect(_on_reset_pet_levels_pressed)
+	settings_box.add_child(reset_levels)
+	var reset_shop := _make_settings_button("Reset shop to 2 tables")
+	reset_shop.pressed.connect(_on_reset_shop_tables_pressed)
+	settings_box.add_child(reset_shop)
+	var reset_farm := _make_settings_button("Reset farm to 4 plots")
+	reset_farm.pressed.connect(_on_reset_farm_plots_pressed)
+	settings_box.add_child(reset_farm)
+	var reset_workshop := _make_settings_button("Reset workshop to 1 table")
+	reset_workshop.pressed.connect(_on_reset_workshop_tables_pressed)
+	settings_box.add_child(reset_workshop)
 	if _save_quit_button != null:
 		settings_box.move_child(_save_quit_button, settings_box.get_child_count() - 1)
 
@@ -463,6 +475,22 @@ func _on_clear_bag_pressed() -> void:
 		GameState.BAG_SLOT_COUNT,
 	]
 	_bag_grid.refresh()
+
+
+func _on_reset_pet_levels_pressed() -> void:
+	GameState.reset_pet_levels()
+
+
+func _on_reset_shop_tables_pressed() -> void:
+	GameState.reset_shop_tables()
+
+
+func _on_reset_farm_plots_pressed() -> void:
+	GameState.reset_farm_plots()
+
+
+func _on_reset_workshop_tables_pressed() -> void:
+	GameState.reset_workshop_tables()
 
 
 func _style_settings_tab() -> void:

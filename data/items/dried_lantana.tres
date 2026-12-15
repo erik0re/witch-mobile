@@ -9,4 +9,4 @@ id = "dried_lantana"
 display_name = "Dried Lantana"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 672
+sale_cost = 48

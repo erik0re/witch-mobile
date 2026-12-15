@@ -9,4 +9,4 @@ id = "tincture_foxglove"
 display_name = "Foxglove Tincture (Purple)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1920
+sale_cost = 1468

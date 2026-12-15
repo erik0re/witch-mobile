@@ -1,32 +1,58 @@
 class_name RequestBoard
 extends RefCounted
-## The three requests on the board: one easy, one medium, one hard. Each asks
-## for plants and seeds the player's renown has already unlocked in foraging.
-## Reward XP is the sum of the items asked for. A plant is worth 2 XP, plus
-## more for every 5 foraging levels up to the level where it is most common.
-## Its seed is worth half of that (at least 1).
+## The three requests on the board: one easy, one medium, one hard.
+## Easy asks for a mix of seeds and fresh plants, and sometimes a dried
+## plant, wax, or honey. Medium asks for dried plants, stones, tinctures,
+## or candles. Hard asks for stones, tinctures, candles, and spell jars,
+## or a large stack of a common plant or dried plant.
+## Each item is worth the renown a shop sale of it would grant. The request
+## pays REQUEST_BONUS times that sum, which is the gain over selling the
+## goods outright. It also pays the gold those items would sell for in the
+## shop (base price times the renown sale multiplier) plus a per-item bonus
+## that starts at 1 gold and rises by 1 every other renown level.
+## Every line is an item RenownUnlocks says this renown can already forage,
+## farm, or craft.
 
 const EASY := "easy"
 const MEDIUM := "medium"
 const HARD := "hard"
 const DIFFICULTIES: Array[String] = [EASY, MEDIUM, HARD]
+## Filling a request pays this many times the renown those items would earn
+## if they were sold in the shop.
+const REQUEST_BONUS := 2
+const BULK_FRESH_MIN := 12
+const BULK_DRIED_MIN := 8
 
 
 static func xp_for_item(item_id: String) -> int:
-	var peak := ForageCatalog.peak_level_for(ForageCatalog.plant_id_for_item(item_id))
-	if peak <= 0:
-		return 0
-	## At least 2. A plant whose best level is 50 is worth 10.
-	var plant_xp := maxi(2, int(peak / 5))
-	if ForageCatalog.is_seed_item(item_id):
-		return maxi(1, int(plant_xp / 2.0))
-	return plant_xp
+	return RenownLevels.xp_for_item(item_id)
 
 
 static func xp_for_request(request: Dictionary) -> int:
 	var total := 0
 	for line in request.get("lines", []):
 		total += int(line.get("count", 0)) * xp_for_item(str(line.get("item_id", "")))
+	return total * REQUEST_BONUS
+
+
+## Extra gold per item on a request. Level 1 and 2 pay 1, levels 3 and 4
+## pay 2, and so on.
+static func gold_bonus_per_item(renown_level: int) -> int:
+	var level := clampi(renown_level, 1, RenownLevels.MAX_LEVEL)
+	return 1 + int(float(level - 1) / 2.0)
+
+
+## Shop sale gold for every item on the request, plus the per-item bonus.
+## Sale prices already include the current renown multiplier.
+static func gold_for_request(request: Dictionary) -> int:
+	var bonus := gold_bonus_per_item(GameState.get_renown_level())
+	var total := 0
+	for line in request.get("lines", []):
+		var count := int(line.get("count", 0))
+		if count <= 0:
+			continue
+		var price := ItemShopCatalog.price_for(str(line.get("item_id", "")))
+		total += count * (price + bonus)
 	return total
 
 
@@ -57,22 +83,36 @@ static func is_valid(request: Dictionary, renown_level: int) -> bool:
 	var lines: Variant = request.get("lines", [])
 	if not (lines is Array) or (lines as Array).is_empty():
 		return false
-	var unlocked := {}
-	for plant in ForageCatalog.unlocked_plants(renown_level):
-		unlocked[plant] = true
+	var seen := {}
+	var fresh_or_seed := false
 	for line in lines:
 		if not line is Dictionary:
 			return false
 		var item_id := str(line.get("item_id", ""))
 		var count := int(line.get("count", 0))
-		if count <= 0:
+		if count <= 0 or seen.has(item_id) or not _is_obtainable(item_id, renown_level):
 			return false
-		var plant := ForageCatalog.plant_id_for_item(item_id)
-		if not unlocked.has(plant):
-			return false
-		if ForageCatalog.is_seed_item(item_id):
-			continue
-		if item_id != plant:
+		seen[item_id] = true
+		if ForageCatalog.is_seed_item(item_id) or WorkshopCatalog.is_plant(item_id):
+			fresh_or_seed = true
+	match difficulty:
+		EASY:
+			if (lines as Array).size() < 2 or not fresh_or_seed:
+				return false
+			for line in lines:
+				if not _is_easy_item(str(line.get("item_id", ""))):
+					return false
+		MEDIUM:
+			for line in lines:
+				if not _is_medium_item(str(line.get("item_id", ""))):
+					return false
+		HARD:
+			if _is_bulk(lines):
+				return true
+			for line in lines:
+				if not _is_hard_item(str(line.get("item_id", ""))):
+					return false
+		_:
 			return false
 	return true
 
@@ -81,45 +121,293 @@ static func is_valid(request: Dictionary, renown_level: int) -> bool:
 ## on the board so the replacement is not a copy when one is available.
 static func generate(difficulty: String, renown_level: int, rng: RandomNumberGenerator, avoid: Array[String] = []) -> Dictionary:
 	var request := _roll(difficulty, renown_level, rng)
-	for _attempt in 5:
-		if signature(request) not in avoid:
+	for _attempt in 8:
+		if signature(request) not in avoid and is_valid(request, renown_level):
 			return request
 		request = _roll(difficulty, renown_level, rng)
-	return request
+	if is_valid(request, renown_level):
+		return request
+	return _guaranteed(difficulty, renown_level)
 
 
 static func _roll(difficulty: String, renown_level: int, rng: RandomNumberGenerator) -> Dictionary:
-	var pool := _pool(ForageCatalog.unlocked_plants(renown_level), difficulty)
-	var plant := pool[rng.randi_range(0, pool.size() - 1)]
+	if difficulty == EASY:
+		return {"difficulty": difficulty, "lines": _roll_easy(renown_level, rng)}
+	if difficulty == MEDIUM:
+		return {"difficulty": difficulty, "lines": _roll_medium(renown_level, rng)}
+	return {"difficulty": difficulty, "lines": _roll_hard(renown_level, rng)}
+
+
+static func _roll_easy(renown_level: int, rng: RandomNumberGenerator) -> Array:
+	var plants := _plant_band(renown_level, EASY)
+	var lines: Array = []
+	var used := {}
+	for _slot in 2:
+		_add_forage_line(lines, plants, rng, used)
+	if rng.randf() < 0.4:
+		var extras: Array[String] = []
+		if RenownUnlocks.drying_unlocked(renown_level):
+			extras.append("dried")
+		if RenownUnlocks.apiary_unlocked(renown_level):
+			extras.append("wax")
+			extras.append("honey")
+		if not extras.is_empty():
+			var extra := extras[rng.randi_range(0, extras.size() - 1)]
+			if extra == "dried":
+				_add_line(lines, WorkshopCatalog.dried_id(_pick(plants, rng)), rng.randi_range(1, 2), used)
+			elif extra == "wax":
+				_add_line(lines, WorkshopCatalog.WAX_ID, rng.randi_range(1, 2), used)
+			else:
+				_add_line(lines, ApiaryCatalog.HONEY_ID, 1, used)
+	if lines.size() < 2 and not plants.is_empty():
+		_add_line(lines, plants[0], 2, used)
+		_add_line(lines, ForageCatalog.seed_id_for(plants[0]), 3, used)
+	return lines
+
+
+static func _roll_medium(renown_level: int, rng: RandomNumberGenerator) -> Array:
+	var lines: Array = []
+	var used := {}
+	var kinds := _medium_kinds(renown_level)
+	for _slot in 2:
+		if kinds.is_empty():
+			break
+		_add_kind_line(lines, kinds[rng.randi_range(0, kinds.size() - 1)], renown_level, MEDIUM, rng, used)
+	return lines
+
+
+static func _roll_hard(renown_level: int, rng: RandomNumberGenerator) -> Array:
+	if rng.randf() < 0.35:
+		return _roll_bulk(renown_level, rng)
+	var lines: Array = []
+	var used := {}
+	var jars := _jars(renown_level)
+	if not jars.is_empty() and rng.randf() < 0.55:
+		_add_line(lines, _pick(jars, rng), 1, used)
+	var kinds := _hard_kinds(renown_level)
+	var companions := 2 if lines.is_empty() else 1
+	for _slot in companions:
+		if kinds.is_empty():
+			break
+		if not lines.is_empty() and rng.randf() < 0.25:
+			break
+		_add_kind_line(lines, kinds[rng.randi_range(0, kinds.size() - 1)], renown_level, HARD, rng, used)
+	if lines.is_empty():
+		return _roll_bulk(renown_level, rng)
+	return lines
+
+
+static func _roll_bulk(renown_level: int, rng: RandomNumberGenerator) -> Array:
+	var plants := _bulk_plants(renown_level)
+	var plant := _pick(plants, rng)
+	var lines: Array = []
+	var used := {}
+	if rng.randf() < 0.5:
+		_add_line(lines, plant, rng.randi_range(BULK_FRESH_MIN, 18), used)
+	else:
+		_add_line(lines, WorkshopCatalog.dried_id(plant), rng.randi_range(BULK_DRIED_MIN, 12), used)
+	return lines
+
+
+static func _add_forage_line(lines: Array, plants: Array[String], rng: RandomNumberGenerator, used: Dictionary) -> void:
+	for _try in 6:
+		var plant := _pick(plants, rng)
+		var fresh := rng.randf() < 0.5
+		var item_id := plant if fresh else ForageCatalog.seed_id_for(plant)
+		if used.has(item_id):
+			continue
+		var count := rng.randi_range(2, 4) if fresh else rng.randi_range(3, 6)
+		_add_line(lines, item_id, count, used)
+		return
+
+
+static func _add_kind_line(lines: Array, kind: String, renown_level: int, difficulty: String, rng: RandomNumberGenerator, used: Dictionary) -> void:
+	var item_id := ""
+	var count := 1
+	if kind == "dried":
+		item_id = WorkshopCatalog.dried_id(_pick(_plant_band(renown_level, difficulty), rng))
+		count = rng.randi_range(2, 4) if difficulty == MEDIUM else 1
+	elif kind == "stone":
+		var stones := _plant_band_minerals(renown_level, difficulty)
+		item_id = _pick(stones, rng)
+		count = rng.randi_range(1, 2) if difficulty == MEDIUM else 1
+	elif kind == "tincture":
+		item_id = WorkshopCatalog.tincture_id(_pick(_plant_band(renown_level, difficulty), rng))
+		count = rng.randi_range(1, 2) if difficulty == MEDIUM else 1
+	elif kind == "candle":
+		item_id = _pick(_candles_for(renown_level, difficulty), rng)
+		count = 1
+	if used.has(item_id):
+		return
+	_add_line(lines, item_id, count, used)
+
+
+static func _add_line(lines: Array, item_id: String, count: int, used: Dictionary) -> void:
+	if item_id.is_empty() or count <= 0 or used.has(item_id):
+		return
+	lines.append({"item_id": item_id, "count": count})
+	used[item_id] = true
+
+
+static func _medium_kinds(renown_level: int) -> Array[String]:
+	var kinds: Array[String] = []
+	if RenownUnlocks.drying_unlocked(renown_level) and not _plant_band(renown_level, MEDIUM).is_empty():
+		kinds.append("dried")
+	if RenownUnlocks.tincture_unlocked(renown_level) and not _plant_band(renown_level, MEDIUM).is_empty():
+		kinds.append("tincture")
+	if not _minerals(renown_level).is_empty():
+		kinds.append("stone")
+	if not _candles(renown_level).is_empty():
+		kinds.append("candle")
+	return kinds
+
+
+static func _hard_kinds(renown_level: int) -> Array[String]:
+	var kinds: Array[String] = []
+	if RenownUnlocks.tincture_unlocked(renown_level) and not _plant_band(renown_level, HARD).is_empty():
+		kinds.append("tincture")
+	if not _minerals(renown_level).is_empty():
+		kinds.append("stone")
+	if not _candles_for(renown_level, HARD).is_empty():
+		kinds.append("candle")
+	return kinds
+
+
+static func _is_easy_item(item_id: String) -> bool:
+	return (
+		ForageCatalog.is_seed_item(item_id)
+		or WorkshopCatalog.is_plant(item_id)
+		or WorkshopCatalog.is_dried(item_id)
+		or item_id == WorkshopCatalog.WAX_ID
+		or item_id == ApiaryCatalog.HONEY_ID
+	)
+
+
+static func _is_medium_item(item_id: String) -> bool:
+	return (
+		WorkshopCatalog.is_dried(item_id)
+		or ForageCatalog.is_mineral(item_id)
+		or WorkshopCatalog.is_tincture(item_id)
+		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
+	)
+
+
+static func _is_hard_item(item_id: String) -> bool:
+	return (
+		ForageCatalog.is_mineral(item_id)
+		or WorkshopCatalog.is_tincture(item_id)
+		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
+		or WorkshopCatalog.is_jar(item_id)
+	)
+
+
+static func _is_bulk(lines: Variant) -> bool:
+	if not (lines is Array) or (lines as Array).size() != 1:
+		return false
+	var line: Dictionary = (lines as Array)[0]
+	var item_id := str(line.get("item_id", ""))
+	var count := int(line.get("count", 0))
+	if WorkshopCatalog.is_plant(item_id):
+		return count >= BULK_FRESH_MIN
+	if WorkshopCatalog.is_dried(item_id):
+		return count >= BULK_DRIED_MIN
+	return false
+
+
+static func _is_obtainable(item_id: String, renown_level: int) -> bool:
+	return RenownUnlocks.has_item(renown_level, item_id)
+
+
+## A request made only from items this renown can already get, used when a
+## random roll never lands on a valid one.
+static func _guaranteed(difficulty: String, renown_level: int) -> Dictionary:
+	var plants := RenownUnlocks.plants(renown_level)
+	var plant := "wheat" if plants.is_empty() else plants[0]
 	var lines: Array = []
 	if difficulty == EASY:
-		if rng.randf() < 0.5:
-			lines.append({"item_id": plant, "count": rng.randi_range(2, 4)})
-		else:
-			lines.append({"item_id": ForageCatalog.seed_id_for(plant), "count": rng.randi_range(3, 6)})
+		lines.append({"item_id": plant, "count": 2})
+		lines.append({"item_id": ForageCatalog.seed_id_for(plant), "count": 3})
 	elif difficulty == MEDIUM:
-		if rng.randf() < 0.55:
-			lines.append({"item_id": plant, "count": rng.randi_range(5, 8)})
+		if RenownUnlocks.drying_unlocked(renown_level):
+			lines.append({"item_id": WorkshopCatalog.dried_id(plant), "count": 2})
 		else:
-			lines.append({"item_id": plant, "count": rng.randi_range(3, 5)})
-			lines.append({"item_id": ForageCatalog.seed_id_for(plant), "count": rng.randi_range(4, 7)})
+			var stones := RenownUnlocks.minerals(renown_level)
+			var stone := "salt" if stones.is_empty() else stones[0]
+			lines.append({"item_id": stone, "count": 1})
 	else:
-		lines.append({"item_id": plant, "count": rng.randi_range(6, 10)})
-		var seed_plant := pool[rng.randi_range(0, pool.size() - 1)]
-		lines.append({"item_id": ForageCatalog.seed_id_for(seed_plant), "count": rng.randi_range(6, 10)})
+		lines.append({"item_id": plant, "count": BULK_FRESH_MIN})
 	return {"difficulty": difficulty, "lines": lines}
 
 
-## Easy draws from the earliest unlocked plants, hard from the latest.
-static func _pool(plants: Array[String], difficulty: String) -> Array[String]:
-	var count := plants.size()
+static func _plant_band(renown_level: int, difficulty: String) -> Array[String]:
+	var plants := RenownUnlocks.plants(renown_level)
+	if plants.is_empty():
+		plants = ["wheat"]
+	return _band(plants, difficulty)
+
+
+## The least rare plants this renown can forage. Bulk hard requests use these.
+static func _bulk_plants(renown_level: int) -> Array[String]:
+	var plants := RenownUnlocks.plants(renown_level)
+	if plants.is_empty():
+		return ["wheat"]
+	return plants.slice(0, mini(plants.size(), 8))
+
+
+static func _minerals(renown_level: int) -> Array[String]:
+	return RenownUnlocks.minerals(renown_level)
+
+
+static func _plant_band_minerals(renown_level: int, difficulty: String) -> Array[String]:
+	var minerals := _minerals(renown_level)
+	if minerals.is_empty():
+		return minerals
+	return _band(minerals, difficulty)
+
+
+## Hard candles are the priciest colors this renown can pour. Medium keeps
+## the cheaper ones, and a short list is shared.
+static func _candles_for(renown_level: int, difficulty: String) -> Array[String]:
+	var candles := _candles(renown_level)
+	if candles.size() <= 2:
+		return candles
+	candles.sort_custom(func(a: String, b: String) -> bool:
+		return RenownLevels.xp_for_item(a) < RenownLevels.xp_for_item(b)
+	)
+	if difficulty == HARD:
+		return _band(candles, HARD)
+	var pricey := _band(candles, HARD)
+	var out: Array[String] = []
+	for candle in candles:
+		if candle not in pricey:
+			out.append(candle)
+	return out if not out.is_empty() else candles
+
+
+static func _candles(renown_level: int) -> Array[String]:
+	return RenownUnlocks.candles(renown_level)
+
+
+static func _jars(renown_level: int) -> Array[String]:
+	return RenownUnlocks.jars(renown_level)
+
+
+## Easy draws from the earliest unlocked entries, hard from the latest.
+static func _band(items: Array[String], difficulty: String) -> Array[String]:
+	var count := items.size()
 	var take := maxi(1, int(ceil(float(count) / 3.0)))
 	if difficulty == HARD:
-		return plants.slice(count - take, count)
+		return items.slice(count - take, count)
 	if difficulty == EASY:
-		return plants.slice(0, take)
+		return items.slice(0, take)
 	if count <= 2:
-		return plants.duplicate()
+		return items.duplicate()
 	var start := maxi(0, count / 2 - 1)
 	var end := mini(count, start + maxi(1, count / 2))
-	return plants.slice(start, end)
+	return items.slice(start, end)
+
+
+static func _pick(options: Array, rng: RandomNumberGenerator) -> String:
+	if options.is_empty():
+		return ""
+	return str(options[rng.randi_range(0, options.size() - 1)])

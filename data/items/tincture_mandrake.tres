@@ -9,4 +9,4 @@ id = "tincture_mandrake"
 display_name = "Mandrake Tincture (Brown)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 2352
+sale_cost = 5112

@@ -9,4 +9,4 @@ id = "tincture_elderflower"
 display_name = "Elderflower Tincture (Silver)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1392
+sale_cost = 336

@@ -24,6 +24,7 @@ var _next_label: Label
 var _mult_label: Label
 var _mult_next_label: Label
 var _forage_label: Label
+var _mine_label: Label
 var _total_label: Label
 
 
@@ -106,10 +107,13 @@ func _build_content() -> void:
 	vbox.add_child(_mult_next_label)
 	_forage_label = _make_label("", TEXT_FONT_SIZE, p.text)
 	vbox.add_child(_forage_label)
+	_mine_label = _make_label("", TEXT_FONT_SIZE, p.text)
+	_mine_label.visible = false
+	vbox.add_child(_mine_label)
 	_total_label = _make_label("", HINT_FONT_SIZE, p.muted)
 	vbox.add_child(_total_label)
 	var hint := _make_label(
-		"Earn renown by selling items in your shop: +%d for every sale." % RenownLevels.XP_PER_SALE,
+		"A shop sale grants renown equal to the item's worth. A common plant is %d. Filling a request pays twice what selling those items would." % RenownLevels.XP_PER_SALE,
 		HINT_FONT_SIZE,
 		p.muted
 	)
@@ -167,6 +171,11 @@ func refresh() -> void:
 	else:
 		_mult_next_label.text = "%s at Level %d" % [RenownLevels.multiplier_text(RenownLevels.sale_multiplier(level + 1)), level + 1]
 	_forage_label.text = "Foraging unlocked: Level %d" % mini(level, ForageCatalog.level_count())
+	if RenownUnlocks.mining_unlocked(level):
+		_mine_label.visible = true
+		_mine_label.text = "Mining unlocked: Level %d" % MineCatalog.unlocked_count(level)
+	else:
+		_mine_label.visible = false
 	_total_label.text = "Total renown earned: %d" % xp
 
 

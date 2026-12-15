@@ -9,4 +9,4 @@ id = "tincture_juniper"
 display_name = "Juniper Tincture (Blue)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1488
+sale_cost = 472

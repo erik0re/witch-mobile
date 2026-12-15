@@ -9,4 +9,4 @@ id = "tincture_frankincense"
 display_name = "Frankincense Tincture (Gold)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 2112
+sale_cost = 2588

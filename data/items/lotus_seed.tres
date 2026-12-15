@@ -9,4 +9,4 @@ id = "lotus_seed"
 display_name = "Lotus Seed"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("seed")
-sale_cost = 298
+sale_cost = 456

@@ -9,4 +9,4 @@ id = "tincture_mugwort"
 display_name = "Mugwort Tincture (Silver)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1728
+sale_cost = 832

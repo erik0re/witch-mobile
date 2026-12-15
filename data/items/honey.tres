@@ -9,4 +9,4 @@ id = "honey"
 display_name = "Honey"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("hive")
-sale_cost = 180
+sale_cost = 12

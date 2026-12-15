@@ -1,9 +1,7 @@
 class_name ItemShopMenu
 extends SeedMenu
-## "Items" drop-up for the item shop. Checked items sit in Active (drag to set
-## sale priority). Unchecked items sit below in Inactive, A to Z. Ordered
-## priority stocks the first active item; the Priority toggle can pick evenly
-## at random instead.
+## Item list for one shop table. A tap chooses that item even when the bag
+## has none; the shopkeeper stocks it later, once one is on hand.
 
 
 func _title() -> String:
@@ -11,11 +9,11 @@ func _title() -> String:
 
 
 func _empty_text() -> String:
-	return "No items yet"
+	return "Nothing to sell yet"
 
 
 func _menu_items() -> Array[String]:
-	return GameState.shop_priority_order()
+	return ItemShopCatalog.sellable_ids(GameState.get_renown_level())
 
 
 func _is_checked(item_id: String) -> bool:
@@ -28,6 +26,10 @@ func _set_checked(item_id: String, checked: bool) -> void:
 
 func _cell_text(item_id: String) -> String:
 	return "%s x%d" % [ItemCatalog.get_display_name(item_id), GameState.count_item(item_id)]
+
+
+func _cell_price(item_id: String) -> String:
+	return "%dg" % ItemShopCatalog.price_for(item_id)
 
 
 func _is_priority_random() -> bool:

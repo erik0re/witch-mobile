@@ -9,4 +9,4 @@ id = "dried_vervain"
 display_name = "Dried Vervain"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1184
+sale_cost = 522

@@ -9,4 +9,4 @@ id = "dried_mugwort"
 display_name = "Dried Mugwort"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1152
+sale_cost = 416

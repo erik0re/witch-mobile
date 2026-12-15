@@ -187,7 +187,7 @@ popup starts it directly with fixed settings (`MiniGameLauncher`); leaving it
 returns home with that popup open (`SceneManager.go_to_adventure_menu`):
 
 - **Match-3** (`scenes/match3/`, `scripts/match3/`) — board logic
-  (`Match3Board`), themed levels (forest chase with `ChaseActor`s, lava pit).
+  (`Match3Board`), used by forest chase (`ChaseActor`s).
 - **Broom flight** (`scenes/broom_flight/`) — endless side-flier;
   `BroomRiderVisual` composits a mini rider and reuses
   `GroundShadow2D.make_texture` for its shadow.
@@ -230,56 +230,81 @@ textures and styleboxes).
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/cottage/ScriptedPet.gd` is a CottagePet without the wander AI.
 - **`scripts/cottage/PetLevels.gd`** — per-job pet levels (foraging, farming,
-  shop, crafting, beekeeping; max 20). Pets earn 10 XP per minute stationed on an active job,
+  shop, crafting, beekeeping; max 20). Pets earn 1 XP per minute stationed on an active job,
   awarded from `GameState._tick_idle` (so offline time counts, up to the idle
-  cap); totals live in each `owned_pets` entry's `"xp"`. The pet card
+  cap); totals live in each `owned_pets` entry's `"xp"`. Level L costs
+  600×1.13^(L-1) XP rounded to 10, so the first level is 10 hours on that job,
+  level 10 is about 155 hours, and level 20 is about 708 hours. A level 1 pet has a short gather
+  radius, harvests and crafts slowly, and walks slowly; level 20 is about
+  twice the reach and a bit over half the work time. The pet card
   (`PetInfoCard`) shows each job's level and XP bar. Each level gives a bonus
   that applies on every job and in `IdleSim`: foraging widens the gather
   radius, farming cuts harvest time, shop speeds up walking, crafting shortens
   drying time, and beekeeping shortens the hive cycle.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
-  wood floor as the pet shop and item shop. Four tables in a row at the top
-  are the drying station; tapping one opens the Drying Station drop-up
-  (plants only, same checkboxes / order / random priority as the Seeds menu).
-  A second row of tables is the tincture station; tapping one opens the
-  Tinctures drop-up (dried herbs only, press-and-hold to reorder). Each
-  tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its
-  row. A third row is the candle station; tapping one opens the Candles
-  drop-up (black, white, blue, green, pink, red, purple, gold, orange,
-  yellow, brown, silver, rainbow). The crafter
-  hangs up to 8 checked plants upside down above the drying tables (1 second
+  wood floor as the pet shop and item shop. Drying, tincture, candle, and jar
+	tables share one 4×3 grid. A station starts with one table
+  when it unlocks. The up arrow buys more of an unlocked station for 1000 gold
+  until the grid is full. Tapping a table shows Swap at the bottom left and
+  Sell for 500 at the bottom right (red, then orange, then it sells). Swap
+  shakes that table and pulses a yellow dot on every grid cell; choosing a
+  different cell moves it, and a table already there trades places. Tapping a
+  table also shows a paper square per recipe
+  (two on each drying table, one on every other table). Tapping the square
+  opens that station's drop-up so the player picks one recipe, even at a count
+  of 0. The pet only makes that recipe on that hook or table, and keeps the
+  choice after it finishes. Tincture tables brew dried herbs.
+  Each tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its
+  bottle. Candle tables pour
+  (black, white, blue, green, pink, red, purple, gold, orange, yellow, brown,
+  silver, rainbow). Jar tables seal spell jars
+  (prosperity, love, healing, happiness, insight, success, protection,
+  banishing, dreams, clarity, then strength, calm, creativity, catharsis,
+  chaos, misfortune, illness, courage, fear, grounding, harmony, confidence,
+  growth, renewal, boundaries, abundance, scarcity, focus, and trickery). A jar takes one of each listed fresh herb,
+  mineral, and candle. Love's pink wax is the pink candle. The pet spends 4
+  seconds assembling a jar, then it seals for 40 seconds, and it sells for
+  twice its ingredients. The crafter
+  hangs up to 8 assigned plants upside down above the drying tables (1 second
   at the line per plant). Rarer plants take longer
   (`WorkshopCatalog.drying_seconds`). When the time is up the hanging herb
   turns dark brown and shrinks, then the pet puts a dried herb in the bag at
-  twice the fresh plant's sale price. Checked tinctures brew from one of that
-  plant's dried herbs into a bottle worth three times the fresh plant; the pet
+  twice the fresh plant's sale price. An assigned tincture brews from one of that
+  plant's dried herbs into a bottle worth four times the fresh plant (drying
+  doubles the herb, brewing doubles it again); the pet
   spends 2 seconds setting the bottle up, then the brew timer runs on its own.
-  A checked candle takes one wax plus the cheapest tincture of its color
+  An assigned candle takes one wax plus the cheapest tincture of its color
   (white is wax only; rainbow is one each of red, orange, yellow, green,
   blue, and purple). The pet spends 2 seconds pouring (4 for rainbow), then
   the candle sets (16s white, 24s other colors, 40s rainbow). It sells for
-  the wax plus those cheapest tinctures plus 120, so rainbow is worth the
-  most. Tapping a herb, bottle, or candle that is still waiting shows a bar
+  twice the wax and tinctures it used, so a rare dye makes a more valuable
+  candle than a rainbow poured from common ones. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
   with the time left; tapping anywhere else closes it. Crafting level
-  shortens the drying, brew, and candle timers. The pet picks up finished
-  work first, then brews, then pours, then hangs.
+  shortens the drying, brew, candle, and jar timers. The pet picks up finished
+  work first (dried herbs, tinctures, candles, then jars), then brews, pours,
+  seals jars, and hangs.
 - **`scenes/apiary/ApiaryHub`** — Apiary (the beekeeping job): the same grassy
   forest backdrop as the farm and foraging, with two hives. The pet tends a
   hive for 10 seconds (`ApiaryCatalog.TEND_SECONDS`), the hive waits 20
   (`WAIT_SECONDS`), then the pet tends it again. After a wait, 25% of the time
   the hive has produced something (25% honey, 75% wax); the pet spends 10
   seconds harvesting it, then 10 seconds tending, and the cycle starts over. Honey
-  sells for 180 and wax for 60 before renown. Beekeeping level shortens tend,
+  sells for three times wax, and wax matches a dried common herb, before renown. Beekeeping level shortens tend,
   wait, and harvest together. Waits pause while no beekeeper is assigned.
-- **`scripts/renown/`** — player renown: `RenownLevels` (50 levels, level L
-  takes 10·L^1.5 XP rounded to 5), `GameState.renown_xp` (+1 per shop sale,
-  added in `IdleSim._sim_shop`), `RenownBadge` (level + bar pinned top-left
+- **`scripts/renown/`** — player renown: `RenownLevels` (55 levels, level L
+  takes 1100×1.09^(L-1) XP rounded to 10), `GameState.renown_xp`. A shop sale
+  grants renown equal to the item's base price divided by a common plant's
+  price (at least 1, so a dandelion sale is still 1; added in `IdleSim._sim_shop`).
+  A request pays twice the sum of those. `RenownBadge` (level + bar pinned top-left
   by `ForestTopHud.setup`), and `RenownMenu` (branch-framed page the badge
   opens: level, XP bar, XP until next level, sale multiplier, foraging
   level unlocked, total earned). Renown N unlocks foraging levels 1..N.
   Each level past 1 adds x0.1 to shop sale prices: a sale pays
   `ItemDefinition.sale_cost` (base price, set per item in `data/items`)
   x `GameState.get_sale_multiplier()` (`ItemShopCatalog.price_for`).
+  Every 10 seconds a stocked item has a chance to sell
+  (`ItemShopCatalog.sale_chance`): 10% at renown 1, plus half a percent per
+  level after that (37% at level 55).
 - **`scripts/plants/PlantCatalog.gd`** — each plant's harvest time (shared by
   foraging and farming; the player harvests at base time, pets faster with
   their farming level).
@@ -290,37 +315,63 @@ textures and styleboxes).
   gathers items within its radius into the bag (the item shakes while
   gathered). `ForageCatalog.HERBS` is the rarity order (common to rare). Each
   foraging level is three herbs in a row at 58/28/8, plus one mineral at 6%
-  (`ForageCatalog.MINERALS`, salt on level 1 through opal on the last level).
-  The next level drops the 58% herb and adds the next rarest at 8%. 45 herbs
-  make 43 levels. Renown N unlocks levels 1..N (the Levels menu shows only
+  (`ForageCatalog.MINERALS`, salt on level 1 through diamond on the last level).
+  The next level drops the 58% herb and adds the next rarest at 8%. 57 herbs
+  make 55 levels. Renown N unlocks levels 1..N (the Levels menu shows only
   those). A plant find also drops that herb's seed 50% of the time. Minerals
   are colored ovals in `assets/minerals/` until they have their own art.
   `FarmCatalog` grows the same plants from seed
   (art in `assets/plants/`, 1 = small, 2 = medium, 3 = full grown).
 - **`scenes/farm/FarmHub`** — Farm screen: forest grass, `FarmField` plot grid
-  (4×5) and the `SeedMenu` drop-up above the hotbar (checked seeds are saved
-  in `GameState.farm_seed_checks`). Checked seeds sit in an Active section and
-  can be press-and-hold dragged (`farm_seed_order`); unchecked seeds sit below
-  in Inactive, A to Z (`seed_priority_order`). A finger drag scrolls the list.
-  A "Priority: Ordered / Random" toggle above it (`farm_priority_random`)
-  switches to an even pick among checked seeds. `ItemShopMenu` uses the same
-  Active / Inactive split (`shop_item_order`, `shop_priority_order`): Ordered
-  stocks the top active item and Random picks evenly among checked items
-  (`shop_priority_random`). Pets and `IdleSim` pick via
-  `GameState.pick_seed_to_plant` / `pick_shop_item`.
+  (6×7, left to right then down). The farm starts with 4 plots. An up arrow
+  at the top right opens Farm Upgrades, where each new plot costs 1000 gold
+  up to 42. Tapping a plot pops a square above it (a plus until a seed is chosen,
+  then that plant's picture and name). Tapping the square opens the seed list
+  (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
+  (`GameState.farm_assignments`). The pet plants that seed there whenever the
+  plot is empty and the bag has one, and keeps the choice after harvest.
+  Clear, at the top of that list, forgets the seed and puts a growing crop's
+  seed back in the bag.
+- **`scenes/item_shop/ItemShopHub`** — Item shop. Tables sit on a 4×6 grid
+  across the floor, filled top to bottom then left to right. The shop starts
+  with 2 (`shop_table_count`). Settings can put the shop back to those 2 tables;
+  items on the bought ones return to the bag. An up arrow at the top right opens Shop
+  Upgrades, the same branch-framed menu as the home screen, where each new
+  table costs 1000 gold up to 24. Tapping a table pops the same kind of square
+  (a plus until an item is chosen). Tapping it opens `ItemShopMenu`, every
+  item this renown can produce (`ItemShopCatalog.sellable_ids`), including
+  ones the bag has none of. The choice is saved on that table
+  (`GameState.shop_assignments`). The pet stocks that item there when the table
+  is empty and the bag has one, and keeps the choice after it sells.
+  Clear, at the top of that list, forgets the item and puts whatever is on
+  the table back in the bag.
 - **`scripts/farm/FarmField.gd`** — farm pet loop: harvest ready plots, water
-  dry ones, plant checked seeds into empty plots. Plot data is
+  dry ones, plant each empty plot's chosen seed. Plot growth is
   `GameState.farm_plots` (`{seed, watered_at}`); `FarmCatalog` derives the
   growth stage from time since watering (10 s per stage), so crops keep
-  growing while the player is away.
+  growing while the player is away. A short tap opens the plot's square;
+  holding a ready flower harvests it.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids/icons and which
   can go on the hotbar. Requests reuses the inventory icon, tinted.
+- **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
+  and which items that level can produce. Foraging is open from level 1.
+  Renown 2 opens the farm, 3 the workshop's drying station, 4 tinctures,
+  5 the apiary, 6 candles, and 7 the jar crafting station. Fresh plants, their
+  seeds, and the minerals on foraging levels 1..N are available as soon as
+  they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
+  only after the station that makes them is open.
 - **`scripts/requests/RequestBoard.gd`** — three requests (easy, medium, hard)
-  for plants and seeds unlocked by the current renown. XP is the sum of the
-  items: a plant is worth at least 2, rising with the foraging level where it
-  is most common; a seed is worth half.
-  Completing one (`GameState.complete_request`)
-  spends the items, grants the XP, and posts a replacement.
+  drawn only from `RenownUnlocks` for the current renown. Easy is a mix of seeds and
+  fresh plants, sometimes also a dried plant, wax, or honey. Medium is dried
+  plants, stones, tinctures, or candles. Hard is stones, tinctures, candles,
+  and spell jars, or a large stack of a common plant or dried plant. Each item
+  is worth the renown a shop sale of it would grant, and the request pays
+  twice that sum. It also pays the gold those items would sell for (base
+  price times the renown sale multiplier) plus a per-item bonus that starts
+  at 1 gold and rises by 1 every other renown level. Completing
+  one (`GameState.complete_request`) spends the items, grants the XP and
+  gold, and posts a replacement. An old request that no longer
+  matches its difficulty is replaced the next time the board opens.
 
 ## 12. Tools and asset pipeline (`tools/`)
 

@@ -17,18 +17,22 @@ signal button_pressed(id: StringName)
 signal list_cell_tapped(list_id: StringName, key: String)
 ## A page's back arrow swapped it for the button grid (the menu stays open).
 signal returned_to_menu
+## Place was tapped on a decor row in the inventory list.
+signal inventory_place_requested(item_id: String)
 
 const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
 const OPEN_LAYER := 35
 const GRID_COLUMNS := 3
+## Home-menu icons are smaller than the hotbar so a sixth row still fits.
+const MENU_ICON_PX := 48
 ## Spacing between the menu icons, in hotbar art pixels (× pixel_scale). Rows
 ## leave room for the captions under the icons.
-const GRID_H_SPACING_ART_PX := 3
-const GRID_V_SPACING_ART_PX := 9
+const GRID_H_SPACING_ART_PX := 4
+const GRID_V_SPACING_ART_PX := 7
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
-const CAPTION_FONT_SIZE := 16
+const CAPTION_FONT_SIZE := 13
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
 ## Gap between a list and the top of the hotbar.
@@ -48,6 +52,7 @@ var _back_closes := false
 var _dress_up_uid := ""
 var _pet_list: PetList
 var _choosing := false
+var _inventory_place := false
 var _buttons: Dictionary = {}
 var _pulses: Dictionary = {}
 
@@ -87,7 +92,7 @@ func _ready() -> void:
 	center.add_child(grid)
 	for entry in HomeButtonCatalog.BUTTONS:
 		var id: StringName = entry["id"]
-		var button := Hotbar.make_icon_button(id, entry["tex"])
+		var button := Hotbar.make_icon_button(id, entry["tex"], MENU_ICON_PX)
 		button.self_modulate = HomeButtonCatalog.modulate_for(id)
 		button.pressed.connect(_on_menu_button_pressed.bind(id))
 		grid.add_child(button)
@@ -117,8 +122,15 @@ func _ready() -> void:
 	requests.back_requested.connect(_back_to_menu)
 	add_child(requests)
 	_lists[HomeButtonCatalog.REQUESTS] = requests
+	var guide := GuidePanel.new()
+	guide.name = "GuidePanel"
+	guide.visible = false
+	guide.back_requested.connect(_back_to_menu)
+	add_child(guide)
+	_lists[HomeButtonCatalog.GUIDE] = guide
 	_place_panels()
 	get_viewport().size_changed.connect(_place_panels)
+	GameState.renown_changed.connect(_refresh_locks)
 
 
 func _place_panels() -> void:
@@ -128,6 +140,9 @@ func _place_panels() -> void:
 	var requests := _lists.get(HomeButtonCatalog.REQUESTS) as Control
 	if requests != null:
 		MenuPanelLayout.place(requests, vp)
+	var guide := _lists.get(HomeButtonCatalog.GUIDE) as Control
+	if guide != null:
+		MenuPanelLayout.place(guide, vp)
 
 
 func _add_list(id: StringName, list: CellList, list_name: String) -> void:
@@ -189,6 +204,25 @@ func is_showing_list(id: StringName) -> bool:
 ## `back_closes`: the list was opened for another screen's task (dressing up a
 ## pet, decorating), so its back button closes the overlay to return there
 ## instead of going to the home menu.
+func enable_inventory_place() -> void:
+	_inventory_place = true
+	_apply_inventory_place()
+
+
+func _apply_inventory_place() -> void:
+	var list := _lists.get(HomeButtonCatalog.INVENTORY) as InventoryList
+	if list == null:
+		return
+	var show := _inventory_place and _dress_up_uid.is_empty()
+	list.place_enabled = show
+	if show and not list.place_requested.is_connected(_on_inventory_place):
+		list.place_requested.connect(_on_inventory_place)
+
+
+func _on_inventory_place(item_id: String) -> void:
+	inventory_place_requested.emit(item_id)
+
+
 func open_list(id: StringName, back_closes: bool = false) -> void:
 	var list := _lists.get(id) as Control
 	if list == null:
@@ -277,7 +311,33 @@ func open() -> void:
 	_dress_up_uid = ""
 	_hide_pages()
 	_menu.visible = true
+	_refresh_locks()
 	_show()
+
+
+## Dims Farm, Workshop, and Apiary until renown opens them, and labels the
+## menu button with the level that unlocks it.
+func _refresh_locks() -> void:
+	var level := GameState.get_renown_level()
+	for id in _buttons:
+		var button := _buttons[id] as TextureButton
+		if button == null:
+			continue
+		var need := RenownUnlocks.place_level(id)
+		var locked := need > level
+		var tint := HomeButtonCatalog.modulate_for(id)
+		button.self_modulate = tint.darkened(0.55) if locked else tint
+		var caption := button.get_node_or_null("Caption") as Label
+		if caption != null:
+			caption.text = ("Renown %d" % need) if locked else HomeButtonCatalog.label_for(id)
+	if hotbar == null:
+		return
+	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING]:
+		var bar_button := hotbar.get_button(id)
+		if bar_button == null:
+			continue
+		var need := RenownUnlocks.place_level(id)
+		bar_button.self_modulate = Color(0.45, 0.45, 0.45) if need > level else Color.WHITE
 
 
 func _back_to_menu() -> void:
@@ -290,6 +350,7 @@ func _back_to_menu() -> void:
 func _start_pet_dress_up(uid: String) -> void:
 	open_list(HomeButtonCatalog.INVENTORY)
 	_dress_up_uid = uid
+	_apply_inventory_place()
 
 
 ## Items that can't be worn are ignored (the list stays open).
@@ -301,6 +362,7 @@ func _finish_pet_dress_up(item_id: String) -> void:
 func _return_to_pet_list() -> void:
 	var uid := _dress_up_uid
 	_dress_up_uid = ""
+	_apply_inventory_place()
 	open_list(HomeButtonCatalog.MY_PETS)
 	_pet_list.expand(uid)
 

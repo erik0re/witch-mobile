@@ -12,8 +12,6 @@ signal swap_requested(pet: CottagePet)
 signal dismissed
 
 const STATS_REFRESH_SECONDS := 0.5
-## Screen px between the top of the pet's art and the card's bottom edge.
-const CARD_GAP := 6.0
 
 var pixel_scale := 4
 ## Shows a Swap button (job screens: pick a different pet for the job).
@@ -195,18 +193,19 @@ static func location_text(location: String) -> String:
 		return "At the workshop"
 	if location == GameState.PET_LOCATION_APIARY:
 		return "At the apiary"
+	if location == GameState.PET_LOCATION_MINING:
+		return "Mining"
 	return "At home"
 
 
 func _follow_pet() -> void:
 	if _pet == null or not _pet.is_inside_tree():
 		return
-	var head := _pet.get_global_transform_with_canvas() * Vector2(0.0, _pet.visual_top_local())
-	var pos := head - Vector2(_card.size.x * 0.5, _card.size.y + CARD_GAP)
+	## Midpoint of the pet's art, so the card sits centered on the pet.
+	var mid_y := _pet.visual_top_local() * 0.5
+	var center := _pet.get_global_transform_with_canvas() * Vector2(0.0, mid_y)
+	var pos := center - _card.size * 0.5
 	var min_y := float(top_limit.call()) if top_limit.is_valid() else 0.0
-	if pos.y < min_y:
-		var feet := _pet.get_global_transform_with_canvas() * Vector2.ZERO
-		pos.y = feet.y + CARD_GAP
 	var view := get_viewport_rect().size
 	pos.x = clampf(pos.x, 0.0, maxf(0.0, view.x - _card.size.x))
 	pos.y = clampf(pos.y, min_y, maxf(min_y, view.y - _card.size.y))

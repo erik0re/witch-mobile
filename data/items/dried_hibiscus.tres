@@ -9,4 +9,4 @@ id = "dried_hibiscus"
 display_name = "Dried Hibiscus"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 832
+sale_cost = 106

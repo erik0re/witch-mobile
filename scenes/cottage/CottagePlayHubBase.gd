@@ -21,6 +21,7 @@ var _fps_label: Label
 var _busy := false
 var _shown_gold := -1
 var _away_popup: AwayReportPopup
+var _level_popup: Node
 var _pet_card: PetInfoCard
 ## Pet whose Dress up opened the inventory list (null when not dressing up).
 var _dress_up_pet: CottagePet
@@ -69,6 +70,7 @@ func _process(delta: float) -> void:
 	if GameState.gold != _shown_gold:
 		_refresh_player_labels()
 	_maybe_show_away_report()
+	_maybe_show_level_up()
 	_hub_process(delta)
 	_sync_joystick_input()
 	if _show_fps_overlay() and _fps_label != null:
@@ -325,6 +327,29 @@ func _on_away_report_closed() -> void:
 	_refresh_player_labels()
 
 
+func _maybe_show_level_up() -> void:
+	if _level_popup != null or _away_popup != null or GameState.has_away_report():
+		return
+	var next := GameState.pending_level_up()
+	if next.is_empty():
+		return
+	if str(next.get("kind", "")) == "pet":
+		var pet_popup := PetLevelUpPopup.new()
+		pet_popup.setup(next)
+		_level_popup = pet_popup
+	else:
+		var renown_popup := RenownLevelUpPopup.new()
+		renown_popup.setup(int(next.get("level", 1)))
+		_level_popup = renown_popup
+	_level_popup.connect("closed", _on_level_up_closed)
+	add_child(_level_popup)
+
+
+func _on_level_up_closed() -> void:
+	_level_popup = null
+	GameState.dismiss_level_up()
+
+
 func _on_profile_updated() -> void:
 	_refresh_player_labels()
 	if _player != null and _player.has_method("refresh_appearance"):
@@ -379,9 +404,16 @@ func _on_home_button_activated(id: StringName) -> void:
 			scene = SceneManager.WORKSHOP_HUB
 		HomeButtonCatalog.APIARY:
 			scene = SceneManager.APIARY_HUB
+		HomeButtonCatalog.FASHION:
+			scene = SceneManager.FASHION_HUB
+		HomeButtonCatalog.MINING:
+			scene = SceneManager.MINING_HUB
 		HomeButtonCatalog.GO_HOME:
 			scene = SceneManager.COTTAGE_HUB
 	if scene.is_empty():
+		return
+	var need := RenownUnlocks.place_level(id)
+	if need > GameState.get_renown_level():
 		return
 	_home_menu.close()
 	if scene != scene_file_path:

@@ -9,4 +9,4 @@ id = "tincture_lily_of_the_valley"
 display_name = "Lily of the Valley Tincture (Silver)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1440
+sale_cost = 424

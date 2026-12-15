@@ -1,8 +1,7 @@
 class_name DryingMenu
 extends SeedMenu
-## "Drying Station" drop-up: plants in the bag, each with a checkbox. The
-## workshop pet hangs checked plants, in top-to-bottom order or evenly at
-## random (the Priority toggle).
+## "Drying Station" drop-up: one plant for the hook that was tapped, including
+## plants the bag does not have yet. The pet hangs that plant on that hook.
 
 
 func _title() -> String:
@@ -14,7 +13,10 @@ func _empty_text() -> String:
 
 
 func _menu_items() -> Array[String]:
-	return GameState.drying_priority_order()
+	var level := GameState.get_renown_level()
+	if not RenownUnlocks.drying_unlocked(level):
+		return []
+	return RenownUnlocks.plants(level)
 
 
 func _is_checked(plant_id: String) -> bool:

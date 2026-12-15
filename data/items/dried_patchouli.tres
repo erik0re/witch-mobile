@@ -9,4 +9,4 @@ id = "dried_patchouli"
 display_name = "Dried Patchouli"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1120
+sale_cost = 372

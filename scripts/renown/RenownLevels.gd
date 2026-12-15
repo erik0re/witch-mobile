@@ -2,19 +2,36 @@ class_name RenownLevels
 extends RefCounted
 ## The player's renown levels. Renown XP is stored as a running total
 ## (GameState.renown_xp); the player starts at level 1 and level L takes
-## xp_to_next(L) XP to finish, up to MAX_LEVEL. For now the only source is
-## shop sales: XP_PER_SALE for each item sold (IdleSim).
+## xp_to_next(L) XP to finish, up to MAX_LEVEL. A shop sale grants
+## xp_for_item (IdleSim): the item's base price measured in common plants,
+## at least 1. A request pays twice the sum of those (RequestBoard).
 
-const MAX_LEVEL := 50
+## 56 herb foraging levels. Mining starts at renown 15 and runs 55 levels, so the
+## last mine level is renown 69.
+const MAX_LEVEL := 69
+## Floor for xp_for_item. A common plant sells for this many renown.
 const XP_PER_SALE := 1
-## Level L takes FIRST_LEVEL_XP * L^GROWTH (rounded to XP_ROUND):
-## 10, 30, 50, 80, 110 ... 3430 for level 49 (68,940 XP in all to reach 50).
+## Level L takes XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND.
+## Each level costs 9% more than the last. A shop that sells steadily
+## (about 1,260 common-plant sales an hour, 1 renown each) reaches level 10
+## in around 11 hours, level 30 in around 110 hours, and level 50 in around
+## 650 hours. Rarer goods are worth more renown per sale.
+## The cap is the last mining level. Foraging is already finished by then.
 ## Shop sale prices are multiplied by 1 + SALE_BONUS_PER_LEVEL per level past 1
-## (level 1: x1.0, level 2: x1.1 ... level 50: x5.9).
+## (level 1: x1.0, level 2: x1.1 ... level 69: x7.8).
 const SALE_BONUS_PER_LEVEL := 0.1
-const FIRST_LEVEL_XP := 10.0
-const GROWTH := 1.5
-const XP_ROUND := 5.0
+const XP_BASE := 1100.0
+const XP_RATIO := 1.09
+const XP_ROUND := 10.0
+
+
+## Renown a shop sale of `item_id` grants. A common plant is 1. Anything
+## else is that plant's price divided into this item's base sale price, so
+## the renown matches how much the item is worth. At least XP_PER_SALE.
+static func xp_for_item(item_id: String) -> int:
+	var unit := maxi(1, ForageCatalog.plant_sale_at(0))
+	var worth := ItemShopCatalog.base_price(item_id)
+	return maxi(XP_PER_SALE, roundi(float(worth) / float(unit)))
 
 
 static func sale_multiplier(level: int) -> float:
@@ -33,7 +50,7 @@ static func multiplier_text(mult: float) -> String:
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
-	return int(maxf(XP_ROUND, roundf(FIRST_LEVEL_XP * pow(level, GROWTH) / XP_ROUND) * XP_ROUND))
+	return int(maxf(XP_ROUND, roundf(XP_BASE * pow(XP_RATIO, float(level - 1)) / XP_ROUND) * XP_ROUND))
 
 
 ## Total XP needed to reach `level`.

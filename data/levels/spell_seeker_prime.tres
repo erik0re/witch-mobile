@@ -25,5 +25,5 @@ display_name = "Prime Steps"
 location_id = "mini_games"
 challenge_index = 2
 scene_path = "res://scenes/levels/spell_seeker.tscn"
-gold_reward = 100
+gold_reward = 0
 spell_seeker_config = SubResource("config")

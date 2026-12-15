@@ -1,19 +1,20 @@
 class_name ForagingField
 extends Control
-## The foraging screen's play area. A pet walks a generated left-to-right path;
-## forage items scattered over the field are gathered when they come within the
-## pet's gather radius (pet stops and the item shakes for its gather time, then
-## the item goes into the bag).
+## The foraging screen's play area. A pet walks a generated path; forage items
+## scattered over the field are gathered when they come within the pet's gather
+## radius (pet stops and the item shakes for its gather time, then the item goes
+## into the bag).
 ##
 ## Run loop: the pet walks off the right edge, a new path + items appear, and the
 ## pet walks back in from the left along the path and off the right again.
 ##
 ## Each item takes its plant's PlantCatalog harvest time. The player can help:
 ## pressing and holding an item gathers it too. Each gatherer ticks the item's
-## time down at its own rate (the player at 1x, the pet faster with its farming
-## level), so working together adds up. Letting go keeps the progress. The
+## time down at its own rate (the player at 1x, the pet at its farming level),
+## so working together adds up. Letting go keeps the progress. The
 ## pet's foraging level widens its gather radius and its shop level speeds up
-## its walk (PetLevels).
+## its walk (PetLevels). Tapping the pet draws that radius as a light circle
+## that follows them until the next tap elsewhere.
 
 signal pet_tapped(pet: ScriptedPet)
 signal item_gathered(item_id: String)
@@ -73,6 +74,10 @@ var _items: Array[Dictionary] = []
 var _gather_item: Dictionary = {}
 var _held_item: Dictionary = {}
 var _leave_target := Vector2.ZERO
+var _radius_layer: Control
+var _show_radius := false
+const RADIUS_FILL := Color(0.62, 0.84, 0.48, 0.28)
+const RADIUS_EDGE := Color(0.93, 0.98, 0.78, 0.72)
 
 
 func _ready() -> void:
@@ -83,6 +88,12 @@ func _ready() -> void:
 	_pet_layer = Node2D.new()
 	_pet_layer.name = "PetLayer"
 	add_child(_pet_layer)
+	_radius_layer = Control.new()
+	_radius_layer.name = "GatherRadius"
+	_radius_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radius_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_radius_layer.draw.connect(_draw_gather_radius)
+	add_child(_radius_layer)
 
 
 func _enter_tree() -> void:
@@ -181,6 +192,8 @@ func _begin_leaving() -> void:
 
 
 func _process(delta: float) -> void:
+	if _show_radius and _radius_layer != null:
+		_radius_layer.queue_redraw()
 	if _paused:
 		return
 	_tick_gathers(delta)
@@ -219,11 +232,22 @@ func _enter_new_path(regenerate: bool) -> void:
 	_state = State.FOLLOWING
 
 
+func _gather_radius() -> float:
+	if _pet == null:
+		return 0.0
+	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(_pet.pet_uid)
+
+
+## Same point the gather check measures from: just above the pet's feet.
+func _gather_center() -> Vector2:
+	return _pet.position - Vector2(0.0, FEET_OFFSET_TILES * _tile_px())
+
+
 func _item_in_range() -> Dictionary:
 	if _pet.position.x < 0.0 or _pet.position.x > size.x:
 		return {}
-	var radius := GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(_pet.pet_uid)
-	var body := _pet.position - Vector2(0.0, FEET_OFFSET_TILES * _tile_px())
+	var radius := _gather_radius()
+	var body := _gather_center()
 	for item in _items:
 		var rect: Rect2 = item["rect"]
 		if body.distance_to(body.clamp(rect.position, rect.end)) <= radius:
@@ -234,8 +258,12 @@ func _item_in_range() -> Dictionary:
 ## --- Gathering (pet and player) ---------------------------------------------------
 
 
+func _circle_job() -> String:
+	return CircleBuffs.FORAGE
+
+
 func _walk_speed() -> float:
-	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid)
+	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid) * GameState.circle_delta_pace(_circle_job())
 
 
 ## "left" counts down from the plant's harvest time, set by whoever starts first.
@@ -253,7 +281,7 @@ func _gather_rate(item: Dictionary) -> float:
 		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
 	if is_same(item, _held_item):
 		rate += 1.0
-	return rate
+	return rate * GameState.circle_delta_pace(_circle_job())
 
 
 func _tick_gathers(delta: float) -> void:
@@ -314,6 +342,15 @@ func _finish_gather(item: Dictionary) -> void:
 		item_gathered.emit(seed_id)
 
 
+func _draw_gather_radius() -> void:
+	if not _show_radius or _pet == null or _radius_layer == null:
+		return
+	var center := _gather_center()
+	var radius := _gather_radius()
+	_radius_layer.draw_circle(center, radius, RADIUS_FILL)
+	_radius_layer.draw_arc(center, radius, 0.0, TAU, 72, RADIUS_EDGE, 2.5, true)
+
+
 func _item_at(local_point: Vector2) -> Dictionary:
 	if not _item_layer.visible:
 		return {}
@@ -337,8 +374,14 @@ func _gui_input(event: InputEvent) -> void:
 	if _pet != null and Rect2(Vector2.ZERO, size).has_point(_pet.position) \
 			and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		accept_event()
+		_show_radius = true
+		if _radius_layer != null:
+			_radius_layer.queue_redraw()
 		pet_tapped.emit(_pet)
 		return
+	_show_radius = false
+	if _radius_layer != null:
+		_radius_layer.queue_redraw()
 	if _paused:
 		return
 	var item := _item_at(button.position)
@@ -371,6 +414,13 @@ func _generate_path() -> void:
 	).round()
 
 	var cells: Array[Vector2i] = []
+	var feet := Vector2(0.0, FEET_OFFSET_TILES * tile)
+	_route.clear()
+	_layout_route(cells, cols, rows, origin, tile, feet)
+	_scatter_items(cells, origin, tile, area)
+
+
+func _layout_route(cells: Array[Vector2i], cols: int, rows: int, origin: Vector2, tile: float, feet: Vector2) -> void:
 	var row := _rng.randi_range(floori(rows * 0.25), rows - 1 - floori(rows * 0.25))
 	## Turns never happen in back-to-back columns (or the first / last one), so
 	## the path stays one tile wide and enters / exits horizontally.
@@ -388,8 +438,6 @@ func _generate_path() -> void:
 			row += dir
 			cells.append(Vector2i(col, row))
 
-	var feet := Vector2(0.0, FEET_OFFSET_TILES * tile)
-	_route.clear()
 	_route.append(Vector2(-OFFSCREEN_PX, _cell_center(cells[0], origin, tile).y) + feet)
 	for i in cells.size():
 		var prev := cells[i] + Vector2i.LEFT if i == 0 else cells[i - 1]
@@ -398,7 +446,9 @@ func _generate_path() -> void:
 		_route.append(_cell_center(cells[i], origin, tile) + feet)
 	_route.append(Vector2(size.x + OFFSCREEN_PX, _route[_route.size() - 1].y))
 
-	_scatter_items(cells, origin, tile, area)
+
+func _roll_find() -> Dictionary:
+	return ForageCatalog.pick(_rng, GameState.forage_level)
 
 
 ## Items grow anywhere in `area`, never on the path or within PATH_BUFFER_TILES
@@ -411,7 +461,7 @@ func _scatter_items(path: Array[Vector2i], origin: Vector2, tile: float, area: R
 	for cell in path:
 		keep_out.append(Rect2(origin + Vector2(cell) * tile, Vector2(tile, tile)).grow(buffer))
 	for _i in ITEMS_PER_PATH:
-		var forage := ForageCatalog.pick(_rng, GameState.forage_level)
+		var forage := _roll_find()
 		var tex: Texture2D = forage["tex"]
 		var item_size := tex.get_size() * ForageCatalog.ITEM_ART_SCALE
 		var room := area.size - item_size

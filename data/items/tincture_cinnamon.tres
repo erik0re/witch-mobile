@@ -9,4 +9,4 @@ id = "tincture_cinnamon"
 display_name = "Cinnamon Tincture (Brown)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1584
+sale_cost = 592

@@ -9,4 +9,4 @@ id = "dried_chamomile"
 display_name = "Dried Chamomile"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 480
+sale_cost = 20

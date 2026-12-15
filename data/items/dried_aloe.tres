@@ -9,4 +9,4 @@ id = "dried_aloe"
 display_name = "Dried Aloe"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 416
+sale_cost = 14

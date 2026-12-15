@@ -3,7 +3,6 @@ extends RefCounted
 ## Starts a mini game from the Adventure list straight into play, with fixed
 ## settings (there are no setup screens).
 
-const LAVA_SCENE := "res://scenes/levels/whispering_woods_01.tscn"
 const WOLF_CHASE_SCENE := "res://scenes/levels/forest_wolf_chase.tscn"
 const BROOM_SCENE := "res://scenes/levels/broom_flight.tscn"
 const BROOM_BASE_CONFIG := "res://data/broom_configs/broom_01.tres"
@@ -17,8 +16,6 @@ static func start(challenge: LevelDefinition) -> void:
 	GameState.current_location = LevelRegistry.get_location("mini_games")
 	var level: LevelDefinition
 	match challenge.id:
-		"whispering_woods_01":
-			level = _lava_level()
 		"forest_wolf_chase":
 			level = _wolf_chase_level()
 		"broom_flight":
@@ -35,19 +32,6 @@ static func start(challenge: LevelDefinition) -> void:
 		_:
 			level = challenge
 	SceneManager.go_to_level(level)
-
-
-## 5 orbs (4 signs + spirit orb), normal pour, normal drain.
-static func _lava_level() -> LevelDefinition:
-	var config := LavaConfig.new()
-	config.endless_mode = true
-	config.gem_type_count = 5
-	config.pour_ticks_per_move = 15
-	config.pour_interval = 0.38
-	config.drain_interval = 0.08
-	var level := _endless_level("lava_endless", "Lava Descent", LAVA_SCENE)
-	level.lava_config = config
-	return level
 
 
 ## 5 signs, brambles and mushrooms, wolf appears after 4 turns.

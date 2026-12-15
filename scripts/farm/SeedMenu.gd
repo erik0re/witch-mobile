@@ -16,6 +16,12 @@ extends Control
 ## and the list scrolls once it would run past MENU_TOP_LIMIT.
 
 signal checks_changed
+## A row was tapped while the menu is choosing one seed for a plot.
+signal item_picked(item_id: String)
+## The Clear row was tapped.
+signal cleared
+## The list was open and is now closed.
+signal closed
 
 const CLOSED_TEX := preload("res://assets/farm/seed_menu_closed.png")
 const OPEN_TEX := preload("res://assets/farm/seed_menu_open.png")
@@ -35,6 +41,8 @@ const TOGGLE_MARGINS := Vector2i(2, 2)
 const HEADER_TEXT_RECT := Rect2i(3, 1, 60, 7)
 const CHECK_RECT := Rect2i(2, 2, 5, 5)
 const CELL_TEXT_RECT := Rect2i(10, 1, 61, 7)
+## Art-px column for `_cell_price`, pinned to the right of the name.
+const PRICE_W_ART_PX := 18
 const TOGGLE_TEXT_RECT := Rect2i(3, 1, 66, 7)
 const CELL_GAP_ART_PX := 0
 const HEADER_FONT_SIZE := 18
@@ -72,6 +80,11 @@ var _touch_seen := false
 var _drag_cell: Control
 var _drag_y := 0.0
 var _refresh_after_drag := false
+## When set, a tap picks that one seed instead of toggling a checkbox.
+var _pick_one := false
+## Pick-one lists can offer a Clear row that empties the plot or table.
+var _allow_clear := false
+const CLEAR_ID := "__clear__"
 
 
 ## --- Hooks ----------------------------------------------------------------------
@@ -87,7 +100,16 @@ func _empty_text() -> String:
 
 ## Item ids to list, top to bottom.
 func _menu_items() -> Array[String]:
-	return GameState.seed_priority_order()
+	var items := GameState.seed_priority_order()
+	if not _pick_one:
+		return items
+	var sorted: Array[String] = []
+	for item_id in items:
+		sorted.append(item_id)
+	sorted.sort_custom(func(a: String, b: String) -> bool:
+		return ItemCatalog.get_display_name(a).nocasecmp_to(ItemCatalog.get_display_name(b)) < 0
+	)
+	return sorted
 
 
 func _is_checked(item_id: String) -> bool:
@@ -104,18 +126,23 @@ func _cell_text(item_id: String) -> String:
 	return "%s x%d" % [seed_name, GameState.count_item(item_id)]
 
 
+## Right-hand text on a cell (the shop's sale price). Empty leaves the name full width.
+func _cell_price(_item_id: String) -> String:
+	return ""
+
+
 func _has_priority_toggle() -> bool:
-	return true
+	return not _pick_one
 
 
 func _can_reorder() -> bool:
-	return true
+	return not _pick_one
 
 
 ## Checked rows gather at the top (Active) and only those can be dragged.
 ## Menus that are one flat list override this to false.
 func _groups_checked() -> bool:
-	return true
+	return not _pick_one
 
 
 ## `item_ids` is every row, top to bottom, after a drag.
@@ -178,12 +205,27 @@ func is_open() -> bool:
 	return _open
 
 
+## One tap chooses a seed for a single plot. Checkboxes and priority stay off.
+func set_pick_one(enabled: bool) -> void:
+	_pick_one = enabled
+
+
+## Adds a Clear row at the top of a pick-one list.
+func set_allow_clear(enabled: bool) -> void:
+	_allow_clear = enabled
+
+
+func _shows_clear() -> bool:
+	return _pick_one and _allow_clear
+
+
 func _on_bag_changed() -> void:
 	if _open:
 		refresh()
 
 
 func set_open(open: bool) -> void:
+	var was_open := _open
 	_open = open
 	_cancel_gesture()
 	(_header.get_node("Art") as NinePatchRect).texture = OPEN_TEX if open else CLOSED_TEX
@@ -191,6 +233,8 @@ func set_open(open: bool) -> void:
 	_priority_button.visible = open and _has_priority_toggle()
 	if open:
 		refresh()
+	elif was_open:
+		closed.emit()
 
 
 func toggle() -> void:
@@ -210,11 +254,13 @@ func refresh() -> void:
 	var cell_h := float(HEIGHT_ART_PX * ART_SCALE)
 	var gap := float(CELL_GAP_ART_PX * ART_SCALE)
 	var toggle_h := cell_h if _has_priority_toggle() else 0.0
-	if items.is_empty():
+	if _shows_clear():
+		_list.add_child(_make_cell(CLEAR_ID, false))
+	if items.is_empty() and not _shows_clear():
 		var empty := _make_label(_empty_text(), CELL_FONT_SIZE)
 		empty.custom_minimum_size = Vector2(size.x, cell_h)
 		_list.add_child(empty)
-	elif _groups_checked():
+	elif not items.is_empty() and _groups_checked():
 		var active: Array[String] = []
 		var inactive: Array[String] = []
 		for item_id in items:
@@ -278,12 +324,23 @@ func _make_cell(item_id: String, reorderable: bool) -> Control:
 	check.name = "Check"
 	check.color = CHECK_COLOR
 	check.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	check.visible = _is_checked(item_id)
+	check.visible = not _pick_one and _is_checked(item_id)
 	_place(check, CHECK_RECT)
 	cell.add_child(check)
 
-	var label := _make_label(_cell_text(item_id), CELL_FONT_SIZE)
-	_place(label, CELL_TEXT_RECT)
+	var label := _make_label("Clear" if item_id == CLEAR_ID else _cell_text(item_id), CELL_FONT_SIZE)
+	label.name = "Caption"
+	var text_rect := Rect2i(3, 1, 66, 7) if _pick_one else CELL_TEXT_RECT
+	var price_text := "" if item_id == CLEAR_ID else _cell_price(item_id)
+	if not price_text.is_empty():
+		var price := _make_label(price_text, CELL_FONT_SIZE)
+		price.name = "Price"
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_place(price, Rect2i(text_rect.end.x - PRICE_W_ART_PX, text_rect.position.y, PRICE_W_ART_PX, text_rect.size.y))
+		cell.add_child(price)
+		text_rect.size.x -= PRICE_W_ART_PX + 1
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(label, text_rect)
 	cell.add_child(label)
 	return cell
 
@@ -405,6 +462,12 @@ func _end_press(global_pos: Vector2, canceled: bool) -> void:
 		_drop()
 		return
 	if canceled or gesture == "scroll" or moved or held or item_id.is_empty():
+		return
+	if _pick_one:
+		if item_id == CLEAR_ID:
+			cleared.emit()
+		else:
+			item_picked.emit(item_id)
 		return
 	_set_checked(item_id, not _is_checked(item_id))
 	var scroll := _scroll.scroll_vertical

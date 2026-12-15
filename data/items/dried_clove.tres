@@ -9,4 +9,4 @@ id = "dried_clove"
 display_name = "Dried Clove"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1024
+sale_cost = 264

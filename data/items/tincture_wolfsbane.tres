@@ -9,4 +9,4 @@ id = "tincture_wolfsbane"
 display_name = "Wolfsbane Tincture (Blue)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 2208
+sale_cost = 3248

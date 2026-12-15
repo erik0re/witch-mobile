@@ -9,4 +9,4 @@ id = "dried_bay_leaf"
 display_name = "Dried Bay Leaf"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 512
+sale_cost = 24

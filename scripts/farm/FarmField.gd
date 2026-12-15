@@ -5,11 +5,16 @@ extends Control
 ## visuals are rebuilt from it, so growth shown here is always derived from data.
 ##
 ## Pet priorities when idle: harvest a ready plot, water a dry seeded plot, then
-## plant a checked seed (if the bag has one) in an empty plot.
+## plant the seed chosen for an empty plot (if the bag has one).
 ## Plots are dry dirt at rest. Planting: seeds go in (plot saved as seeded, seed
 ## taken from the bag), then the pet waters it. Harvest: the flower shakes for
 ## its plant's PlantCatalog harvest time, then goes into the bag and the plot
-## is back to dry dirt.
+## is back to dry dirt. The chosen seed stays, so the pet replants it.
+##
+## Tapping a plot pops a square above it. The square is a plus until a seed is
+## chosen; tapping the square opens the seed list, whose Clear row forgets
+## that seed and puts a growing crop's seed back in the bag. A short tap never harvests.
+## Holding a ready flower still harvests it.
 ##
 ## The player can help: pressing and holding a ready flower harvests it too.
 ## Each harvester ticks the plot's harvest time down at its own rate (the
@@ -20,6 +25,10 @@ extends Control
 signal pet_tapped(pet: ScriptedPet)
 signal seed_planted(seed_id: String)
 signal crop_harvested(item_id: String)
+## The square above the focused plot was tapped (open the seed list).
+signal assignment_requested(plot_index: int)
+## A different plot was tapped, or the square was dismissed.
+signal focus_changed(plot_index: int)
 
 enum Task { NONE, PLANT, WATER, HARVEST }
 enum Phase { IDLE, WALKING, WORKING }
@@ -27,7 +36,7 @@ enum Phase { IDLE, WALKING, WORKING }
 const ART_SCALE := 5
 ## The dry dirt base is drawn at full detail; it sets the plot size.
 const BASE_ART_SCALE := 1
-const PLOT_GAP_ART_PX := 3
+const PLOT_GAP_PX := 8.0
 const PET_SCALE := 2.5
 ## Grown plants' stems sit this far down the plot (0 = top, 1 = bottom).
 const PLANT_BASE_Y := 0.75
@@ -38,6 +47,12 @@ const THINK_SECONDS := 0.4
 const VISUAL_REFRESH_SECONDS := 0.2
 const SHAKE_PX := 3.0
 const SHAKE_SWING_SEC := 0.06
+## Holding a ready flower this long starts the harvest. A shorter tap opens the
+## plot's seed square instead.
+const HOLD_TO_HARVEST := 0.2
+const CHIP_SIZE := Vector2(96, 112)
+const CHIP_INK := Color8(51, 47, 6)
+const CHIP_PAPER := Color8(214, 196, 140)
 
 var play_rect := Rect2()
 
@@ -58,6 +73,16 @@ var _harvest_left: Dictionary = {}
 var _shakes: Dictionary = {}
 ## Plot the player is holding down on, or -1.
 var _held_plot := -1
+## Plot under the current press, before a hold becomes a harvest.
+var _pressing := false
+var _press_plot := -1
+var _press_time := 0.0
+## Plot whose seed square is showing, or -1.
+var _focus := -1
+var _chip: Panel
+var _chip_plus: Label
+var _chip_icon: TextureRect
+var _chip_name: Label
 
 
 func _ready() -> void:
@@ -67,7 +92,10 @@ func _ready() -> void:
 	_pet_layer = Node2D.new()
 	_pet_layer.name = "PetLayer"
 	add_child(_pet_layer)
+	_build_chip()
 	resized.connect(layout_plots)
+	if not GameState.farm_plots_changed.is_connected(layout_plots):
+		GameState.farm_plots_changed.connect(layout_plots)
 	layout_plots()
 	_refresh_plots()
 
@@ -125,21 +153,28 @@ func _plot_px() -> float:
 
 func _grid_rect() -> Rect2:
 	var plot := _plot_px()
-	var gap := float(PLOT_GAP_ART_PX * ART_SCALE)
+	var gap := PLOT_GAP_PX
 	var grid_size := Vector2(
 		FarmCatalog.COLS * plot + (FarmCatalog.COLS - 1) * gap,
 		FarmCatalog.ROWS * plot + (FarmCatalog.ROWS - 1) * gap
 	)
 	var area := play_rect if play_rect.has_area() else Rect2(Vector2.ZERO, size)
-	return Rect2((area.get_center() - grid_size * 0.5).round(), grid_size)
+	return Rect2(Vector2(area.position.x + (area.size.x - grid_size.x) * 0.5, area.position.y).round(), grid_size)
 
 
 func layout_plots() -> void:
 	var grid := _grid_rect()
-	var step := _plot_px() + PLOT_GAP_ART_PX * ART_SCALE
+	var step := _plot_px() + PLOT_GAP_PX
+	var owned := GameState.get_farm_plot_count()
+	if _task_plot >= owned:
+		_finish_task()
+	if _focus >= owned:
+		_hide_chip()
 	for i in _plots.size():
 		var cell := Vector2(i % FarmCatalog.COLS, floori(float(i) / FarmCatalog.COLS))
+		_plots[i].visible = i < owned
 		_plots[i].position = grid.position + cell * step
+	_place_chip()
 
 
 func _make_plot(index: int) -> Control:
@@ -199,6 +234,14 @@ func _process(delta: float) -> void:
 	if _refresh_left <= 0.0:
 		_refresh_left = VISUAL_REFRESH_SECONDS
 		_refresh_plots()
+	if _pressing and _press_plot >= 0 and _held_plot < 0:
+		_press_time += delta
+		if _press_time >= HOLD_TO_HARVEST:
+			var now := Time.get_unix_time_from_system()
+			if FarmCatalog.stage_of(GameState.get_farm_plot(_press_plot), now) == FarmCatalog.Stage.READY:
+				_held_plot = _press_plot
+				_begin_harvest(_press_plot)
+				_hide_chip()
 	_tick_harvests(delta)
 	if _pet == null:
 		return
@@ -220,7 +263,7 @@ func _process(delta: float) -> void:
 			## Harvests finish in _tick_harvests.
 			if _task == Task.HARVEST:
 				return
-			_timer -= delta
+			_timer -= delta * GameState.circle_delta_pace(CircleBuffs.FARM)
 			if _timer <= 0.0:
 				_advance_work()
 
@@ -232,19 +275,30 @@ func _pick_task() -> bool:
 	var dry := _nearest_plot(FarmCatalog.Stage.DRY)
 	if dry >= 0:
 		return _start_task(Task.WATER, dry)
-	var seed_id := _next_seed()
-	if seed_id.is_empty():
-		return false
-	var empty := _nearest_plot(FarmCatalog.Stage.EMPTY)
+	var empty := _nearest_assigned_empty()
 	if empty < 0:
 		return false
-	_task_seed = seed_id
+	_task_seed = GameState.get_farm_assignment(empty)
 	return _start_task(Task.PLANT, empty)
 
 
-## Next ticked seed by the Seeds menu's priority, or "".
-func _next_seed() -> String:
-	return GameState.pick_seed_to_plant()
+func _nearest_assigned_empty() -> int:
+	var now := Time.get_unix_time_from_system()
+	var best := -1
+	var best_dist := INF
+	for i in _plots.size():
+		if i >= GameState.get_farm_plot_count():
+			continue
+		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) != FarmCatalog.Stage.EMPTY:
+			continue
+		var seed_id := GameState.get_farm_assignment(i)
+		if seed_id.is_empty() or GameState.count_item(seed_id) <= 0:
+			continue
+		var dist := _pet.position.distance_squared_to(_stand_point(i)) if _pet != null else float(i)
+		if dist < best_dist:
+			best_dist = dist
+			best = i
+	return best
 
 
 func _nearest_plot(stage: FarmCatalog.Stage) -> int:
@@ -252,6 +306,8 @@ func _nearest_plot(stage: FarmCatalog.Stage) -> int:
 	var best := -1
 	var best_dist := INF
 	for i in _plots.size():
+		if i >= GameState.get_farm_plot_count():
+			continue
 		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) != stage:
 			continue
 		var dist := _pet.position.distance_squared_to(_stand_point(i))
@@ -335,7 +391,7 @@ func _water(index: int) -> void:
 
 
 func _walk_speed() -> float:
-	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid)
+	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid) * GameState.circle_delta_pace(CircleBuffs.FARM)
 
 
 ## Counts down from the plant's harvest time, set by whoever starts first.
@@ -354,7 +410,7 @@ func _harvest_rate(index: int) -> float:
 		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
 	if _held_plot == index:
 		rate += 1.0
-	return rate
+	return rate * GameState.circle_delta_pace(CircleBuffs.FARM)
 
 
 func _tick_harvests(delta: float) -> void:
@@ -432,19 +488,6 @@ func _stop_plant_shake(index: int) -> void:
 		node.position = node.get_meta("shake_base")
 
 
-## Ready plot whose flower art is under `canvas_point`, or -1 (top-most first,
-## since tall flowers overlap the plots above them).
-func _ready_plot_at(canvas_point: Vector2) -> int:
-	var now := Time.get_unix_time_from_system()
-	for i in range(_plots.size() - 1, -1, -1):
-		var plant := _plots[i].get_node("Plant") as Control
-		if not plant.visible or not plant.get_global_rect().has_point(canvas_point):
-			continue
-		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) == FarmCatalog.Stage.READY:
-			return i
-	return -1
-
-
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
@@ -455,14 +498,192 @@ func _gui_input(event: InputEvent) -> void:
 			_held_plot = -1
 			_update_shake(released)
 			accept_event()
+		elif _pressing:
+			var plot := _press_plot
+			_pressing = false
+			_press_plot = -1
+			if plot >= 0:
+				_show_chip(plot)
+			accept_event()
 		return
 	var point := get_global_transform_with_canvas() * button.position
 	if _pet != null and _pet.contains_screen_point(point):
+		_pressing = false
+		_press_plot = -1
 		accept_event()
 		pet_tapped.emit(_pet)
 		return
-	var plot := _ready_plot_at(get_global_transform() * button.position)
-	if plot >= 0:
-		accept_event()
-		_held_plot = plot
-		_begin_harvest(plot)
+	var plot := _plot_at(button.position)
+	if plot < 0:
+		_pressing = false
+		_press_plot = -1
+		_hide_chip()
+		return
+	_pressing = true
+	_press_plot = plot
+	_press_time = 0.0
+	accept_event()
+
+
+## Plot under a field-local point, preferring a flower that sticks up over the
+## plot below it.
+func _plot_at(local_point: Vector2) -> int:
+	var global_point := get_global_transform() * local_point
+	for i in range(_plots.size() - 1, -1, -1):
+		var plot := _plots[i]
+		if not plot.visible:
+			continue
+		if plot.get_global_rect().has_point(global_point):
+			return i
+		var plant := plot.get_node("Plant") as Control
+		if plant.visible and plant.get_global_rect().has_point(global_point):
+			return i
+	return -1
+
+
+func _build_chip() -> void:
+	_chip = Panel.new()
+	_chip.name = "AssignmentChip"
+	_chip.visible = false
+	_chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_chip.size = CHIP_SIZE
+	_chip.custom_minimum_size = CHIP_SIZE
+	_chip.z_index = 10
+	var style := StyleBoxFlat.new()
+	style.bg_color = CHIP_PAPER
+	style.border_color = CHIP_INK
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 4
+	style.content_margin_right = 4
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_chip.add_theme_stylebox_override("panel", style)
+	_chip.gui_input.connect(_on_chip_input)
+	add_child(_chip)
+
+	_chip_plus = Label.new()
+	_chip_plus.name = "Plus"
+	_chip_plus.text = "+"
+	_chip_plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chip_plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_chip_plus.add_theme_font_size_override("font_size", 48)
+	_chip_plus.add_theme_color_override("font_color", CHIP_INK)
+	_chip_plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip_plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chip.add_child(_chip_plus)
+
+	_chip_icon = TextureRect.new()
+	_chip_icon.name = "Icon"
+	_chip_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_chip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_chip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_chip_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip_icon.position = Vector2(16, 6)
+	_chip_icon.size = Vector2(64, 64)
+	_chip.add_child(_chip_icon)
+
+	_chip_name = Label.new()
+	_chip_name.name = "Name"
+	_chip_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chip_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_chip_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chip_name.clip_text = true
+	_chip_name.add_theme_font_size_override("font_size", 14)
+	_chip_name.add_theme_color_override("font_color", CHIP_INK)
+	_chip_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip_name.position = Vector2(6, 72)
+	_chip_name.size = Vector2(CHIP_SIZE.x - 12, 34)
+	_chip.add_child(_chip_name)
+
+
+func _show_chip(index: int) -> void:
+	var changed := _focus != index
+	_focus = index
+	_fill_chip()
+	_chip.visible = true
+	_place_chip()
+	if changed:
+		focus_changed.emit(index)
+
+
+func refresh_assignment_chip() -> void:
+	if _focus < 0 or _chip == null or not _chip.visible:
+		return
+	_fill_chip()
+
+
+## Forgets the plot's seed and, if something is growing, puts that seed back
+## in the bag. Returns false when the bag can't take it, leaving the plot as it was.
+func clear_plot(index: int) -> bool:
+	if index < 0 or index >= GameState.get_farm_plot_count():
+		return false
+	if _task_plot == index:
+		_finish_task()
+	if _harvest_left.has(index):
+		_harvest_left.erase(index)
+		_stop_plant_shake(index)
+		if _held_plot == index:
+			_held_plot = -1
+	var seed_id := str(GameState.get_farm_plot(index).get("seed", ""))
+	if not seed_id.is_empty():
+		if GameState.add_item(seed_id, 1) > 0:
+			PickupPopup.spawn_text(self, "Bag is full", plot_rect(index).get_center())
+			return false
+		GameState.set_farm_plot(index, {})
+		_refresh_plots()
+	GameState.set_farm_assignment(index, "")
+	if _focus == index:
+		refresh_assignment_chip()
+	return true
+
+
+func dismiss_chip() -> void:
+	_hide_chip()
+
+
+func _hide_chip() -> void:
+	if _focus < 0 and (_chip == null or not _chip.visible):
+		return
+	_focus = -1
+	if _chip != null:
+		_chip.visible = false
+	focus_changed.emit(-1)
+
+
+func _fill_chip() -> void:
+	var seed_id := GameState.get_farm_assignment(_focus) if _focus >= 0 else ""
+	var crop := FarmCatalog.crop_for(seed_id)
+	var chosen := not crop.is_empty()
+	_chip_plus.visible = not chosen
+	_chip_icon.visible = chosen
+	_chip_name.visible = chosen
+	if not chosen:
+		return
+	_chip_icon.texture = ItemCatalog.get_icon(crop)
+	_chip_name.text = ItemCatalog.get_display_name(crop)
+
+
+func _place_chip() -> void:
+	if _chip == null or not _chip.visible or _focus < 0 or _focus >= _plots.size():
+		return
+	var plot := plot_rect(_focus)
+	var pos := Vector2(
+		plot.get_center().x - CHIP_SIZE.x * 0.5,
+		plot.position.y - CHIP_SIZE.y - 6.0
+	)
+	if pos.y < 4.0:
+		pos.y = plot.end.y + 6.0
+	pos.x = clampf(pos.x, 4.0, maxf(4.0, size.x - CHIP_SIZE.x - 4.0))
+	_chip.position = pos.round()
+
+
+func _on_chip_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _focus < 0:
+		return
+	_chip.accept_event()
+	assignment_requested.emit(_focus)
+

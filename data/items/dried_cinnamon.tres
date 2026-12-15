@@ -9,4 +9,4 @@ id = "dried_cinnamon"
 display_name = "Dried Cinnamon"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1056
+sale_cost = 296

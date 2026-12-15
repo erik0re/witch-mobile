@@ -86,24 +86,6 @@ static func spell_palette() -> Palette:
 	return p
 
 
-static func lava_palette() -> Palette:
-	var p := Palette.new()
-	p.id = "lava"
-	## Darkest opaque pixel from assets/adventure/lava/screen_border.png
-	p.background = Color(29.0 / 255.0, 38.0 / 255.0, 43.0 / 255.0)
-	p.panel_fill = Color(0.96, 0.9, 0.86)
-	p.panel_border = Color(0.62, 0.32, 0.24)
-	p.title = Color(0.34, 0.14, 0.1)
-	p.subtitle = Color(0.48, 0.28, 0.22)
-	p.text = Color(0.3, 0.16, 0.12)
-	p.muted = Color(0.52, 0.34, 0.28)
-	p.accent = Color(0.92, 0.48, 0.28)
-	p.gold = Color(0.86, 0.68, 0.2)
-	p.hud_fill = Color(0.98, 0.92, 0.88)
-	p.play_frame_fill = p.background
-	return p
-
-
 static func broom_palette() -> Palette:
 	var p := Palette.new()
 	p.id = "broom"
@@ -176,8 +158,6 @@ static func palette_for_id(id: String) -> Palette:
 	match id:
 		"spell", "spell_seeker":
 			return spell_palette()
-		"lava":
-			return lava_palette()
 		"broom", "broom_flight":
 			return broom_palette()
 		"witchy_wings":

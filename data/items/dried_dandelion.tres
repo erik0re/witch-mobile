@@ -9,4 +9,4 @@ id = "dried_dandelion"
 display_name = "Dried Dandelion"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 160
+sale_cost = 4

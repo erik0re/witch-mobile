@@ -9,9 +9,13 @@ extends RefCounted
 
 enum Stage { EMPTY, DRY, WATER, WET, SPROUT, BUD, READY }
 
-const COLS := 4
-const ROWS := 5
+## Fills the farm screen left to right, then top to bottom. The farm starts
+## with START_PLOTS; the rest are bought from the upgrades panel.
+const COLS := 6
+const ROWS := 7
 const PLOT_COUNT := COLS * ROWS
+const START_PLOTS := 4
+const PLOT_PRICE := 1000
 const STAGE_SECONDS := 10.0
 
 ## Every plot is dry dirt at rest; watering and growth stack on top.

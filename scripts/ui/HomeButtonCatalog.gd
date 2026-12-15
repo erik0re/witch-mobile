@@ -19,6 +19,9 @@ const SETTINGS := &"settings"
 const EMOTES := &"emotes"
 const ADVENTURE := &"adventure"
 const REQUESTS := &"requests"
+const FASHION := &"fashion"
+const MINING := &"mining"
+const GUIDE := &"guide"
 
 const BUTTONS: Array[Dictionary] = [
 	{"id": PET_ADOPTION, "tex": preload("res://assets/ui/home_menu_icons/pet_adoption.png"), "label": "Adopt"},
@@ -30,18 +33,25 @@ const BUTTONS: Array[Dictionary] = [
 	## Beekeeping. Reuses the farm symbol, tinted gold, until the apiary has its own art.
 	{"id": APIARY, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Apiary", "modulate": Color(1.25, 0.95, 0.4)},
 	{"id": MY_PETS, "tex": preload("res://assets/ui/home_menu_icons/my_pets.png"), "label": "My Pets"},
-	{"id": EDIT_HOTBAR, "tex": preload("res://assets/ui/home_menu_icons/edit_hotbar.png"), "label": "Edit Hotbar"},
 	{"id": INVENTORY, "tex": preload("res://assets/ui/home_menu_icons/inventory.png"), "label": "Inventory"},
 	## Travels back to Forest One.
 	{"id": GO_HOME, "tex": preload("res://assets/ui/home_menu_icons/go_home.png"), "label": "Home"},
 	## Opens the witch's name/appearance.
 	{"id": CHARACTER, "tex": preload("res://assets/ui/home_menu_icons/character.png"), "label": "Character"},
-	{"id": SETTINGS, "tex": preload("res://assets/ui/home_menu_icons/settings.png"), "label": "Settings"},
-	{"id": EMOTES, "tex": preload("res://assets/ui/home_menu_icons/emotes.png"), "label": "Emotes"},
 	## Opens the mini game list.
 	{"id": ADVENTURE, "tex": preload("res://assets/ui/home_menu_icons/adventure.png"), "label": "Adventure"},
 	## Requests board. Reuses the inventory symbol, tinted, until it has its own art.
 	{"id": REQUESTS, "tex": preload("res://assets/ui/home_menu_icons/inventory.png"), "label": "Requests", "modulate": Color(0.62, 0.48, 1.35)},
+	## Second-to-bottom row. Settings, Emotes, and Edit Hotbar stay the last row.
+	{"id": FASHION, "tex": preload("res://assets/ui/home_menu_icons/character.png"), "label": "Fashion", "modulate": Color(1.2, 0.55, 0.85)},
+	## Sits beside Fashion. Guide fills this row so Settings, Emotes, and Edit Hotbar stay the last row.
+	{"id": MINING, "tex": preload("res://assets/ui/home_menu_icons/mining.png"), "label": "Mining"},
+	## Question mark. Opens the in-game guide.
+	{"id": GUIDE, "tex": preload("res://assets/ui/home_menu_icons/guide.png"), "label": "Guide"},
+	## Bottom row of the 3-column home menu.
+	{"id": SETTINGS, "tex": preload("res://assets/ui/home_menu_icons/settings.png"), "label": "Settings"},
+	{"id": EMOTES, "tex": preload("res://assets/ui/home_menu_icons/emotes.png"), "label": "Emotes"},
+	{"id": EDIT_HOTBAR, "tex": preload("res://assets/ui/home_menu_icons/edit_hotbar.png"), "label": "Edit Hotbar"},
 ]
 
 

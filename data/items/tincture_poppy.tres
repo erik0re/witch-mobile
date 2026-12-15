@@ -9,4 +9,4 @@ id = "tincture_poppy"
 display_name = "Poppy Tincture (Red)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 816
+sale_cost = 56

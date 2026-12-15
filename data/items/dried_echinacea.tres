@@ -9,4 +9,4 @@ id = "dried_echinacea"
 display_name = "Dried Echinacea"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 896
+sale_cost = 134

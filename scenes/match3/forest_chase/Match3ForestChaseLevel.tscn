@@ -124,7 +124,6 @@ script = ExtResource("3_board")
 grid_width = 12
 grid_height = 10
 gem_type_count = 4
-lava_refill_enabled = false
 gem_refill_enabled = false
 chase_hill_layout_enabled = true
 show_cell_backgrounds = false

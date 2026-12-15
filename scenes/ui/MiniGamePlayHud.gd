@@ -9,11 +9,9 @@ const HUD_BAR_HEIGHT := 52.0
 var score: int = 0
 var moves: int = 0
 var distance_meters: int = 0
-var floor_index: int = 1
 var _elapsed_seconds: float = 0.0
 var _running := false
 var _show_distance := false
-var _show_floor := false
 var _stats_override := ""
 var _stats_suffix := ""
 
@@ -99,25 +97,18 @@ func _process(delta: float) -> void:
 	_update_stats_label()
 
 
-func start_round(show_distance: bool = false, show_floor: bool = false) -> void:
+func start_round(show_distance: bool = false) -> void:
 	_elapsed_seconds = 0.0
 	score = 0
 	moves = 0
 	distance_meters = 0
-	floor_index = 1
 	_show_distance = show_distance
-	_show_floor = show_floor
 	_stats_override = ""
 	_stats_suffix = ""
 	_running = true
 	if _skip_button != null:
 		_skip_button.visible = false
 	_ensure_slot_counters()
-	_update_stats_label()
-
-
-func set_floor_index(index: int) -> void:
-	floor_index = maxi(1, index)
 	_update_stats_label()
 
 
@@ -205,8 +196,6 @@ func _update_stats_label() -> void:
 		_stats_label.text = _stats_override
 	else:
 		var parts: Array[String] = [_format_elapsed(_elapsed_seconds), "%d moves" % moves]
-		if _show_floor:
-			parts.append("Floor %d" % floor_index)
 		if not _stats_suffix.is_empty():
 			parts.append(_stats_suffix)
 		_stats_label.text = " · ".join(parts)

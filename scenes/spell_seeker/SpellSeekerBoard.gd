@@ -41,6 +41,11 @@ const GOLD_SCORE_MULTIPLIERS := {
 	3: 10,
 }
 const MAX_GOLD_TILES_ON_BOARD := 5
+## Prime Steps starts at the configured primes. Each block of points adds the next one.
+const PRIME_SCORE_STEP := 1000
+const PRIME_LADDER: Array[int] = [
+	2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
+]
 
 @export var grid_cols := 6
 @export var grid_rows := 7
@@ -60,6 +65,9 @@ var _sequence_values: Array[int] = []
 var _tile_symbols: Array[String] = []
 var _sequence_symbols: Array[String] = []
 var _sequence_label := ""
+var _prime_pool: Array[int] = []
+var _run_score := 0
+var _primes_joined: Array[int] = []
 var _grid: Array[int] = []
 var _cursed: Array[bool] = []
 var _gold: Array[bool] = []
@@ -124,6 +132,10 @@ func apply_config(config: SpellSeekerConfig) -> void:
 	shuffle_max_new_cursed = config.shuffle_max_new_cursed if config.curses_enabled else 0
 	_gold_tiles_enabled = config.gold_tiles_enabled
 	_gold_spawn_roll_max = maxi(1, config.gold_spawn_roll_max)
+	_run_score = 0
+	_primes_joined.clear()
+	_prime_pool.clear()
+	_prime_pool.append_array(_tile_values)
 
 
 func get_points_per_tile() -> int:
@@ -149,7 +161,10 @@ func get_step_hint() -> String:
 			return "Each step moves to the next or previous value in the sequence."
 		if _sequence_label.is_empty():
 			return "Step through the sequence: %s." % chain
-		return "Step through %s: %s." % [_sequence_label, chain]
+		var hint := "Step through %s: %s." % [_sequence_label, chain]
+		if _scales_primes():
+			hint += " Every %d points, the next prime joins." % PRIME_SCORE_STEP
+		return hint
 	return "Each step goes up or down by 1. Direction can change mid-spell."
 
 
@@ -161,6 +176,12 @@ func get_invalid_step_hint() -> String:
 	if uses_sequence_step():
 		return "Each step must move to the next or previous value in the sequence."
 	return "Each step must go up or down by 1."
+
+
+func consume_joined_primes() -> Array[int]:
+	var joined := _primes_joined.duplicate()
+	_primes_joined.clear()
+	return joined
 
 
 func get_selection_gold_count() -> int:
@@ -179,6 +200,10 @@ func reset_board() -> void:
 	_kill_tween()
 	_busy = false
 	_turn_count = 1
+	_run_score = 0
+	_primes_joined.clear()
+	_prime_pool.clear()
+	_prime_pool.append_array(_tile_values)
 	_cursed_spawned_this_reset.clear()
 	_selected.clear()
 	_build_grid_data()
@@ -256,6 +281,8 @@ func _resolve_chain_async(
 	_apply_gravity_to_grid()
 	await _animate_gravity_moves(gravity_moves)
 	_sync_tiles_after_gravity(gravity_moves)
+	_run_score += points
+	_primes_joined = _extend_prime_pool()
 	var refill_spawns := _compute_refill_spawns()
 	for spawn in refill_spawns:
 		_set_cell(spawn.x, spawn.to_y, spawn.value)
@@ -423,12 +450,51 @@ func _is_valid_numbers_chain(values: Array[int]) -> bool:
 	return _follows_step_rules(values)
 
 
+func _scales_primes() -> bool:
+	if _step_mode != SpellSeekerConfig.StepMode.SEQUENCE_STEP:
+		return false
+	if _tile_values.is_empty() or not _sequence_values.is_empty():
+		return false
+	for value in _tile_values:
+		if PRIME_LADDER.find(value) < 0:
+			return false
+	return true
+
+
+## Adds primes past the starting set: one new prime for each PRIME_SCORE_STEP of score.
+func _extend_prime_pool() -> Array[int]:
+	var added: Array[int] = []
+	if not _scales_primes():
+		return added
+	var extras := int(float(_run_score) / float(PRIME_SCORE_STEP))
+	var want := _tile_values.size() + extras
+	while _prime_pool.size() < want:
+		var next := _next_prime_after(_prime_pool)
+		if next < 0:
+			break
+		_prime_pool.append(next)
+		added.append(next)
+	return added
+
+
+func _next_prime_after(pool: Array[int]) -> int:
+	var highest := 0
+	for value in pool:
+		highest = maxi(highest, value)
+	for prime in PRIME_LADDER:
+		if prime > highest:
+			return prime
+	return -1
+
+
 func _get_tile_values() -> Array[int]:
 	if uses_symbol_tiles():
 		var values: Array[int] = []
 		for i in _tile_symbols.size():
 			values.append(i)
 		return values
+	if _scales_primes() and not _prime_pool.is_empty():
+		return _prime_pool
 	if not _tile_values.is_empty():
 		return _tile_values
 	var values: Array[int] = []

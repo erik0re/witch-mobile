@@ -35,6 +35,8 @@ var _stem: Sprite2D
 var _topper: Sprite2D
 var _pet_slot: Node2D
 var _arrows: Node2D
+var _circle: Node2D
+var _prop: Sprite2D
 var _edit_mode := false
 var _colliding := false
 var _dragging := false
@@ -54,8 +56,6 @@ func _ready() -> void:
 	z_index = WORLD_Y_SORT_Z
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_build_layers()
-	_apply_collision_meta()
-	add_to_group(String(TRUNK_GROUP))
 	## Wind tips decor layers only — stump base stays planted (see play_wind_breeze).
 	_refresh_visuals()
 	set_process_unhandled_input(true)
@@ -132,11 +132,7 @@ func set_edit_mode(enabled: bool) -> void:
 	if _arrows != null:
 		_arrows.visible = enabled
 	_update_edit_tint()
-	if enabled:
-		## Soft collision while editing — still in group for other placement checks,
-		## but manager excludes this node.
-		pass
-	_apply_collision_meta()
+	_sync_body()
 
 
 func is_edit_mode() -> bool:
@@ -148,8 +144,19 @@ func is_placement_valid() -> bool:
 
 
 func refresh_collision_state(map_root: Node2D) -> void:
+	## A floor drawing. People walk across it, and it can be painted anywhere.
+	if _is_circle():
+		_colliding = false
+		_update_edit_tint()
+		return
 	var half := DecorCatalog.STUMP_COLLISION_SIZE * 0.5
 	var offset := Vector2(0.0, -half.y)
+	if _is_circle():
+		half = Vector2(DecorCatalog.CIRCLE_RADIUS, DecorCatalog.CIRCLE_RADIUS)
+		offset = Vector2.ZERO
+	elif _is_prop():
+		half = Vector2(14.0, 14.0)
+		offset = Vector2(0.0, -16.0)
 	_colliding = ForestTileCollision.footprint_blocked(map_root, get_feet_world(), half, offset, self)
 	_update_edit_tint()
 
@@ -158,6 +165,10 @@ func contains_world_point(world_pos: Vector2) -> bool:
 	## `world_pos` is global ; the forest may be scaled.
 	## Hit box is authored relative to visual feet, not the raised sort origin.
 	var feet_global := to_global(_feet_local())
+	if _is_circle():
+		return world_pos.distance_to(feet_global) <= DecorCatalog.CIRCLE_RADIUS * _forest_scale()
+	if _is_prop():
+		return world_pos.distance_to(feet_global + Vector2(0.0, -16.0) * _forest_scale()) <= 24.0 * _forest_scale()
 	var center := feet_global + Vector2(0.0, -22.0) * _forest_scale()
 	var half := Vector2(HIT_RADIUS, 40.0) * _forest_scale()
 	var delta := world_pos - center
@@ -171,8 +182,19 @@ func contains_screen_point(screen_pos: Vector2) -> bool:
 func talk_hit_rect_screen() -> Rect2:
 	## Screen-space tap target (accounts for camera + forest fit scale).
 	var feet := _feet_local()
-	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-20.0, -72.0))
-	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(20.0, 8.0))
+	var reach := 20.0
+	var top := -72.0
+	var bottom := 8.0
+	if _is_circle():
+		reach = DecorCatalog.CIRCLE_RADIUS
+		top = -reach
+		bottom = reach
+	elif _is_prop():
+		reach = 24.0
+		top = -40.0
+		bottom = 8.0
+	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-reach, top))
+	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(reach, bottom))
 	return Rect2(top_left, bottom_right - top_left).abs()
 
 
@@ -217,7 +239,24 @@ func _build_layers() -> void:
 	_arrows.z_index = 0
 	_arrows.visible = false
 	add_child(_arrows)
-	_build_arrows()
+	_circle = Node2D.new()
+	_circle.name = "Circle"
+	_circle.set_script(load("res://scripts/decor/SummoningCircleMark.gd"))
+	_circle.position = _feet_local()
+	_circle.z_as_relative = true
+	_circle.z_index = 0
+	_circle.visible = false
+	add_child(_circle)
+	_prop = Sprite2D.new()
+	_prop.name = "Prop"
+	_prop.centered = true
+	_prop.position = _feet_local() + Vector2(0.0, -16.0)
+	_prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_prop.visible = false
+	_prop.z_as_relative = true
+	_prop.z_index = 0
+	add_child(_prop)
+	_rebuild_arrows()
 
 
 ## Called by ForestWind instead of rotating this whole node.
@@ -282,7 +321,32 @@ func _make_layer_sprite(layer_name: String, path: String) -> Sprite2D:
 	return sprite
 
 
-func _build_arrows() -> void:
+func _is_circle() -> bool:
+	return item_id == DecorCatalog.ITEM_CIRCLE
+
+
+func _is_prop() -> bool:
+	return DecorCatalog.is_stump_decoration(item_id)
+
+
+func _is_hangout() -> bool:
+	return not _is_circle() and not _is_prop()
+
+
+func _rebuild_arrows() -> void:
+	if _arrows == null:
+		return
+	for child in _arrows.get_children():
+		_arrows.remove_child(child)
+		child.queue_free()
+	var reach := 28.0
+	var lift := -10.0
+	if _is_circle():
+		reach = DecorCatalog.CIRCLE_RADIUS + 16.0
+		lift = 0.0
+	elif _is_prop():
+		reach = 26.0
+		lift = -16.0
 	var dirs := [
 		{"name": "Up", "dir": Vector2(0, -1)},
 		{"name": "Down", "dir": Vector2(0, 1)},
@@ -293,7 +357,7 @@ func _build_arrows() -> void:
 		var arrow := Polygon2D.new()
 		arrow.name = str(d["name"])
 		var dir: Vector2 = d["dir"]
-		var tip := dir * 28.0 + Vector2(0.0, -10.0)
+		var tip := dir * reach + Vector2(0.0, lift)
 		var side := Vector2(-dir.y, dir.x) * 5.0
 		arrow.polygon = PackedVector2Array([
 			tip,
@@ -302,6 +366,10 @@ func _build_arrows() -> void:
 		])
 		arrow.color = Color(1.0, 1.0, 1.0, 0.85)
 		_arrows.add_child(arrow)
+
+
+func _build_arrows() -> void:
+	_rebuild_arrows()
 
 
 func _apply_decorations_dict(decor: Dictionary) -> void:
@@ -313,6 +381,24 @@ func _apply_decorations_dict(decor: Dictionary) -> void:
 
 
 func _refresh_visuals() -> void:
+	var hangout := _is_hangout()
+	if _base != null:
+		_base.visible = hangout
+	if _decor_sway != null:
+		_decor_sway.visible = hangout
+	if _circle != null:
+		_circle.visible = _is_circle()
+		_circle.queue_redraw()
+	if _prop != null:
+		_prop.visible = _is_prop()
+		if _is_prop():
+			_prop.texture = DecorCatalog.load_texture(DecorCatalog.prop_texture_path(item_id))
+			_prop.visible = _prop.texture != null
+	_rebuild_arrows()
+	_sync_body()
+	if not hangout:
+		_update_edit_tint()
+		return
 	if _garland != null:
 		var garland_id := str(decorations.get(DecorCatalog.SLOT_GARLAND, ""))
 		if garland_id.is_empty():
@@ -342,11 +428,36 @@ func _refresh_visuals() -> void:
 	_update_edit_tint()
 
 
+## Stumps and loose props block feet. The summoning circle is only paint on the ground.
+func _sync_body() -> void:
+	if _is_circle():
+		z_index = 1
+		if is_in_group(String(TRUNK_GROUP)):
+			remove_from_group(String(TRUNK_GROUP))
+		if has_meta("trunk_half_extents"):
+			remove_meta("trunk_half_extents")
+		if has_meta("trunk_offset"):
+			remove_meta("trunk_offset")
+		if _arrows != null:
+			_arrows.z_index = 5
+		return
+	z_index = WORLD_Y_SORT_Z
+	if not is_in_group(String(TRUNK_GROUP)):
+		add_to_group(String(TRUNK_GROUP))
+	if _arrows != null:
+		_arrows.z_index = 0
+	_apply_collision_meta()
+
+
 func _apply_collision_meta() -> void:
 	var half := DecorCatalog.STUMP_COLLISION_SIZE * 0.5
+	var offset := _feet_local() + Vector2(0.0, -half.y)
+	if _is_prop():
+		half = Vector2(14.0, 14.0)
+		offset = _feet_local() + Vector2(0.0, -16.0)
 	set_meta("trunk_half_extents", half)
 	## Offset is from this node's origin (sort point) to the collision center.
-	set_meta("trunk_offset", _feet_local() + Vector2(0.0, -half.y))
+	set_meta("trunk_offset", offset)
 
 
 func _update_edit_tint() -> void:

@@ -7,38 +7,58 @@ extends RefCounted
 ## Foraging levels (picked in the Levels drop-up). Level 1 is the three most
 ## common herbs at 58% / 28% / 8%, plus a 6% mineral. Each later level drops
 ## the 58% herb, shifts the other two up a slot, and adds the next herb in the
-## 8% slot. The mineral also gets rarer as the level rises: level 1 is salt
-## and the last level is the rarest stone. Renown N unlocks levels 1..N.
+## 8% slot. One stone is the 6% find for five levels in a row, common stones
+## first. Stones past that stay in the mines. Renown N unlocks levels 1..N.
 ## Herbs are listed common to rare. Placeholder plant art is a recolor of an
 ## existing plant; minerals are colored ovals until they have their own drawings.
-## Sale prices follow this order (written into data/items): a plant is
-## 80 + index * 16, its seed is 40 + index * 6, and a mineral is 50 + index * 20.
+## Sale prices (written into data/items) rise exponentially with rarity.
+## A plant is PLANT_PRICE_BASE × PLANT_PRICE_RATIO^index. A seed is
+## SEED_PRICE_FRACTION of that plant. A mineral is MINERAL_PREMIUM times the
+## common herb of the foraging level where that mineral first appears.
 
 ## `tex` (the plant or mineral art) is drawn at ITEM_ART_SCALE.
 const ITEM_ART_SCALE := 2
 ## Common first, rare last.
 const HERBS: Array[String] = [
-	"dandelion", "lavender", "thyme", "basil", "peppermint", "lemon_balm",
-	"catnip", "garlic", "aloe", "ginger", "chamomile", "bay_leaf", "poppy",
-	"sage", "rosemary", "marigold", "lantana", "nettle", "jasmine", "rose",
-	"poinsettia", "hibiscus", "yarrow", "echinacea", "elderflower",
+	"wheat", "dandelion", "lavender", "thyme", "basil", "peppermint", "lemon_balm",
+	"lemongrass", "catnip", "garlic", "black_pepper", "aloe", "ginger",
+	"turmeric", "chamomile", "marjoram", "bay_leaf", "poppy", "sage",
+	"rosemary", "cayenne", "marigold", "lantana", "nettle", "eucalyptus",
+	"honeysuckle", "jasmine", "rose", "poinsettia", "hibiscus", "yarrow",
+	"echinacea", "st_johns_wort", "elderflower", "bergamot",
 	"lily_of_the_valley", "juniper", "clove", "cinnamon", "star_anise",
-	"patchouli", "mugwort", "vervain", "willow", "fly_agaric", "foxglove",
-	"nightshade", "hemlock", "belladonna", "frankincense", "myrrh",
-	"wolfsbane", "oleander", "lotus", "mandrake",
+	"patchouli", "mugwort", "sweet_grass", "vervain", "willow", "fly_agaric",
+	"foxglove", "nightshade", "hemlock", "belladonna", "angelica",
+	"frankincense", "myrrh", "wolfsbane", "rue", "oleander", "lotus",
+	"mandrake",
 ]
-## Salt first, opal last.
+## Salt first, diamond last.
 const MINERALS: Array[String] = [
-	"salt", "quartz", "jasper", "howlite", "obsidian", "tigers_eye",
-	"citrine", "rose_quartz", "aventurine", "malachite", "sodalite",
-	"amethyst", "garnet", "selenite", "peridot", "labradorite",
-	"lapis_lazuli", "moonstone", "black_tourmaline", "opal",
+	"salt", "quartz", "agate", "smoky_quartz", "jasper", "red_jasper",
+	"pink_jasper", "howlite", "hematite", "orange_calcite", "obsidian", "onyx",
+	"tigers_eye", "bloodstone", "citrine", "fluorite", "carnelian",
+	"blue_lace_agate", "pyrite", "sunstone", "amber", "rose_quartz",
+	"aventurine", "amazonite", "malachite", "chrysocolla", "turquoise",
+	"sodalite", "rhodonite", "jade", "azurite", "amethyst", "ametrine",
+	"garnet", "selenite", "peridot", "topaz", "aquamarine", "tourmaline",
+	"cats_eye", "labradorite", "lapis_lazuli", "moonstone", "black_tourmaline",
+	"iolite", "kunzite", "emerald", "sapphire", "ruby", "sugilite", "opal",
+	"diamond",
 ]
 ## Each plant slot is 2% under the old 60/30/10, leaving 6% for one mineral.
 const PLANT_CHANCES: Array[float] = [58.0, 28.0, 8.0]
 const MINERAL_CHANCE := 6.0
+## How many foraging levels share one stone before the next stone takes over.
+const STONE_LEVELS := 5
 
 const DEFAULT_LEVEL := "level_1"
+## Common herb sells for this much. Each step up HERBS multiplies the price.
+const PLANT_PRICE_BASE := 2.0
+const PLANT_PRICE_RATIO := 1.12
+## Seeds are a byproduct, so they sell for this fraction of the fresh plant.
+const SEED_PRICE_FRACTION := 0.4
+## Minerals are the rare drop on a level, so they sell for more than its common herb.
+const MINERAL_PREMIUM := 2.5
 
 static var ITEMS: Array[Dictionary] = []
 
@@ -131,19 +151,72 @@ static func _chances_for(number: int) -> Dictionary:
 	return chances
 
 
-## Spreads the mineral list across every level. Level 1 is the first mineral
-## and the last level is the last mineral.
+## How many common stones fit on the herb ladder at STONE_LEVELS each.
+static func forage_stone_count() -> int:
+	return mini(MINERALS.size(), int(float(level_count()) / float(STONE_LEVELS)))
+
+
+static func forage_stones() -> Array[String]:
+	var out: Array[String] = []
+	for i in forage_stone_count():
+		out.append(MINERALS[i])
+	return out
+
+
+## Rarer stones, in the same common-to-rare order, found only in the mines.
+static func mine_stones() -> Array[String]:
+	var out: Array[String] = []
+	for i in range(forage_stone_count(), MINERALS.size()):
+		out.append(MINERALS[i])
+	return out
+
+
+## The same stone for STONE_LEVELS levels. Level 1 is salt.
 static func mineral_for_level(number: int) -> String:
-	var last := MINERALS.size() - 1
-	var levels := level_count()
-	if last <= 0 or levels <= 1:
+	var stones := forage_stones()
+	if stones.is_empty():
 		return MINERALS[0]
-	var index := roundi(float(number - 1) * float(last) / float(levels - 1))
-	return MINERALS[clampi(index, 0, last)]
+	var index := int(float(number - 1) / float(STONE_LEVELS))
+	return stones[mini(index, stones.size() - 1)]
 
 
 static func is_mineral(item_id: String) -> bool:
 	return item_id in MINERALS
+
+
+## Fresh-plant sale price. Index 0 is the most common herb.
+static func plant_sale_at(index: int) -> int:
+	if index < 0:
+		return roundi(PLANT_PRICE_BASE)
+	return maxi(2, roundi(PLANT_PRICE_BASE * pow(PLANT_PRICE_RATIO, float(index))))
+
+
+static func plant_sale(plant_id: String) -> int:
+	return plant_sale_at(HERBS.find(plant_id))
+
+
+static func seed_sale(plant_id: String) -> int:
+	return maxi(1, roundi(float(plant_sale(plant_id)) * SEED_PRICE_FRACTION))
+
+
+## First foraging level that drops this mineral, or 0 when it is mined instead.
+static func mineral_debut_level(mineral_id: String) -> int:
+	var index := forage_stones().find(mineral_id)
+	if index < 0:
+		return 0
+	return index * STONE_LEVELS + 1
+
+
+static func mineral_sale(mineral_id: String) -> int:
+	var debut := mineral_debut_level(mineral_id)
+	if debut >= 1:
+		var common := plant_sale_at(debut - 1)
+		return maxi(common + 1, roundi(float(common) * MINERAL_PREMIUM))
+	var mined := mine_stones().find(mineral_id)
+	if mined >= 0:
+		var common := plant_sale_at(level_count() + mined)
+		return maxi(common + 1, roundi(float(common) * MINERAL_PREMIUM))
+	return plant_sale_at(0)
 
 
 static func _ensure_items() -> void:

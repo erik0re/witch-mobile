@@ -9,4 +9,4 @@ id = "dried_juniper"
 display_name = "Dried Juniper"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 992
+sale_cost = 236

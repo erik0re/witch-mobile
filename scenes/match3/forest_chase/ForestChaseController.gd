@@ -1328,7 +1328,7 @@ func _has_gem_at(pos: Vector2i) -> bool:
 	if pos.y < 0 or pos.y >= _grid_rows:
 		return false
 	var gem: int = _match3_board.get_gem_at(pos)
-	return gem != Match3Board.EMPTY and gem != Match3Board.LAVA_GEM
+	return gem != Match3Board.EMPTY
 
 
 func _facing_for_step(from: Vector2i, to: Vector2i) -> ChaseActor.Facing:

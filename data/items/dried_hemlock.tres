@@ -9,4 +9,4 @@ id = "dried_hemlock"
 display_name = "Dried Hemlock"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1344
+sale_cost = 922

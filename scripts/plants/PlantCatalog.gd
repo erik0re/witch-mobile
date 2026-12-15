@@ -16,4 +16,10 @@ static func harvest_seconds(item_id: String) -> float:
 	var mineral := ForageCatalog.MINERALS.find(item_id)
 	if mineral >= 0:
 		return 3.0 + float(mineral) * 0.2
+	var ore := MineCatalog.ORES.find(item_id)
+	if ore >= 0:
+		return 4.0 + float(ore) * 0.25
+	var fossil := MineCatalog.FOSSILS.find(item_id)
+	if fossil >= 0:
+		return 6.0 + float(fossil) * 0.5
 	return DEFAULT_HARVEST_SECONDS

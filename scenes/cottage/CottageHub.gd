@@ -23,6 +23,8 @@ func _hub_ready() -> void:
 	decor.placement_finished.connect(_on_decor_placement_finished)
 	if _home_menu != null:
 		_home_menu.closed.connect(_on_home_menu_closed)
+		_home_menu.enable_inventory_place()
+		_home_menu.inventory_place_requested.connect(_on_inventory_place)
 
 
 func _is_input_blocked() -> bool:
@@ -61,6 +63,16 @@ func _on_inventory_item_tapped(item_id: String) -> void:
 	if DecorCatalog.is_outdoor_placeable(item_id):
 		_home_menu.close()
 		decor.begin_place_from_inventory(item_id)
+
+
+func _on_inventory_place(item_id: String) -> void:
+	var decor := _decor_manager()
+	if decor == null or _home_menu == null:
+		return
+	if not DecorCatalog.is_outdoor_placeable(item_id):
+		return
+	_home_menu.close()
+	decor.begin_place_from_inventory(item_id)
 
 
 func _on_decor_inventory_open(_filter_tag: String) -> void:

@@ -95,14 +95,14 @@ static func bar_size() -> Vector2:
 
 
 ## Icon button at ICON_PX (also used by the home menu).
-static func make_icon_button(id: StringName, tex: Texture2D) -> TextureButton:
+static func make_icon_button(id: StringName, tex: Texture2D, icon_px: int = ICON_PX) -> TextureButton:
 	var button := TextureButton.new()
 	button.name = "%sButton" % String(id).to_pascal_case()
 	button.texture_normal = tex
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	button.ignore_texture_size = true
 	button.stretch_mode = TextureButton.STRETCH_SCALE
-	button.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
+	button.custom_minimum_size = Vector2(icon_px, icon_px)
 	button.focus_mode = Control.FOCUS_NONE
 	return button
 

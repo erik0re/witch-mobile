@@ -9,4 +9,4 @@ id = "dried_poinsettia"
 display_name = "Dried Poinsettia"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 800
+sale_cost = 96

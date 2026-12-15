@@ -9,4 +9,4 @@ id = "candle_black"
 display_name = "Black Candle"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("candle")
-sale_cost = 1860
+sale_cost = 56

@@ -9,4 +9,4 @@ id = "selenite"
 display_name = "Selenite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 310
+sale_cost = 34513

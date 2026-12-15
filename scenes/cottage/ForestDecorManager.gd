@@ -119,6 +119,8 @@ func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDe
 		var stump := stump_v as ForestDecorStump
 		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
 			continue
+		if stump.item_id != DecorCatalog.ITEM_STUMP:
+			continue
 		if _stump_busy_with_pet(stump):
 			continue
 		var d := forest_pos.distance_to(stump.get_feet_world())
@@ -164,7 +166,7 @@ func begin_place_from_inventory(item_id: String) -> bool:
 		return false
 	var spawn_pos := _default_place_position()
 	var uid := _make_uid()
-	var stump := _create_stump(uid, spawn_pos, {})
+	var stump := _create_stump(uid, spawn_pos, {}, item_id)
 	_placing_new = true
 	_enter_edit(stump)
 	placement_started.emit()
@@ -207,7 +209,7 @@ func finish_edit() -> bool:
 		return false
 	var stump := _edit_stump
 	if _placing_new:
-		if GameState.remove_item(DecorCatalog.ITEM_STUMP, 1) < 1:
+		if GameState.remove_item(stump.item_id, 1) < 1:
 			cancel_edit(true)
 			return false
 	stump.set_edit_mode(false)
@@ -234,12 +236,13 @@ func pick_up(stump: ForestDecorStump) -> bool:
 		## Still try — add_item stacks when possible.
 		pass
 	GameState.remove_placed_decor(stump.decor_uid)
-	GameState.add_item(DecorCatalog.ITEM_STUMP, 1)
-	var decor: Dictionary = entry.get("decorations", {})
-	for slot_key in decor.keys():
-		var decor_id := str(decor[slot_key])
-		if not decor_id.is_empty():
-			GameState.add_item(decor_id, 1)
+	GameState.add_item(stump.item_id, 1)
+	if stump.item_id == DecorCatalog.ITEM_STUMP:
+		var decor: Dictionary = entry.get("decorations", {})
+		for slot_key in decor.keys():
+			var decor_id := str(decor[slot_key])
+			if not decor_id.is_empty():
+				GameState.add_item(decor_id, 1)
 	_release_pets_from(stump)
 	_stumps.erase(stump.decor_uid)
 	stump.queue_free()
@@ -315,8 +318,10 @@ func _on_stump_tapped(stump: ForestDecorStump) -> void:
 		return
 	if stump.is_edit_mode():
 		_show_actions(stump, ["finish", "cancel"])
-	else:
+	elif stump.item_id == DecorCatalog.ITEM_STUMP:
 		_show_actions(stump, ["pick_up", "move", "decorate"])
+	else:
+		_show_actions(stump, ["pick_up", "move"])
 
 
 func _show_actions(stump: ForestDecorStump, actions: PackedStringArray) -> void:
@@ -588,7 +593,7 @@ func _default_place_position() -> Vector2:
 		return Vector2.ZERO
 	var player := _forest.get_node_or_null("Player") as Node2D
 	if player != null:
-		return player.position + Vector2(0.0, 24.0)
+		return player.position
 	return Vector2(200, 200)
 
 
@@ -596,8 +601,9 @@ func _make_uid() -> String:
 	return "stump_%d_%d" % [Time.get_unix_time_from_system(), randi() % 100000]
 
 
-func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary) -> ForestDecorStump:
+func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary, item_id: String = DecorCatalog.ITEM_STUMP) -> ForestDecorStump:
 	var stump := ForestDecorStump.new()
+	stump.item_id = item_id
 	stump.name = "DecorStump_%s" % uid
 	## Must be a direct forest child so trunk collision sees it.
 	_forest.add_child(stump)
@@ -618,7 +624,7 @@ func _spawn_from_entry(entry: Dictionary) -> void:
 		return
 	var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 	var decor: Dictionary = entry.get("decorations", {}) as Dictionary
-	_create_stump(uid, pos, decor)
+	_create_stump(uid, pos, decor, item_id)
 
 
 func _find_saved(uid: String) -> Dictionary:

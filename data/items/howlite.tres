@@ -9,4 +9,4 @@ id = "howlite"
 display_name = "Howlite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 110
+sale_cost = 265

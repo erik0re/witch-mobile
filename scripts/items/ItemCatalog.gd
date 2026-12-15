@@ -32,11 +32,18 @@ static func get_item(item_id: String) -> ItemDefinition:
 
 
 static func get_display_name(item_id: String) -> String:
+	var plant := ApiaryCatalog.plant_from_flavored_honey(item_id)
+	if not plant.is_empty():
+		var herb := get_item(plant)
+		var herb_name := herb.display_name if herb != null else plant.capitalize()
+		return "%s Honey" % herb_name
 	var item := get_item(item_id)
 	return item.display_name if item != null else item_id.capitalize()
 
 
 static func get_icon(item_id: String) -> Texture2D:
+	if ApiaryCatalog.is_flavored_honey(item_id):
+		return get_icon(ApiaryCatalog.HONEY_ID)
 	var item := get_item(item_id)
 	return item.icon if item != null else null
 

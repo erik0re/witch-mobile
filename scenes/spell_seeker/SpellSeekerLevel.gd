@@ -184,10 +184,20 @@ func _on_chain_submitted(_tile_count: int, points: int, gold_tile_count: int) ->
 		return
 	_score += points
 	_hud.add_move()
+	var notes: PackedStringArray = PackedStringArray()
+	var joined := _board.consume_joined_primes()
+	if not joined.is_empty():
+		var names := PackedStringArray()
+		for prime in joined:
+			names.append(str(prime))
+		notes.append("%s joins the primes." % ", ".join(names))
 	if gold_tile_count > 0:
 		var multiplier := _board.gold_score_multiplier_for_count(gold_tile_count)
-		_mentor_label.text = "Gold multiplier: ×%d!" % multiplier
+		notes.append("Gold multiplier: ×%d!" % multiplier)
+	if notes.size() > 0:
+		_mentor_label.text = " ".join(notes)
 	_update_hud()
+	_update_hint_text()
 	if not _endless_mode and _goal > 0 and _score >= _goal:
 		_on_level_won()
 
@@ -222,11 +232,13 @@ func _on_level_won() -> void:
 	_cast_button.disabled = true
 	_shuffle_button.disabled = true
 	var level := GameState.current_level
-	if level != null and not GameState.is_level_completed(level.id):
-		GameState.complete_level(level)
-	_result_label.text = "Spell complete!\nScore: %d\n+%d gold" % [
-		_score, level.gold_reward if level != null else 0
-	]
+	var gold_earned := 0
+	if level != null:
+		GameState.record_spell_seeker_run(level.id, _score)
+		gold_earned = GameState.gold_for_score(_score)
+		if not GameState.is_level_completed(level.id):
+			GameState.complete_level(level)
+	_result_label.text = "Spell complete!\nScore: %d\n+%d gold" % [_score, gold_earned]
 	_result_panel.visible = true
 
 
@@ -238,6 +250,7 @@ func _on_level_lost() -> void:
 	_shuffle_button.disabled = true
 	var level := GameState.current_level
 	var new_high_score := false
+	var gold_earned := GameState.gold_for_score(_score)
 	if level != null:
 		new_high_score = GameState.record_spell_seeker_run(level.id, _score)
 		if not GameState.is_level_completed(level.id):
@@ -247,12 +260,12 @@ func _on_level_lost() -> void:
 		best_line = "\nBest: %d" % GameState.get_spell_seeker_best_score(level.id)
 	if _endless_mode:
 		_result_label.text = _UI.with_high_score_headline(
-			"The curse reached the bottom!\nScore: %d%s" % [_score, best_line],
+			"The curse reached the bottom!\nScore: %d\n+%d gold%s" % [_score, gold_earned, best_line],
 			new_high_score
 		)
 	else:
 		_result_label.text = _UI.with_high_score_headline(
-			"The curse reached the bottom!\nScore: %d / %d" % [_score, _goal],
+			"The curse reached the bottom!\nScore: %d / %d\n+%d gold" % [_score, _goal, gold_earned],
 			new_high_score
 		)
 	_result_panel.visible = true

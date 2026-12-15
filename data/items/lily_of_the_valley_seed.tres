@@ -9,4 +9,4 @@ id = "lily_of_the_valley_seed"
 display_name = "Lily of the Valley Seed"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("seed")
-sale_cost = 190
+sale_cost = 42

@@ -89,3 +89,5 @@ func refresh() -> void:
 	for i in challenges.size():
 		var accent := ACCENTS[i % ACCENTS.size()]
 		_list.add_child(MiniGameUi.make_world_map_card(challenges[i], palette, accent, MiniGameLauncher.start))
+	for title in ["Jelly Blobs of Doom", "Poker", "Battle Ship"]:
+		_list.add_child(MiniGameUi.make_locked_game_button(title, palette))

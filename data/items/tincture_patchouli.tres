@@ -9,4 +9,4 @@ id = "tincture_patchouli"
 display_name = "Patchouli Tincture (Black)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1680
+sale_cost = 744

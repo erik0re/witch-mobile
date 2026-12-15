@@ -17,8 +17,6 @@ const PORTRAIT_RECT := Rect2(4, 4, 12, 12)
 const TEXT_RECT := Rect2(18, 2, 37, 16)
 const BUY_ART_POS := Vector2(48, 13)
 const FONT_SIZE := 13
-## Screen px between the top of the pet's art and the card's bottom edge.
-const CARD_GAP := 6.0
 const GREY := Color(0.48, 0.48, 0.48, 1.0)
 
 var pixel_scale := 4
@@ -193,12 +191,10 @@ func _refresh_copy() -> void:
 func _follow_pet() -> void:
 	if _pet == null or not _pet.is_inside_tree():
 		return
-	var head := _pet.get_global_transform_with_canvas() * Vector2(0.0, _pet.visual_top_local())
-	var pos := head - Vector2(_card.size.x * 0.5, _card.size.y + CARD_GAP)
+	var mid_y := _pet.visual_top_local() * 0.5
+	var center := _pet.get_global_transform_with_canvas() * Vector2(0.0, mid_y)
+	var pos := center - _card.size * 0.5
 	var min_y := float(top_limit.call()) if top_limit.is_valid() else 0.0
-	if pos.y < min_y:
-		var feet := _pet.get_global_transform_with_canvas() * Vector2.ZERO
-		pos.y = feet.y + CARD_GAP
 	var view := get_viewport_rect().size
 	pos.x = clampf(pos.x, 0.0, maxf(0.0, view.x - _card.size.x))
 	pos.y = clampf(pos.y, min_y, maxf(min_y, view.y - _card.size.y))

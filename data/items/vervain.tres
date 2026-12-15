@@ -9,4 +9,4 @@ id = "vervain"
 display_name = "Vervain"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 592
+sale_cost = 261

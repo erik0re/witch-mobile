@@ -9,4 +9,4 @@ id = "tincture_nettle"
 display_name = "Nettle Tincture (Green)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1056
+sale_cost = 108

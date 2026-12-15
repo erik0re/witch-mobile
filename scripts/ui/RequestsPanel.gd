@@ -1,20 +1,15 @@
 class_name RequestsPanel
 extends PanelContainer
 ## Requests board, opened from the home menu. Three requests (easy, medium,
-## hard). Turn in spends the asked-for plants and seeds and grants their
-## renown XP; that request is replaced.
+## hard). Turn in spends the asked-for items and grants twice the renown
+## selling them would, plus their shop sale gold and a per-item bonus that
+## rises by 1 gold every other renown level. That request is replaced.
 
 signal back_requested
 
 const TITLE_FONT_SIZE := 26
 const BODY_FONT_SIZE := 16
 const ICON_PX := 28
-
-const DIFFICULTY_COLOR := {
-	RequestBoard.EASY: Color(0.24, 0.42, 0.26),
-	RequestBoard.MEDIUM: Color(0.55, 0.38, 0.12),
-	RequestBoard.HARD: Color(0.5, 0.18, 0.24),
-}
 
 
 func _ready() -> void:
@@ -54,8 +49,13 @@ func _ready() -> void:
 	header.add_child(balance)
 
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	## Show-never (not disabled) so a wide line cannot raise this panel's
+	## minimum width. Disabled would adopt the child's width and push the
+	## branch frame past the home menu, off the screen.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vbox.add_child(scroll)
 
 	var list := VBoxContainer.new()
@@ -83,13 +83,6 @@ func _make_card(index: int, request: Dictionary) -> Control:
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 
-	var difficulty := str(request.get("difficulty", ""))
-	var heading := Label.new()
-	heading.text = RequestBoard.difficulty_label(difficulty)
-	heading.add_theme_font_size_override("font_size", 18)
-	heading.add_theme_color_override("font_color", DIFFICULTY_COLOR.get(difficulty, palette.title))
-	box.add_child(heading)
-
 	var ready := true
 	for line in request.get("lines", []):
 		var item_id := str(line.get("item_id", ""))
@@ -100,7 +93,9 @@ func _make_card(index: int, request: Dictionary) -> Control:
 		box.add_child(_make_line(item_id, have, need, palette))
 
 	var reward := Label.new()
-	reward.text = "+%d renown" % RequestBoard.xp_for_request(request)
+	reward.text = "+%d renown, +%dg" % [RequestBoard.xp_for_request(request), RequestBoard.gold_for_request(request)]
+	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reward.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	reward.add_theme_color_override("font_color", palette.subtitle)
 	box.add_child(reward)
@@ -121,6 +116,7 @@ func _make_card(index: int, request: Dictionary) -> Control:
 
 func _make_line(item_id: String, have: int, need: int, palette: MiniGameTheme.Palette) -> Control:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 8)
 	var icon := TextureRect.new()
 	icon.texture = ItemCatalog.get_icon(item_id)
@@ -132,6 +128,7 @@ func _make_line(item_id: String, have: int, need: int, palette: MiniGameTheme.Pa
 	row.add_child(icon)
 	var name := Label.new()
 	name.text = ItemCatalog.get_display_name(item_id)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
@@ -139,6 +136,7 @@ func _make_line(item_id: String, have: int, need: int, palette: MiniGameTheme.Pa
 	row.add_child(name)
 	var count := Label.new()
 	count.text = "%d / %d" % [have, need]
+	count.size_flags_horizontal = Control.SIZE_SHRINK_END
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	count.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	count.add_theme_color_override("font_color", palette.accent if have >= need else palette.muted)

@@ -30,6 +30,7 @@ static func spawn_text(parent: Control, text: String, center: Vector2, stack: in
 	label.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
 	label.add_theme_constant_override("outline_size", OUTLINE_SIZE)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.z_index = 40
 	parent.add_child(label)
 	label.size = label.get_combined_minimum_size()
 	label.position = center - label.size * 0.5 - Vector2(0.0, STACK_PX * stack)

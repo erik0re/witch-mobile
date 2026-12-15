@@ -9,4 +9,4 @@ id = "obsidian"
 display_name = "Obsidian"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 130
+sale_cost = 1445

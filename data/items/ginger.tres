@@ -9,4 +9,4 @@ id = "ginger"
 display_name = "Ginger"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 224
+sale_cost = 8

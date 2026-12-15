@@ -9,4 +9,4 @@ id = "juniper"
 display_name = "Juniper"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 496
+sale_cost = 118

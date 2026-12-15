@@ -82,6 +82,7 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	hotbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hotbar_canvas.add_child(hotbar)
 	home_menu.hotbar = hotbar
+	home_menu._refresh_locks()
 	var hotbar_reserve := hotbar_size.y + HOTBAR_MARGIN_B
 
 	var profile_menu := PROFILE_MENU_SCENE.instantiate() as PlayerProfileMenu

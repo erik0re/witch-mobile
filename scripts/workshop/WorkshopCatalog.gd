@@ -4,17 +4,31 @@ extends RefCounted
 ## station). Tinctures are a second row of tables: one dried herb becomes that
 ## plant's tincture. Candles are a third row: one wax, plus a tincture of the
 ## candle's color (white uses wax only; rainbow uses one tincture each of red,
-## orange, yellow, green, blue, and purple).
+## orange, yellow, green, blue, and purple). Spell jars are a fourth row:
+## one of each listed fresh herb, mineral, and candle.
 ##
-## Sale prices (in data/items): a dried herb is twice the fresh plant, and a
-## tincture is three times it. A candle sells for the wax plus the cheapest
-## tincture of each dye it needs, plus CANDLE_CRAFT_BONUS, so pouring the
-## cheapest matching tincture always pays. Rainbow is the highest.
+## Sale prices (in data/items) follow the fresh plant's exponential price.
+## Drying doubles it. Brewing doubles that again (a tincture is four times
+## the fresh plant). A candle sells for twice the wax and tinctures it
+## consumes, so a rare dye is worth more than a rainbow of common dyes.
+## A spell jar sells for twice its ingredients. Wax matches a dried common
+## herb; honey is three times wax.
 
-const SLOT_COUNT := 8
-const TABLE_COUNT := 4
-const TINCTURE_TABLE_COUNT := 4
-const CANDLE_TABLE_COUNT := 4
+## One grid shared by every station, filled top to bottom then left to right.
+## Three rows fit larger tables than five did. The floor holds 12.
+const GRID_COLUMNS := 4
+const GRID_ROWS := 3
+const GRID_COUNT := GRID_COLUMNS * GRID_ROWS
+const SLOTS_PER_TABLE := 2
+const START_TABLES := 1
+const TABLE_PRICE := 1000
+const TABLE_SELL_PRICE := 500
+## Older names. Stations now grow from START_TABLES up to the free grid cells.
+const SLOT_COUNT := GRID_COUNT * SLOTS_PER_TABLE
+const TABLE_COUNT := GRID_COUNT
+const TINCTURE_TABLE_COUNT := GRID_COUNT
+const CANDLE_TABLE_COUNT := GRID_COUNT
+const JAR_TABLE_COUNT := GRID_COUNT
 ## Most common herb. Each step up ForageCatalog.HERBS adds PER_RARITY seconds.
 const BASE_DRY_SECONDS := 20.0
 const PER_RARITY_SECONDS := 5.0
@@ -30,14 +44,17 @@ const RAINBOW_SETUP_SECONDS := 4.0
 const WHITE_SET_SECONDS := 16.0
 const COLOR_SET_SECONDS := 24.0
 const RAINBOW_SET_SECONDS := 40.0
-## Matches data/items/wax.tres. The craft bonus is added once per candle.
+## Assembling a jar takes as long as pouring a rainbow candle, then it seals.
+const JAR_SETUP_SECONDS := 4.0
+const JAR_SET_SECONDS := 40.0
 const WAX_ID := "wax"
-const WAX_SALE := 60
-const CANDLE_CRAFT_BONUS := 120
-## Fresh-plant sale is 80 + herb index * 16; a tincture is three times that.
-const PLANT_SALE_BASE := 80
-const PLANT_SALE_STEP := 16
-const TINCTURE_SALE_MULT := 3
+## Each workshop step doubles the value of what it consumes.
+const DRIED_MARKUP := 2
+const TINCTURE_MARKUP := 2
+const CANDLE_MARKUP := 2
+## Wax sells as a dried common herb. Honey is the rare hive drop, so it is
+## three times wax (wax is 75% of products, honey 25%).
+const HONEY_MARKUP := 3
 
 const COLOR_WHITE := "white"
 const COLOR_RAINBOW := "rainbow"
@@ -49,6 +66,7 @@ const CANDLE_COLORS: Array[String] = [
 const RAINBOW_DYES: Array[String] = ["red", "orange", "yellow", "green", "blue", "purple"]
 ## Dye each tincture pours. White and rainbow are candle recipes, not dyes.
 const TINCTURE_COLOR := {
+	"wheat": "yellow",
 	"dandelion": "yellow",
 	"lavender": "purple",
 	"thyme": "green",
@@ -94,6 +112,62 @@ const TINCTURE_COLOR := {
 	"oleander": "pink",
 	"lotus": "pink",
 	"mandrake": "brown",
+	"lemongrass": "yellow",
+	"black_pepper": "black",
+	"turmeric": "orange",
+	"marjoram": "green",
+	"cayenne": "red",
+	"eucalyptus": "green",
+	"honeysuckle": "yellow",
+	"st_johns_wort": "yellow",
+	"bergamot": "orange",
+	"sweet_grass": "green",
+	"angelica": "silver",
+	"rue": "blue",
+}
+
+## Spell jars, in menu order. Each takes one of every listed item.
+## Love's pink wax is the pink candle poured at this station.
+const JAR_IDS: Array[String] = [
+	"jar_prosperity", "jar_love", "jar_healing", "jar_happiness",
+	"jar_insight", "jar_success", "jar_protection", "jar_banishing",
+	"jar_dreams", "jar_clarity",
+	"jar_strength", "jar_calm", "jar_creativity", "jar_catharsis",
+	"jar_chaos", "jar_misfortune", "jar_illness", "jar_courage", "jar_fear",
+	"jar_grounding", "jar_harmony", "jar_confidence", "jar_growth",
+	"jar_renewal", "jar_boundaries", "jar_abundance", "jar_scarcity",
+	"jar_focus", "jar_trickery",
+]
+const JAR_INGREDIENTS := {
+	"jar_prosperity": ["clove", "cinnamon", "chamomile", "citrine", "candle_green"],
+	"jar_love": ["rose", "jasmine", "lavender", "basil", "salt", "rose_quartz", "garnet", "candle_pink"],
+	"jar_healing": ["lavender", "eucalyptus", "turmeric", "amethyst", "quartz", "salt", "candle_blue"],
+	"jar_happiness": ["honeysuckle", "lemon_balm", "marjoram", "st_johns_wort", "carnelian", "candle_yellow"],
+	"jar_insight": ["mugwort", "bay_leaf", "sweet_grass", "moonstone", "lapis_lazuli", "candle_purple"],
+	"jar_success": ["lemongrass", "bergamot", "cinnamon", "ginger", "tigers_eye", "pyrite", "citrine", "candle_gold"],
+	"jar_protection": ["angelica", "nettle", "lavender", "bay_leaf", "obsidian", "smoky_quartz", "salt", "candle_black"],
+	"jar_banishing": ["cayenne", "black_pepper", "garlic", "rosemary", "rue", "black_tourmaline", "candle_black"],
+	"jar_dreams": ["lavender", "chamomile", "poppy", "moonstone", "lotus", "candle_blue"],
+	"jar_clarity": ["sage", "peppermint", "cinnamon", "selenite", "quartz", "candle_silver"],
+	"jar_strength": ["cayenne", "red_jasper", "ruby", "candle_gold"],
+	"jar_calm": ["aloe", "yarrow", "fluorite", "blue_lace_agate", "candle_blue"],
+	"jar_creativity": ["marigold", "lantana", "sunstone", "amber", "aventurine", "candle_red"],
+	"jar_catharsis": ["mugwort", "foxglove", "iolite", "candle_brown"],
+	"jar_chaos": ["fly_agaric", "sugilite", "opal", "candle_rainbow"],
+	"jar_misfortune": ["mandrake", "belladonna", "sapphire", "candle_brown"],
+	"jar_illness": ["hemlock", "nightshade", "hematite", "onyx", "candle_black"],
+	"jar_courage": ["wolfsbane", "myrrh", "kunzite", "candle_pink"],
+	"jar_fear": ["oleander", "cats_eye", "labradorite", "candle_purple"],
+	"jar_grounding": ["patchouli", "juniper", "orange_calcite", "bloodstone", "candle_green"],
+	"jar_harmony": ["hibiscus", "echinacea", "pink_jasper", "rhodonite", "jade", "candle_red"],
+	"jar_confidence": ["poinsettia", "topaz", "aquamarine", "tourmaline", "candle_orange"],
+	"jar_growth": ["willow", "malachite", "amazonite", "candle_green"],
+	"jar_renewal": ["elderflower", "lily_of_the_valley", "chrysocolla", "turquoise", "candle_pink"],
+	"jar_boundaries": ["star_anise", "vervain", "peridot", "azurite", "candle_silver"],
+	"jar_abundance": ["frankincense", "diamond", "candle_gold"],
+	"jar_scarcity": ["dandelion", "thyme", "catnip", "agate", "jasper", "howlite", "candle_white"],
+	"jar_focus": ["sage", "sodalite", "ametrine", "candle_yellow"],
+	"jar_trickery": ["lotus", "emerald", "candle_purple"],
 }
 
 
@@ -209,12 +283,96 @@ static func cheapest_dye_index(color: String) -> int:
 	return best
 
 
-## Gold a candle sells for before renown. Uses the cheapest tincture of each dye.
+static func dried_sale(plant_id: String) -> int:
+	return ForageCatalog.plant_sale(plant_id) * DRIED_MARKUP
+
+
+static func tincture_sale(plant_id: String) -> int:
+	return dried_sale(plant_id) * TINCTURE_MARKUP
+
+
+## Wax matches a dried common herb.
+static func wax_sale() -> int:
+	return ForageCatalog.plant_sale_at(0) * DRIED_MARKUP
+
+
+static func honey_sale() -> int:
+	return wax_sale() * HONEY_MARKUP
+
+
+## Gold a candle sells for before renown. Twice the wax and the cheapest
+## tincture of each dye it needs.
 static func candle_sale(color: String) -> int:
-	var total := WAX_SALE + CANDLE_CRAFT_BONUS
+	var total := wax_sale()
 	for dye in dyes_for(color):
 		var index := cheapest_dye_index(dye)
 		if index < 0:
 			continue
-		total += (PLANT_SALE_BASE + index * PLANT_SALE_STEP) * TINCTURE_SALE_MULT
-	return total
+		total += tincture_sale(ForageCatalog.HERBS[index])
+	return total * CANDLE_MARKUP
+
+
+static func is_jar(item_id: String) -> bool:
+	return item_id in JAR_IDS
+
+
+## Jars first, then the candles the station still pours.
+static func craft_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for jar_id in JAR_IDS:
+		out.append(jar_id)
+	for color in CANDLE_COLORS:
+		out.append(candle_id(color))
+	return out
+
+
+static func is_craft_recipe(recipe: String) -> bool:
+	return is_jar(recipe) or not color_from_candle(recipe).is_empty()
+
+
+static func jar_ingredients(jar_id: String) -> Array[String]:
+	var out: Array[String] = []
+	var raw: Variant = JAR_INGREDIENTS.get(jar_id, [])
+	if raw is Array:
+		for item in raw:
+			out.append(str(item))
+	return out
+
+
+## How long the pet stands to start `recipe` (a jar id or a candle id).
+static func craft_setup_seconds(recipe: String) -> float:
+	if is_jar(recipe):
+		return JAR_SETUP_SECONDS
+	var color := color_from_candle(recipe)
+	if color.is_empty():
+		color = recipe
+	return pour_setup_seconds(color)
+
+
+## How long `recipe` finishes after the pet starts it, before crafting level.
+static func craft_set_seconds(recipe: String) -> float:
+	if is_jar(recipe):
+		return JAR_SET_SECONDS
+	var color := color_from_candle(recipe)
+	if color.is_empty():
+		color = recipe
+	return set_seconds(color)
+
+
+static func ingredient_sale(item_id: String) -> int:
+	if item_id in ForageCatalog.HERBS:
+		return ForageCatalog.plant_sale(item_id)
+	if ForageCatalog.is_mineral(item_id):
+		return ForageCatalog.mineral_sale(item_id)
+	var color := color_from_candle(item_id)
+	if not color.is_empty():
+		return candle_sale(color)
+	return 0
+
+
+## Gold a spell jar sells for before renown. Twice the ingredients it consumes.
+static func jar_sale(jar_id: String) -> int:
+	var total := 0
+	for item_id in jar_ingredients(jar_id):
+		total += ingredient_sale(item_id)
+	return total * CANDLE_MARKUP

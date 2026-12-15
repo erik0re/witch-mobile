@@ -9,4 +9,4 @@ id = "jasper"
 display_name = "Jasper"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 90
+sale_cost = 48

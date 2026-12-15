@@ -9,4 +9,4 @@ id = "tincture_yarrow"
 display_name = "Yarrow Tincture (Yellow)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1296
+sale_cost = 240

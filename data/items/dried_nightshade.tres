@@ -9,4 +9,4 @@ id = "dried_nightshade"
 display_name = "Dried Nightshade"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 1312
+sale_cost = 822

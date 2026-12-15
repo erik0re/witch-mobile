@@ -9,4 +9,4 @@ id = "tincture_nightshade"
 display_name = "Nightshade Tincture (Black)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1968
+sale_cost = 1644

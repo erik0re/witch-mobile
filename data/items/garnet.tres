@@ -9,4 +9,4 @@ id = "garnet"
 display_name = "Garnet"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 290
+sale_cost = 30815

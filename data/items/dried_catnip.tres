@@ -9,4 +9,4 @@ id = "dried_catnip"
 display_name = "Dried Catnip"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
-sale_cost = 352
+sale_cost = 10

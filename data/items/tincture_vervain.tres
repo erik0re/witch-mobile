@@ -9,4 +9,4 @@ id = "tincture_vervain"
 display_name = "Vervain Tincture (Purple)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1776
+sale_cost = 1044

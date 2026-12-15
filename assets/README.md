@@ -10,7 +10,6 @@ Keep `.procreate` source files on your iPad only — Godot cannot import them.
 | `characters/` | Layered human body (`customization_v3/`) + face anchors |
 | `tiles/` | Top-down world tiles (grass, dirt, paths, trees) |
 | `match3/` | Gem sprites (`earth_sign.png`, etc.), potions in `match3/potions/` |
-| `adventure/` | Pit backgrounds, lava overlays, hazard props |
 | `map/` | Map background (`map_background.png`), location pins (`icon_frog.png`, `icon_crow.png`) |
 | `home/craftpix/` | Craftpix top-down home pack — artwork16 TileSet (`artwork16_tileset.tres`) and sprites for Forest Home. Extra atlases: `interior_tiles_a/b.png` (16×16 interiors), `mushroom_house.png`, `hobbit_house_1/2/3.png`, `forest_tree_1..5.png` + matching `_shadow.png` |
 | `cottage/pet_seller/` | Pet Keeper idle frames (`idle_1.png` … `idle_4.png`) |

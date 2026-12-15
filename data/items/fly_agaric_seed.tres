@@ -9,4 +9,4 @@ id = "fly_agaric_seed"
 display_name = "Fly Agaric Seed"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("seed")
-sale_cost = 244
+sale_cost = 131

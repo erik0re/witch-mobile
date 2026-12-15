@@ -9,4 +9,4 @@ id = "elderflower"
 display_name = "Elderflower"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 464
+sale_cost = 84

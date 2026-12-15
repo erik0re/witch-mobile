@@ -9,4 +9,4 @@ id = "tincture_poinsettia"
 display_name = "Poinsettia Tincture (Red)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 1200
+sale_cost = 192

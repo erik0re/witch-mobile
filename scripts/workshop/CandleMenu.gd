@@ -1,8 +1,7 @@
 class_name CandleMenu
 extends SeedMenu
-## "Candles" drop-up: one row per candle color. Checked colors are what the
-## crafter pours, in top-to-bottom order (press and hold a row to drag it) or
-## evenly at random. The count is how many of that candle the bag can pour.
+## "Candles" drop-up: one candle for the table that was tapped. The count is
+## how many of that color the bag can pour right now.
 
 
 func _title() -> String:
@@ -14,7 +13,10 @@ func _empty_text() -> String:
 
 
 func _menu_items() -> Array[String]:
-	return GameState.candle_priority_order()
+	var level := GameState.get_renown_level()
+	if not RenownUnlocks.candle_unlocked(level):
+		return []
+	return RenownUnlocks.candles(level)
 
 
 func _is_checked(color: String) -> bool:
@@ -25,10 +27,10 @@ func _set_checked(color: String, checked: bool) -> void:
 	GameState.set_candle_checked(color, checked)
 
 
-func _cell_text(color: String) -> String:
-	return "%s Candle  x%d" % [
-		WorkshopCatalog.color_name(color),
-		GameState.candles_makeable(color),
+func _cell_text(recipe: String) -> String:
+	return "%s  x%d" % [
+		ItemCatalog.get_display_name(recipe),
+		GameState.candles_makeable(recipe),
 	]
 
 

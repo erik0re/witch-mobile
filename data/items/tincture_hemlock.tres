@@ -9,4 +9,4 @@ id = "tincture_hemlock"
 display_name = "Hemlock Tincture (Silver)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
-sale_cost = 2016
+sale_cost = 1844

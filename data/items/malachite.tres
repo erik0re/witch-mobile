@@ -9,4 +9,4 @@ id = "malachite"
 display_name = "Malachite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 230
+sale_cost = 11113
