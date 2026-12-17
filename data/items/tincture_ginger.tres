@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 id = "tincture_ginger"
-display_name = "Ginger Tincture (Orange)"
+display_name = "Ginger Tea (Orange)"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("tincture")
 sale_cost = 32

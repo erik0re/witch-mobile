@@ -1,6 +1,6 @@
 class_name PetJobHubBase
 extends CottagePlayHubBase
-## Shared screen for jobs a pet is assigned to (foraging, mining, farm, apiary,
+## Shared screen for jobs a pet is assigned to (foraging, mining, farm, ranch,
 ## workshop, shop): the HUD and hotbar and, while no pet has the job, a
 ## centered "Choose a pet" button that opens the My Pets list. Tapping the
 ## working pet opens its card, whose Swap button opens the same list.
@@ -58,8 +58,7 @@ func _build_job_ui() -> void:
 	pass
 
 
-## Home forest tile to show behind the play area, or (-1, -1) for none. Keep it
-## away from the stump house and pet yard (top-left of the map).
+## Home forest tile to show behind the play area, or (-1, -1) for none.
 func _backdrop_focus_tile() -> Vector2:
 	return Vector2(-1.0, -1.0)
 
@@ -237,6 +236,27 @@ static func make_wood_button(text: String, font_size: int) -> Button:
 	button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
 	button.add_theme_font_size_override("font_size", font_size)
 	return button
+
+
+func _tutorial_targets(step: String) -> Array:
+	if Tutorial.PET_STEPS.has(step):
+		return _choose_pet_targets()
+	return []
+
+
+func _tutorial_poll(step: String) -> void:
+	if Tutorial.PET_STEPS.has(step) and _job_active():
+		Tutorial.finish(step)
+
+
+## Tutorial: "Choose a pet", then the first pet in the list it opens.
+func _choose_pet_targets() -> Array:
+	if _picking and _home_menu.is_showing_list(HomeButtonCatalog.MY_PETS):
+		var cell := (_home_menu.get_list(HomeButtonCatalog.MY_PETS) as CellList).first_cell()
+		return [cell] if cell != null else []
+	if _choose_button.is_visible_in_tree() and not _home_menu.is_open():
+		return [_choose_button]
+	return []
 
 
 func open_pet_picker() -> void:

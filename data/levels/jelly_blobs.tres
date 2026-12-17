@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/LevelDefinition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "jelly_blobs"
+display_name = "Jelly Blobs of Doom"
+location_id = "mini_games"
+challenge_index = 7
+scene_path = "res://scenes/levels/jelly_blobs.tscn"
+gold_reward = 0

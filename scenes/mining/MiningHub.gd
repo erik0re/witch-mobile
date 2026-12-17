@@ -16,6 +16,23 @@ func _backdrop_focus_tile() -> Vector2:
 	return Vector2(-1.0, -1.0)
 
 
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.MINING
+
+
+func _tutorial_targets(step: String) -> Array:
+	if step == Tutorial.MINE_LEVELS:
+		return [_level_menu.header()] if not _home_menu.is_open() else []
+	return super(step)
+
+
+func _tutorial_poll(step: String) -> void:
+	if step == Tutorial.MINE_LEVELS and _level_menu.is_open():
+		Tutorial.finish(step)
+		return
+	super(step)
+
+
 func _job_active() -> bool:
 	return GameState.is_mining_active()
 

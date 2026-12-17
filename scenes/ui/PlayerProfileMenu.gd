@@ -27,6 +27,10 @@ const SATCHEL_PAGE := "Satchel"
 const SETTINGS_PAGE := "Settings"
 const EMOTES_PAGE := "Emotes"
 const GRIMOIRE_SFX_PATH := "res://assets/audio/sfx/grimoire_paper.wav"
+const RESTART_TEXT := "Restart"
+const RESTART_CONFIRM_TEXT := "Tap again to restart"
+## A first Restart tap only arms it; a second one within this long restarts.
+const RESTART_CONFIRM_SEC := 3.0
 
 @onready var _root: Control = %Root
 @onready var _name_value: Label = %NameValue
@@ -63,6 +67,9 @@ var _home_zoom_button: Button
 var _show_fps_check: CheckBox
 var _money_edit: LineEdit
 var _renown_edit: LineEdit
+var _restart_button: Button
+var _restart_armed := false
+var _restart_arm_id := 0
 var _back_button: TextureButton
 
 
@@ -331,8 +338,38 @@ func _setup_settings_tab() -> void:
 	_build_home_zoom_row()
 	_build_show_fps_check()
 	_build_cheat_rows()
+	_build_restart_button()
+	_wrap_settings_in_scroll()
 	_style_settings_tab()
 	_refresh_settings_tab()
+
+
+## The settings column scrolls once it's taller than the page.
+func _wrap_settings_in_scroll() -> void:
+	var settings_box := _everything_free_check.get_parent() as Control if _everything_free_check != null else null
+	if settings_box == null or settings_box.get_parent() is ScrollContainer:
+		return
+	var page := settings_box.get_parent()
+	var scroll := DragScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(scroll)
+	page.move_child(scroll, settings_box.get_index())
+	settings_box.reparent(scroll, false)
+	settings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _build_restart_button() -> void:
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box == null or _restart_button != null:
+		return
+	_restart_button = _make_settings_button(RESTART_TEXT)
+	_restart_button.name = "RestartButton"
+	_restart_button.pressed.connect(_on_restart_pressed)
+	settings_box.add_child(_restart_button)
+	if _save_quit_button != null:
+		settings_box.move_child(_save_quit_button, settings_box.get_child_count() - 1)
 
 
 func _build_home_zoom_row() -> void:
@@ -563,6 +600,28 @@ func _on_home_zoom_pressed() -> void:
 
 func _on_everything_free_toggled(pressed: bool) -> void:
 	GameState.set_everything_free(pressed)
+
+
+## Deletes this save and starts a new one from character creation.
+func _on_restart_pressed() -> void:
+	if not _restart_armed:
+		_restart_armed = true
+		_restart_arm_id += 1
+		_restart_button.text = RESTART_CONFIRM_TEXT
+		get_tree().create_timer(RESTART_CONFIRM_SEC).timeout.connect(_disarm_restart.bind(_restart_arm_id))
+		return
+	_disarm_restart(_restart_arm_id)
+	close_menu()
+	GameState.delete_active_save()
+	SceneManager.go_to_character_creation()
+
+
+func _disarm_restart(arm_id: int) -> void:
+	if arm_id != _restart_arm_id:
+		return
+	_restart_armed = false
+	if _restart_button != null:
+		_restart_button.text = RESTART_TEXT
 
 
 func _on_save_quit_pressed() -> void:

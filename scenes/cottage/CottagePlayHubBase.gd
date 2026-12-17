@@ -25,6 +25,8 @@ var _level_popup: Node
 var _pet_card: PetInfoCard
 ## Pet whose Dress up opened the inventory list (null when not dressing up).
 var _dress_up_pet: CottagePet
+## Made when a tutorial is running on arrival or starts here; null otherwise.
+var _tutorial: TutorialGuide
 
 
 func _enter_tree() -> void:
@@ -57,6 +59,9 @@ func _ready() -> void:
 	_setup_joystick()
 	_setup_pet_card()
 	_hub_ready()
+	_setup_tutorial()
+	## An unlock tutorial can start here (a renown level-up on this screen).
+	GameState.tutorial_changed.connect(_setup_tutorial)
 	if SceneManager.take_adventure_menu_request() and _home_menu != null:
 		_home_menu.open_list(HomeButtonCatalog.ADVENTURE)
 	resized.connect(_layout_scene)
@@ -68,7 +73,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	## Idle sales can change gold on any screen.
 	if GameState.gold != _shown_gold:
-		_refresh_player_labels()
+		_on_gold_changed()
 	_maybe_show_away_report()
 	_maybe_show_level_up()
 	_hub_process(delta)
@@ -120,6 +125,28 @@ func _on_profile_updated_extra() -> void:
 	pass
 
 
+## Home-menu place this hub is, for the tutorial (Tutorial.PLACES).
+func _tutorial_place() -> StringName:
+	return &""
+
+
+## Hand the tutorial guide this screen's own parts before it starts.
+func _configure_tutorial(_guide: TutorialGuide) -> void:
+	pass
+
+
+## What the tutorial should point at for `step` while the player is in this
+## hub's place (see TutorialGuide._wanted_targets for the entry format).
+func _tutorial_targets(_step: String) -> Array:
+	return []
+
+
+## Each frame while no tutorial popup is up: move `step` on when its job is
+## done here. `step` is "" once the tutorial is over.
+func _tutorial_poll(_step: String) -> void:
+	pass
+
+
 ## Owned pet nodes that can be tapped for their card. Default: the map's
 ## CottagePets plus any pets sitting on décor stumps.
 func _owned_pet_nodes() -> Array[CottagePet]:
@@ -166,6 +193,22 @@ func _setup_top_hud() -> void:
 		{"show_fps": _show_fps_overlay(), "fps_label": _fps_label},
 	)
 	_fps_label = hud.get("fps_label", null) as Label
+
+
+func _setup_tutorial() -> void:
+	if Tutorial.current().is_empty() or _tutorial != null:
+		return
+	_tutorial = TutorialGuide.new()
+	var guide := _tutorial
+	guide.name = "TutorialGuide"
+	guide.hub = self
+	guide.place = _tutorial_place()
+	guide.hotbar = _hotbar
+	guide.home_menu = _home_menu
+	guide.top_bar = _top_bar
+	guide.blocked = func() -> bool: return _away_popup != null or _level_popup != null
+	_configure_tutorial(guide)
+	add_child(guide)
 
 
 func _setup_joystick() -> void:
@@ -311,6 +354,16 @@ func _refresh_player_labels() -> void:
 		ForestTopHud.format_gold_amount(_gold_label)
 
 
+## Spending ticks the counter down with a "-amount" popup; earning just jumps.
+func _on_gold_changed() -> void:
+	var before := _shown_gold
+	_shown_gold = GameState.gold
+	if before < 0 or _shown_gold > before:
+		ForestTopHud.format_gold_amount(_gold_label)
+	else:
+		ForestTopHud.show_gold_spent(_gold_label, before, _shown_gold)
+
+
 func _maybe_show_away_report() -> void:
 	if _away_popup != null or not GameState.has_away_report():
 		return
@@ -390,26 +443,7 @@ func _on_home_button_activated(id: StringName) -> void:
 			HomeButtonCatalog.EMOTES:
 				_profile_menu.open_emotes()
 		return
-	var scene := ""
-	match id:
-		HomeButtonCatalog.FORAGING:
-			scene = SceneManager.FORAGING_HUB
-		HomeButtonCatalog.FARM:
-			scene = SceneManager.FARM_HUB
-		HomeButtonCatalog.PET_ADOPTION:
-			scene = SceneManager.PET_SHOP_HUB
-		HomeButtonCatalog.SHOP:
-			scene = SceneManager.ITEM_SHOP_HUB
-		HomeButtonCatalog.WORKSHOP:
-			scene = SceneManager.WORKSHOP_HUB
-		HomeButtonCatalog.APIARY:
-			scene = SceneManager.APIARY_HUB
-		HomeButtonCatalog.FASHION:
-			scene = SceneManager.FASHION_HUB
-		HomeButtonCatalog.MINING:
-			scene = SceneManager.MINING_HUB
-		HomeButtonCatalog.GO_HOME:
-			scene = SceneManager.COTTAGE_HUB
+	var scene := HomeButtonCatalog.scene_for(id)
 	if scene.is_empty():
 		return
 	var need := RenownUnlocks.place_level(id)

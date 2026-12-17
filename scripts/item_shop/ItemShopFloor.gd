@@ -390,6 +390,15 @@ func _show_chip(index: int) -> void:
 		focus_changed.emit(index)
 
 
+func table_node(index: int) -> Control:
+	return _tables[index] if index >= 0 and index < _tables.size() else null
+
+
+## The "+" / item square while it's up, else null.
+func shown_chip() -> Control:
+	return _chip if _chip != null and _chip.visible else null
+
+
 func dismiss_chip() -> void:
 	_hide_chip()
 

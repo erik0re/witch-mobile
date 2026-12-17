@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/ItemDefinition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/cottage/decor/furniture/moon_statue.png" id="2_tex"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_icon"]
+atlas = ExtResource("2_tex")
+region = Rect2i(0, 23, 34, 41)
+
+[resource]
+script = ExtResource("1")
+id = "decor_moon_statue"
+display_name = "Moon Statue"
+icon = SubResource("AtlasTexture_icon")
+tags = PackedStringArray("placeable", "furniture")
+sale_cost = 350

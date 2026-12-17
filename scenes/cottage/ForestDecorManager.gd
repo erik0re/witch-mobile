@@ -1,17 +1,33 @@
 class_name ForestDecorManager
 extends Node2D
 ## Spawns / edits / decorates outdoor hangout stumps in the home forest.
+## Also plants the free starter trees the first time the home forest loads.
+
+## Starter trees stay this many tiles in from the map border.
+const STARTER_EDGE_TILES := 3
+## Room between a starter tree and any other trunk at scale 0.5 (grows with size).
+const STARTER_GAP_PX := 40.0
+const STARTER_MAX_TRIES := 600
+## Same ground the forest's own trees keep off (paths, buildings, props).
+const STARTER_AVOID_LAYERS: Array[String] = ["Paths", "Buildings", "Props", "Foliage 2"]
+## How many tiles out from the player a new piece may move to find open ground.
+const NUDGE_MAX_RINGS := 6
 
 signal placement_started
 signal placement_finished
+signal decorate_mode_changed(on: bool)
 signal decorate_requested(stump_uid: String)
 signal inventory_should_open(filter_tag: String)
 signal gold_or_bag_changed
 
 var _forest: Node2D
-var _stumps: Dictionary = {} ## uid -> ForestDecorStump
+var _stumps: Dictionary = {} ## uid -> ForestDecorStump (and the house's ForestHousePiece)
 var _edit_stump: ForestDecorStump = null
+## Where the piece being moved stood, for Cancel.
+var _edit_origin := Vector2.ZERO
 var _placing_new := false
+## Pieces only answer taps (Pick up / Move / Decorate) in decorate mode.
+var _decorate_mode := false
 var _decorate_uid := ""
 var _action_layer: CanvasLayer
 var _action_panel: PanelContainer
@@ -33,16 +49,33 @@ func setup(forest: Node2D) -> void:
 	if _action_layer == null:
 		_build_action_ui()
 	reload_from_save()
+	_move_decor_off_house.call_deferred()
+	if not GameState.starter_trees_placed:
+		_plant_starter_trees.call_deferred()
 
 
 func reload_from_save() -> void:
 	_clear_all()
 	for entry in GameState.get_placed_decor():
 		_spawn_from_entry(entry)
+	_add_house_piece()
 
 
 func is_busy() -> bool:
 	return _edit_stump != null or not _decorate_uid.is_empty()
+
+
+func is_decorate_mode() -> bool:
+	return _decorate_mode
+
+
+func set_decorate_mode(on: bool) -> void:
+	if _decorate_mode == on:
+		return
+	_decorate_mode = on
+	if not on:
+		_hide_actions()
+	decorate_mode_changed.emit(on)
 
 
 func is_decorating() -> bool:
@@ -53,32 +86,51 @@ func get_stumps() -> Array:
 	return _stumps.values()
 
 
+## The piece being placed or moved, or null.
+func get_edit_stump() -> ForestDecorStump:
+	return _edit_stump
+
+
+## `action`'s button ("finish", "move", ...) while the action menu shows it.
+func get_action_button(action: String) -> Button:
+	if _action_panel == null or not _action_panel.visible:
+		return null
+	var button := _action_buttons.get_node_or_null("Action_%s" % action) as Button
+	return button if button != null and not button.is_queued_for_deletion() else null
+
+
+## In decorate mode every tap lands here (a piece's menu, or nothing), so the
+## player doesn't walk or open pet cards.
 func try_tap_at_screen(screen_pos: Vector2) -> bool:
 	## Preferred: screen-space hit (correct under forest fit-scale + camera).
-	if _edit_stump != null:
+	if _edit_stump != null or not _decorate_mode:
 		return false
 	var stump := get_stump_at_screen(screen_pos)
-	if stump == null:
-		return false
-	_on_stump_tapped(stump)
+	if stump != null:
+		_on_stump_tapped(stump)
 	return true
 
 
+## The piece under `screen_pos`; the house only when nothing in front of it is.
 func get_stump_at_screen(screen_pos: Vector2) -> ForestDecorStump:
 	var best: ForestDecorStump = null
 	var best_d := INF
+	var house: ForestDecorStump = null
 	for stump_v in _stumps.values():
 		var stump := stump_v as ForestDecorStump
 		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
 			continue
 		if not stump.contains_screen_point(screen_pos):
 			continue
+		if stump is ForestHousePiece:
+			house = stump
+			continue
 		var screen_center := stump.get_global_transform_with_canvas() * Vector2.ZERO
 		var d := screen_pos.distance_squared_to(screen_center)
 		if d < best_d:
 			best_d = d
 			best = stump
-	return best
+	return best if best != null else house
 
 
 func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDecorStump:
@@ -89,7 +141,7 @@ func get_nearby_sit_stump(forest_pos: Vector2, radius: float = 48.0) -> ForestDe
 		var stump := stump_v as ForestDecorStump
 		if stump == null or not is_instance_valid(stump) or stump.is_edit_mode():
 			continue
-		if stump.item_id != DecorCatalog.ITEM_STUMP:
+		if not stump.can_seat_pet():
 			continue
 		if _stump_busy_with_pet(stump):
 			continue
@@ -137,6 +189,7 @@ func begin_place_from_inventory(item_id: String) -> bool:
 	var spawn_pos := _default_place_position()
 	var uid := _make_uid()
 	var stump := _create_stump(uid, spawn_pos, {}, item_id)
+	_nudge_to_free_spot(stump, spawn_pos)
 	_placing_new = true
 	_enter_edit(stump)
 	placement_started.emit()
@@ -161,10 +214,7 @@ func cancel_edit(return_to_inventory_if_new: bool = true) -> void:
 		_stumps.erase(stump.decor_uid)
 		stump.queue_free()
 	else:
-		## Restore last saved position if move cancelled — reload entry.
-		var saved := _find_saved(stump.decor_uid)
-		if not saved.is_empty():
-			stump.set_feet_world(Vector2(float(saved.get("x", 0.0)), float(saved.get("y", 0.0))))
+		stump.set_feet_world(_edit_origin)
 		stump.set_edit_mode(false)
 	_edit_stump = null
 	_placing_new = false
@@ -183,7 +233,12 @@ func finish_edit() -> bool:
 			cancel_edit(true)
 			return false
 	stump.set_edit_mode(false)
-	GameState.upsert_placed_decor(stump.to_save_dict())
+	if stump is ForestHousePiece:
+		GameState.set_home_house_feet(stump.get_feet_world())
+		if _forest.has_method("house_moved"):
+			_forest.call("house_moved")
+	else:
+		GameState.upsert_placed_decor(stump.to_save_dict())
 	_edit_stump = null
 	_placing_new = false
 	_hide_actions()
@@ -194,7 +249,7 @@ func finish_edit() -> bool:
 
 
 func pick_up(stump: ForestDecorStump) -> bool:
-	if stump == null or stump.is_edit_mode():
+	if stump == null or stump.is_edit_mode() or stump is ForestHousePiece:
 		return false
 	var entry := stump.to_save_dict()
 	GameState.remove_placed_decor(stump.decor_uid)
@@ -261,11 +316,13 @@ func _process(_delta: float) -> void:
 func _enter_edit(stump: ForestDecorStump) -> void:
 	_hide_actions()
 	_edit_stump = stump
+	_edit_origin = stump.get_feet_world()
 	stump.set_edit_mode(true)
 	stump.refresh_collision_state(_forest)
 	if not stump.tapped.is_connected(_on_stump_tapped):
 		stump.tapped.connect(_on_stump_tapped)
 	_set_edit_pad_active(true)
+	_focus_camera(stump.get_feet_world())
 
 
 func _exit_edit_input() -> void:
@@ -273,6 +330,15 @@ func _exit_edit_input() -> void:
 	_edit_pressing = false
 	_edit_moved = false
 	_set_edit_pad_active(false)
+	_focus_camera(Vector2.INF)
+
+
+## Keeps the piece being moved in view. Only between drags: moving the camera
+## under a held finger would drag the piece along with it.
+func _focus_camera(world: Vector2) -> void:
+	var player := _forest.get_node_or_null("Player") if _forest != null else null
+	if player != null and player.has_method("set_camera_focus"):
+		player.call("set_camera_focus", world)
 
 
 func _on_stump_tapped(stump: ForestDecorStump) -> void:
@@ -280,6 +346,10 @@ func _on_stump_tapped(stump: ForestDecorStump) -> void:
 		return
 	if stump.is_edit_mode():
 		_show_actions(stump, ["finish", "cancel"])
+	elif not _decorate_mode:
+		return
+	elif stump is ForestHousePiece:
+		_show_actions(stump, ["move"])
 	elif stump.item_id == DecorCatalog.ITEM_STUMP:
 		_show_actions(stump, ["pick_up", "move", "decorate"])
 	else:
@@ -289,6 +359,7 @@ func _on_stump_tapped(stump: ForestDecorStump) -> void:
 func _show_actions(stump: ForestDecorStump, actions: PackedStringArray) -> void:
 	_action_target = stump
 	for child in _action_buttons.get_children():
+		_action_buttons.remove_child(child)
 		child.queue_free()
 	var labels := {
 		"finish": "Finish",
@@ -299,6 +370,7 @@ func _show_actions(stump: ForestDecorStump, actions: PackedStringArray) -> void:
 	}
 	for action in actions:
 		var btn := Button.new()
+		btn.name = "Action_%s" % action
 		btn.text = str(labels.get(action, action.capitalize()))
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(120, 40)
@@ -452,6 +524,9 @@ func _on_menu_dismiss_pad_gui_input(event: InputEvent) -> void:
 		return
 	_hide_actions()
 	_menu_dismiss_pad.accept_event()
+	## Tapping another piece switches straight to its menu.
+	if screen != Vector2.INF:
+		try_tap_at_screen(screen)
 
 
 func _on_edit_pad_gui_input(event: InputEvent) -> void:
@@ -534,19 +609,19 @@ func _end_edit_drag(screen_pos: Vector2) -> void:
 		return
 	if _edit_dragging and _edit_moved:
 		_move_edit_drag(screen_pos)
-	var was_tap := not _edit_moved
 	_edit_pressing = false
 	_edit_dragging = false
 	_edit_moved = false
-	if was_tap and _edit_stump != null:
+	## Finish / Cancel come back as soon as the finger lifts.
+	if _edit_stump != null:
+		_focus_camera(_edit_stump.get_feet_world())
 		_on_stump_tapped(_edit_stump)
 
 
+## Forest-local, like piece feet (the forest is fit-scaled under the camera).
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
-	if _edit_stump != null and is_instance_valid(_edit_stump):
-		return _edit_stump.get_canvas_transform().affine_inverse() * screen_pos
 	if _forest != null:
-		return _forest.get_canvas_transform().affine_inverse() * screen_pos
+		return _forest.get_global_transform_with_canvas().affine_inverse() * screen_pos
 	return screen_pos
 
 
@@ -559,8 +634,120 @@ func _default_place_position() -> Vector2:
 	return Vector2(200, 200)
 
 
+## Moves a new piece off whatever it landed on (the house, when the player is at
+## the door) to the nearest open spot, rings of tiles out from `origin`.
+func _nudge_to_free_spot(stump: ForestDecorStump, origin: Vector2) -> void:
+	stump.refresh_collision_state(_forest)
+	if stump.is_placement_valid():
+		return
+	var tile := TileMath.TILE_PX_F
+	for ring in range(1, NUDGE_MAX_RINGS + 1):
+		for dir in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(-1, 1), Vector2(1, 1), Vector2.UP]:
+			stump.set_feet_world(origin + dir * tile * ring)
+			stump.refresh_collision_state(_forest)
+			if stump.is_placement_valid():
+				return
+	stump.set_feet_world(origin)
+	stump.refresh_collision_state(_forest)
+
+
 func _make_uid() -> String:
 	return "stump_%d_%d" % [Time.get_unix_time_from_system(), randi() % 100000]
+
+
+## Free décor trees scattered over the home clearing the first time it loads.
+## Waits for the edge bushes so the trees don't land on one.
+func _plant_starter_trees() -> void:
+	if _forest == null or GameState.starter_trees_placed:
+		return
+	if _forest.has_method("await_initial_load"):
+		await _forest.call("await_initial_load")
+	if not is_instance_valid(_forest) or GameState.starter_trees_placed:
+		return
+	var planted: Array[Vector2] = []
+	var entries: Array[Dictionary] = []
+	for i in DecorCatalog.STARTER_TREES:
+		var item_id := DecorCatalog.tree_id(
+			DecorCatalog.TREE_COLORS.pick_random(), DecorCatalog.TREE_SIZES.pick_random()
+		)
+		var feet := _random_free_spot(item_id, planted)
+		if feet == Vector2.INF:
+			continue
+		var uid := "tree_%d_%d" % [Time.get_unix_time_from_system(), i]
+		var tree := _create_stump(uid, feet, {}, item_id)
+		planted.append(feet)
+		entries.append(tree.to_save_dict())
+	GameState.place_starter_trees(entries)
+	if _forest.has_method("notify_nav_obstacles_changed"):
+		_forest.call("notify_nav_obstacles_changed")
+
+
+## Décor saved where the stump house now stands (it moved to the middle of the
+## clearing) goes to a free spot instead.
+## Once the player has moved the house themselves, décor near it is theirs to keep.
+func _move_decor_off_house() -> void:
+	if _forest == null or not _forest.has_method("house_covers_cell"):
+		return
+	if GameState.home_house_feet != Vector2.INF:
+		return
+	var others: Array[Vector2] = []
+	var covered: Array[ForestDecorStump] = []
+	for stump_v in _stumps.values():
+		var stump := stump_v as ForestDecorStump
+		if stump is ForestHousePiece:
+			continue
+		var cell := Vector2i((stump.get_feet_world() / TileMath.TILE_PX_F).floor())
+		if bool(_forest.call("house_covers_cell", cell)):
+			covered.append(stump)
+		else:
+			others.append(stump.get_feet_world())
+	for stump in covered:
+		var feet := _random_free_spot(stump.item_id, others)
+		if feet == Vector2.INF:
+			continue
+		stump.set_feet_world(feet)
+		others.append(feet)
+		GameState.upsert_placed_decor(stump.to_save_dict())
+
+
+## A random spot (feet, forest-local) where `item_id` fits, or Vector2.INF.
+func _random_free_spot(item_id: String, planted: Array[Vector2]) -> Vector2:
+	var map_tiles: Vector2i = _forest.call("get_map_size_tiles") if _forest.has_method("get_map_size_tiles") else Vector2i.ZERO
+	if map_tiles.x <= STARTER_EDGE_TILES * 2 or map_tiles.y <= STARTER_EDGE_TILES * 2:
+		return Vector2.INF
+	var tile := TileMath.TILE_PX_F
+	for _try in STARTER_MAX_TRIES:
+		var cell := Vector2i(
+			randi_range(STARTER_EDGE_TILES, map_tiles.x - STARTER_EDGE_TILES - 1),
+			randi_range(STARTER_EDGE_TILES, map_tiles.y - STARTER_EDGE_TILES - 1),
+		)
+		var feet := Vector2((float(cell.x) + randf()) * tile, (float(cell.y) + randf()) * tile)
+		if _starter_spot_ok(cell, feet, item_id, planted):
+			return feet
+	return Vector2.INF
+
+
+func _starter_spot_ok(cell: Vector2i, feet: Vector2, item_id: String, planted: Array[Vector2]) -> bool:
+	if _forest.has_method("blocks_tree_at_cell") and bool(_forest.call("blocks_tree_at_cell", cell)):
+		return false
+	for layer_name in STARTER_AVOID_LAYERS:
+		var layer := _forest.get_node_or_null(layer_name) as TileMapLayer
+		if layer == null:
+			continue
+		for oy in range(-1, 2):
+			for ox in range(-1, 2):
+				if layer.get_cell_source_id(cell + Vector2i(ox, oy)) >= 0:
+					return false
+	var gap := STARTER_GAP_PX * (DecorCatalog.tree_scale(item_id) / 0.5)
+	for other in planted:
+		if feet.distance_to(other) < gap:
+			return false
+	for trunk in get_tree().get_nodes_in_group(String(ForestDecorStump.TRUNK_GROUP)):
+		if trunk is Node2D and _forest.is_ancestor_of(trunk):
+			if feet.distance_to(_forest.to_local((trunk as Node2D).global_position)) < gap:
+				return false
+	var half := ForestDecorStump.TREE_TRUNK_SIZE_AT_HALF * (DecorCatalog.tree_scale(item_id) / 0.5) * 0.5
+	return not ForestTileCollision.footprint_blocked(_forest, feet, half, Vector2(0.0, -half.y))
 
 
 func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary, item_id: String = DecorCatalog.ITEM_STUMP) -> ForestDecorStump:
@@ -575,6 +762,18 @@ func _create_stump(uid: String, world_pos: Vector2, decor: Dictionary, item_id: 
 	return stump
 
 
+## The stump house's move handle, over the house ForestHome spawned.
+func _add_house_piece() -> void:
+	var house := _forest.get_node_or_null("House_home") as Node2D if _forest != null else null
+	if house == null or house.is_queued_for_deletion():
+		return
+	var piece := ForestHousePiece.new()
+	_forest.add_child(piece)
+	piece.configure_house(house)
+	piece.tapped.connect(_on_stump_tapped)
+	_stumps[ForestHousePiece.UID] = piece
+
+
 func _spawn_from_entry(entry: Dictionary) -> void:
 	var uid := str(entry.get("uid", ""))
 	if uid.is_empty():
@@ -587,13 +786,6 @@ func _spawn_from_entry(entry: Dictionary) -> void:
 	var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 	var decor: Dictionary = entry.get("decorations", {}) as Dictionary
 	_create_stump(uid, pos, decor, item_id)
-
-
-func _find_saved(uid: String) -> Dictionary:
-	for entry in GameState.get_placed_decor():
-		if str(entry.get("uid", "")) == uid:
-			return entry
-	return {}
 
 
 func _clear_all() -> void:

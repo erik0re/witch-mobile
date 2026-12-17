@@ -140,7 +140,7 @@ static func location_text(location: String) -> String:
 		GameState.PET_LOCATION_WORKSHOP:
 			return "At the workshop"
 		GameState.PET_LOCATION_APIARY:
-			return "At the apiary"
+			return "At the ranch"
 		GameState.PET_LOCATION_MINING:
 			return "Mining"
 	return "At home"

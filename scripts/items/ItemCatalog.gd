@@ -26,13 +26,19 @@ static func ensure_loaded() -> void:
 	dir.list_dir_end()
 
 
+## Jewelry has no file in ITEMS_DIR; it is built (and kept) the first time it's asked for.
 static func get_item(item_id: String) -> ItemDefinition:
 	ensure_loaded()
-	return _items_by_id.get(item_id, null)
+	if not _items_by_id.has(item_id):
+		var jewelry := JewelryCatalog.make_item(item_id)
+		if jewelry == null:
+			return null
+		_items_by_id[item_id] = jewelry
+	return _items_by_id[item_id]
 
 
 static func get_display_name(item_id: String) -> String:
-	var plant := ApiaryCatalog.plant_from_flavored_honey(item_id)
+	var plant := RanchCatalog.plant_from_flavored_honey(item_id)
 	if not plant.is_empty():
 		var herb := get_item(plant)
 		var herb_name := herb.display_name if herb != null else plant.capitalize()
@@ -42,8 +48,8 @@ static func get_display_name(item_id: String) -> String:
 
 
 static func get_icon(item_id: String) -> Texture2D:
-	if ApiaryCatalog.is_flavored_honey(item_id):
-		return get_icon(ApiaryCatalog.HONEY_ID)
+	if RanchCatalog.is_flavored_honey(item_id):
+		return get_icon(RanchCatalog.HONEY_ID)
 	var item := get_item(item_id)
 	return item.icon if item != null else null
 

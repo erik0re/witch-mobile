@@ -6,7 +6,7 @@ signal shop_item_sold(table_index: int, item_id: String, price: int)
 signal shop_tables_changed
 ## A farm plot was bought (farm_plot_count grew).
 signal farm_plots_changed
-## An apiary hive or flower plot was bought.
+## A ranch animal was bought.
 signal apiary_upgrades_changed
 ## The summoning circle started charging, granted a buff, or went quiet.
 signal circle_buff_changed
@@ -19,6 +19,8 @@ signal renown_changed
 signal forage_level_changed
 ## Bag slots were cleared (settings). Open lists refresh from this.
 signal bag_changed
+## tutorial_step moved on, started, or ended.
+signal tutorial_changed
 
 const SAVE_PATH := "user://save.json"
 const SAVES_DIR := "user://saves"
@@ -56,6 +58,11 @@ var pending_level_ups: Array[Dictionary] = []
 ## Earnings from a catch-up (time away) not yet shown to the player:
 ## { seconds, capped, gold, sold, items: { item_id: count } }, or {} if none.
 var away_report: Dictionary = {}
+## Current tutorial step (a Tutorial step id), or "" when no tutorial is running.
+## Saves made before the tutorial existed start at "".
+var tutorial_step: String = ""
+## Unlock tutorials (Tutorial track ids) waiting for the current one to end.
+var tutorial_queue: Array[String] = []
 ## Buttons the player chose for the hotbar, left to right (home is implicit).
 var hotbar_buttons: Array[String] = []
 ## Cottage exploration camera: 0=1x, 1=2x, 2=3x. Persists across forest scenes.
@@ -70,6 +77,11 @@ var bag_slots: Array[Dictionary] = []
 ## Placed décor: [{ uid, item_id, scene, x, y, decorations }, ...]
 ## Stumps in the home forest use scene HOME_DECOR_SCENE.
 var placed_decor: Array[Dictionary] = []
+## Set once the free starter trees have been planted in the home forest.
+var starter_trees_placed: bool = false
+## Where the player moved the stump house's feet in the home forest
+## (forest-local px), or Vector2.INF for the map's own spot.
+var home_house_feet: Vector2 = Vector2.INF
 
 # Pets
 ## Legacy single-pet id (kept in sync with owned_pets[0]).
@@ -82,13 +94,13 @@ var owned_pets: Array[Dictionary] = []
 var completed_level_ids: Array[String] = []
 var current_level: LevelDefinition = null
 var wolf_chase_endless_best_distance: int = 0
-var wolf_chase_endless_best_score: int = 0
 var broom_endless_best_obstacles: int = 0
 var broom_endless_best_distance: int = 0
-var broom_endless_best_score: int = 0
 var witchy_wings_endless_best_distance: int = 0
 var potion_pipes_best_level: int = 0
 var potion_pipes_best_score: int = 0
+var jelly_blobs_best_score: int = 0
+var magic_pop_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
 
 # Foraging and mining
@@ -148,19 +160,14 @@ var shop_priority_random: bool = false
 ## A to Z and are not part of this order (see shop_priority_order).
 var shop_item_order: Array[String] = []
 
-# Apiary
-## True once a pet has been assigned to the apiary (see start_apiary).
+# Ranch (saved under the old "apiary" keys)
+## True once a pet has been assigned to the ranch (see start_apiary).
 var apiary_active: bool = false
-## One entry per hive: { phase: tend/wait/harvest, wait_until, remaining, product }.
-## A waiting hive stores wait_until while a beekeeper is assigned, and remaining
-## while the job is paused so the hive doesn't finish with nobody tending it.
+## One entry per animal, in grid order:
+## { kind: hive/chicken, phase: tend/wait/harvest, wait_until, remaining, product }.
+## A waiting animal stores wait_until while a rancher is assigned, and remaining
+## while the job is paused so it doesn't finish with nobody tending it.
 var apiary_hives: Array[Dictionary] = []
-## Hives the player owns. Two are free; four more can be bought, six at most.
-var apiary_hive_count: int = ApiaryCatalog.START_HIVES
-## One flower plot per hive, bought separately. { seed, planted_at } while a
-## plant is growing or standing full-grown. It is never harvested.
-var apiary_plots: Array[Dictionary] = []
-var apiary_plot_count: int = 0
 
 # Workshop
 ## True once a pet has been assigned to the workshop (see start_workshop).
@@ -199,17 +206,8 @@ var candle_order: Array[String] = []
 ## { "recipe", "started_at": unix seconds the candle was poured }.
 ## Older saves stored "color" instead of "recipe".
 var candle_slots: Array[Dictionary] = []
-## Jar ids ticked in the Jars menu.
-var jar_checks: Array[String] = []
-## Jar chosen for each jar table. "" is unassigned.
-var jar_assignments: Array[String] = []
-## Jars menu "Priority": false = seal the topmost ticked jar first.
-var jar_priority_random: bool = false
-## Jar ids in the player's dragged order.
-var jar_order: Array[String] = []
-## One entry per jar table: {} when empty, else
-## { "recipe", "started_at": unix seconds the jar was started }.
-var jar_slots: Array[Dictionary] = []
+## Recipe tables (jars, smelting, and any other WorkshopStations kind), by kind.
+var recipe_tables: Dictionary = {}
 ## How many tables each station owns, and which grid cell each one sits on.
 var drying_table_count: int = 0
 var drying_cells: Array[int] = []
@@ -220,9 +218,6 @@ var tincture_gifted: bool = false
 var candle_table_count: int = 0
 var candle_cells: Array[int] = []
 var candle_gifted: bool = false
-var jar_table_count: int = 0
-var jar_cells: Array[int] = []
-var jar_gifted: bool = false
 
 # Idle sim
 ## Idle progress (see IdleSim): unix seconds the background sim last ran up to,
@@ -409,6 +404,30 @@ func _preload_character_textures() -> void:
 	CharacterPartCatalog.preload_appearance(get_character_appearance())
 
 
+func set_tutorial_step(step: String) -> void:
+	if tutorial_step == step:
+		return
+	tutorial_step = step
+	save()
+	tutorial_changed.emit()
+
+
+func queue_tutorial_track(track: String) -> void:
+	if tutorial_queue.has(track):
+		return
+	tutorial_queue.append(track)
+	save()
+
+
+## The next waiting tutorial track, removed from the queue, or "".
+func pop_tutorial_track() -> String:
+	if tutorial_queue.is_empty():
+		return ""
+	var track := tutorial_queue[0]
+	tutorial_queue.remove_at(0)
+	return track
+
+
 func set_hotbar_buttons(ids: Array[String]) -> void:
 	if hotbar_buttons == ids:
 		return
@@ -435,6 +454,8 @@ func add_renown_xp(amount: int, save_now := true, at := -1.0) -> void:
 	renown_changed.emit()
 	if leveled:
 		_gift_workshop_tables(save_now)
+		for level in range(before + 1, RenownLevels.level_for(renown_xp) + 1):
+			Tutorial.unlock_level(level)
 
 
 func get_renown_level() -> int:
@@ -497,6 +518,11 @@ func get_sale_multiplier() -> float:
 	return RenownLevels.sale_multiplier(get_renown_level())
 
 
+## The player's harvest speed from the renown level (1 at level 1).
+func get_harvest_speed() -> float:
+	return RenownLevels.harvest_speed(get_renown_level())
+
+
 func add_gold(amount: int) -> void:
 	gold += amount
 	save()
@@ -511,18 +537,29 @@ func set_gold(amount: int) -> void:
 
 
 ## Sets renown to `level` (1 through RenownLevels.MAX_LEVEL) at the start of that level.
+## Going up acts like just reaching `level` (its level-up popup and unlock
+## tutorial); going down drops popups and tutorials for levels above it.
 func set_renown_level(level: int) -> void:
 	var clamped := clampi(level, 1, RenownLevels.MAX_LEVEL)
 	var xp := RenownLevels.total_xp_for(clamped)
 	if xp == renown_xp:
 		return
+	var before := get_renown_level()
 	renown_xp = xp
 	_release_locked_work(false)
+	if clamped > before:
+		_enqueue_level_up({"kind": "renown", "at": Time.get_unix_time_from_system(), "level": clamped})
+	else:
+		pending_level_ups.assign(pending_level_ups.filter(func(entry: Dictionary) -> bool:
+			return str(entry.get("kind", "")) != "renown" or int(entry.get("level", 0)) <= clamped))
+		Tutorial.relock_above(clamped)
 	save()
 	renown_changed.emit()
 	clamp_forage_level()
 	clamp_mine_level()
 	_gift_workshop_tables(true)
+	if clamped > before:
+		Tutorial.unlock_level(clamped)
 
 
 func buy_price(amount: int) -> int:
@@ -744,6 +781,21 @@ func remove_placed_decor(uid: String) -> Dictionary:
 	return {}
 
 
+## Plants the free starter trees in one save. Runs once per save file.
+func place_starter_trees(entries: Array[Dictionary]) -> void:
+	if starter_trees_placed:
+		return
+	for entry in entries:
+		placed_decor.append(entry.duplicate(true))
+	starter_trees_placed = true
+	save()
+
+
+func set_home_house_feet(feet: Vector2) -> void:
+	home_house_feet = feet
+	save()
+
+
 func _serialize_placed_decor() -> Array:
 	var result: Array = []
 	for entry in placed_decor:
@@ -822,6 +874,42 @@ func award_current_level_gold_if_needed() -> void:
 	complete_level(level)
 
 
+func record_jelly_blobs_run(run_score: int) -> bool:
+	var new_high_score := run_score > jelly_blobs_best_score
+	var changed := false
+	if new_high_score:
+		jelly_blobs_best_score = run_score
+		changed = true
+	if "jelly_blobs" not in completed_level_ids:
+		completed_level_ids.append("jelly_blobs")
+		changed = true
+	var gold_earned := gold_for_score(run_score)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
+	if changed:
+		save()
+	return new_high_score
+
+
+func record_magic_pop_run(run_score: int) -> bool:
+	var new_high_score := run_score > magic_pop_best_score
+	var changed := false
+	if new_high_score:
+		magic_pop_best_score = run_score
+		changed = true
+	if "magic_pop" not in completed_level_ids:
+		completed_level_ids.append("magic_pop")
+		changed = true
+	var gold_earned := gold_for_magic_pop_score(run_score)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
+	if changed:
+		save()
+	return new_high_score
+
+
 func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
 	var new_high_score := run_score > potion_pipes_best_score
 	var changed := false
@@ -843,17 +931,15 @@ func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
 	return new_high_score
 
 
-func record_broom_endless_run(obstacles: int, distance_m: int, run_score: int) -> bool:
-	var new_high_score := run_score > broom_endless_best_score
+## The broom score is the distance flown, so the best score is the best distance.
+func record_broom_endless_run(obstacles: int, distance_m: int) -> bool:
+	var new_high_score := distance_m > broom_endless_best_distance
 	var changed := false
 	if obstacles > broom_endless_best_obstacles:
 		broom_endless_best_obstacles = obstacles
 		changed = true
-	if distance_m > broom_endless_best_distance:
-		broom_endless_best_distance = distance_m
-		changed = true
 	if new_high_score:
-		broom_endless_best_score = run_score
+		broom_endless_best_distance = distance_m
 		changed = true
 	if "broom_flight" not in completed_level_ids:
 		completed_level_ids.append("broom_flight")
@@ -876,7 +962,7 @@ func record_witchy_wings_endless_run(distance_m: int) -> bool:
 	if "witchy_wings" not in completed_level_ids:
 		completed_level_ids.append("witchy_wings")
 		changed = true
-	var gold_earned := gold_for_distance_m(distance_m)
+	var gold_earned := gold_for_witchy_wings_distance_m(distance_m)
 	if gold_earned > 0:
 		gold += gold_earned
 		changed = true
@@ -885,19 +971,16 @@ func record_witchy_wings_endless_run(distance_m: int) -> bool:
 	return new_best
 
 
-func record_wolf_chase_endless_run(distance_m: int, run_score: int) -> bool:
-	var new_high_score := run_score > wolf_chase_endless_best_score
+func record_wolf_chase_endless_run(distance_m: int) -> bool:
+	var new_high_score := distance_m > wolf_chase_endless_best_distance
 	var changed := false
-	if distance_m > wolf_chase_endless_best_distance:
-		wolf_chase_endless_best_distance = distance_m
-		changed = true
 	if new_high_score:
-		wolf_chase_endless_best_score = run_score
+		wolf_chase_endless_best_distance = distance_m
 		changed = true
 	if "forest_wolf_chase" not in completed_level_ids:
 		completed_level_ids.append("forest_wolf_chase")
 		changed = true
-	var gold_earned := gold_for_wolf_chase_run(distance_m, run_score)
+	var gold_earned := gold_for_wolf_chase_distance_m(distance_m)
 	if gold_earned > 0:
 		gold += gold_earned
 		changed = true
@@ -907,24 +990,28 @@ func record_wolf_chase_endless_run(distance_m: int, run_score: int) -> bool:
 
 
 func gold_for_score(run_score: int) -> int:
-	## 1 gold per 10 score points. Pipes and spells pay this every run.
-	## Wolf chase pays it on top of its distance gold.
+	## 1 gold per 10 score points. Pipes, spells, and jelly pay this every run.
 	return maxi(0, int(float(run_score) / 10.0))
 
 
+func gold_for_magic_pop_score(run_score: int) -> int:
+	## Half the usual rate: 1 gold per 20 score points.
+	return maxi(0, int(float(run_score) / 20.0))
+
+
 func gold_for_distance_m(distance_m: int) -> int:
-	## 1 gold per 100 meters traveled (broom / witchy wings).
+	## 1 gold per 100 meters traveled (broom).
 	return maxi(0, int(float(distance_m) / 100.0))
 
 
+func gold_for_witchy_wings_distance_m(distance_m: int) -> int:
+	## 1 gold per 200 meters traveled.
+	return maxi(0, int(float(distance_m) / 200.0))
+
+
 func gold_for_wolf_chase_distance_m(distance_m: int) -> int:
-	## Wolf chase distance: 10 gold per 100 meters.
-	return maxi(0, int(float(distance_m) / 100.0) * 10)
-
-
-func gold_for_wolf_chase_run(distance_m: int, run_score: int) -> int:
-	## Distance gold + 1 gold per 10 score points.
-	return gold_for_wolf_chase_distance_m(distance_m) + gold_for_score(run_score)
+	## 1 gold per 10 meters.
+	return maxi(0, int(float(distance_m) / 10.0))
 
 
 func get_spell_seeker_best_score(level_id: String) -> int:
@@ -1239,16 +1326,7 @@ func _job_renown_open(job: String) -> bool:
 
 
 func _craft_kind_unlocked(kind: String) -> bool:
-	var level := get_renown_level()
-	match kind:
-		"tincture":
-			return RenownUnlocks.tincture_unlocked(level)
-		"candle":
-			return RenownUnlocks.candle_unlocked(level)
-		"jar":
-			return RenownUnlocks.jar_unlocked(level)
-		_:
-			return RenownUnlocks.drying_unlocked(level)
+	return workshop_station_unlocked(kind)
 
 
 ## A locked job has no worker, no saved table or plot choice, and no pet XP.
@@ -1267,17 +1345,13 @@ func _release_locked_work(save_now: bool) -> void:
 		if workshop_active:
 			workshop_active = false
 			changed = true
-		var kinds: Array[String] = ["dry", "tincture", "candle", "jar"]
-		for kind in kinds:
+		for kind in WorkshopStations.all_kinds():
 			changed = _blank_craft_assignments(kind) or changed
 		changed = _clear_job_progress(IdleSim.JOB_CRAFTING) or changed
 	else:
-		if not RenownUnlocks.tincture_unlocked(level):
-			changed = _blank_craft_assignments("tincture") or changed
-		if not RenownUnlocks.candle_unlocked(level):
-			changed = _blank_craft_assignments("candle") or changed
-		if not RenownUnlocks.jar_unlocked(level):
-			changed = _blank_craft_assignments("jar") or changed
+		for kind in WorkshopStations.all_kinds():
+			if not workshop_station_unlocked(kind):
+				changed = _blank_craft_assignments(kind) or changed
 	if not RenownUnlocks.apiary_unlocked(level):
 		changed = _send_pets_home(PET_LOCATION_APIARY) or changed
 		if apiary_active:
@@ -1320,11 +1394,11 @@ func _blank_craft_assignments(kind: String) -> bool:
 func _blank_locked_apiary() -> bool:
 	var changed := false
 	for i in apiary_hives.size():
-		var hive: Dictionary = apiary_hives[i]
-		var idle := str(hive.get("phase", "")) == ApiaryCatalog.PHASE_TEND and str(hive.get("product", "")).is_empty() and float(hive.get("wait_until", 0.0)) <= 0.0
+		var animal: Dictionary = apiary_hives[i]
+		var idle := str(animal.get("phase", "")) == RanchCatalog.PHASE_TEND and str(animal.get("product", "")).is_empty() and float(animal.get("wait_until", 0.0)) <= 0.0
 		if idle:
 			continue
-		apiary_hives[i] = _blank_hive()
+		apiary_hives[i] = _blank_animal(str(animal.get("kind", RanchCatalog.KIND_HIVE)))
 		changed = true
 	return changed
 
@@ -1621,15 +1695,21 @@ func _shrink_farm_plots(keep: int) -> void:
 ## --- Requests ----------------------------------------------------------------
 
 ## Fills any missing or no-longer-unlocked request so the board has one of
-## each difficulty.
+## each difficulty. A turned-in slot stays empty until its wait is over.
 func ensure_requests() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var renown := get_renown_level()
+	var now := Time.get_unix_time_from_system()
 	var kept := {}
 	for req in requests:
 		var difficulty := str(req.get("difficulty", ""))
-		if not kept.has(difficulty) and RequestBoard.is_valid(req, renown):
+		if kept.has(difficulty) or difficulty not in RequestBoard.DIFFICULTIES:
+			continue
+		if RequestBoard.is_waiting(req):
+			if RequestBoard.seconds_left(req, now) > 0.0:
+				kept[difficulty] = req
+		elif RequestBoard.is_valid(req, renown):
 			kept[difficulty] = req
 	var built: Array[Dictionary] = []
 	var changed := requests.size() != RequestBoard.DIFFICULTIES.size()
@@ -1653,7 +1733,7 @@ func ensure_requests() -> void:
 
 
 func request_is_ready(index: int) -> bool:
-	if index < 0 or index >= requests.size():
+	if index < 0 or index >= requests.size() or RequestBoard.is_waiting(requests[index]):
 		return false
 	for line in requests[index].get("lines", []):
 		if count_item(str(line.get("item_id", ""))) < int(line.get("count", 0)):
@@ -1661,8 +1741,9 @@ func request_is_ready(index: int) -> bool:
 	return true
 
 
-## Spends the request's items, grants its renown XP and gold, and posts a
-## replacement. Gold is priced at the renown the player has before the XP.
+## Spends the request's items and grants its renown XP and gold. The slot
+## gets a new request after RequestBoard.REFILL_SECONDS. Gold is priced at
+## the renown the player has before the XP.
 func complete_request(index: int) -> bool:
 	begin_save_batch()
 	ensure_requests()
@@ -1675,12 +1756,9 @@ func complete_request(index: int) -> bool:
 		remove_item(str(line.get("item_id", "")), int(line.get("count", 0)))
 	add_gold(gold)
 	add_renown_xp(RequestBoard.xp_for_request(req))
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var avoid: Array[String] = []
-	for other in requests:
-		avoid.append(RequestBoard.signature(other))
-	requests[index] = RequestBoard.generate(str(req.get("difficulty", "")), get_renown_level(), rng, avoid)
+	requests[index] = RequestBoard.waiting(
+		str(req.get("difficulty", "")), Time.get_unix_time_from_system() + RequestBoard.REFILL_SECONDS
+	)
 	end_save_batch()
 	return true
 
@@ -1691,6 +1769,11 @@ func complete_request(index: int) -> bool:
 ## unchecked ones A to Z.
 func shop_priority_order() -> Array[String]:
 	return _checked_then_name(_items_in_bag(), shop_item_order, is_shop_item_checked)
+
+
+## Each item id in the bag once.
+func bag_item_ids() -> Array[String]:
+	return _items_in_bag()
 
 
 func _items_in_bag() -> Array[String]:
@@ -1839,7 +1922,9 @@ func _shrink_shop_tables(keep: int) -> void:
 	shop_table_count = get_shop_table_count()
 
 
-## --- Apiary ------------------------------------------------------------------
+## --- Ranch -------------------------------------------------------------------
+## Save keys, the pet location, and the job id still say "apiary" / "beekeeping"
+## so older saves keep loading.
 
 func get_apiary_pet() -> Dictionary:
 	return get_pet_at(PET_LOCATION_APIARY)
@@ -1853,13 +1938,13 @@ func is_apiary_active() -> bool:
 	)
 
 
-## Assigns `uid` to the apiary (any previous beekeeper goes home).
+## Assigns `uid` to the ranch (any previous rancher goes home).
 func start_apiary(uid: String) -> bool:
 	if not RenownUnlocks.apiary_unlocked(get_renown_level()):
 		return false
 	if not _assign_pet(uid, PET_LOCATION_APIARY):
 		return false
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	resume_apiary_waits(Time.get_unix_time_from_system())
 	apiary_active = true
 	save()
@@ -1868,259 +1953,199 @@ func start_apiary(uid: String) -> bool:
 
 func apiary_tend_seconds() -> float:
 	var uid := str(get_apiary_pet().get("uid", ""))
-	return ApiaryCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	return RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
 
 
 func apiary_wait_seconds() -> float:
 	var uid := str(get_apiary_pet().get("uid", ""))
-	return ApiaryCatalog.WAIT_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	return RanchCatalog.WAIT_SECONDS * PetLevels.beekeeping_time_mult(uid)
 
 
-func _blank_hive() -> Dictionary:
+func _blank_animal(kind: String) -> Dictionary:
 	return {
-		"phase": ApiaryCatalog.PHASE_TEND,
+		"kind": kind,
+		"phase": RanchCatalog.PHASE_TEND,
 		"wait_until": 0.0,
-		"remaining": ApiaryCatalog.WAIT_SECONDS,
+		"remaining": RanchCatalog.WAIT_SECONDS,
 		"product": "",
 	}
 
 
-func _ensure_apiary_hives() -> void:
-	var count := get_apiary_hive_count()
-	while apiary_hives.size() < count:
-		apiary_hives.append(_blank_hive())
-	if apiary_hives.size() > count:
-		apiary_hives.resize(count)
+func _ensure_ranch() -> void:
+	while apiary_hives.size() < RanchCatalog.START_HIVES:
+		apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
+	if apiary_hives.size() > RanchCatalog.MAX_ANIMALS:
+		apiary_hives.resize(RanchCatalog.MAX_ANIMALS)
 	for i in apiary_hives.size():
 		if apiary_hives[i].is_empty():
-			apiary_hives[i] = _blank_hive()
-	var plots := get_apiary_plot_count()
-	while apiary_plots.size() < plots:
-		apiary_plots.append({})
-	if apiary_plots.size() > plots:
-		apiary_plots.resize(plots)
+			apiary_hives[i] = _blank_animal(RanchCatalog.KIND_HIVE)
+		elif str(apiary_hives[i].get("kind", "")) not in RanchCatalog.KINDS:
+			apiary_hives[i]["kind"] = RanchCatalog.KIND_HIVE
 
 
-func get_apiary_hive_count() -> int:
-	return clampi(apiary_hive_count, ApiaryCatalog.START_HIVES, ApiaryCatalog.MAX_HIVES)
+func get_ranch_animal_count() -> int:
+	_ensure_ranch()
+	return apiary_hives.size()
 
 
-func try_buy_apiary_hive() -> bool:
-	if get_apiary_hive_count() >= ApiaryCatalog.MAX_HIVES:
+func get_ranch_kind_count(kind: String) -> int:
+	_ensure_ranch()
+	var count := 0
+	for animal in apiary_hives:
+		if str(animal.get("kind", "")) == kind:
+			count += 1
+	return count
+
+
+## Buys one more animal of `kind` into the next open cell of the grid.
+func try_buy_ranch_animal(kind: String) -> bool:
+	if kind not in RanchCatalog.KINDS or get_ranch_animal_count() >= RanchCatalog.MAX_ANIMALS:
 		return false
-	if not try_spend_gold(ApiaryCatalog.HIVE_PRICE):
+	if not try_spend_gold(RanchCatalog.animal_price(kind)):
 		return false
-	apiary_hive_count = get_apiary_hive_count() + 1
-	_ensure_apiary_hives()
+	apiary_hives.append(_blank_animal(kind))
 	save()
 	apiary_upgrades_changed.emit()
 	return true
 
 
-func get_apiary_plot_count() -> int:
-	return clampi(apiary_plot_count, 0, get_apiary_hive_count())
-
-
-func try_buy_apiary_plot() -> bool:
-	if get_apiary_plot_count() >= get_apiary_hive_count():
-		return false
-	if not try_spend_gold(ApiaryCatalog.PLOT_PRICE):
-		return false
-	apiary_plot_count = get_apiary_plot_count() + 1
-	_ensure_apiary_hives()
-	save()
-	apiary_upgrades_changed.emit()
-	return true
-
-
-func get_apiary_plot(index: int) -> Dictionary:
-	_ensure_apiary_hives()
-	if index < 0 or index >= apiary_plots.size():
-		return {}
-	return apiary_plots[index].duplicate()
-
-
-## Plants `seed_id` on plot `index`, taking one seed from the bag. A plant
-## already there gives its seed back first. The plant grows and then stays.
-func plant_apiary_plot(index: int, seed_id: String) -> bool:
-	_ensure_apiary_hives()
-	if index < 0 or index >= get_apiary_plot_count() or not FarmCatalog.is_seed(seed_id):
-		return false
-	var current := str(get_apiary_plot(index).get("seed", ""))
-	if current == seed_id and float(get_apiary_plot(index).get("planted_at", -1.0)) >= 0.0:
-		return true
-	if count_item(seed_id) < 1:
-		return false
-	if not current.is_empty():
-		add_item(current, 1)
-	if remove_item(seed_id, 1) < 1:
-		return false
-	apiary_plots[index] = {"seed": seed_id, "planted_at": Time.get_unix_time_from_system()}
-	save()
-	return true
-
-
-## Puts the plot's seed back in the bag and leaves the dirt empty.
-func clear_apiary_plot(index: int) -> void:
-	_ensure_apiary_hives()
-	if index < 0 or index >= apiary_plots.size():
-		return
-	var seed_id := str(apiary_plots[index].get("seed", ""))
-	if not seed_id.is_empty():
-		add_item(seed_id, 1)
-	apiary_plots[index] = {}
-	save()
-
-
-func apiary_plot_ready(index: int, at: float) -> bool:
-	var plot := get_apiary_plot(index)
-	var seed_id := str(plot.get("seed", ""))
-	if seed_id.is_empty():
-		return false
-	var grown := {"seed": seed_id, "watered_at": float(plot.get("planted_at", -1.0))}
-	return FarmCatalog.stage_of(grown, at) == FarmCatalog.Stage.READY
-
-
-func get_apiary_hive(index: int) -> Dictionary:
-	_ensure_apiary_hives()
+func get_ranch_animal(index: int) -> Dictionary:
+	_ensure_ranch()
 	if index < 0 or index >= apiary_hives.size():
 		return {}
 	return apiary_hives[index].duplicate()
 
 
-## Freezes waiting hives as remaining seconds so they don't finish unmanned.
+## Freezes waiting animals as remaining seconds so they don't finish unmanned.
 func pause_apiary_waits(now: float) -> void:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	var changed := false
 	for i in apiary_hives.size():
-		var hive: Dictionary = apiary_hives[i]
-		if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_WAIT:
+		var animal: Dictionary = apiary_hives[i]
+		if str(animal.get("phase", "")) != RanchCatalog.PHASE_WAIT:
 			continue
-		if float(hive.get("wait_until", 0.0)) <= 0.0 and float(hive.get("wait_from", -1.0)) < 0.0:
+		if float(animal.get("wait_until", 0.0)) <= 0.0 and float(animal.get("wait_from", -1.0)) < 0.0:
 			continue
-		var from := float(hive.get("wait_from", -1.0))
-		var need := float(hive.get("wait_need", hive.get("remaining", 0.0)))
+		var from := float(animal.get("wait_from", -1.0))
+		var need := float(animal.get("wait_need", animal.get("remaining", 0.0)))
 		if from >= 0.0:
-			hive["remaining"] = maxf(0.0, need - circle_work_between(from, now, CircleBuffs.APIARY))
+			animal["remaining"] = maxf(0.0, need - circle_work_between(from, now, CircleBuffs.APIARY))
 		else:
-			hive["remaining"] = maxf(0.0, float(hive["wait_until"]) - now)
-		hive["wait_until"] = 0.0
-		hive["wait_from"] = -1.0
-		hive["wait_need"] = float(hive["remaining"])
-		apiary_hives[i] = hive
+			animal["remaining"] = maxf(0.0, float(animal["wait_until"]) - now)
+		animal["wait_until"] = 0.0
+		animal["wait_from"] = -1.0
+		animal["wait_need"] = float(animal["remaining"])
+		apiary_hives[i] = animal
 		changed = true
 	if changed:
 		save()
 
 
-## Puts paused waits back on the clock. No-op for hives already counting.
+## Puts paused waits back on the clock. No-op for animals already counting.
 func resume_apiary_waits(now: float) -> void:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	var changed := false
 	for i in apiary_hives.size():
-		var hive: Dictionary = apiary_hives[i]
-		if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_WAIT:
+		var animal: Dictionary = apiary_hives[i]
+		if str(animal.get("phase", "")) != RanchCatalog.PHASE_WAIT:
 			continue
-		if float(hive.get("wait_until", 0.0)) > 0.0:
+		if float(animal.get("wait_until", 0.0)) > 0.0:
 			continue
-		hive["wait_from"] = now
-		hive["wait_need"] = float(hive.get("remaining", 0.0))
-		hive["wait_until"] = now + float(hive["wait_need"])
-		apiary_hives[i] = hive
+		animal["wait_from"] = now
+		animal["wait_need"] = float(animal.get("remaining", 0.0))
+		animal["wait_until"] = now + float(animal["wait_need"])
+		apiary_hives[i] = animal
 		changed = true
 	if changed:
 		save()
 
 
-## When a wait has finished, 25% of the time it holds honey (25%) or wax (75%).
-## Otherwise the hive is ready to be tended again. `rng` is the idle sim's
-## generator; the live screen uses the global one.
+## When a wait has finished, 25% of the time the animal has something to
+## collect: a beehive honey (25%) or wax (75%), a chicken an egg. Otherwise it
+## is ready to be tended again. `rng` is the idle sim's generator; the live
+## screen uses the global one.
 func resolve_apiary_waits(at: float, rng: Variant = null) -> void:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	var changed := false
 	for i in apiary_hives.size():
-		var hive: Dictionary = apiary_hives[i]
-		if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_WAIT:
+		var animal: Dictionary = apiary_hives[i]
+		if str(animal.get("phase", "")) != RanchCatalog.PHASE_WAIT:
 			continue
-		var from := float(hive.get("wait_from", -1.0))
-		var need := float(hive.get("wait_need", 0.0))
+		var from := float(animal.get("wait_from", -1.0))
+		var need := float(animal.get("wait_need", 0.0))
 		if from >= 0.0:
 			if circle_work_between(from, at, CircleBuffs.APIARY) + 0.001 < need:
 				continue
-		elif at < float(hive.get("wait_until", 0.0)):
+		elif at < float(animal.get("wait_until", 0.0)):
 			continue
-		var produced := _apiary_randf(rng) < ApiaryCatalog.PRODUCE_CHANCE
-		if produced:
-			var honey := _apiary_randf(rng) < ApiaryCatalog.HONEY_CHANCE
-			if honey:
-				var flavored := ""
-				if apiary_plot_ready(i, at) and _apiary_randf(rng) < ApiaryCatalog.FLAVOR_CHANCE:
-					var crop := FarmCatalog.crop_for(str(get_apiary_plot(i).get("seed", "")))
-					flavored = ApiaryCatalog.flavored_honey_id(crop)
-				hive["product"] = flavored if not flavored.is_empty() else ApiaryCatalog.HONEY_ID
+		if _apiary_randf(rng) < RanchCatalog.PRODUCE_CHANCE:
+			if str(animal.get("kind", "")) == RanchCatalog.KIND_CHICKEN:
+				animal["product"] = RanchCatalog.EGG_ID
+			elif _apiary_randf(rng) < RanchCatalog.HONEY_CHANCE:
+				animal["product"] = RanchCatalog.HONEY_ID
 			else:
-				hive["product"] = ApiaryCatalog.WAX_ID
-			hive["phase"] = ApiaryCatalog.PHASE_HARVEST
+				animal["product"] = RanchCatalog.WAX_ID
+			animal["phase"] = RanchCatalog.PHASE_HARVEST
 		else:
-			hive["product"] = ""
-			hive["phase"] = ApiaryCatalog.PHASE_TEND
-		hive["wait_until"] = 0.0
-		hive["wait_from"] = -1.0
-		hive["wait_need"] = 0.0
-		apiary_hives[i] = hive
+			animal["product"] = ""
+			animal["phase"] = RanchCatalog.PHASE_TEND
+		animal["wait_until"] = 0.0
+		animal["wait_from"] = -1.0
+		animal["wait_need"] = 0.0
+		apiary_hives[i] = animal
 		changed = true
 	if changed:
 		save()
 
 
 func finish_apiary_tend(index: int, at: float) -> void:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	if index < 0 or index >= apiary_hives.size():
 		return
-	var hive: Dictionary = apiary_hives[index]
-	if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_TEND:
+	var animal: Dictionary = apiary_hives[index]
+	if str(animal.get("phase", "")) != RanchCatalog.PHASE_TEND:
 		return
 	var seconds := apiary_wait_seconds()
-	hive["phase"] = ApiaryCatalog.PHASE_WAIT
-	hive["wait_from"] = at
-	hive["wait_need"] = seconds
-	hive["wait_until"] = at + seconds
-	hive["remaining"] = seconds
-	hive["product"] = ""
-	apiary_hives[index] = hive
+	animal["phase"] = RanchCatalog.PHASE_WAIT
+	animal["wait_from"] = at
+	animal["wait_need"] = seconds
+	animal["wait_until"] = at + seconds
+	animal["remaining"] = seconds
+	animal["product"] = ""
+	apiary_hives[index] = animal
 	save()
 
 
-## Puts the hive's honey or wax in the bag and leaves it ready to tend.
+## Puts the animal's honey, wax, or egg in the bag and leaves it ready to tend.
 func finish_apiary_harvest(index: int) -> bool:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	if index < 0 or index >= apiary_hives.size():
 		return false
-	var hive: Dictionary = apiary_hives[index]
-	if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_HARVEST:
+	var animal: Dictionary = apiary_hives[index]
+	if str(animal.get("phase", "")) != RanchCatalog.PHASE_HARVEST:
 		return false
-	var product := str(hive.get("product", ""))
+	var product := str(animal.get("product", ""))
 	if product.is_empty():
 		return false
 	add_item(product, 1)
-	hive["product"] = ""
-	hive["phase"] = ApiaryCatalog.PHASE_TEND
-	apiary_hives[index] = hive
+	animal["product"] = ""
+	animal["phase"] = RanchCatalog.PHASE_TEND
+	apiary_hives[index] = animal
 	save()
 	return true
 
 
 func next_apiary_wait_time() -> float:
-	_ensure_apiary_hives()
+	_ensure_ranch()
 	var best := INF
-	for hive in apiary_hives:
-		if str(hive.get("phase", "")) != ApiaryCatalog.PHASE_WAIT:
+	for animal in apiary_hives:
+		if str(animal.get("phase", "")) != RanchCatalog.PHASE_WAIT:
 			continue
-		var from := float(hive.get("wait_from", -1.0))
+		var from := float(animal.get("wait_from", -1.0))
 		if from >= 0.0:
-			best = minf(best, circle_ready_wall(from, float(hive.get("wait_need", 0.0)), CircleBuffs.APIARY))
+			best = minf(best, circle_ready_wall(from, float(animal.get("wait_need", 0.0)), CircleBuffs.APIARY))
 		else:
-			best = minf(best, float(hive.get("wait_until", 0.0)))
+			best = minf(best, float(animal.get("wait_until", 0.0)))
 	return best
 
 
@@ -2128,6 +2153,27 @@ func _apiary_randf(rng: Variant) -> float:
 	if rng is RandomNumberGenerator:
 		return (rng as RandomNumberGenerator).randf()
 	return randf()
+
+
+## Older saves: a hive count above the hives saved so far adds blank hives, and
+## seeds planted on the removed apiary flower plots go back in the bag.
+func _load_ranch(data: Dictionary) -> void:
+	apiary_hives.clear()
+	var raw: Variant = data.get("apiary_hives", [])
+	if raw is Array:
+		for animal in raw:
+			apiary_hives.append(animal.duplicate() if animal is Dictionary else {})
+	var old_count := mini(int(data.get("apiary_hive_count", 0)), RanchCatalog.MAX_ANIMALS)
+	while apiary_hives.size() < old_count:
+		apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
+	_ensure_ranch()
+	var plots: Variant = data.get("apiary_plots", [])
+	if plots is Array:
+		ensure_bag_initialized()
+		for plot in plots:
+			var seed_id := str(plot.get("seed", "")) if plot is Dictionary else ""
+			if not seed_id.is_empty():
+				_put_in_bag(seed_id, 1)
 
 
 ## --- Workshop: tables and grid -----------------------------------------------
@@ -2161,7 +2207,8 @@ func _move_jars_off_candle_tables() -> void:
 	for slot in candle_slots:
 		var recipe := _craft_recipe_of(slot)
 		if WorkshopCatalog.is_jar(recipe):
-			if jar_slots.size() < WorkshopCatalog.JAR_TABLE_COUNT:
+			var jar_slots := _recipe_table("jar").slots
+			if jar_slots.size() < WorkshopCatalog.GRID_COUNT:
 				jar_slots.append({
 					"recipe": recipe,
 					"started_at": float(slot.get("started_at", 0.0)),
@@ -2173,13 +2220,14 @@ func _move_jars_off_candle_tables() -> void:
 
 func workshop_station_unlocked(kind: String) -> bool:
 	var level := get_renown_level()
+	var station := WorkshopStations.station(kind)
+	if station != null:
+		return RenownUnlocks.drying_unlocked(level) and station.unlocked(level)
 	match kind:
 		"tincture":
 			return RenownUnlocks.tincture_unlocked(level)
 		"candle":
 			return RenownUnlocks.candle_unlocked(level)
-		"jar":
-			return RenownUnlocks.jar_unlocked(level)
 		_:
 			return RenownUnlocks.drying_unlocked(level)
 
@@ -2249,7 +2297,7 @@ func move_workshop_table(kind: String, index: int, cell: int) -> void:
 ## Work on the tables that go away returns to the bag. A table that will not fit stays.
 func reset_workshop_tables() -> void:
 	begin_save_batch()
-	for kind in ["dry", "tincture", "candle", "jar"]:
+	for kind in WorkshopStations.all_kinds():
 		_clear_workshop_assignments(kind)
 		var keep := 1 if workshop_station_unlocked(kind) else 0
 		_shrink_workshop_station(kind, keep)
@@ -2261,65 +2309,64 @@ func reset_workshop_tables() -> void:
 
 
 func _workshop_count_of(kind: String) -> int:
+	if WorkshopStations.is_recipe_kind(kind):
+		return _recipe_table(kind).count
 	match kind:
 		"tincture":
 			return tincture_table_count
 		"candle":
 			return candle_table_count
-		"jar":
-			return jar_table_count
 		_:
 			return drying_table_count
 
 
 func _workshop_cells_of(kind: String) -> Array[int]:
+	if WorkshopStations.is_recipe_kind(kind):
+		return _recipe_table(kind).cells
 	match kind:
 		"tincture":
 			return tincture_cells
 		"candle":
 			return candle_cells
-		"jar":
-			return jar_cells
 		_:
 			return drying_cells
 
 
 func _workshop_gifted(kind: String) -> bool:
+	if WorkshopStations.is_recipe_kind(kind):
+		return _recipe_table(kind).gifted
 	match kind:
 		"tincture":
 			return tincture_gifted
 		"candle":
 			return candle_gifted
-		"jar":
-			return jar_gifted
 		_:
 			return drying_gifted
 
 
 func _set_workshop_gifted(kind: String, gifted: bool) -> void:
+	if WorkshopStations.is_recipe_kind(kind):
+		_recipe_table(kind).gifted = gifted
+		return
 	match kind:
 		"tincture":
 			tincture_gifted = gifted
 		"candle":
 			candle_gifted = gifted
-		"jar":
-			jar_gifted = gifted
 		_:
 			drying_gifted = gifted
 
 
 func _workshop_occupied_count() -> int:
-	return (
-		get_workshop_table_count("dry")
-		+ get_workshop_table_count("tincture")
-		+ get_workshop_table_count("candle")
-		+ get_workshop_table_count("jar")
-	)
+	var total := 0
+	for kind in WorkshopStations.all_kinds():
+		total += get_workshop_table_count(kind)
+	return total
 
 
 func _first_free_workshop_cell() -> int:
 	var used := {}
-	for kind in ["dry", "tincture", "candle", "jar"]:
+	for kind in WorkshopStations.all_kinds():
 		var cells := _workshop_cells_of(kind)
 		var count := get_workshop_table_count(kind)
 		for i in mini(count, cells.size()):
@@ -2331,7 +2378,7 @@ func _first_free_workshop_cell() -> int:
 
 
 func _workshop_table_at(cell: int) -> Dictionary:
-	for kind in ["dry", "tincture", "candle", "jar"]:
+	for kind in WorkshopStations.all_kinds():
 		var cells := _workshop_cells_of(kind)
 		var count := get_workshop_table_count(kind)
 		for i in mini(count, cells.size()):
@@ -2341,6 +2388,13 @@ func _workshop_table_at(cell: int) -> Dictionary:
 
 
 func _append_workshop_table(kind: String, cell: int) -> void:
+	if WorkshopStations.is_recipe_kind(kind):
+		var table := _recipe_table(kind)
+		table.count += 1
+		table.cells.append(cell)
+		table.slots.append({})
+		table.assignments.append("")
+		return
 	match kind:
 		"tincture":
 			tincture_table_count += 1
@@ -2352,11 +2406,6 @@ func _append_workshop_table(kind: String, cell: int) -> void:
 			candle_cells.append(cell)
 			candle_slots.append({})
 			candle_assignments.append("")
-		"jar":
-			jar_table_count += 1
-			jar_cells.append(cell)
-			jar_slots.append({})
-			jar_assignments.append("")
 		_:
 			drying_table_count += 1
 			drying_cells.append(cell)
@@ -2384,7 +2433,14 @@ func _remove_workshop_table(kind: String, index: int) -> void:
 	var cells := _workshop_cells_of(kind)
 	if index >= 0 and index < cells.size():
 		cells.remove_at(index)
-	if kind == "tincture":
+	if WorkshopStations.is_recipe_kind(kind):
+		var table := _recipe_table(kind)
+		if index >= 0 and index < table.slots.size():
+			table.slots.remove_at(index)
+		if index >= 0 and index < table.assignments.size():
+			table.assignments.remove_at(index)
+		table.count = maxi(0, table.count - 1)
+	elif kind == "tincture":
 		if index >= 0 and index < tincture_slots.size():
 			tincture_slots.remove_at(index)
 		if index >= 0 and index < tincture_assignments.size():
@@ -2396,12 +2452,6 @@ func _remove_workshop_table(kind: String, index: int) -> void:
 		if index >= 0 and index < candle_assignments.size():
 			candle_assignments.remove_at(index)
 		candle_table_count = maxi(0, candle_table_count - 1)
-	else:
-		if index >= 0 and index < jar_slots.size():
-			jar_slots.remove_at(index)
-		if index >= 0 and index < jar_assignments.size():
-			jar_assignments.remove_at(index)
-		jar_table_count = maxi(0, jar_table_count - 1)
 
 
 func _clear_workshop_assignments(kind: String) -> void:
@@ -2460,14 +2510,14 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 			if not dye_id.is_empty():
 				ids.append(dye_id)
 		return ids
-	var jar_id := get_jar_recipe(index)
-	if jar_id.is_empty():
+	var station := WorkshopStations.station(kind)
+	var made := get_table_recipe(kind, index)
+	if station == null or made.is_empty():
 		return ids
-	if jar_ready_at(index, now):
-		ids.append(jar_id)
+	if table_recipe_ready_at(kind, index, now):
+		ids.append(made)
 		return ids
-	for item_id in WorkshopCatalog.jar_ingredients(jar_id):
-		ids.append(item_id)
+	ids.append_array(station.ingredients(made))
 	return ids
 
 
@@ -2479,7 +2529,8 @@ func _refund_tincture_for_color(color: String) -> String:
 
 
 func _fit_workshop_to_grid() -> void:
-	var order: Array[String] = ["jar", "candle", "tincture", "dry"]
+	var order := WorkshopStations.all_kinds()
+	order.reverse()
 	while _raw_workshop_total() > WorkshopCatalog.GRID_COUNT:
 		var shrunk := false
 		for kind in order:
@@ -2495,17 +2546,15 @@ func _fit_workshop_to_grid() -> void:
 
 
 func _raw_workshop_total() -> int:
-	return (
-		_workshop_count_of("dry")
-		+ _workshop_count_of("tincture")
-		+ _workshop_count_of("candle")
-		+ _workshop_count_of("jar")
-	)
+	var total := 0
+	for kind in WorkshopStations.all_kinds():
+		total += _workshop_count_of(kind)
+	return total
 
 
 func _repair_workshop_cells() -> void:
 	var used := {}
-	for kind in ["dry", "tincture", "candle", "jar"]:
+	for kind in WorkshopStations.all_kinds():
 		var count := get_workshop_table_count(kind)
 		var cells := _workshop_cells_of(kind)
 		while cells.size() < count:
@@ -2546,16 +2595,17 @@ func _trim_workshop_station(kind: String) -> void:
 		if candle_assignments.size() > count:
 			candle_assignments.resize(count)
 	else:
-		if jar_slots.size() > count:
-			jar_slots.resize(count)
-		if jar_assignments.size() > count:
-			jar_assignments.resize(count)
+		var table := _recipe_table(kind)
+		if table.slots.size() > count:
+			table.slots.resize(count)
+		if table.assignments.size() > count:
+			table.assignments.resize(count)
 
 
 ## The first time a station unlocks, the player gets one table of that kind.
 func _gift_workshop_tables(save_now: bool) -> void:
 	var changed := false
-	for kind in ["dry", "tincture", "candle", "jar"]:
+	for kind in WorkshopStations.all_kinds():
 		if not workshop_station_unlocked(kind) or _workshop_gifted(kind):
 			continue
 		_set_workshop_gifted(kind, true)
@@ -2681,7 +2731,7 @@ func set_drying_checked(plant_id: String, checked: bool) -> void:
 
 
 ## The recipe chosen for one workshop hook or table, or "".
-## `kind` is "dry", "tincture", "candle", or "jar".
+## `kind` is one of WorkshopStations.all_kinds().
 func get_craft_assignment(kind: String, slot: int) -> String:
 	if not _craft_kind_unlocked(kind):
 		return ""
@@ -2713,6 +2763,8 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 	if recipe.is_empty():
 		return false
 	var level := get_renown_level()
+	if WorkshopStations.is_recipe_kind(kind):
+		return get_recipe_slot(kind, slot).is_empty() and recipes_makeable(kind, recipe) > 0
 	match kind:
 		"dry":
 			return (
@@ -2732,12 +2784,6 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 				and get_candle_slot(slot).is_empty()
 				and candles_makeable(recipe) > 0
 			)
-		"jar":
-			return (
-				RenownUnlocks.jar_unlocked(level)
-				and get_jar_slot(slot).is_empty()
-				and jars_makeable(recipe) > 0
-			)
 	return false
 
 
@@ -2748,13 +2794,13 @@ func _assignment_limit(kind: String) -> int:
 
 
 func _assignment_list(kind: String) -> Array[String]:
+	if WorkshopStations.is_recipe_kind(kind):
+		return _recipe_table(kind).assignments
 	match kind:
 		"tincture":
 			return tincture_assignments
 		"candle":
 			return candle_assignments
-		"jar":
-			return jar_assignments
 		_:
 			return drying_assignments
 
@@ -2763,6 +2809,9 @@ func _valid_assignment(kind: String, recipe: String) -> String:
 	if recipe.is_empty():
 		return ""
 	var level := get_renown_level()
+	var station := WorkshopStations.station(kind)
+	if station != null:
+		return recipe if station.recipe_unlocked(level, recipe) else ""
 	match kind:
 		"dry", "tincture":
 			if WorkshopCatalog.is_plant(recipe) and RenownUnlocks.has_item(level, recipe):
@@ -2771,9 +2820,6 @@ func _valid_assignment(kind: String, recipe: String) -> String:
 			recipe = _normalize_candle_id(recipe)
 			if not recipe.is_empty() and RenownUnlocks.has_item(level, recipe):
 				return recipe
-		"jar":
-			if WorkshopCatalog.is_jar(recipe) and RenownUnlocks.has_item(level, recipe):
-				return recipe
 	return ""
 
 
@@ -2781,7 +2827,9 @@ func _ensure_craft_assignments() -> void:
 	_pad_assignments(drying_assignments, maxi(drying_slot_count(), drying_assignments.size()))
 	_pad_assignments(tincture_assignments, maxi(get_workshop_table_count("tincture"), tincture_assignments.size()))
 	_pad_assignments(candle_assignments, maxi(get_workshop_table_count("candle"), candle_assignments.size()))
-	_pad_assignments(jar_assignments, maxi(get_workshop_table_count("jar"), jar_assignments.size()))
+	for kind in WorkshopStations.recipe_kinds():
+		var list := _assignment_list(kind)
+		_pad_assignments(list, maxi(get_workshop_table_count(kind), list.size()))
 
 
 func _pad_assignments(list: Array[String], limit: int) -> void:
@@ -3154,125 +3202,106 @@ func try_collect_candle(index: int, at: float) -> bool:
 	return true
 
 
-func _ensure_jar_slots() -> void:
-	var need := maxi(get_workshop_table_count("jar"), jar_slots.size())
-	while jar_slots.size() < need:
-		jar_slots.append({})
+## --- Recipe tables (WorkshopStations) ---------------------------------------------
+
+## One recipe table kind's saved state.
+class RecipeTables:
+	var count := 0
+	var cells: Array[int] = []
+	## {} when empty, else {"recipe", "started_at": unix seconds it was started}.
+	var slots: Array[Dictionary] = []
+	## Recipe chosen for each table. "" is unassigned.
+	var assignments: Array[String] = []
+	var gifted := false
 
 
-func get_jar_slot(index: int) -> Dictionary:
-	_ensure_jar_slots()
-	if index < 0 or index >= jar_slots.size():
+func _recipe_table(kind: String) -> RecipeTables:
+	if not recipe_tables.has(kind):
+		recipe_tables[kind] = RecipeTables.new()
+	return recipe_tables[kind]
+
+
+func get_recipe_slot(kind: String, index: int) -> Dictionary:
+	var table := _recipe_table(kind)
+	while table.slots.size() < table.count:
+		table.slots.append({})
+	if index < 0 or index >= table.slots.size():
 		return {}
-	return jar_slots[index]
+	return table.slots[index]
 
 
-func get_jar_recipe(index: int) -> String:
-	var recipe := str(get_jar_slot(index).get("recipe", ""))
-	return recipe if WorkshopCatalog.is_jar(recipe) else ""
+## The recipe `kind`'s table `index` is making, or "" when it is empty.
+func get_table_recipe(kind: String, index: int) -> String:
+	var recipe := str(get_recipe_slot(kind, index).get("recipe", ""))
+	var station := WorkshopStations.station(kind)
+	return recipe if station != null and station.is_recipe(recipe) else ""
 
 
-func jar_ready_at(index: int, at: float) -> bool:
-	var slot := get_jar_slot(index)
-	var recipe := get_jar_recipe(index)
+func _table_recipe_seconds(kind: String, recipe: String) -> float:
+	var uid := str(get_workshop_pet().get("uid", ""))
+	return WorkshopStations.station(kind).craft_seconds(recipe) * PetLevels.drying_time_mult(uid)
+
+
+func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
+	var recipe := get_table_recipe(kind, index)
 	if recipe.is_empty():
 		return false
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid)
-	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
+	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
+	return _workshop_span_done(started, at, _table_recipe_seconds(kind, recipe))
 
 
-func jar_seconds_left(index: int, at: float = -1.0) -> float:
-	var slot := get_jar_slot(index)
-	var recipe := get_jar_recipe(index)
+## Seconds until table `index` is done, 0 if it is, or -1 if it is empty. `at` < 0 means now.
+func table_recipe_seconds_left(kind: String, index: int, at: float = -1.0) -> float:
+	var recipe := get_table_recipe(kind, index)
 	if recipe.is_empty():
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid)
-	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
+	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
+	return _workshop_span_left(started, at, _table_recipe_seconds(kind, recipe))
 
 
-func next_jar_ready_time() -> float:
-	_ensure_jar_slots()
+## Unix time the next recipe on any recipe table finishes, or INF.
+func next_recipe_ready_time() -> float:
 	var best := INF
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
-	for slot in jar_slots:
-		var recipe := str(slot.get("recipe", ""))
-		if not WorkshopCatalog.is_jar(recipe):
-			continue
-		best = minf(best, _workshop_span_ready(float(slot.get("started_at", 0.0)), WorkshopCatalog.craft_set_seconds(recipe) * mult))
+	for kind in WorkshopStations.recipe_kinds():
+		for i in get_workshop_table_count(kind):
+			var recipe := get_table_recipe(kind, i)
+			if recipe.is_empty():
+				continue
+			var started := float(get_recipe_slot(kind, i).get("started_at", 0.0))
+			best = minf(best, _workshop_span_ready(started, _table_recipe_seconds(kind, recipe)))
 	return best
 
 
-func is_jar_checked(jar_id: String) -> bool:
-	return WorkshopCatalog.is_jar(jar_id) and jar_id in jar_checks
-
-
-func set_jar_checked(jar_id: String, checked: bool) -> void:
-	if not WorkshopCatalog.is_jar(jar_id) or checked == is_jar_checked(jar_id):
-		return
-	if checked:
-		jar_checks.append(jar_id)
-	else:
-		jar_checks.erase(jar_id)
-	save()
-
-
-func jar_priority_order() -> Array[String]:
-	var out: Array[String] = []
-	for id in jar_order:
-		if WorkshopCatalog.is_jar(id) and id not in out:
-			out.append(id)
-	for jar_id in WorkshopCatalog.JAR_IDS:
-		if jar_id not in out:
-			out.append(jar_id)
-	return out
-
-
-func set_jar_priority_order(shown: Array[String]) -> void:
-	jar_order = _merge_order(jar_priority_order(), shown)
-	save()
-
-
-func set_jar_priority_random(random: bool) -> void:
-	if random == jar_priority_random:
-		return
-	jar_priority_random = random
-	save()
-
-
-func jars_makeable(jar_id: String) -> int:
-	if not WorkshopCatalog.is_jar(jar_id):
+## How many of `recipe` the bag can make on a `kind` table right now.
+func recipes_makeable(kind: String, recipe: String) -> int:
+	var station := WorkshopStations.station(kind)
+	if station == null:
 		return 0
 	var need := {}
-	for item_id in WorkshopCatalog.jar_ingredients(jar_id):
+	for item_id in station.ingredients(recipe):
 		need[item_id] = int(need.get(item_id, 0)) + 1
-	var have := 999999
-	for item_id in need.keys():
-		var req := int(need[item_id])
-		if req <= 0:
-			continue
-		have = mini(have, int(count_item(str(item_id)) / req))
-	if have >= 999999:
+	if need.is_empty():
 		return 0
+	var have := 999999
+	for item_id in need:
+		have = mini(have, floori(float(count_item(str(item_id))) / float(need[item_id])))
 	return have
 
 
-func try_start_jar(index: int, jar_id: String, started_at: float = -1.0) -> bool:
-	if not RenownUnlocks.jar_unlocked(get_renown_level()):
+## Spends `recipe`'s ingredients and starts it on `kind`'s table `index`.
+func try_start_table_recipe(kind: String, index: int, recipe: String, started_at: float = -1.0) -> bool:
+	if not workshop_station_unlocked(kind):
 		return false
-	_ensure_jar_slots()
-	if not WorkshopCatalog.is_jar(jar_id):
+	var station := WorkshopStations.station(kind)
+	if station == null or not get_recipe_slot(kind, index).is_empty():
 		return false
-	if index < 0 or index >= jar_slots.size() or not jar_slots[index].is_empty():
-		return false
-	if jars_makeable(jar_id) <= 0:
+	var table := _recipe_table(kind)
+	if index < 0 or index >= table.slots.size() or recipes_makeable(kind, recipe) <= 0:
 		return false
 	var spent: Array[String] = []
-	for item_id in WorkshopCatalog.jar_ingredients(jar_id):
+	for item_id in station.ingredients(recipe):
 		if remove_item(item_id, 1) != 1:
 			for back in spent:
 				add_item(back, 1)
@@ -3280,21 +3309,64 @@ func try_start_jar(index: int, jar_id: String, started_at: float = -1.0) -> bool
 		spent.append(item_id)
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	jar_slots[index] = {"recipe": jar_id, "started_at": started_at}
+	table.slots[index] = {"recipe": recipe, "started_at": started_at}
 	save()
 	return true
 
 
-func try_collect_jar(index: int, at: float) -> bool:
-	if not jar_ready_at(index, at):
+## Puts a finished recipe in the bag and clears the table.
+func try_collect_table_recipe(kind: String, index: int, at: float) -> bool:
+	if not table_recipe_ready_at(kind, index, at):
 		return false
-	var recipe := get_jar_recipe(index)
-	if recipe.is_empty():
-		return false
-	add_item(recipe, 1)
-	jar_slots[index] = {}
+	add_item(get_table_recipe(kind, index), 1)
+	_recipe_table(kind).slots[index] = {}
 	save()
 	return true
+
+
+func _serialize_recipe_tables() -> Dictionary:
+	var out := {}
+	for kind in recipe_tables:
+		var table: RecipeTables = recipe_tables[kind]
+		out[kind] = {
+			"count": table.count,
+			"cells": table.cells.duplicate(),
+			"slots": table.slots.duplicate(true),
+			"assignments": table.assignments.duplicate(),
+			"gifted": table.gifted,
+		}
+	return out
+
+
+## Saves from before recipe_tables kept the jar table in jar_* keys.
+func _load_recipe_tables(data: Dictionary) -> void:
+	recipe_tables.clear()
+	var saved: Variant = data.get("recipe_tables", null)
+	for kind in WorkshopStations.recipe_kinds():
+		var entry := {}
+		if saved is Dictionary:
+			var raw: Variant = (saved as Dictionary).get(kind, {})
+			if raw is Dictionary:
+				entry = raw
+		elif kind == "jar":
+			entry = {
+				"count": data.get("jar_table_count", 0),
+				"cells": data.get("jar_cells", []),
+				"slots": data.get("jar_slots", []),
+				"assignments": data.get("jar_assignments", []),
+				"gifted": data.get("jar_gifted", false),
+			}
+		var table := _recipe_table(kind)
+		table.count = int(entry.get("count", 0))
+		table.gifted = bool(entry.get("gifted", false))
+		_load_cell_list(entry, "cells", table.cells)
+		var slots_raw: Variant = entry.get("slots", [])
+		if slots_raw is Array:
+			for slot in slots_raw:
+				table.slots.append(slot.duplicate() if slot is Dictionary else {})
+		_load_craft_assignments(entry, "assignments", table.assignments, WorkshopCatalog.GRID_COUNT, kind)
+	if not (saved is Dictionary) and not data.has("jar_slots"):
+		_move_jars_off_candle_tables()
 
 
 func _workshop_span_done(started: float, at: float, total: float) -> bool:
@@ -3628,6 +3700,7 @@ func create_new_slot(p_name: String, appearance: CharacterAppearance) -> String:
 	if appearance != null:
 		character_customization = appearance.to_dict()
 		player_appearance = "custom"
+	tutorial_step = Tutorial.FIRST_STEP
 	ensure_bag_initialized()
 	_seed_starter_items_if_empty()
 	_purge_legacy_bag_filler()
@@ -3637,6 +3710,27 @@ func create_new_slot(p_name: String, appearance: CharacterAppearance) -> String:
 	_index_upsert_active()
 	save()
 	return active_slot_id
+
+
+## Settings' Restart: deletes the slot being played (and the pre-slot save.json
+## it came from, or the next launch would migrate it back) and leaves the
+## session with fresh state. Boot then sends the player to character creation.
+func delete_active_save() -> void:
+	if active_slot_id.is_empty():
+		return
+	var slot_path := _slot_path(active_slot_id)
+	if FileAccess.file_exists(slot_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_path))
+	if active_slot_id == "slot_legacy" and FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	for i in range(_slot_index.size() - 1, -1, -1):
+		if str(_slot_index[i].get("id", "")) == active_slot_id:
+			_slot_index.remove_at(i)
+	_write_slot_index()
+	active_slot_id = ""
+	_in_session = false
+	_save_pending = false
+	_reset_game_data()
 
 
 ## Coalesces the many save() calls a long catch-up makes into one write.
@@ -3666,6 +3760,10 @@ func save() -> void:
 		"completed_level_ids": completed_level_ids,
 		"bag_slots": _serialize_bag_slots(),
 		"placed_decor": _serialize_placed_decor(),
+		"starter_trees_placed": starter_trees_placed,
+		"home_house_feet": [] if home_house_feet == Vector2.INF else [home_house_feet.x, home_house_feet.y],
+		"tutorial_step": tutorial_step,
+		"tutorial_queue": tutorial_queue.duplicate(),
 		"hotbar_buttons": hotbar_buttons.duplicate(),
 		"foraging_active": foraging_active,
 		"farm_active": farm_active,
@@ -3702,8 +3800,7 @@ func save() -> void:
 		"candle_priority_random": candle_priority_random,
 		"candle_order": candle_order.duplicate(),
 		"candle_slots": candle_slots.duplicate(true),
-		"jar_checks": jar_checks.duplicate(),
-		"jar_assignments": jar_assignments.duplicate(),
+		"recipe_tables": _serialize_recipe_tables(),
 		"drying_table_count": drying_table_count,
 		"drying_cells": drying_cells.duplicate(),
 		"drying_gifted": drying_gifted,
@@ -3713,12 +3810,6 @@ func save() -> void:
 		"candle_table_count": candle_table_count,
 		"candle_cells": candle_cells.duplicate(),
 		"candle_gifted": candle_gifted,
-		"jar_table_count": jar_table_count,
-		"jar_cells": jar_cells.duplicate(),
-		"jar_gifted": jar_gifted,
-		"jar_priority_random": jar_priority_random,
-		"jar_order": jar_order.duplicate(),
-		"jar_slots": jar_slots.duplicate(true),
 		"idle_sim_at": idle_sim_at,
 		"circle_anchor": circle_anchor,
 		"circle_rolled": circle_rolled,
@@ -3729,21 +3820,18 @@ func save() -> void:
 		"shop_sim_cursor": shop_sim_cursor,
 		"workshop_sim_cursor": workshop_sim_cursor,
 		"apiary_active": apiary_active,
-		"apiary_hive_count": get_apiary_hive_count(),
 		"apiary_hives": apiary_hives.duplicate(true),
-		"apiary_plot_count": get_apiary_plot_count(),
-		"apiary_plots": apiary_plots.duplicate(true),
 		"apiary_sim_cursor": apiary_sim_cursor,
 		"away_report": away_report.duplicate(true),
 		"pending_level_ups": pending_level_ups.duplicate(true),
 		"wolf_chase_endless_best_distance": wolf_chase_endless_best_distance,
-		"wolf_chase_endless_best_score": wolf_chase_endless_best_score,
 		"broom_endless_best_obstacles": broom_endless_best_obstacles,
 		"broom_endless_best_distance": broom_endless_best_distance,
-		"broom_endless_best_score": broom_endless_best_score,
 		"witchy_wings_endless_best_distance": witchy_wings_endless_best_distance,
 		"potion_pipes_best_level": potion_pipes_best_level,
 		"potion_pipes_best_score": potion_pipes_best_score,
+		"jelly_blobs_best_score": jelly_blobs_best_score,
+		"magic_pop_best_score": magic_pop_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
 		"everything_free": everything_free,
 		"show_fps": show_fps,
@@ -3767,17 +3855,31 @@ func _apply_save_data(data: Dictionary) -> void:
 	_load_owned_pets(data)
 	completed_level_ids.assign(data.get("completed_level_ids", []))
 	wolf_chase_endless_best_distance = int(data.get("wolf_chase_endless_best_distance", 0))
-	wolf_chase_endless_best_score = int(data.get("wolf_chase_endless_best_score", 0))
 	broom_endless_best_obstacles = int(data.get("broom_endless_best_obstacles", 0))
 	broom_endless_best_distance = int(data.get("broom_endless_best_distance", 0))
-	broom_endless_best_score = int(data.get("broom_endless_best_score", 0))
 	witchy_wings_endless_best_distance = int(data.get("witchy_wings_endless_best_distance", 0))
 	potion_pipes_best_level = int(data.get("potion_pipes_best_level", 0))
 	potion_pipes_best_score = int(data.get("potion_pipes_best_score", 0))
+	jelly_blobs_best_score = int(data.get("jelly_blobs_best_score", 0))
+	magic_pop_best_score = int(data.get("magic_pop_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})
 	spell_seeker_best_scores = saved_spell_scores if typeof(saved_spell_scores) == TYPE_DICTIONARY else {}
 	_load_bag_slots(data.get("bag_slots", []))
 	_load_placed_decor(data.get("placed_decor", []))
+	starter_trees_placed = bool(data.get("starter_trees_placed", false))
+	home_house_feet = Vector2.INF
+	var house_raw: Variant = data.get("home_house_feet", [])
+	if house_raw is Array and (house_raw as Array).size() == 2:
+		home_house_feet = Vector2(float(house_raw[0]), float(house_raw[1]))
+	tutorial_step = str(data.get("tutorial_step", ""))
+	if Tutorial.track_of(tutorial_step).is_empty():
+		tutorial_step = ""
+	tutorial_queue.clear()
+	var queue_raw: Variant = data.get("tutorial_queue", [])
+	if queue_raw is Array:
+		for track in queue_raw:
+			if Tutorial.TRACKS.has(str(track)):
+				tutorial_queue.append(str(track))
 	hotbar_buttons.clear()
 	var hotbar_raw: Variant = data.get("hotbar_buttons", [])
 	if hotbar_raw is Array:
@@ -3888,82 +3990,33 @@ func _apply_save_data(data: Dictionary) -> void:
 		for slot in tincture_slots_raw:
 			tincture_slots.append(slot.duplicate() if slot is Dictionary else {})
 	_ensure_tincture_slots()
-	jar_checks.clear()
-	_load_craft_assignments(data, "jar_assignments", jar_assignments, WorkshopCatalog.JAR_TABLE_COUNT, "jar")
-	jar_order.clear()
-	jar_slots.clear()
 	candle_checks.clear()
 	_load_craft_assignments(data, "candle_assignments", candle_assignments, WorkshopCatalog.CANDLE_TABLE_COUNT, "candle")
 	var candle_checks_raw: Variant = data.get("candle_checks", [])
 	if candle_checks_raw is Array:
 		for id in candle_checks_raw:
-			var recipe := _normalize_craft_id(str(id))
-			if recipe.is_empty():
-				continue
-			if WorkshopCatalog.is_jar(recipe):
-				if recipe not in jar_checks:
-					jar_checks.append(recipe)
-			elif recipe not in candle_checks:
+			var recipe := _normalize_candle_id(str(id))
+			if not recipe.is_empty() and recipe not in candle_checks:
 				candle_checks.append(recipe)
 	candle_priority_random = bool(data.get("candle_priority_random", false))
 	candle_order.clear()
 	var candle_order_raw: Variant = data.get("candle_order", [])
 	if candle_order_raw is Array:
 		for id in candle_order_raw:
-			var recipe := _normalize_craft_id(str(id))
-			if recipe.is_empty():
-				continue
-			if WorkshopCatalog.is_jar(recipe):
-				if recipe not in jar_order:
-					jar_order.append(recipe)
-			elif recipe not in candle_order:
+			var recipe := _normalize_candle_id(str(id))
+			if not recipe.is_empty() and recipe not in candle_order:
 				candle_order.append(recipe)
 	candle_slots.clear()
 	var candle_slots_raw: Variant = data.get("candle_slots", [])
 	if candle_slots_raw is Array:
 		for slot in candle_slots_raw:
 			candle_slots.append(slot.duplicate() if slot is Dictionary else {})
-	jar_priority_random = bool(data.get("jar_priority_random", false))
-	var jar_checks_raw: Variant = data.get("jar_checks", [])
-	if jar_checks_raw is Array:
-		for id in jar_checks_raw:
-			var jar_id := str(id)
-			if WorkshopCatalog.is_jar(jar_id) and jar_id not in jar_checks:
-				jar_checks.append(jar_id)
-	var jar_order_raw: Variant = data.get("jar_order", [])
-	if jar_order_raw is Array:
-		for id in jar_order_raw:
-			var jar_id := str(id)
-			if WorkshopCatalog.is_jar(jar_id) and jar_id not in jar_order:
-				jar_order.append(jar_id)
-	if data.has("jar_slots"):
-		jar_slots.clear()
-		var jar_slots_raw: Variant = data.get("jar_slots", [])
-		if jar_slots_raw is Array:
-			for slot in jar_slots_raw:
-				jar_slots.append(slot.duplicate() if slot is Dictionary else {})
-	else:
-		_move_jars_off_candle_tables()
+	_load_recipe_tables(data)
 	_ensure_candle_slots()
-	_ensure_jar_slots()
 	_migrate_workshop_tables(data)
 	workshop_sim_cursor = float(data.get("workshop_sim_cursor", idle_sim_at))
 	apiary_active = bool(data.get("apiary_active", false))
-	apiary_hive_count = int(data.get("apiary_hive_count", ApiaryCatalog.START_HIVES))
-	apiary_hive_count = get_apiary_hive_count()
-	apiary_hives.clear()
-	var apiary_raw: Variant = data.get("apiary_hives", [])
-	if apiary_raw is Array:
-		for hive in apiary_raw:
-			apiary_hives.append(hive.duplicate() if hive is Dictionary else {})
-	apiary_plot_count = int(data.get("apiary_plot_count", 0))
-	apiary_plot_count = get_apiary_plot_count()
-	apiary_plots.clear()
-	var plot_raw: Variant = data.get("apiary_plots", [])
-	if plot_raw is Array:
-		for plot in plot_raw:
-			apiary_plots.append(plot.duplicate() if plot is Dictionary else {})
-	_ensure_apiary_hives()
+	_load_ranch(data)
 	apiary_sim_cursor = float(data.get("apiary_sim_cursor", idle_sim_at))
 	var report_raw: Variant = data.get("away_report", {})
 	away_report = (report_raw as Dictionary).duplicate(true) if report_raw is Dictionary else {}
@@ -4001,6 +4054,10 @@ func _reset_game_data() -> void:
 	completed_level_ids.clear()
 	bag_slots.clear()
 	placed_decor.clear()
+	starter_trees_placed = false
+	home_house_feet = Vector2.INF
+	tutorial_step = ""
+	tutorial_queue.clear()
 	hotbar_buttons.clear()
 	foraging_active = false
 	farm_active = false
@@ -4037,8 +4094,7 @@ func _reset_game_data() -> void:
 	candle_priority_random = false
 	candle_order.clear()
 	candle_slots.clear()
-	jar_checks.clear()
-	jar_assignments.clear()
+	recipe_tables.clear()
 	drying_table_count = 0
 	drying_cells.clear()
 	drying_gifted = false
@@ -4048,12 +4104,6 @@ func _reset_game_data() -> void:
 	candle_table_count = 0
 	candle_cells.clear()
 	candle_gifted = false
-	jar_table_count = 0
-	jar_cells.clear()
-	jar_gifted = false
-	jar_priority_random = false
-	jar_order.clear()
-	jar_slots.clear()
 	idle_sim_at = 0.0
 	circle_anchor = 0.0
 	circle_rolled = 0
@@ -4069,23 +4119,20 @@ func _reset_game_data() -> void:
 	shop_sim_cursor = 0.0
 	workshop_sim_cursor = 0.0
 	apiary_active = false
-	apiary_hive_count = ApiaryCatalog.START_HIVES
 	apiary_hives.clear()
-	apiary_plot_count = 0
-	apiary_plots.clear()
 	apiary_sim_cursor = 0.0
 	away_report = {}
 	pending_level_ups.clear()
 	_live_jobs.clear()
 	current_level = null
 	wolf_chase_endless_best_distance = 0
-	wolf_chase_endless_best_score = 0
 	broom_endless_best_obstacles = 0
 	broom_endless_best_distance = 0
-	broom_endless_best_score = 0
 	witchy_wings_endless_best_distance = 0
 	potion_pipes_best_level = 0
 	potion_pipes_best_score = 0
+	jelly_blobs_best_score = 0
+	magic_pop_best_score = 0
 	spell_seeker_best_scores.clear()
 	everything_free = false
 	show_fps = true
@@ -4223,21 +4270,19 @@ func _migrate_workshop_tables(data: Dictionary) -> void:
 		drying_table_count = int(data.get("drying_table_count", 0))
 		tincture_table_count = int(data.get("tincture_table_count", 0))
 		candle_table_count = int(data.get("candle_table_count", 0))
-		jar_table_count = int(data.get("jar_table_count", 0))
 		drying_gifted = bool(data.get("drying_gifted", false))
 		tincture_gifted = bool(data.get("tincture_gifted", false))
 		candle_gifted = bool(data.get("candle_gifted", false))
-		jar_gifted = bool(data.get("jar_gifted", false))
 		_load_cell_list(data, "drying_cells", drying_cells)
 		_load_cell_list(data, "tincture_cells", tincture_cells)
 		_load_cell_list(data, "candle_cells", candle_cells)
-		_load_cell_list(data, "jar_cells", jar_cells)
 	else:
 		drying_table_count = mini(4, drying_slots.size() / WorkshopCatalog.SLOTS_PER_TABLE)
 		tincture_table_count = mini(4, tincture_slots.size())
 		candle_table_count = mini(4, candle_slots.size())
-		jar_table_count = mini(4, jar_slots.size())
-		for kind in ["dry", "tincture", "candle", "jar"]:
+		var jars := _recipe_table("jar")
+		jars.count = mini(4, jars.slots.size())
+		for kind in WorkshopStations.all_kinds():
 			var keep := 1 if workshop_station_unlocked(kind) else 0
 			_shrink_workshop_station(kind, keep)
 			_set_workshop_gifted(kind, workshop_station_unlocked(kind))

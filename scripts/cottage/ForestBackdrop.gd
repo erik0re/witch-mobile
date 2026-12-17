@@ -3,7 +3,7 @@ extends SubViewportContainer
 ## One screen's worth of the home forest, at the same on-screen scale as the
 ## home camera, shown behind job screens (farm, foraging). The home map renders
 ## live (wind, cloud shadows) in a SubViewport from a fixed camera, without the
-## player, the home pets, or the scatter trees.
+## player, the home pets, or the stump house.
 
 const FOREST_HOME_SCENE := preload("res://scenes/cottage/ForestHome.tscn")
 
@@ -37,13 +37,11 @@ func _ready() -> void:
 		_map.remove_child(player)
 		player.free()
 	_viewport.add_child(_map)
-	var pets := _map.get_node_or_null("CottagePets")
-	if pets != null:
-		pets.queue_free()
-	## Ground only: tree canopies would cover the play area drawn on top.
-	var trees := _map.get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
-	if trees != null:
-		trees.clear_all()
+	## Ground only: the house would cover the play area drawn on top.
+	for node_name in ["CottagePets", "House_home"]:
+		var node := _map.get_node_or_null(node_name)
+		if node != null:
+			node.queue_free()
 
 	_camera = Camera2D.new()
 	_camera.name = "Camera"

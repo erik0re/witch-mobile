@@ -4,8 +4,6 @@
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsParallax.gd" id="2_parallax"]
 [ext_resource type="Script" path="res://scenes/witchy_wings/WitchyWingsTerrain.gd" id="3_terrain"]
 [ext_resource type="PackedScene" uid="uid://witchywingsplayer01" path="res://scenes/witchy_wings/WitchyWingsPlayer.tscn" id="4_player"]
-[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="5_pause"]
-[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="7_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="8_hud"]
 
 [node name="WitchyWingsLevel" type="Control"]
@@ -15,6 +13,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 script = ExtResource("1_script")
 
 [node name="Parallax" type="CanvasLayer" parent="."]
@@ -38,35 +37,6 @@ position = Vector2(90, 400)
 
 [node name="UICanvas" type="CanvasLayer" parent="."]
 layer = 20
-
-[node name="TopHud" type="MarginContainer" parent="UICanvas"]
-visible = false
-anchors_preset = 10
-anchor_right = 1.0
-offset_bottom = 88.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 16
-
-[node name="HudVBox" type="VBoxContainer" parent="UICanvas/TopHud"]
-layout_mode = 2
-theme_override_constants/separation = 2
-
-[node name="ScoreLabel" type="Label" parent="UICanvas/TopHud/HudVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "0m"
-horizontal_alignment = 1
-
-[node name="StatsLabel" type="Label" parent="UICanvas/TopHud/HudVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Speed 0  Accel 0"
-horizontal_alignment = 1
 
 [node name="HintLabel" type="Label" parent="UICanvas"]
 unique_name_in_owner = true
@@ -125,17 +95,14 @@ autowrap_mode = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Try again"
+text = "Retry"
 
 [node name="ContinueButton" type="Button" parent="UICanvas/ResultPanel/ResultMargin/ResultVBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "Back"
+text = "Quit"
 
 [node name="MiniGamePlayHud" parent="." instance=ExtResource("8_hud")]
+game = 3
 unique_name_in_owner = true
-
-[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("7_encyclopedia")]
-
-[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("5_pause")]

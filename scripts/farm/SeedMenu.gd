@@ -3,8 +3,8 @@ extends Control
 ## "Seeds" drop-up centered just above the hotbar. Tapping the
 ## header unfolds a list of the bag's plantable seeds upward, one cell each with
 ## a checkbox. Checked seeds (GameState.farm_seed_checks) get planted by the
-## farm pet whenever there's an empty plot. ItemShopMenu reuses this with its own
-## title, items, and checks via the hooks below.
+## farm pet whenever there's an empty plot. Other drop-ups (workshop recipes, mine and forage levels) reuse
+## this with their own title, items, and checks via the hooks below.
 ##
 ## Checked rows sit in an Active section (top). Their order is the planting
 ## priority: press and hold one, then drag it. Unchecked rows sit below in an
@@ -158,11 +158,21 @@ func _set_priority_random(random: bool) -> void:
 	GameState.set_farm_priority_random(random)
 
 
+## Width of the header and cells in art pixels; the text areas grow with it.
+func _width_art_px() -> int:
+	return WIDTH_ART_PX
+
+
+## Font size for a cell's caption that is `width_px` wide.
+func _cell_font_size(_text: String, _width_px: float) -> int:
+	return CELL_FONT_SIZE
+
+
 ## --- Menu -----------------------------------------------------------------------
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX) * ART_SCALE
+	custom_minimum_size = Vector2(_width_art_px(), HEIGHT_ART_PX) * ART_SCALE
 	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -172,7 +182,7 @@ func _ready() -> void:
 	_header.gui_input.connect(_on_header_input)
 	add_child(_header)
 	var title := _make_label(_title(), HEADER_FONT_SIZE)
-	_place(title, HEADER_TEXT_RECT)
+	_place(title, _widened(HEADER_TEXT_RECT))
 	_header.add_child(title)
 
 	_priority_button = _make_art_rect(CLOSED_TEX, TOGGLE_MARGINS, TOGGLE_REGION)
@@ -182,7 +192,7 @@ func _ready() -> void:
 	_priority_button.visible = false
 	add_child(_priority_button)
 	_priority_label = _make_label("", CELL_FONT_SIZE)
-	_place(_priority_label, TOGGLE_TEXT_RECT)
+	_place(_priority_label, _widened(TOGGLE_TEXT_RECT))
 	_priority_button.add_child(_priority_label)
 
 	_scroll = ScrollContainer.new()
@@ -203,6 +213,21 @@ func _ready() -> void:
 
 func is_open() -> bool:
 	return _open
+
+
+func header() -> Control:
+	return _header
+
+
+## The top seed / recipe row while the list is open (not Clear), or null.
+func first_item_row() -> Control:
+	if not _open:
+		return null
+	for child in _list.get_children():
+		var item_id := str(child.get_meta("item_id", ""))
+		if not item_id.is_empty() and item_id != CLEAR_ID and not child.is_queued_for_deletion():
+			return child as Control
+	return null
 
 
 ## One tap chooses a seed for a single plot. Checkboxes and priority stay off.
@@ -328,9 +353,10 @@ func _make_cell(item_id: String, reorderable: bool) -> Control:
 	_place(check, CHECK_RECT)
 	cell.add_child(check)
 
-	var label := _make_label("Clear" if item_id == CLEAR_ID else _cell_text(item_id), CELL_FONT_SIZE)
+	var caption := "Clear" if item_id == CLEAR_ID else _cell_text(item_id)
+	var text_rect := _widened(Rect2i(3, 1, 66, 7) if _pick_one else CELL_TEXT_RECT)
+	var label := _make_label(caption, _cell_font_size(caption, float(text_rect.size.x * ART_SCALE)))
 	label.name = "Caption"
-	var text_rect := Rect2i(3, 1, 66, 7) if _pick_one else CELL_TEXT_RECT
 	var price_text := "" if item_id == CLEAR_ID else _cell_price(item_id)
 	if not price_text.is_empty():
 		var price := _make_label(price_text, CELL_FONT_SIZE)
@@ -573,7 +599,7 @@ func _pointer_global(row: Control, event: InputEvent) -> Vector2:
 ## scaled up (patch margins are in screen pixels, so they'd stay thin otherwise).
 func _make_art_rect(tex: Texture2D, margins: Vector2i, region := Rect2()) -> Control:
 	var holder := Control.new()
-	holder.size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX) * ART_SCALE
+	holder.size = Vector2(_width_art_px(), HEIGHT_ART_PX) * ART_SCALE
 	var art := NinePatchRect.new()
 	art.name = "Art"
 	art.texture = tex
@@ -581,7 +607,7 @@ func _make_art_rect(tex: Texture2D, margins: Vector2i, region := Rect2()) -> Con
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.patch_margin_left = margins.x
 	art.patch_margin_right = margins.y
-	art.size = Vector2(WIDTH_ART_PX, HEIGHT_ART_PX)
+	art.size = Vector2(_width_art_px(), HEIGHT_ART_PX)
 	art.scale = Vector2.ONE * ART_SCALE
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(art)
@@ -598,6 +624,11 @@ func _make_label(text: String, font_size: int) -> Label:
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.clip_text = true
 	return label
+
+
+## `art_rect` laid out for the WIDTH_ART_PX art, stretched by however much wider this menu is.
+func _widened(art_rect: Rect2i) -> Rect2i:
+	return Rect2i(art_rect.position, art_rect.size + Vector2i(_width_art_px() - WIDTH_ART_PX, 0))
 
 
 func _place(control: Control, art_rect: Rect2i) -> void:

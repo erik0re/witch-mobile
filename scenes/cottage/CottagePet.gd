@@ -201,6 +201,13 @@ func visual_top_local() -> float:
 	return _ball_sprite.position.y - BALL_DIAMETER * 0.5
 
 
+## Roughly the drawn body, which is much smaller than the tap box.
+func body_rect_screen() -> Rect2:
+	var top_left := get_global_transform_with_canvas() * Vector2(-10.0, -22.0)
+	var bottom_right := get_global_transform_with_canvas() * Vector2(10.0, 2.0)
+	return Rect2(top_left, bottom_right - top_left).abs()
+
+
 func talk_hit_rect_screen() -> Rect2:
 	var top_left := get_global_transform_with_canvas() * Vector2(-16.0, -38.0)
 	var bottom_right := get_global_transform_with_canvas() * Vector2(16.0, 6.0)

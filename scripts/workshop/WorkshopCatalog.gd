@@ -4,8 +4,9 @@ extends RefCounted
 ## station). Tinctures are a second row of tables: one dried herb becomes that
 ## plant's tincture. Candles are a third row: one wax, plus a tincture of the
 ## candle's color (white uses wax only; rainbow uses one tincture each of red,
-## orange, yellow, green, blue, and purple). Spell jars are a fourth row:
-## one of each listed fresh herb, mineral, and candle.
+## orange, yellow, green, blue, and purple). Spell jars are one of each listed
+## fresh herb, mineral, and candle; the jar table (JarStation) and every later
+## table type are RecipeStations, listed in WorkshopStations.
 ##
 ## Sale prices (in data/items) follow the fresh plant's exponential price.
 ## Drying doubles it. Brewing doubles that again (a tincture is four times
@@ -28,7 +29,6 @@ const SLOT_COUNT := GRID_COUNT * SLOTS_PER_TABLE
 const TABLE_COUNT := GRID_COUNT
 const TINCTURE_TABLE_COUNT := GRID_COUNT
 const CANDLE_TABLE_COUNT := GRID_COUNT
-const JAR_TABLE_COUNT := GRID_COUNT
 ## Most common herb. Each step up ForageCatalog.HERBS adds PER_RARITY seconds.
 const BASE_DRY_SECONDS := 20.0
 const PER_RARITY_SECONDS := 5.0
@@ -325,20 +325,16 @@ static func jar_ingredients(jar_id: String) -> Array[String]:
 	return out
 
 
-## How long the pet stands to start `recipe` (a jar id or a candle id).
+## How long the pet stands to pour candle `recipe` (a candle id or color).
 static func craft_setup_seconds(recipe: String) -> float:
-	if is_jar(recipe):
-		return JAR_SETUP_SECONDS
 	var color := color_from_candle(recipe)
 	if color.is_empty():
 		color = recipe
 	return pour_setup_seconds(color)
 
 
-## How long `recipe` finishes after the pet starts it, before crafting level.
+## How long candle `recipe` sets after it is poured, before crafting level.
 static func craft_set_seconds(recipe: String) -> float:
-	if is_jar(recipe):
-		return JAR_SET_SECONDS
 	var color := color_from_candle(recipe)
 	if color.is_empty():
 		color = recipe

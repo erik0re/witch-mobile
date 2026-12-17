@@ -2,7 +2,8 @@ class_name PlantCatalog
 extends RefCounted
 ## Per-plant data shared by foraging and farming, keyed by the crop item id.
 ## `harvest_seconds`: how long one harvester takes to pick the plant at base
-## speed (the player, or a pet before its farming level cuts it; see PetLevels).
+## speed (the player at renown 1, or a pet before its farming level cuts it;
+## see RenownLevels.harvest_speed and PetLevels).
 
 const DEFAULT_HARVEST_SECONDS := 5.0
 

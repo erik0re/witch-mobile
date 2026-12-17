@@ -3,13 +3,18 @@ extends PanelContainer
 ## Requests board, opened from the home menu. Three requests (easy, medium,
 ## hard). Turn in spends the asked-for items and grants twice the renown
 ## selling them would, plus their shop sale gold and a per-item bonus that
-## rises by 1 gold every other renown level. That request is replaced.
+## rises by 1 gold every other renown level. A new request takes that slot
+## after a wait, counted down on the empty card.
 
 signal back_requested
 
 const TITLE_FONT_SIZE := 26
 const BODY_FONT_SIZE := 16
 const ICON_PX := 28
+const WAIT_CARD_HEIGHT := 72.0
+
+## Countdown labels on waiting cards, by request index.
+var _countdowns: Dictionary = {}
 
 
 func _ready() -> void:
@@ -70,8 +75,24 @@ func refresh() -> void:
 	var list := find_child("RequestList", true, false) as VBoxContainer
 	for child in list.get_children():
 		child.queue_free()
+	_countdowns.clear()
 	for i in GameState.requests.size():
 		list.add_child(_make_card(i, GameState.requests[i]))
+
+
+func _process(_delta: float) -> void:
+	if _countdowns.is_empty() or not is_visible_in_tree():
+		return
+	var now := Time.get_unix_time_from_system()
+	for index in _countdowns:
+		if index >= GameState.requests.size():
+			refresh()
+			return
+		var left := RequestBoard.seconds_left(GameState.requests[index], now)
+		if left <= 0.0:
+			refresh()
+			return
+		(_countdowns[index] as Label).text = _wait_text(left)
 
 
 func _make_card(index: int, request: Dictionary) -> Control:
@@ -82,6 +103,21 @@ func _make_card(index: int, request: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
+
+	if RequestBoard.is_waiting(request):
+		var wait := Label.new()
+		wait.name = "Countdown"
+		wait.text = _wait_text(RequestBoard.seconds_left(request, Time.get_unix_time_from_system()))
+		wait.custom_minimum_size.y = WAIT_CARD_HEIGHT
+		wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		wait.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+		wait.add_theme_color_override("font_color", palette.muted)
+		box.add_child(wait)
+		_countdowns[index] = wait
+		return card
 
 	var ready := true
 	for line in request.get("lines", []):
@@ -142,6 +178,10 @@ func _make_line(item_id: String, have: int, need: int, palette: MiniGameTheme.Pa
 	count.add_theme_color_override("font_color", palette.accent if have >= need else palette.muted)
 	row.add_child(count)
 	return row
+
+
+func _wait_text(seconds: float) -> String:
+	return "New request in %s" % RequestBoard.countdown_text(seconds)
 
 
 func _turn_in(index: int) -> void:

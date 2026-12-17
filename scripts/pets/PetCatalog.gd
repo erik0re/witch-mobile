@@ -18,8 +18,9 @@ const DARKING_PETS: Array[String] = [
 	PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5,
 ]
 const MAX_OWNED_PETS := 10
-## Cost to adopt each pet slot, 1st through 10th (one entry per slot).
-const ADOPT_PRICES: Array[int] = [200, 2000, 4000, 8000, 12000, 16000, 20000, 25000, 30000, 40000]
+## Cost to adopt each pet slot, 1st through 10th (one entry per slot). The
+## first is free and the second cheap.
+const ADOPT_PRICES: Array[int] = [0, 100, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000]
 const RANDOM_NAMES: Array[String] = [
 	"Willow", "Nettle", "Moth", "Bramble", "Pebble", "Soot", "Fig", "Twig",
 	"Cinder", "Moss", "Pip", "Rue", "Hazel", "Thistle", "Ink", "Bean",

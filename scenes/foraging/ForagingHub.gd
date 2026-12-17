@@ -42,6 +42,30 @@ func _make_level_menu() -> SeedMenu:
 	return ForageLevelMenu.new()
 
 
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.FORAGING
+
+
+func _configure_tutorial(guide: TutorialGuide) -> void:
+	guide.field = _field
+
+
+func _tutorial_targets(step: String) -> Array:
+	if step == Tutorial.HOLD_PLANT:
+		var hint := _field.hint_item_node()
+		return [hint] if hint != null else []
+	return super(step)
+
+
+func _tutorial_poll(step: String) -> void:
+	## The first path's popups wait for the pet to be on the field.
+	if step == Tutorial.CHOOSE_PET:
+		if _field.has_pet():
+			Tutorial.finish(step)
+		return
+	super(step)
+
+
 func _job_pet_uid() -> String:
 	return str(_job_entry().get("uid", ""))
 

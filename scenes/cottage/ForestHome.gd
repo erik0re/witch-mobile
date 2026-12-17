@@ -11,11 +11,13 @@ extends Node2D
 @export var map_bounds_fill: Color = Color(1.0, 0.92, 0.35, 0.07)
 
 ## Tiles in front of the stump house's door: the house sits on this footprint
-## and scatter trees keep clear of it.
-@export var door_zone_tiles: Rect2i = Rect2i(7, 11, 3, 2)
+## (the middle of the clearing) and starter trees keep clear of it. If the
+## player moved the house (GameState.home_house_feet), the zone moves with it.
+@export var door_zone_tiles: Rect2i = Rect2i(19, 26, 3, 2)
 
-## Owned pets at home wander here, just right of the stump-house door.
-@export var pet_home_tile: Vector2i = Vector2i(10, 14)
+## Owned pets at home wander here, just right of the stump-house door (and
+## follow the house when it moves).
+@export var pet_home_tile: Vector2i = Vector2i(22, 29)
 @export var pet_wander_radius_tiles: float = 6.0
 ## Tree-free margin (tiles) around the stump house and around the pet yard.
 ## Tree canopies rise far above their trunks, so trees below the yard would
@@ -30,7 +32,6 @@ extends Node2D
 const TILE_SIZE := TileMath.TILE_PX
 const FILLER_GROUND_SCRIPT := preload("res://scripts/cottage/ForestFillerGround.gd")
 const FLOWER_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestFlowerScatter.gd")
-const TREE_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestTreeScatter.gd")
 const EDGE_BUSH_SCATTER_SCRIPT := preload("res://scripts/cottage/ForestEdgeBushScatter.gd")
 const WIND_SCRIPT := preload("res://scripts/cottage/ForestWind.gd")
 const CLOUD_SHADOW_SCRIPT := preload("res://scripts/cottage/CloudShadowOverlay.gd")
@@ -40,7 +41,6 @@ var _transitioning := false
 var _decor_manager: ForestDecorManager
 var _filler_ground: ForestFillerGround
 var _flower_scatter: ForestFlowerScatter
-var _tree_scatter: ForestTreeScatter
 var _edge_bush_scatter: ForestEdgeBushScatter
 var _wind: ForestWind
 var _cloud_shadows: CloudShadowOverlay
@@ -62,7 +62,6 @@ func _ready() -> void:
 		hub.resized.connect(_fit_to_parent)
 	_setup_filler_ground()
 	_setup_flower_scatter()
-	_setup_tree_scatter()
 	_setup_edge_bush_scatter()
 	_setup_wind()
 	_setup_cloud_shadows()
@@ -73,13 +72,37 @@ func _ready() -> void:
 	if hub != null:
 		_setup_decor()
 	## Just south of the stump-house door, facing the camera.
-	CottageMapLib.place_player(self, Vector2i(8, 13), CottagePlayer.Facing.FORWARD)
+	CottageMapLib.place_player(self, _home_house_feet_tile() + Vector2i.DOWN, CottagePlayer.Facing.FORWARD)
 
 
 func _spawn_home_pets() -> void:
-	var home := Vector2((Vector2(pet_home_tile) + Vector2(0.5, 0.5)) * float(TILE_SIZE))
+	CottageMapLib.spawn_owned_home_pets(self, _pet_home_world(), pet_wander_radius_tiles * float(TILE_SIZE))
+
+
+## The yard keeps its place beside the door wherever the house goes.
+func _pet_home_tile() -> Vector2i:
+	return pet_home_tile + _home_house_feet_tile() - _default_house_feet_tile()
+
+
+func _pet_home_world() -> Vector2:
+	return (Vector2(_pet_home_tile()) + Vector2(0.5, 0.5)) * float(TILE_SIZE)
+
+
+## The house was moved in decorate mode: home pets wander the new yard, and any
+## pet the house landed on hops out to it.
+func house_moved() -> void:
+	var home := _pet_home_world()
 	var radius := pet_wander_radius_tiles * float(TILE_SIZE)
-	CottageMapLib.spawn_owned_home_pets(self, home, radius)
+	var pets := get_node_or_null("CottagePets")
+	if pets == null:
+		return
+	for child in pets.get_children():
+		var pet := child as CottagePet
+		if pet == null:
+			continue
+		pet.configure_wander(home, radius)
+		if ForestTileCollision.is_blocked(self, pet.position):
+			pet.position = home
 
 
 func _setup_decor() -> void:
@@ -110,26 +133,43 @@ func _upgrade_buildings_house() -> void:
 	ForestHouseProp.spawn(self, tex, _home_house_feet_world(), "House_home")
 
 
+func _default_house_feet_tile() -> Vector2i:
+	return door_zone_tiles.position + _door_zone_feet_offset()
+
+
+## Where the house's feet tile sits inside door_zone_tiles.
+func _door_zone_feet_offset() -> Vector2i:
+	return Vector2i(int(floor(float(door_zone_tiles.size.x) * 0.5)), maxi(0, door_zone_tiles.size.y - 1))
+
+
+func _home_house_feet_tile() -> Vector2i:
+	return Vector2i((_home_house_feet_world() / float(TILE_SIZE)).floor())
+
+
 func _home_house_feet_world() -> Vector2:
-	var tile := Vector2i(
-		door_zone_tiles.position.x + int(floor(float(door_zone_tiles.size.x) * 0.5)),
-		door_zone_tiles.position.y + maxi(0, door_zone_tiles.size.y - 1),
-	)
+	if GameState.home_house_feet != Vector2.INF:
+		return GameState.home_house_feet
+	var tile := _default_house_feet_tile()
 	return Vector2((float(tile.x) + 0.5) * float(TILE_SIZE), (float(tile.y) + 0.85) * float(TILE_SIZE))
 
 
-func blocks_tree_at_cell(cell: Vector2i) -> bool:
-	## Keep scatter trees off the stump house, its door apron, and the pet yard.
-	var zone := door_zone_tiles
+## The stump house, its door apron, and their clearing margin.
+func house_covers_cell(cell: Vector2i) -> bool:
+	var zone := Rect2i(_home_house_feet_tile() - _door_zone_feet_offset(), door_zone_tiles.size)
 	var m := house_clearing_tiles
 	## The house art rises ~8 tiles above its door.
-	var house_pad := Rect2i(zone.position.x - m, zone.position.y - 8 - m, zone.size.x + m * 2, zone.size.y + 8 + m * 2)
-	if house_pad.has_point(cell):
+	return Rect2i(zone.position.x - m, zone.position.y - 8 - m, zone.size.x + m * 2, zone.size.y + 8 + m * 2).has_point(cell)
+
+
+func blocks_tree_at_cell(cell: Vector2i) -> bool:
+	## Keep trees off the stump house, its door apron, and the pet yard.
+	if house_covers_cell(cell):
 		return true
 	var r := int(ceil(pet_wander_radius_tiles))
 	var side := yard_clearing_side_tiles
+	var yard := _pet_home_tile()
 	var yard_pad := Rect2i(
-		pet_home_tile.x - r - side, pet_home_tile.y - r - side,
+		yard.x - r - side, yard.y - r - side,
 		(r + side) * 2 + 1, r * 2 + side + yard_clearing_below_tiles + 1,
 	)
 	return yard_pad.has_point(cell)
@@ -161,18 +201,6 @@ func _setup_flower_scatter() -> void:
 		add_child(_flower_scatter)
 	_flower_scatter.configure(self, filler_ground_seed)
 	_flower_scatter.scatter_map(map_size_tiles)
-
-
-func _setup_tree_scatter() -> void:
-	var existing := get_node_or_null("TreeScatterCtrl") as ForestTreeScatter
-	if existing != null:
-		_tree_scatter = existing
-	else:
-		_tree_scatter = TREE_SCATTER_SCRIPT.new() as ForestTreeScatter
-		_tree_scatter.name = "TreeScatterCtrl"
-		add_child(_tree_scatter)
-	_tree_scatter.configure(self, filler_ground_seed)
-	_tree_scatter.scatter_map(map_size_tiles)
 
 
 func _setup_edge_bush_scatter() -> void:
@@ -210,9 +238,7 @@ func _setup_cloud_shadows() -> void:
 
 
 func await_initial_load() -> void:
-	## Full-map tree / edge-bush queues drain under the loading screen.
-	if _tree_scatter != null:
-		await _tree_scatter.await_spawn_queue_idle()
+	## The full-map edge-bush queue drains under the loading screen.
 	if _edge_bush_scatter != null:
 		await _edge_bush_scatter.await_spawn_queue_idle()
 

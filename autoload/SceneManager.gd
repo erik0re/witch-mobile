@@ -9,7 +9,7 @@ const FARM_HUB := "res://scenes/farm/FarmHub.tscn"
 const PET_SHOP_HUB := "res://scenes/pet_shop/PetShopHub.tscn"
 const ITEM_SHOP_HUB := "res://scenes/item_shop/ItemShopHub.tscn"
 const WORKSHOP_HUB := "res://scenes/workshop/WorkshopHub.tscn"
-const APIARY_HUB := "res://scenes/apiary/ApiaryHub.tscn"
+const RANCH_HUB := "res://scenes/ranch/RanchHub.tscn"
 const FASHION_HUB := "res://scenes/fashion/FashionHub.tscn"
 const MINING_HUB := "res://scenes/mining/MiningHub.tscn"
 const MIN_BLACK_SECONDS := 0.2
@@ -46,6 +46,11 @@ func go_to(path: String) -> void:
 	_busy = true
 	_queued_path = ""
 	_transition(path)
+
+
+## True while the loading screen is covering a scene change.
+func is_busy() -> bool:
+	return _busy
 
 
 func go_to_character_creation() -> void:

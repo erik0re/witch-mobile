@@ -29,9 +29,9 @@ static func sale_chance(renown_level: int) -> float:
 
 ## The item's base sale cost (ItemDefinition.sale_cost).
 static func base_price(item_id: String) -> int:
-	var plant := ApiaryCatalog.plant_from_flavored_honey(item_id)
+	var plant := RanchCatalog.plant_from_flavored_honey(item_id)
 	if not plant.is_empty():
-		return ApiaryCatalog.flavored_sale(plant)
+		return RanchCatalog.flavored_sale(plant)
 	var item := ItemCatalog.get_item(item_id)
 	return item.sale_cost if item != null else DEFAULT_PRICE
 
@@ -48,6 +48,7 @@ static func is_sellable(item_id: String, renown_level: int) -> bool:
 
 ## Every item this renown can produce, display name A to Z. Count in the bag
 ## does not matter; a chosen item is stocked later, once the player has one.
+## Stone-set jewelry is the exception: only the settings in the bag are listed.
 static func sellable_ids(renown_level: int) -> Array[String]:
 	var ids: Array[String] = []
 	ids.append_array(RenownUnlocks.plants(renown_level))
@@ -59,12 +60,17 @@ static func sellable_ids(renown_level: int) -> Array[String]:
 	ids.append_array(RenownUnlocks.tinctures(renown_level))
 	ids.append_array(RenownUnlocks.candles(renown_level))
 	ids.append_array(RenownUnlocks.jars(renown_level))
+	ids.append_array(RenownUnlocks.jewelry(renown_level))
+	for item_id in GameState.bag_item_ids():
+		if JewelryCatalog.is_set(item_id) and RenownUnlocks.has_item(renown_level, item_id):
+			ids.append(item_id)
 	if RenownUnlocks.has_item(renown_level, WorkshopCatalog.WAX_ID):
 		ids.append(WorkshopCatalog.WAX_ID)
-	if RenownUnlocks.has_item(renown_level, ApiaryCatalog.HONEY_ID):
-		ids.append(ApiaryCatalog.HONEY_ID)
+	if RenownUnlocks.has_item(renown_level, RanchCatalog.HONEY_ID):
+		ids.append(RanchCatalog.HONEY_ID)
+		ids.append(RanchCatalog.EGG_ID)
 		for plant in RenownUnlocks.plants(renown_level):
-			ids.append(ApiaryCatalog.flavored_honey_id(plant))
+			ids.append(RanchCatalog.flavored_honey_id(plant))
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		var compared := ItemCatalog.get_display_name(a).nocasecmp_to(ItemCatalog.get_display_name(b))
 		if compared == 0:

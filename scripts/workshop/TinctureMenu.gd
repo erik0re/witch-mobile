@@ -1,11 +1,11 @@
 class_name TinctureMenu
 extends SeedMenu
-## "Tinctures" drop-up: one brew for the table that was tapped, including
+## "Teas" drop-up: one brew for the table that was tapped, including
 ## plants whose dried herb is not in the bag yet.
 
 
 func _title() -> String:
-	return "Tinctures"
+	return "Teas"
 
 
 func _empty_text() -> String:

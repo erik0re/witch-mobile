@@ -18,6 +18,10 @@ extends Control
 
 signal pet_tapped(pet: ScriptedPet)
 signal item_gathered(item_id: String)
+## A path and its items are on screen and the pet is walking in.
+signal path_shown
+## The player pressed the item show_hold_hint() lit up (the field is unpaused).
+signal hint_item_held
 
 enum State { NONE, LEAVING, FOLLOWING, GATHERING }
 
@@ -73,6 +77,8 @@ var _items: Array[Dictionary] = []
 ## Item the pet is gathering / the player is holding down on ({} when none).
 var _gather_item: Dictionary = {}
 var _held_item: Dictionary = {}
+## Item lit up by show_hold_hint() ({} when none).
+var _hint_item: Dictionary = {}
 var _leave_target := Vector2.ZERO
 var _radius_layer: Control
 var _show_radius := false
@@ -138,6 +144,7 @@ func resume(entry: Dictionary) -> void:
 	_spawn_pet(entry, _route[0])
 	_state = State.FOLLOWING
 	_route_index = 1
+	path_shown.emit()
 
 
 ## Swap which pet is foraging without disturbing the run.
@@ -149,7 +156,10 @@ func replace_pet(entry: Dictionary) -> void:
 		_pet.stand()
 
 
+## Unpausing waits while a hold hint is up; holding the hinted item unpauses.
 func set_paused(paused: bool) -> void:
+	if not paused and not _hint_item.is_empty():
+		return
 	_paused = paused
 	for item in _items:
 		var tween := item.get("shake") as Tween
@@ -222,6 +232,54 @@ func _enter_new_path(regenerate: bool) -> void:
 	_pet.position = _route[0]
 	_route_index = 1
 	_state = State.FOLLOWING
+	path_shown.emit()
+
+
+## Puts the walking-in pet on the first path point a tile in from the left
+## edge at once.
+func bring_pet_in() -> void:
+	if _pet == null or _state != State.FOLLOWING or _route_index > 1:
+		return
+	for i in range(1, _route.size() - 1):
+		if _route[i].x >= _tile_px():
+			_pet.position = _route[i]
+			_route_index = i + 1
+			return
+
+
+func show_gather_radius(on: bool) -> void:
+	_show_radius = on
+	if _radius_layer != null:
+		_radius_layer.queue_redraw()
+
+
+## Pauses the field and makes one item glow until the player presses it.
+## Returns false if there's no item to hint.
+func show_hold_hint() -> bool:
+	if _items.is_empty() or not _item_layer.visible:
+		return false
+	set_paused(true)
+	var mid := play_rect.get_center() if play_rect.has_area() else size * 0.5
+	var best: Dictionary = _items[0]
+	for item in _items:
+		if (item["center"] as Vector2).distance_to(mid) < (best["center"] as Vector2).distance_to(mid):
+			best = item
+	_hint_item = best
+	TutorialGlow.start(best["node"] as CanvasItem)
+	return true
+
+
+func hint_item_node() -> CanvasItem:
+	return _hint_item.get("node") as CanvasItem
+
+
+func _end_hold_hint() -> void:
+	if _hint_item.is_empty():
+		return
+	var node := _hint_item["node"] as CanvasItem
+	if is_instance_valid(node):
+		TutorialGlow.stop(node)
+	_hint_item = {}
 
 
 func _gather_radius() -> float:
@@ -265,14 +323,14 @@ func _begin_gather(item: Dictionary) -> void:
 	_update_shake(item)
 
 
-## Seconds of harvest time removed per second: 1 for the player, more for the
-## pet as its farming level cuts its harvest time; 0 when nobody's on it.
+## Seconds of harvest time removed per second: the player's rises with renown,
+## the pet's as its farming level cuts its harvest time; 0 when nobody's on it.
 func _gather_rate(item: Dictionary) -> float:
 	var rate := 0.0
 	if _state == State.GATHERING and is_same(item, _gather_item) and _pet != null:
 		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
 	if is_same(item, _held_item):
-		rate += 1.0
+		rate += GameState.get_harvest_speed()
 	return rate * GameState.circle_delta_pace(_circle_job())
 
 
@@ -374,9 +432,13 @@ func _gui_input(event: InputEvent) -> void:
 	_show_radius = false
 	if _radius_layer != null:
 		_radius_layer.queue_redraw()
-	if _paused:
-		return
 	var item := _item_at(button.position)
+	if _paused:
+		if item.is_empty() or not is_same(item, _hint_item):
+			return
+		_end_hold_hint()
+		set_paused(false)
+		hint_item_held.emit()
 	if not item.is_empty():
 		accept_event()
 		_held_item = item
@@ -391,6 +453,7 @@ func _tile_px() -> float:
 
 
 func _generate_path() -> void:
+	_end_hold_hint()
 	_clear_layer(_path_layer)
 	_clear_layer(_item_layer)
 	_items.clear()

@@ -87,43 +87,20 @@ static func bonus_text(uid: String, job: String) -> String:
 	return bonus_text_for_level(job, GameState.get_pet_job_level(uid, job))
 
 
-## The bonus a pet has at `level` of `job`, e.g. "Gather radius -9%".
+## The bonus a pet has at `level` of `job`, e.g. "Gather radius +7%".
+## Counted from level 1, so level 1 shows +0%.
 static func bonus_text_for_level(job: String, level: int) -> String:
-	var steps := maxi(0, level - 1)
-	if job == IdleSim.JOB_FORAGING:
-		var reach := PetLevels.GATHER_RADIUS_BASE + PetLevels.GATHER_RADIUS_BONUS_PER_LEVEL * float(steps)
-		return "Gather radius %s" % _signed_percent(reach - 1.0)
-	if job == IdleSim.JOB_FARM:
-		var harvest := PetLevels.HARVEST_TIME_BASE - PetLevels.HARVEST_TIME_CUT_PER_LEVEL * float(steps)
-		return "Harvest speed %s" % _signed_percent(1.0 / harvest - 1.0)
-	if job == IdleSim.JOB_SHOP:
-		var walk := PetLevels.WALK_SPEED_BASE + PetLevels.WALK_SPEED_BONUS_PER_LEVEL * float(steps)
-		return "Walk speed %s" % _signed_percent(walk - 1.0)
-	if job == IdleSim.JOB_CRAFTING:
-		var craft := maxf(PetLevels.MIN_TIME_MULT, PetLevels.DRYING_TIME_BASE - PetLevels.DRYING_TIME_CUT_PER_LEVEL * float(steps))
-		return "Craft speed %s" % _signed_percent(1.0 / craft - 1.0)
-	if job == IdleSim.JOB_BEEKEEPING:
-		var hive := maxf(PetLevels.MIN_TIME_MULT, PetLevels.HIVE_TIME_BASE - PetLevels.HIVE_TIME_CUT_PER_LEVEL * float(steps))
-		return "Hive speed %s" % _signed_percent(1.0 / hive - 1.0)
-	if job == IdleSim.JOB_MINING:
-		var reach := PetLevels.GATHER_RADIUS_BASE + PetLevels.GATHER_RADIUS_BONUS_PER_LEVEL * float(steps)
-		return "Gather radius %s" % _signed_percent(reach - 1.0)
-	return ""
-
-
-static func _signed_percent(fraction: float) -> String:
-	var body := _percent(absf(fraction))
-	if fraction < -0.0001:
-		return "-%s%%" % body
-	return "+%s%%" % body
-
-
-## "10" or "2.5" (whole percents drop the ".0").
-static func _percent(fraction: float) -> String:
-	var value := snappedf(fraction * 100.0, 0.1)
-	if is_equal_approx(value, roundf(value)):
-		return str(int(roundf(value)))
-	return String.num(value, 1)
+	var names := {
+		IdleSim.JOB_FORAGING: "Gather radius",
+		IdleSim.JOB_MINING: "Gather radius",
+		IdleSim.JOB_FARM: "Harvest speed",
+		IdleSim.JOB_SHOP: "Walk speed",
+		IdleSim.JOB_CRAFTING: "Craft speed",
+		IdleSim.JOB_BEEKEEPING: "Tend speed",
+	}
+	if not names.has(job):
+		return ""
+	return "%s +%d%%" % [names[job], PetLevels.bonus_percent_at(job, level)]
 
 
 static func _bar_rect(row: int) -> Rect2i:

@@ -32,6 +32,7 @@ const GRID_V_SPACING_ART_PX := 7
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
+const TUTORIAL_GREY := Color(0.4, 0.4, 0.4, 1.0)
 const CAPTION_FONT_SIZE := 13
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
@@ -40,6 +41,8 @@ const LIST_GAP_ABOVE_HOTBAR := 16.0
 
 var pixel_scale := 1
 var hotbar: Hotbar
+## The hotbar's canvas layer while the menu is open.
+var open_layer := OPEN_LAYER
 
 var _menu: PanelContainer
 var _adventure: AdventurePanel
@@ -55,6 +58,7 @@ var _choosing := false
 var _inventory_place := false
 var _buttons: Dictionary = {}
 var _pulses: Dictionary = {}
+var _tutorial_focus: TextureButton
 
 
 func _ready() -> void:
@@ -168,6 +172,14 @@ func _add_list(id: StringName, list: CellList, list_name: String) -> void:
 	_lists[id] = list
 
 
+## A screen's own list page (the shop's item picker), laid out like Inventory.
+## Open it with open_list(id, true); taps arrive through list_cell_tapped.
+func add_page_list(id: StringName, list: CellList, list_name: String) -> void:
+	list.show_back_button = true
+	list.back_requested.connect(_on_list_back)
+	_add_list(id, list, list_name)
+
+
 ## Caption under a menu icon; overflows into the grid gap without affecting layout.
 func _add_caption(button: TextureButton, text: String) -> void:
 	if text.is_empty():
@@ -257,6 +269,54 @@ func stop_choosing() -> void:
 		_stop_pulse(id)
 
 
+func is_choosing() -> bool:
+	return _choosing
+
+
+func is_showing_menu() -> bool:
+	return is_open() and _menu.visible
+
+
+func get_menu_button(id: StringName) -> TextureButton:
+	return _buttons.get(id) as TextureButton
+
+
+func is_menu_button(item: CanvasItem) -> bool:
+	return item is TextureButton and _buttons.values().has(item)
+
+
+func get_list(id: StringName) -> Control:
+	return _lists.get(id) as Control
+
+
+## Back arrow of the list page that's showing, or null.
+func get_page_back_button() -> Control:
+	if not is_open():
+		return null
+	for page_v in _lists.values():
+		var page := page_v as Control
+		if not page.visible:
+			continue
+		## Inventory-style lists move their header (back arrow included) into a host.
+		var root := page.get_parent() if page.get_parent() != self else page
+		return root.find_child("BackButton", true, false) as Control
+	return null
+
+
+## Tutorial: every menu button but `focus` is greyed out and can't be pressed.
+## Null puts them all back.
+func set_tutorial_focus(focus: TextureButton) -> void:
+	if focus == _tutorial_focus:
+		return
+	_tutorial_focus = focus
+	for button_v in _buttons.values():
+		var button := button_v as TextureButton
+		var greyed := focus != null and button != focus
+		button.disabled = greyed
+		if button != focus and not _pulses.has(_buttons.find_key(button)):
+			button.modulate = TUTORIAL_GREY if greyed else Color.WHITE
+
+
 func _on_menu_button_pressed(id: StringName) -> void:
 	if id == HomeButtonCatalog.EDIT_HOTBAR:
 		start_choosing()
@@ -311,7 +371,7 @@ func open() -> void:
 	_show()
 
 
-## Dims Farm, Workshop, and Apiary until renown opens them, and labels the
+## Dims Farm, Workshop, and Ranch until renown opens them, and labels the
 ## menu button with the level that unlocks it.
 func _refresh_locks() -> void:
 	var level := GameState.get_renown_level()
@@ -379,7 +439,7 @@ func _show() -> void:
 	var canvas := get_parent() as CanvasLayer
 	if canvas != null:
 		_closed_layer = canvas.layer
-		canvas.layer = OPEN_LAYER
+		canvas.layer = open_layer
 	visible = true
 	opened.emit()
 

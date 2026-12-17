@@ -402,14 +402,14 @@ func _begin_harvest(index: int) -> void:
 	_update_shake(index)
 
 
-## Seconds of harvest time removed per second: 1 for the player, more for the
-## pet as its farming level cuts its harvest time; 0 when nobody's on it.
+## Seconds of harvest time removed per second: the player's rises with renown,
+## the pet's as its farming level cuts its harvest time; 0 when nobody's on it.
 func _harvest_rate(index: int) -> float:
 	var rate := 0.0
 	if _pet != null and _phase == Phase.WORKING and _task == Task.HARVEST and _task_plot == index:
 		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
 	if _held_plot == index:
-		rate += 1.0
+		rate += GameState.get_harvest_speed()
 	return rate * GameState.circle_delta_pace(CircleBuffs.FARM)
 
 
@@ -638,6 +638,15 @@ func clear_plot(index: int) -> bool:
 
 func dismiss_chip() -> void:
 	_hide_chip()
+
+
+func plot_node(index: int) -> Control:
+	return _plots[index] if index >= 0 and index < _plots.size() else null
+
+
+## The "+" / seed square while it's up, else null.
+func shown_chip() -> Control:
+	return _chip if _chip != null and _chip.visible else null
 
 
 func _hide_chip() -> void:

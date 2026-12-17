@@ -13,10 +13,28 @@ var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
 var _decor_list: VBoxContainer
 var _tab := TAB_DECOR
+## item_id -> its row's buy button.
+var _buy_buttons: Dictionary = {}
 
 
 func _map_node_name() -> String:
 	return ""
+
+
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.FASHION
+
+
+func _tutorial_targets(step: String) -> Array:
+	if step != Tutorial.FASHION_BUY or _home_menu.is_open() or _tab != TAB_DECOR:
+		return []
+	var buy := _buy_buttons.get(DecorCatalog.ITEM_STUMP) as Button
+	return [buy] if buy != null else []
+
+
+## Tutorial: the player's first stump is on the house.
+func _is_free_stump(item_id: String) -> bool:
+	return item_id == DecorCatalog.ITEM_STUMP and Tutorial.is_at(Tutorial.FASHION_BUY)
 
 
 func _background_color() -> Color:
@@ -145,6 +163,7 @@ func _refresh_decor() -> void:
 	for child in _decor_list.get_children():
 		_decor_list.remove_child(child)
 		child.queue_free()
+	_buy_buttons.clear()
 	for item_id in DecorCatalog.shop_item_ids():
 		_decor_list.add_child(_make_row(item_id))
 
@@ -191,12 +210,21 @@ func _make_row(item_id: String) -> Control:
 	buy.add_theme_font_size_override("font_size", 16)
 	var price := DecorCatalog.buy_price(item_id)
 	buy.modulate = Color.WHITE if GameState.gold >= GameState.buy_price(price) else Color(0.7, 0.7, 0.7)
+	if _is_free_stump(item_id):
+		buy.text = "Free"
+		buy.modulate = Color.WHITE
 	buy.pressed.connect(_on_buy.bind(item_id))
 	row.add_child(buy)
+	_buy_buttons[item_id] = buy
 	return row
 
 
 func _on_buy(item_id: String) -> void:
+	if _is_free_stump(item_id):
+		GameState.add_item(item_id, 1)
+		Tutorial.finish(Tutorial.FASHION_BUY)
+		SceneManager.go_to_cottage()
+		return
 	if not GameState.try_buy_decor(item_id):
 		PickupPopup.spawn_text(self, "Not enough gold", size * 0.5)
 		return

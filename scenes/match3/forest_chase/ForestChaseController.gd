@@ -6,7 +6,6 @@ signal level_lost
 signal intro_finished
 signal chase_action_state_changed
 signal distance_updated(meters: int)
-signal distance_score_awarded(points: int)
 
 enum PunchDir { RIGHT, DOWN }
 
@@ -63,7 +62,6 @@ var _playfield_ready := false
 var _endless_mode := false
 var _wolf_spawn_turn := DEFAULT_WOLF_SPAWN_TURN
 var _endless_extend_chunk := 12
-var _distance_score_awarded_m := 0
 var _extending_grid := false
 var _witch_vertical_used := 0
 var _wolf_vertical_used := 0
@@ -131,7 +129,6 @@ func reset_chase() -> void:
 	_wolf_spawned = false
 	_displayed_countdown_turns = -1
 	_kill_countdown_pulse_tween()
-	_distance_score_awarded_m = 0
 	_extending_grid = false
 	_witch_vertical_used = 0
 	_wolf_vertical_used = 0
@@ -1280,16 +1277,8 @@ func _check_end_state() -> void:
 func _on_witch_advanced_column() -> void:
 	if not _endless_mode:
 		return
-	_award_distance_score()
 	distance_updated.emit(get_distance_meters())
 	_maybe_extend_endless_grid()
-
-
-func _award_distance_score() -> void:
-	var meters := get_distance_meters()
-	while _distance_score_awarded_m < meters:
-		_distance_score_awarded_m += METERS_PER_COLUMN
-		distance_score_awarded.emit(METERS_PER_COLUMN)
 
 
 func _maybe_extend_endless_grid() -> void:

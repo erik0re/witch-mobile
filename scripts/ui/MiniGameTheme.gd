@@ -151,22 +151,38 @@ static func witchy_wings_palette() -> Palette:
 	return p
 
 
-static func palette_for_id(id: String) -> Palette:
-	match id:
-		"spell", "spell_seeker":
-			return spell_palette()
-		"broom", "broom_flight":
-			return broom_palette()
-		"witchy_wings":
-			return witchy_wings_palette()
-		"wolf", "forest_wolf_chase":
-			return wolf_palette()
-		"potion_pipes", "pipes":
-			return potion_pipes_palette()
-		"map", "mini_games":
-			return map_palette()
-		_:
-			return map_palette()
+static func jelly_palette() -> Palette:
+	var p := Palette.new()
+	p.id = "jelly"
+	p.background = Color(0.16, 0.1, 0.22)
+	p.panel_fill = Color(0.96, 0.92, 0.98)
+	p.panel_border = Color(0.5, 0.3, 0.6)
+	p.title = Color(0.28, 0.12, 0.36)
+	p.subtitle = Color(0.44, 0.28, 0.52)
+	p.text = Color(0.26, 0.14, 0.32)
+	p.muted = Color(0.52, 0.4, 0.58)
+	p.accent = Color(0.72, 0.4, 0.82)
+	p.gold = Color(0.84, 0.66, 0.2)
+	p.hud_fill = Color(0.96, 0.92, 0.98)
+	p.play_frame_fill = Color(0.22, 0.14, 0.28)
+	return p
+
+
+static func magic_pop_palette() -> Palette:
+	var p := Palette.new()
+	p.id = "magic_pop"
+	p.background = Color(0.1, 0.12, 0.24)
+	p.panel_fill = Color(0.92, 0.94, 1.0)
+	p.panel_border = Color(0.32, 0.36, 0.64)
+	p.title = Color(0.14, 0.16, 0.38)
+	p.subtitle = Color(0.3, 0.32, 0.54)
+	p.text = Color(0.16, 0.18, 0.36)
+	p.muted = Color(0.42, 0.44, 0.62)
+	p.accent = Color(0.56, 0.5, 0.92)
+	p.gold = Color(0.84, 0.66, 0.2)
+	p.hud_fill = Color(0.92, 0.94, 1.0)
+	p.play_frame_fill = Color(0.16, 0.18, 0.34)
+	return p
 
 
 static func menu_panel_texture() -> Texture2D:

@@ -177,6 +177,20 @@ static func _button_at(node: Node, point: Vector2) -> bool:
 	return false
 
 
+func first_cell() -> Control:
+	for child in _column.get_children():
+		if child.has_meta("key") and not child.is_queued_for_deletion():
+			return child as Control
+	return null
+
+
+func cell_for(key: String) -> Control:
+	for child in _column.get_children():
+		if str(child.get_meta("key", "")) == key and not child.is_queued_for_deletion():
+			return child as Control
+	return null
+
+
 func cell_size() -> Vector2:
 	return CELL_TEX.get_size() * pixel_scale
 

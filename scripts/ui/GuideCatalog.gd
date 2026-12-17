@@ -6,7 +6,7 @@ extends RefCounted
 
 static func topics_for(renown_level: int) -> Array[Dictionary]:
 	var all: Array[Dictionary] = [
-		{"id": "apiary", "title": "Apiary", "unlock": "apiary"},
+		{"id": "apiary", "title": "Ranch", "unlock": "apiary"},
 		{"id": "buffs", "title": "Buffs", "unlock": ""},
 		{"id": "farming", "title": "Farming", "unlock": "farm"},
 		{"id": "foraging", "title": "Foraging", "unlock": ""},
@@ -49,18 +49,16 @@ static func topic_body(id: String) -> String:
 		"workshop":
 			return (
 				"The workshop opens at renown 3, with drying racks. "
-				+ "Tinctures open at renown 4, candles at 6, and spell jars at 7. "
+				+ "Teas open at renown 4, candles at 6, and spell jars at 7. "
 				+ "Tick the recipes you want and your pet hangs herbs, brews bottles, pours candles, and seals jars when the ingredients are in your bag. "
 				+ "Each station can be bought more than once."
 			)
 		"apiary":
 			return (
-				"The apiary opens at renown 5 with two hives. "
-				+ "You can buy up to four more hives, six in all, and one flower plot for each hive. A hive or a plot costs 1000 gold. "
-				+ "Plant a seed on a plot and it grows, then stays in bloom. It is not harvested. "
-				+ "When a hive makes honey and its flower is in bloom, there is a 50% chance the honey is that flower's kind "
-				+ "(thyme honey, lavender honey, and so on). Flavored honey sells for the honey price plus half the herb's sale price. "
-				+ "Wax is never flavored. Your pet tends a hive, waits, then collects honey or wax."
+				"The ranch opens at renown 5 with one beehive. "
+				+ "Buy more beehives and chickens from the up arrow for 1000 gold each, until all %d spots on the grid are full. " % RanchCatalog.MAX_ANIMALS
+				+ "Your pet tends each animal, waits, then comes back. A quarter of the time there is something to collect: "
+				+ "a beehive makes honey or wax, and a chicken lays an egg."
 			)
 		"buffs":
 			return buffs_text()
@@ -104,7 +102,8 @@ static func games() -> Array[Dictionary]:
 		{"id": "spells", "title": "Spells", "theme": "spell"},
 		{"id": "wings", "title": "Witchy Wings", "theme": "wings"},
 		{"id": "pipes", "title": "Pipes", "theme": "potion_pipes"},
-		{"id": "jelly", "title": "Jelly Blobs of Doom", "theme": ""},
+		{"id": "jelly", "title": "Jelly Blobs of Doom", "theme": "jelly"},
+		{"id": "magic_pop", "title": "Magic Pop", "theme": "magic_pop"},
 		{"id": "poker", "title": "Poker", "theme": ""},
 		{"id": "battleship", "title": "Battle Ship", "theme": ""},
 	]
@@ -117,6 +116,18 @@ static func game_body(theme: String) -> String:
 		return (
 			"Hold to dive and release to soar. Tap to start. "
 			+ "Stay between the hills and fly as far as you can. Your best distance is saved."
+		)
+	if theme == "jelly":
+		return (
+			"Touch and hold to make your darking slide toward your finger. It keeps sliding after you let go, "
+			+ "and it wraps around the edges of the screen. Eat jelly smaller than you to grow and score; "
+			+ "bigger jelly ends the run. Eat a yellow jelly to win."
+		)
+	if theme == "magic_pop":
+		return (
+			"Hold your finger down and the wizard walks under it. Let go to cast a spell straight up. One spell flies at a time. "
+			+ "A ball you hit splits into two smaller balls, and the smallest ones pop. "
+			+ "A new ball drops in every few seconds. If any ball touches you, the run ends."
 		)
 	var parts: PackedStringArray = PackedStringArray()
 	for entry in MiniGameEncyclopediaData.entries_for_theme(theme):

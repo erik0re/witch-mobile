@@ -2,8 +2,6 @@
 
 [ext_resource type="Script" path="res://scenes/potion_pipes/PotionPipesLevel.gd" id="1_level"]
 [ext_resource type="Script" path="res://scenes/potion_pipes/PotionPipesBoard.gd" id="2_board"]
-[ext_resource type="PackedScene" uid="uid://minigamepause01" path="res://scenes/ui/MiniGamePauseOverlay.tscn" id="3_pause"]
-[ext_resource type="PackedScene" uid="uid://minigameencyclopedia01" path="res://scenes/ui/MiniGameEncyclopediaOverlay.tscn" id="5_encyclopedia"]
 [ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="6_hud"]
 [ext_resource type="Texture2D" uid="uid://potionpipebg01" path="res://assets/potion_pipes/backdrop.png" id="7_backdrop"]
 [ext_resource type="Texture2D" uid="uid://potionpipeca01" path="res://assets/potion_pipes/cauldron.png" id="8_cauldron"]
@@ -76,30 +74,6 @@ theme_override_constants/margin_bottom = 12
 [node name="MainVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
 theme_override_constants/separation = 8
-
-[node name="TitleLabel" type="Label" parent="MarginContainer/MainVBox"]
-visible = false
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "Potion Pipes"
-horizontal_alignment = 1
-
-[node name="HudRow" type="HBoxContainer" parent="MarginContainer/MainVBox"]
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="StatusLabel" type="Label" parent="MarginContainer/MainVBox/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Lives 3   Fed 0 / 5"
-
-[node name="ScoreLabel" type="Label" parent="MarginContainer/MainVBox/HudRow"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "0 pts"
-horizontal_alignment = 2
 
 [node name="BoardPanel" type="PanelContainer" parent="MarginContainer/MainVBox"]
 layout_mode = 2
@@ -196,7 +170,7 @@ text = "Retry"
 [node name="ContinueButton" type="Button" parent="ResultPanel/Center/ResultCard/CardMargin/VBox/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Map"
+text = "Quit"
 
 [node name="Curtains" type="TextureRect" parent="."]
 layout_mode = 1
@@ -212,8 +186,5 @@ stretch_mode = 6
 texture_filter = 1
 
 [node name="MiniGamePlayHud" parent="." instance=ExtResource("6_hud")]
+game = 4
 unique_name_in_owner = true
-
-[node name="MiniGameEncyclopediaOverlay" parent="." instance=ExtResource("5_encyclopedia")]
-
-[node name="MiniGamePauseOverlay" parent="." instance=ExtResource("3_pause")]

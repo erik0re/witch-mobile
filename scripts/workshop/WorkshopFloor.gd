@@ -1,12 +1,12 @@
 class_name WorkshopFloor
 extends Control
-## Workshop play area: four drying tables at the top, herbs hanging upside down
-## above them, a second row of tables for tinctures, a third row for candles,
-## and a fourth row for spell jars. Tapping a table shows a paper square for
-## each recipe it can be assigned (two on a drying table, one on the others).
-## The crafter only makes what that hook or table was given, once the bag has
-## the ingredients. Tapping a herb, bottle, candle, or jar that is still waiting
-## shows how long it has left.
+## Workshop play area: drying tables with herbs hanging upside down above them,
+## tea tables, candle tables, and one list of tables per recipe station
+## (WorkshopStations: jars, smelting, ...), all on one grid. Tapping a table
+## shows a paper square for each recipe it can be assigned (two on a drying
+## table, one on the others). The crafter only makes what that hook or table
+## was given, once the bag has the ingredients. Tapping a herb, bottle, candle,
+## or recipe that is still waiting shows how long it has left.
 ##
 ## Slot contents live in GameState.drying_slots, so time keeps passing while
 ## this screen is closed (IdleSim finishes and hangs the next ones).
@@ -32,7 +32,8 @@ const DRIED_FRACTION := 0.72
 const DRIED_TINT := Color(0.45, 0.26, 0.12)
 const TINCTURE_TINT := Color(0.72, 0.62, 1.25)
 const CANDLE_TINT := Color(1.18, 1.02, 0.72)
-const JAR_TINT := Color(0.78, 0.92, 0.84)
+## The item a recipe table is making sits on it in this child.
+const PRODUCT_NODE := "Product"
 const ROPE_COLOR := Color8(51, 47, 6)
 const ROPE_THICKNESS := 4.0
 const PET_SCALE := 2.5
@@ -40,7 +41,7 @@ const WALK_SPEED := 90.0
 ## Taking a finished herb down, or picking up a finished bottle.
 const WORK_SECONDS := 0.6
 const THINK_SECONDS := 0.35
-## Wide enough for a long name such as "Lily of the Valley Tincture (Silver)"
+## Wide enough for a long name such as "Lily of the Valley Tea (Silver)"
 ## to wrap onto a few lines instead of being clipped.
 const CHIP_SIZE := Vector2(150, 136)
 const CHIP_ICON := 44.0
@@ -53,7 +54,8 @@ var play_rect := Rect2()
 var _tables: Array[TextureRect] = []
 var _tincture_tables: Array[TextureRect] = []
 var _candle_tables: Array[TextureRect] = []
-var _jar_tables: Array[TextureRect] = []
+## Recipe station kind -> its tables.
+var _recipe_tables: Dictionary = {}
 var _herbs: Array[TextureRect] = []
 var _rope: ColorRect
 var _pet_layer: Node2D
@@ -62,13 +64,15 @@ var _phase := Phase.IDLE
 var _task := Task.NONE
 var _task_slot := -1
 var _task_plant := ""
+## Recipe station kind for SEAL and CLAIM tasks.
+var _task_kind := ""
 var _timer := 0.0
 var _think_left := 0.0
-## "dry", "brew", "candle", or "jar" while the wait bar is open.
+## "dry", "brew", "candle", or a recipe station kind while the wait bar is open.
 var _wait_kind := ""
 var _wait_index := -1
 var _wait_timer: WaitChip
-## Which table's recipe squares are showing. Kind is dry, tincture, candle, or jar.
+## Which table's recipe squares are showing. Kind is one of WorkshopStations.all_kinds().
 var _focus_kind := ""
 var _focus_table := -1
 var _chip_panels: Array[Panel] = []
@@ -83,6 +87,9 @@ var _table_size := Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	for kind in WorkshopStations.recipe_kinds():
+		var list: Array[TextureRect] = []
+		_recipe_tables[kind] = list
 	_rope = ColorRect.new()
 	_rope.name = "Rope"
 	_rope.color = ROPE_COLOR
@@ -105,7 +112,7 @@ func _ready() -> void:
 	_refresh_herbs()
 	_refresh_bottles()
 	_refresh_candles()
-	_refresh_jars()
+	_refresh_recipe_tables()
 
 
 func _enter_tree() -> void:
@@ -187,7 +194,8 @@ func layout_station() -> void:
 	_place_kind(_tables, "dry")
 	_place_kind(_tincture_tables, "tincture")
 	_place_kind(_candle_tables, "candle")
-	_place_kind(_jar_tables, "jar")
+	for kind in _recipe_tables:
+		_place_kind(_recipe_tables[kind], kind)
 	_place_herbs()
 	_place_dots()
 	_place_chips()
@@ -197,7 +205,8 @@ func _sync_tables() -> void:
 	_fit_tables(_tables, GameState.get_workshop_table_count("dry"), "dry")
 	_fit_tables(_tincture_tables, GameState.get_workshop_table_count("tincture"), "tincture")
 	_fit_tables(_candle_tables, GameState.get_workshop_table_count("candle"), "candle")
-	_fit_tables(_jar_tables, GameState.get_workshop_table_count("jar"), "jar")
+	for kind in _recipe_tables:
+		_fit_tables(_recipe_tables[kind], GameState.get_workshop_table_count(kind), kind)
 	var herbs := GameState.drying_slot_count()
 	while _herbs.size() < herbs:
 		_herbs.append(_make_herb(_herbs.size()))
@@ -226,8 +235,8 @@ func _place_kind(list: Array[TextureRect], kind: String) -> void:
 			topper_name = "Bottle"
 		elif kind == "candle":
 			topper_name = "Candle"
-		elif kind == "jar":
-			topper_name = "Jar"
+		elif WorkshopStations.is_recipe_kind(kind):
+			topper_name = PRODUCT_NODE
 		if topper_name.is_empty():
 			var rope := table.get_node_or_null("Rope") as ColorRect
 			if rope != null:
@@ -284,9 +293,9 @@ func _make_table(index: int, kind: String) -> TextureRect:
 	elif kind == "candle":
 		table.self_modulate = CANDLE_TINT
 		table.add_child(_make_topper("Candle"))
-	elif kind == "jar":
-		table.self_modulate = JAR_TINT
-		table.add_child(_make_topper("Jar"))
+	elif WorkshopStations.is_recipe_kind(kind):
+		table.self_modulate = WorkshopStations.station(kind).tint
+		table.add_child(_make_topper(PRODUCT_NODE))
 	add_child(table)
 	return table
 
@@ -367,18 +376,20 @@ func _refresh_candles() -> void:
 		candle.visible = tex != null
 
 
-func _refresh_jars() -> void:
-	for i in _jar_tables.size():
-		var jar := _jar_tables[i].get_node("Jar") as TextureRect
-		var recipe := GameState.get_jar_recipe(i)
-		if recipe.is_empty():
-			jar.visible = false
-			jar.texture = null
-			continue
-		var tex := ItemCatalog.get_icon(recipe)
-		if jar.texture != tex:
-			jar.texture = tex
-		jar.visible = tex != null
+func _refresh_recipe_tables() -> void:
+	for kind in _recipe_tables:
+		var list: Array[TextureRect] = _recipe_tables[kind]
+		for i in list.size():
+			var product := list[i].get_node(PRODUCT_NODE) as TextureRect
+			var recipe := GameState.get_table_recipe(kind, i)
+			if recipe.is_empty():
+				product.visible = false
+				product.texture = null
+				continue
+			var tex := ItemCatalog.get_icon(recipe)
+			if product.texture != tex:
+				product.texture = tex
+			product.visible = tex != null
 
 
 func _process(delta: float) -> void:
@@ -387,7 +398,7 @@ func _process(delta: float) -> void:
 	_refresh_herbs()
 	_refresh_bottles()
 	_refresh_candles()
-	_refresh_jars()
+	_refresh_recipe_tables()
 	_update_wait_timer()
 	if _pet == null:
 		return
@@ -420,7 +431,7 @@ func _work_seconds() -> float:
 	if _task == Task.POUR:
 		return WorkshopCatalog.craft_setup_seconds(_task_plant)
 	if _task == Task.SEAL:
-		return WorkshopCatalog.craft_setup_seconds(_task_plant)
+		return WorkshopStations.station(_task_kind).setup_seconds(_task_plant)
 	return WORK_SECONDS
 
 
@@ -443,10 +454,12 @@ func _pick_task() -> bool:
 		var lifted := _nearest_candle(func(i: int) -> bool: return GameState.candle_ready_at(i, now))
 		if lifted >= 0:
 			return _begin_task(Task.LIFT, lifted, "")
-	if RenownUnlocks.jar_unlocked(level):
-		var claimed := _nearest_jar(func(i: int) -> bool: return GameState.jar_ready_at(i, now))
+	for kind in _recipe_tables:
+		if not GameState.workshop_station_unlocked(kind):
+			continue
+		var claimed := _nearest_recipe_table(kind, func(i: int) -> bool: return GameState.table_recipe_ready_at(kind, i, now))
 		if claimed >= 0:
-			return _begin_task(Task.CLAIM, claimed, "")
+			return _begin_task(Task.CLAIM, claimed, "", kind)
 	if RenownUnlocks.tincture_unlocked(level):
 		var table := _nearest_tincture(func(i: int) -> bool: return GameState.craft_slot_can_start("tincture", i))
 		if table >= 0:
@@ -455,10 +468,12 @@ func _pick_task() -> bool:
 		var candle_table := _nearest_candle(func(i: int) -> bool: return GameState.craft_slot_can_start("candle", i))
 		if candle_table >= 0:
 			return _begin_task(Task.POUR, candle_table, GameState.get_craft_assignment("candle", candle_table))
-	if RenownUnlocks.jar_unlocked(level):
-		var jar_table := _nearest_jar(func(i: int) -> bool: return GameState.craft_slot_can_start("jar", i))
-		if jar_table >= 0:
-			return _begin_task(Task.SEAL, jar_table, GameState.get_craft_assignment("jar", jar_table))
+	for kind in _recipe_tables:
+		if not GameState.workshop_station_unlocked(kind):
+			continue
+		var start := _nearest_recipe_table(kind, func(i: int) -> bool: return GameState.craft_slot_can_start(kind, i))
+		if start >= 0:
+			return _begin_task(Task.SEAL, start, GameState.get_craft_assignment(kind, start), kind)
 	if not RenownUnlocks.drying_unlocked(level):
 		return false
 	var empty := _nearest_slot(func(i: int) -> bool: return GameState.craft_slot_can_start("dry", i))
@@ -467,10 +482,11 @@ func _pick_task() -> bool:
 	return _begin_task(Task.HANG, empty, GameState.get_craft_assignment("dry", empty))
 
 
-func _begin_task(kind: Task, slot: int, plant: String) -> bool:
+func _begin_task(kind: Task, slot: int, plant: String, station_kind := "") -> bool:
 	_task = kind
 	_task_slot = slot
 	_task_plant = plant
+	_task_kind = station_kind
 	_phase = Phase.WALKING
 	return true
 
@@ -524,21 +540,21 @@ func _candle_stand(index: int) -> Vector2:
 	return Vector2(rect.get_center().x, rect.end.y + 6.0)
 
 
-func _nearest_jar(matches: Callable) -> int:
+func _nearest_recipe_table(kind: String, matches: Callable) -> int:
 	var best := -1
 	var best_dist := INF
-	for i in _jar_tables.size():
+	for i in _tables_for(kind).size():
 		if not matches.call(i):
 			continue
-		var dist := _pet.position.distance_squared_to(_jar_stand(i))
+		var dist := _pet.position.distance_squared_to(_recipe_stand(kind, i))
 		if dist < best_dist:
 			best_dist = dist
 			best = i
 	return best
 
 
-func _jar_stand(index: int) -> Vector2:
-	var rect := _jar_tables[index].get_rect()
+func _recipe_stand(kind: String, index: int) -> Vector2:
+	var rect := _tables_for(kind)[index].get_rect()
 	return Vector2(rect.get_center().x, rect.end.y + 6.0)
 
 
@@ -548,7 +564,7 @@ func _stand_point(slot: int) -> Vector2:
 	if _task == Task.POUR or _task == Task.LIFT:
 		return _candle_stand(slot)
 	if _task == Task.SEAL or _task == Task.CLAIM:
-		return _jar_stand(slot)
+		return _recipe_stand(_task_kind, slot)
 	var herb := _herbs[slot]
 	return Vector2(herb.get_rect().get_center().x, _tables[0].get_rect().end.y + 6.0)
 
@@ -575,18 +591,19 @@ func _finish_work() -> void:
 	elif _task == Task.LIFT:
 		changed = GameState.try_collect_candle(_task_slot, now)
 	elif _task == Task.SEAL:
-		changed = GameState.try_start_jar(_task_slot, _task_plant)
+		changed = GameState.try_start_table_recipe(_task_kind, _task_slot, _task_plant)
 	elif _task == Task.CLAIM:
-		changed = GameState.try_collect_jar(_task_slot, now)
+		changed = GameState.try_collect_table_recipe(_task_kind, _task_slot, now)
 	_task = Task.NONE
 	_task_slot = -1
 	_task_plant = ""
+	_task_kind = ""
 	_phase = Phase.IDLE
 	_think_left = 0.0
 	_refresh_herbs()
 	_refresh_bottles()
 	_refresh_candles()
-	_refresh_jars()
+	_refresh_recipe_tables()
 	if changed:
 		items_changed.emit()
 		if not produced.is_empty():
@@ -608,7 +625,7 @@ func _produced_item_id() -> String:
 		Task.LIFT:
 			return GameState.get_candle_recipe(slot)
 		Task.CLAIM:
-			return GameState.get_jar_recipe(slot)
+			return GameState.get_table_recipe(_task_kind, slot)
 		_:
 			return ""
 
@@ -628,13 +645,29 @@ func _product_center() -> Vector2:
 			if slot < _candle_tables.size():
 				return _candle_tables[slot].get_rect().get_center()
 		Task.CLAIM:
-			if slot < _jar_tables.size():
-				return _jar_tables[slot].get_rect().get_center()
+			var list := _tables_for(_task_kind)
+			if slot < list.size():
+				return list[slot].get_rect().get_center()
 	return size * 0.5
 
 
 func dismiss_chip() -> void:
 	_hide_focus()
+
+
+## Tables of `kind` (one of WorkshopStations.all_kinds()), in grid order.
+func tables_of(kind: String) -> Array[TextureRect]:
+	return _tables_for(kind)
+
+
+## The first recipe square while a `kind` table's squares are up, else null.
+func shown_chip(kind: String) -> Control:
+	if _focus_kind != kind:
+		return null
+	for panel in _chip_panels:
+		if panel.visible:
+			return panel
+	return null
 
 
 func refresh_assignment_chips() -> void:
@@ -808,13 +841,13 @@ func _shake_moving_table() -> void:
 
 
 func _tables_for(kind: String) -> Array[TextureRect]:
+	if _recipe_tables.has(kind):
+		return _recipe_tables[kind]
 	match kind:
 		"tincture":
 			return _tincture_tables
 		"candle":
 			return _candle_tables
-		"jar":
-			return _jar_tables
 		_:
 			return _tables
 
@@ -883,14 +916,7 @@ func _place_chips() -> void:
 
 
 func _focus_table_rect() -> Rect2:
-	var tables: Array[TextureRect] = _tables
-	match _focus_kind:
-		"tincture":
-			tables = _tincture_tables
-		"candle":
-			tables = _candle_tables
-		"jar":
-			tables = _jar_tables
+	var tables := _tables_for(_focus_kind)
 	if _focus_table < 0 or _focus_table >= tables.size():
 		return Rect2()
 	return tables[_focus_table].get_rect()
@@ -925,12 +951,13 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		_show_wait_timer("candle", poured)
 		return
-	var sealing := _waiting_jar_at(button.position)
-	if sealing >= 0:
-		_hide_focus()
-		accept_event()
-		_show_wait_timer("jar", sealing)
-		return
+	for kind in _recipe_tables:
+		var making := _waiting_recipe_at(kind, button.position)
+		if making >= 0:
+			_hide_focus()
+			accept_event()
+			_show_wait_timer(kind, making)
+			return
 	var brew := _waiting_brew_at(button.position)
 	if brew >= 0:
 		_hide_focus()
@@ -945,12 +972,14 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	_hide_wait_timer()
 	var level := GameState.get_renown_level()
-	for i in _jar_tables.size():
-		if _jar_tables[i].get_rect().has_point(button.position):
-			accept_event()
-			if RenownUnlocks.jar_unlocked(level):
-				_show_focus("jar", i)
-			return
+	for kind in _recipe_tables:
+		var list: Array[TextureRect] = _recipe_tables[kind]
+		for i in list.size():
+			if list[i].get_rect().has_point(button.position):
+				accept_event()
+				if GameState.workshop_station_unlocked(kind):
+					_show_focus(kind, i)
+				return
 	for i in _candle_tables.size():
 		if _candle_tables[i].get_rect().has_point(button.position):
 			accept_event()
@@ -988,7 +1017,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _wait_kind == "candle" and _waiting_candle_at(local) == _wait_index:
 		return
-	if _wait_kind == "jar" and _waiting_jar_at(local) == _wait_index:
+	if _recipe_tables.has(_wait_kind) and _waiting_recipe_at(_wait_kind, local) == _wait_index:
 		return
 	_hide_wait_timer()
 
@@ -1013,14 +1042,15 @@ func _waiting_candle_at(pos: Vector2) -> int:
 	return -1
 
 
-func _waiting_jar_at(pos: Vector2) -> int:
-	for i in _jar_tables.size():
-		var table := _jar_tables[i]
-		var jar := table.get_node_or_null("Jar") as Control
-		if jar == null or not jar.visible:
+func _waiting_recipe_at(kind: String, pos: Vector2) -> int:
+	var list := _tables_for(kind)
+	for i in list.size():
+		var table := list[i]
+		var product := table.get_node_or_null(PRODUCT_NODE) as Control
+		if product == null or not product.visible:
 			continue
-		var rect := Rect2(table.position + jar.position, jar.size)
-		if rect.has_point(pos) and GameState.jar_seconds_left(i) > 0.0:
+		var rect := Rect2(table.position + product.position, product.size)
+		if rect.has_point(pos) and GameState.table_recipe_seconds_left(kind, i) > 0.0:
 			return i
 	return -1
 
@@ -1067,10 +1097,10 @@ func _update_wait_timer() -> void:
 		left = GameState.candle_seconds_left(_wait_index)
 		var recipe := GameState.get_candle_recipe(_wait_index)
 		total = WorkshopCatalog.craft_set_seconds(recipe) * mult
-	elif _wait_kind == "jar":
-		left = GameState.jar_seconds_left(_wait_index)
-		var jar_recipe := GameState.get_jar_recipe(_wait_index)
-		total = WorkshopCatalog.craft_set_seconds(jar_recipe) * mult
+	elif _recipe_tables.has(_wait_kind):
+		left = GameState.table_recipe_seconds_left(_wait_kind, _wait_index)
+		var made := GameState.get_table_recipe(_wait_kind, _wait_index)
+		total = WorkshopStations.station(_wait_kind).craft_seconds(made) * mult
 	else:
 		left = GameState.tincture_seconds_left(_wait_index)
 		plant = str(GameState.get_tincture_slot(_wait_index).get("plant_id", ""))
@@ -1090,10 +1120,10 @@ func _place_wait_timer() -> void:
 		var candle_table := _candle_tables[_wait_index]
 		var candle := candle_table.get_node("Candle") as Control
 		anchor = Rect2(candle_table.position + candle.position, candle.size)
-	elif _wait_kind == "jar":
-		var jar_table := _jar_tables[_wait_index]
-		var jar := jar_table.get_node("Jar") as Control
-		anchor = Rect2(jar_table.position + jar.position, jar.size)
+	elif _recipe_tables.has(_wait_kind):
+		var recipe_table := _tables_for(_wait_kind)[_wait_index]
+		var product := recipe_table.get_node(PRODUCT_NODE) as Control
+		anchor = Rect2(recipe_table.position + product.position, product.size)
 	else:
 		var table := _tincture_tables[_wait_index]
 		var bottle := table.get_node("Bottle") as Control

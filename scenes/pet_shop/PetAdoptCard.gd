@@ -1,20 +1,20 @@
 class_name PetAdoptCard
 extends FloatingPetCard
-## Profile card that floats above a shop pet. Buy is a two-tap confirm:
-## yellow (buy.png) then orange (buy_confirm.png). Grey and inert if the
-## player can't afford the current adopt slot.
+## Profile card that floats above a shop pet. Adopt is a two-tap confirm
+## ("Adopt", then "Confirm"). Grey and inert if the player can't afford the
+## current adopt slot.
 
 signal buy_confirmed(pet: CottagePet)
 
 const CARD_TEX := preload("res://assets/cottage/pet_shop/profile_card.png")
-const BUY_TEX := preload("res://assets/cottage/pet_shop/buy.png")
-const BUY_CONFIRM_TEX := preload("res://assets/cottage/pet_shop/buy_confirm.png")
 const INK := Color(51.0 / 255.0, 47.0 / 255.0, 6.0 / 255.0, 1.0)
-## Regions on the 57×20 card art, in art pixels: the green portrait box, the
-## text panel right of it, and the buy button well in the bottom-right corner.
+## Regions on the 57×20 card art, in art pixels: the green portrait box, and
+## the text panel right of it.
 const PORTRAIT_RECT := Rect2(4, 4, 12, 12)
 const TEXT_RECT := Rect2(18, 2, 37, 16)
-const BUY_ART_POS := Vector2(48, 13)
+## Adopt button, in screen pixels, its bottom-right corner on the text panel's.
+const ADOPT_SIZE := Vector2(76, 28)
+const ADOPT_FONT_SIZE := 14
 const FONT_SIZE := 13
 const GREY := Color(0.48, 0.48, 0.48, 1.0)
 
@@ -24,7 +24,7 @@ var _portrait: TextureRect
 var _name_label: Label
 var _type_label: Label
 var _price_label: Label
-var _buy: TextureButton
+var _adopt: Button
 
 
 func _build_card() -> void:
@@ -53,17 +53,21 @@ func _build_card() -> void:
 	_card.add_child(_type_label)
 	_card.add_child(_price_label)
 
-	_buy = TextureButton.new()
-	_buy.name = "Buy"
-	_buy.texture_normal = BUY_TEX
-	_buy.ignore_texture_size = true
-	_buy.stretch_mode = TextureButton.STRETCH_SCALE
-	_buy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_buy.focus_mode = Control.FOCUS_NONE
-	_buy.pressed.connect(_on_buy_pressed)
-	_card.add_child(_buy)
+	_adopt = Button.new()
+	_adopt.name = "Adopt"
+	_adopt.text = "Adopt"
+	_adopt.focus_mode = Control.FOCUS_NONE
+	MiniGameTheme.style_wood_button(_adopt, ProfileMenuTheme.palette())
+	_adopt.custom_minimum_size = Vector2.ZERO
+	_adopt.add_theme_font_size_override("font_size", ADOPT_FONT_SIZE)
+	_adopt.pressed.connect(_on_buy_pressed)
+	_card.add_child(_adopt)
 
 	_layout_card()
+
+
+func adopt_button() -> Button:
+	return _adopt
 
 
 func _on_pet_changing(next: CottagePet) -> void:
@@ -80,8 +84,8 @@ func _layout_card() -> void:
 	var card_size := CARD_TEX.get_size() * s
 	_card.size = card_size
 	_card.custom_minimum_size = card_size
-	_buy.position = BUY_ART_POS * s
-	_buy.size = BUY_TEX.get_size() * s
+	_adopt.position = TEXT_RECT.end * s - ADOPT_SIZE
+	_adopt.size = ADOPT_SIZE
 	_portrait.position = PORTRAIT_RECT.position * s
 	_portrait.size = PORTRAIT_RECT.size * s
 	var text_x := TEXT_RECT.position.x * s
@@ -90,8 +94,8 @@ func _layout_card() -> void:
 	var top := TEXT_RECT.position.y * s
 	_place_label(_name_label, text_x, top, text_w, line_h)
 	_place_label(_type_label, text_x, top + line_h, text_w, line_h)
-	## The price line shares its row with the buy button; stop short of it.
-	var price_w := (BUY_ART_POS.x - 1.0) * s - text_x
+	## The price line shares its row with the adopt button; stop short of it.
+	var price_w := _adopt.position.x - 4.0 - text_x
 	_place_label(_price_label, text_x, top + line_h * 2.0, price_w, line_h)
 
 
@@ -124,14 +128,15 @@ func _refresh_copy() -> void:
 		_price_label.text = "—"
 		_can_buy = false
 	else:
-		_price_label.text = "%dg" % price
+		_price_label.text = "Free" if price == 0 else "%dg" % price
 		_can_buy = GameState.can_adopt_more() and GameState.gold >= price
 	if not _can_buy:
 		_confirming = false
-	_buy.texture_normal = BUY_CONFIRM_TEX if _confirming and _can_buy else BUY_TEX
-	_buy.disabled = not _can_buy
-	_buy.modulate = Color.WHITE if _can_buy else GREY
-	_buy.mouse_filter = Control.MOUSE_FILTER_STOP if _can_buy else Control.MOUSE_FILTER_IGNORE
+	_adopt.text = "Confirm" if _confirming else "Adopt"
+	_adopt.disabled = not _can_buy
+	_adopt.mouse_filter = Control.MOUSE_FILTER_STOP if _can_buy else Control.MOUSE_FILTER_IGNORE
+	if not _adopt.has_meta(TutorialGlow.META):
+		_adopt.modulate = Color.WHITE if _can_buy else GREY
 
 
 func _on_buy_pressed() -> void:

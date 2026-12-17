@@ -11,6 +11,21 @@ func _background_color() -> Color:
 	return ForestTopHud.INTERIOR_BG
 
 
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.PET_ADOPTION
+
+
+## Every pet for sale glows until one's card is up, then its Adopt button.
+func _tutorial_targets(step: String) -> Array:
+	if step != Tutorial.ADOPT or _home_menu.is_open():
+		return []
+	var card := _adopt_card()
+	if card != null and card.is_open():
+		return [card.adopt_button()]
+	var map := _play_map as PetShopMap
+	return map.shop_pets().duplicate() if map != null else []
+
+
 func _configure_joystick() -> void:
 	if _joystick != null and _joystick.has_method("set_press_filter"):
 		_joystick.call("set_press_filter", Callable(self, "try_tap_at_screen"))
@@ -65,6 +80,7 @@ func _on_buy_confirmed(pet: CottagePet) -> void:
 	_adopt_card().close()
 	if map != null:
 		map.remove_shop_pet(pet)
+	Tutorial.finish(Tutorial.ADOPT)
 	SceneManager.go_to_cottage()
 
 

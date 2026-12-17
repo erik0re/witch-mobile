@@ -22,6 +22,9 @@ const DIFFICULTIES: Array[String] = [EASY, MEDIUM, HARD]
 const REQUEST_BONUS := 2
 const BULK_FRESH_MIN := 12
 const BULK_DRIED_MIN := 8
+## After a request is turned in its slot sits empty this long (real time, so
+## it also counts down while the game is closed) before a new one is posted.
+const REFILL_SECONDS := 600.0
 
 
 static func xp_for_item(item_id: String) -> int:
@@ -54,6 +57,27 @@ static func gold_for_request(request: Dictionary) -> int:
 		var price := ItemShopCatalog.price_for(str(line.get("item_id", "")))
 		total += count * (price + bonus)
 	return total
+
+
+## The empty slot left by a turned-in request, refilled at `ready_at` (unix time).
+static func waiting(difficulty: String, ready_at: float) -> Dictionary:
+	return {"difficulty": difficulty, "ready_at": ready_at}
+
+
+static func is_waiting(request: Dictionary) -> bool:
+	return request.has("ready_at")
+
+
+## Seconds until a waiting slot refills. Capped at REFILL_SECONDS so a clock
+## set backwards can't make the wait longer.
+static func seconds_left(request: Dictionary, now: float) -> float:
+	return clampf(float(request.get("ready_at", 0.0)) - now, 0.0, REFILL_SECONDS)
+
+
+## "9:05" style countdown.
+static func countdown_text(seconds: float) -> String:
+	var total := int(ceilf(seconds))
+	return "%d:%02d" % [total / 60, total % 60]
 
 
 static func signature(request: Dictionary) -> String:
@@ -146,7 +170,7 @@ static func _roll_easy(renown_level: int, rng: RandomNumberGenerator) -> Array:
 			elif extra == "wax":
 				_add_line(lines, WorkshopCatalog.WAX_ID, rng.randi_range(1, 2), used)
 			else:
-				_add_line(lines, ApiaryCatalog.HONEY_ID, 1, used)
+				_add_line(lines, RanchCatalog.HONEY_ID, 1, used)
 	if lines.size() < 2 and not plants.is_empty():
 		_add_line(lines, plants[0], 2, used)
 		_add_line(lines, ForageCatalog.seed_id_for(plants[0]), 3, used)
@@ -267,7 +291,7 @@ static func _is_easy_item(item_id: String) -> bool:
 		or WorkshopCatalog.is_plant(item_id)
 		or WorkshopCatalog.is_dried(item_id)
 		or item_id == WorkshopCatalog.WAX_ID
-		or item_id == ApiaryCatalog.HONEY_ID
+		or item_id == RanchCatalog.HONEY_ID
 	)
 
 
@@ -360,7 +384,7 @@ static func _candles_for(renown_level: int, difficulty: String) -> Array[String]
 	if candles.size() <= 2:
 		return candles
 	candles.sort_custom(func(a: String, b: String) -> bool:
-		return RenownLevels.xp_for_item(a) < RenownLevels.xp_for_item(b)
+		return ItemShopCatalog.base_price(a) < ItemShopCatalog.base_price(b)
 	)
 	if difficulty == HARD:
 		return _band(candles, HARD)

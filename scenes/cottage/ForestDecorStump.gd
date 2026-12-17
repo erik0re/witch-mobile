@@ -1,6 +1,8 @@
 class_name ForestDecorStump
 extends Node2D
 ## Placeable hangout stump with optional garland / mushroom / stem+topper layers.
+## The same node also carries the other outdoor décor: loose stump props, the
+## summoning circle, furniture, and trees.
 
 signal tapped(stump: Node2D)
 
@@ -14,6 +16,12 @@ const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.t
 ## Sort a couple px above visual trunk feet (negative = north). Feet still at the
 ## silhouette bottom for collision/save; characters at that bottom draw in front.
 const SORT_NUDGE_Y := -3.0
+## Tree tap box at scale 1.0: half width and height above the feet (canopy art
+## is about 138 x 157 px at full size).
+const TREE_HIT_REACH := 60.0
+const TREE_HIT_TOP := 155.0
+## Trunk blocker for a tree drawn at scale 0.5 (grows with the tree's scale).
+const TREE_TRUNK_SIZE_AT_HALF := Vector2(10.0, 4.0)
 ## All stump visuals stay at relative z=0 so absolute z matches the player/trees
 ## (WORLD_Y_SORT_Z). Higher relative z was escaping the Y-sort band and painting
 ## stem/topper over characters standing south of the stump. Stack order is
@@ -37,6 +45,9 @@ var _pet_slot: Node2D
 var _arrows: Node2D
 var _circle: Node2D
 var _prop: Sprite2D
+var _furniture: Sprite2D
+var _tree: Node2D
+var _tree_key := ""
 var _edit_mode := false
 var _colliding := false
 var _dragging := false
@@ -77,8 +88,15 @@ func set_feet_world(feet: Vector2) -> void:
 	position = feet + Vector2(0.0, SORT_NUDGE_Y)
 
 
+## Whether pets hop up here: the hangout stump and seat furniture.
+func can_seat_pet() -> bool:
+	return _is_hangout() or _furniture_seat() != Vector2.INF
+
+
 func get_sit_world_position() -> Vector2:
-	## Forest-local point on the light circular stump top.
+	## Forest-local point on the light circular stump top (or the furniture seat).
+	if _is_furniture():
+		return get_feet_world() + _furniture_seat()
 	return get_feet_world() + DecorCatalog.PET_SIT_OFFSET
 
 
@@ -94,6 +112,8 @@ func get_exit_zone_world() -> Vector2:
 
 func _pet_zone_world(side: float) -> Vector2:
 	var half_w := DecorCatalog.STUMP_COLLISION_SIZE.x * 0.5
+	if _is_furniture():
+		half_w = DecorCatalog.furniture_size(item_id).x * 0.5
 	var s := -1.0 if side < 0.0 else 1.0
 	return get_feet_world() + Vector2(s * (half_w + DecorCatalog.PET_ZONE_GAP_PX), 0.0)
 
@@ -141,18 +161,21 @@ func is_placement_valid() -> bool:
 
 func refresh_collision_state(map_root: Node2D) -> void:
 	## A floor drawing. People walk across it, and it can be painted anywhere.
-	if _is_circle():
+	if _is_floor():
 		_colliding = false
 		_update_edit_tint()
 		return
 	var half := DecorCatalog.STUMP_COLLISION_SIZE * 0.5
 	var offset := Vector2(0.0, -half.y)
-	if _is_circle():
-		half = Vector2(DecorCatalog.CIRCLE_RADIUS, DecorCatalog.CIRCLE_RADIUS)
-		offset = Vector2.ZERO
-	elif _is_prop():
+	if _is_prop():
 		half = Vector2(14.0, 14.0)
 		offset = Vector2(0.0, -16.0)
+	elif _is_tree():
+		half = _tree_trunk_half()
+		offset = Vector2(0.0, -half.y)
+	elif _is_furniture():
+		half = _furniture_block_half()
+		offset = Vector2(0.0, -half.y)
 	_colliding = ForestTileCollision.footprint_blocked(map_root, get_feet_world(), half, offset, self)
 	_update_edit_tint()
 
@@ -167,12 +190,30 @@ func contains_world_point(world_pos: Vector2) -> bool:
 		return world_pos.distance_to(feet_global + Vector2(0.0, -16.0) * _forest_scale()) <= 24.0 * _forest_scale()
 	var center := feet_global + Vector2(0.0, -22.0) * _forest_scale()
 	var half := Vector2(HIT_RADIUS, 40.0) * _forest_scale()
+	if _is_furniture():
+		var size := DecorCatalog.furniture_size(item_id)
+		center = feet_global + Vector2(0.0, -size.y * 0.5) * _forest_scale()
+		half = (size * 0.5 + Vector2(6.0, 6.0)) * _forest_scale()
+	elif _is_tree():
+		var s := DecorCatalog.tree_scale(item_id)
+		center = feet_global + Vector2(0.0, -TREE_HIT_TOP * s * 0.5) * _forest_scale()
+		half = Vector2(TREE_HIT_REACH * s, TREE_HIT_TOP * s * 0.5 + 8.0) * _forest_scale()
 	var delta := world_pos - center
 	return absf(delta.x) <= half.x and absf(delta.y) <= half.y
 
 
 func contains_screen_point(screen_pos: Vector2) -> bool:
 	return talk_hit_rect_screen().has_point(screen_pos)
+
+
+## Roughly the drawn piece; a hangout stump is much shorter than its tap box.
+func body_rect_screen() -> Rect2:
+	if item_id != DecorCatalog.ITEM_STUMP:
+		return talk_hit_rect_screen()
+	var feet := _feet_local()
+	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-16.0, -26.0))
+	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(16.0, 4.0))
+	return Rect2(top_left, bottom_right - top_left).abs()
 
 
 func talk_hit_rect_screen() -> Rect2:
@@ -189,6 +230,15 @@ func talk_hit_rect_screen() -> Rect2:
 		reach = 24.0
 		top = -40.0
 		bottom = 8.0
+	elif _is_furniture():
+		var size := DecorCatalog.furniture_size(item_id)
+		reach = size.x * 0.5 + 6.0
+		top = -size.y - 6.0
+		bottom = 6.0
+	elif _is_tree():
+		var s := DecorCatalog.tree_scale(item_id)
+		reach = TREE_HIT_REACH * s
+		top = -TREE_HIT_TOP * s
 	var top_left := get_global_transform_with_canvas() * (feet + Vector2(-reach, top))
 	var bottom_right := get_global_transform_with_canvas() * (feet + Vector2(reach, bottom))
 	return Rect2(top_left, bottom_right - top_left).abs()
@@ -252,6 +302,14 @@ func _build_layers() -> void:
 	_prop.z_as_relative = true
 	_prop.z_index = 0
 	add_child(_prop)
+	_furniture = Sprite2D.new()
+	_furniture.name = "Furniture"
+	_furniture.centered = false
+	_furniture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_furniture.visible = false
+	_furniture.z_as_relative = true
+	_furniture.z_index = 0
+	add_child(_furniture)
 	_rebuild_arrows()
 
 
@@ -262,12 +320,13 @@ func play_wind_breeze(
 	on_finished: Callable = Callable(),
 ) -> void:
 	_decor_breeze_finished = on_finished
-	if _decor_sway == null or not is_instance_valid(_decor_sway):
+	var sway := _sway_node()
+	if sway == null:
 		_finish_decor_breeze()
 		return
 	if _decor_tween != null and is_instance_valid(_decor_tween):
 		_decor_tween.kill()
-	_decor_sway.rotation = 0.0
+	sway.rotation = 0.0
 	var amp := deg_to_rad(peak_deg) * randf_range(0.85, 1.1)
 	var beats: Array[Dictionary] = [
 		{"to": amp, "t": 0.12},
@@ -282,14 +341,21 @@ func play_wind_breeze(
 	for beat in beats:
 		var target := float(beat["to"])
 		var dur := seconds * float(beat["t"])
-		_decor_tween.tween_property(_decor_sway, "rotation", target, dur)\
+		_decor_tween.tween_property(sway, "rotation", target, dur)\
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_decor_tween.finished.connect(_finish_decor_breeze, CONNECT_ONE_SHOT)
 
 
+## Trees tip whole from the feet, like the forest's own trees.
+func _sway_node() -> Node2D:
+	var node := _tree if _is_tree() else _decor_sway
+	return node if node != null and is_instance_valid(node) else null
+
+
 func _finish_decor_breeze() -> void:
-	if _decor_sway != null and is_instance_valid(_decor_sway):
-		_decor_sway.rotation = 0.0
+	for node in [_decor_sway, _tree]:
+		if node != null and is_instance_valid(node):
+			(node as Node2D).rotation = 0.0
 	var cb := _decor_breeze_finished
 	_decor_breeze_finished = Callable()
 	if cb.is_valid():
@@ -325,8 +391,86 @@ func _is_prop() -> bool:
 	return DecorCatalog.is_stump_decoration(item_id)
 
 
+func _is_tree() -> bool:
+	return DecorCatalog.is_tree(item_id)
+
+
+func _is_furniture() -> bool:
+	return DecorCatalog.is_furniture(item_id)
+
+
+## Walk-over pieces: the summoning circle and flat furniture (picnic blanket).
+func _is_floor() -> bool:
+	return _is_circle() or DecorCatalog.is_floor_furniture(item_id)
+
+
 func _is_hangout() -> bool:
-	return not _is_circle() and not _is_prop()
+	return not _is_circle() and not _is_prop() and not _is_tree() and not _is_furniture()
+
+
+func _furniture_seat() -> Vector2:
+	return DecorCatalog.furniture_seat_offset(item_id) if _is_furniture() else Vector2.INF
+
+
+## The pet seat hangs under DecorSway on the stump (it tips in the wind and
+## sits below the topper); on furniture it goes on top of the piece, and on
+## the flat blanket it's lifted back onto the world sort band.
+func _place_pet_slot() -> void:
+	if _pet_slot == null:
+		return
+	var seat := _furniture_seat()
+	var parent: Node = self if seat != Vector2.INF else _decor_sway
+	if _pet_slot.get_parent() != parent:
+		_pet_slot.get_parent().remove_child(_pet_slot)
+		parent.add_child(_pet_slot)
+	if seat != Vector2.INF:
+		_pet_slot.position = _feet_local() + seat
+		move_child(_pet_slot, _furniture.get_index() + 1)
+		_pet_slot.z_index = WORLD_Y_SORT_Z - z_index if _is_floor() else 0
+	else:
+		_pet_slot.position = DecorCatalog.PET_SIT_OFFSET
+		_decor_sway.move_child(_pet_slot, _topper.get_index())
+		_pet_slot.z_index = 0
+
+
+## The strip along a furniture piece's base that blocks feet.
+func _furniture_block_half() -> Vector2:
+	var size := DecorCatalog.furniture_size(item_id)
+	return Vector2(maxf(size.x * 0.5 - 1.0, 2.0), minf(DecorCatalog.FURNITURE_BLOCK_DEPTH, size.y) * 0.5)
+
+
+func _tree_trunk_half() -> Vector2:
+	return TREE_TRUNK_SIZE_AT_HALF * (DecorCatalog.tree_scale(item_id) / 0.5) * 0.5
+
+
+## Builds the tree art once per item id and uid. Flip comes from the uid so each
+## placed tree keeps its facing between loads.
+func _sync_tree() -> void:
+	if not _is_tree():
+		if _tree != null:
+			_tree.queue_free()
+			_tree = null
+		_tree_key = ""
+		return
+	var key := "%s|%s" % [item_id, decor_uid]
+	if _tree != null and _tree_key == key:
+		return
+	if _tree != null:
+		_tree.queue_free()
+	var flip := (hash(decor_uid) & 1) == 1
+	_tree = ForestTreeArt.build_tree(
+		DecorCatalog.tree_color_index(item_id), DecorCatalog.tree_scale(item_id), flip
+	)
+	_tree_key = key
+	if _tree == null:
+		return
+	_tree.name = "Tree"
+	_tree.position = _feet_local()
+	_tree.z_as_relative = true
+	_tree.z_index = 0
+	add_child(_tree)
+	if _arrows != null:
+		move_child(_arrows, -1)
 
 
 func _rebuild_arrows() -> void:
@@ -343,6 +487,14 @@ func _rebuild_arrows() -> void:
 	elif _is_prop():
 		reach = 26.0
 		lift = -16.0
+	elif _is_furniture():
+		var size := DecorCatalog.furniture_size(item_id)
+		reach = size.x * 0.5 + 12.0
+		lift = -size.y * 0.5
+	elif _is_tree():
+		var s := DecorCatalog.tree_scale(item_id)
+		reach = TREE_HIT_REACH * s + 12.0
+		lift = -TREE_HIT_TOP * s * 0.5
 	var dirs := [
 		{"name": "Up", "dir": Vector2(0, -1)},
 		{"name": "Down", "dir": Vector2(0, 1)},
@@ -386,8 +538,17 @@ func _refresh_visuals() -> void:
 		if _is_prop():
 			_prop.texture = DecorCatalog.load_texture(DecorCatalog.prop_texture_path(item_id))
 			_prop.visible = _prop.texture != null
+	if _furniture != null:
+		_furniture.visible = _is_furniture()
+		if _is_furniture():
+			var size := DecorCatalog.furniture_size(item_id)
+			_furniture.texture = DecorCatalog.load_texture(DecorCatalog.furniture_texture_path(item_id))
+			_furniture.position = _feet_local() + Vector2(-size.x * 0.5, -DecorCatalog.FURNITURE_CANVAS)
+			_furniture.visible = _furniture.texture != null
+	_sync_tree()
 	_rebuild_arrows()
 	_sync_body()
+	_place_pet_slot()
 	if not hangout:
 		_update_edit_tint()
 		return
@@ -420,9 +581,10 @@ func _refresh_visuals() -> void:
 	_update_edit_tint()
 
 
-## Stumps and loose props block feet. The summoning circle is only paint on the ground.
+## Stumps, furniture, and loose props block feet. The summoning circle and the
+## picnic blanket lie flat on the ground.
 func _sync_body() -> void:
-	if _is_circle():
+	if _is_floor():
 		z_index = 1
 		if is_in_group(String(TRUNK_GROUP)):
 			remove_from_group(String(TRUNK_GROUP))
@@ -447,6 +609,12 @@ func _apply_collision_meta() -> void:
 	if _is_prop():
 		half = Vector2(14.0, 14.0)
 		offset = _feet_local() + Vector2(0.0, -16.0)
+	elif _is_tree():
+		half = _tree_trunk_half()
+		offset = _feet_local() + Vector2(0.0, -half.y)
+	elif _is_furniture():
+		half = _furniture_block_half()
+		offset = _feet_local() + Vector2(0.0, -half.y)
 	set_meta("trunk_half_extents", half)
 	## Offset is from this node's origin (sort point) to the collision center.
 	set_meta("trunk_offset", offset)
@@ -482,7 +650,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_press_start = world
 		if _edit_mode:
 			_dragging = true
-			_drag_grab_offset = get_feet_world() - world
+			_drag_grab_offset = get_feet_world() - _screen_to_feet_space(event.position)
 			get_viewport().set_input_as_handled()
 		else:
 			get_viewport().set_input_as_handled()
@@ -506,7 +674,7 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 	var world := _screen_to_world(event.position)
 	if world.distance_to(_press_start) > 3.0:
 		_moved_while_press = true
-	set_feet_world(world + _drag_grab_offset)
+	set_feet_world(_screen_to_feet_space(event.position) + _drag_grab_offset)
 	get_viewport().set_input_as_handled()
 
 
@@ -522,7 +690,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		_press_start = world
 		if _edit_mode:
 			_dragging = true
-			_drag_grab_offset = get_feet_world() - world
+			_drag_grab_offset = get_feet_world() - _screen_to_feet_space(event.position)
 		get_viewport().set_input_as_handled()
 	else:
 		if not _pressing:
@@ -542,10 +710,18 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	var world := _screen_to_world(event.position)
 	if world.distance_to(_press_start) > 3.0:
 		_moved_while_press = true
-	set_feet_world(world + _drag_grab_offset)
+	set_feet_world(_screen_to_feet_space(event.position) + _drag_grab_offset)
 	get_viewport().set_input_as_handled()
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	var canvas := get_canvas_transform()
 	return canvas.affine_inverse() * screen_pos
+
+
+## The forest-local space feet live in (the forest is fit-scaled).
+func _screen_to_feet_space(screen_pos: Vector2) -> Vector2:
+	var parent := get_parent() as CanvasItem
+	if parent == null:
+		return _screen_to_world(screen_pos)
+	return parent.get_global_transform_with_canvas().affine_inverse() * screen_pos

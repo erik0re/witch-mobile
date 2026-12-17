@@ -4,7 +4,8 @@ extends Control
 const _UI := preload("res://scripts/ui/MiniGameUi.gd")
 const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 
-const START_LIVES := 3
+## The clock counts down; every level (the first included) adds this much.
+const LEVEL_SECONDS := 60.0
 const BOTTLES_PER_ROUND := 1
 const ART_SIZE := Vector2(91, 192)
 const CURTAIN_INNER_LEFT := 13.0
@@ -15,9 +16,6 @@ const CAULDRON_MOUTH := Vector2(45.5, 172.0)
 const FUNNEL_TOP_GAP := 2.0
 
 @onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
-@onready var _title_label: Label = $MarginContainer/MainVBox/TitleLabel
-@onready var _status_label: Label = %StatusLabel
-@onready var _score_label: Label = %ScoreLabel
 @onready var _board: PotionPipesBoard = %PotionPipesBoard
 @onready var _drain: PotionCauldronDrain = %CauldronDrain
 @onready var _cauldron: TextureRect = %Cauldron
@@ -34,7 +32,8 @@ var _cauldron_tween: Tween
 
 var _round_active := false
 var _score := 0
-var _lives := START_LIVES
+var _time_left := LEVEL_SECONDS
+var _clock_running := false
 var _level := 1
 var _fed_this_level := 0
 var _rng := RandomNumberGenerator.new()
@@ -72,21 +71,46 @@ func _start_level_async() -> void:
 	_apply_level_config()
 	_round_active = true
 	_score = 0
-	_lives = START_LIVES
+	_time_left = LEVEL_SECONDS
+	_clock_running = false
 	_fed_this_level = 0
 	_result_panel.visible = false
 	_UI.set_result_panel_visible(_result_panel, _result_dimmer, false)
 	_hud.start_round()
-	var hint := _hud.get_hint_control()
-	if hint != null:
-		hint.set_hint_text("Connect a vat down into the requested drain. The cauldron slides under that nozzle.")
-		hint.close_hint()
+	_hud.set_time_left(_time_left)
 	_board.set_input_enabled(false)
 	_board.reset_board(_present())
 	_fill_empty_bottles()
 	_update_hud()
 	await _loading.finish_loading()
 	_board.set_input_enabled(true)
+	_clock_running = true
+
+
+func _process(delta: float) -> void:
+	if not _clock_running or not _round_active:
+		return
+	_time_left = maxf(0.0, _time_left - delta)
+	_hud.set_time_left(_time_left)
+	if _time_left <= 0.0:
+		_on_time_up()
+
+
+func _on_time_up() -> void:
+	_clock_running = false
+	_round_active = false
+	_board.set_input_enabled(false)
+	_hud.stop_timer()
+	var new_high_score := GameState.record_potion_pipes_run(_level, _score)
+	_result_label.text = _UI.with_high_score_headline(
+		"Time's up!\nScore: %d\nBest: %d\n+%d gold" % [
+			_score,
+			GameState.potion_pipes_best_score,
+			GameState.gold_for_score(_score),
+		],
+		new_high_score
+	)
+	_UI.set_result_panel_visible(_result_panel, _result_dimmer, true)
 
 
 func _apply_level_config() -> void:
@@ -166,6 +190,8 @@ func _on_feed_resolved(batch: Dictionary) -> void:
 func _advance_level() -> void:
 	_level += 1
 	_fed_this_level = 0
+	_time_left += LEVEL_SECONDS
+	_hud.set_time_left(_time_left)
 	_board.set_sink_layout(_present())
 	_fill_empty_bottles()
 
@@ -175,12 +201,13 @@ func _restart_level() -> void:
 	_start_level_async()
 
 
-func settle_run_from_pause() -> void:
-	if _round_active:
-		_round_active = false
-		_board.set_input_enabled(false)
-		GameState.record_potion_pipes_run(_level, _score)
-	SceneManager.go_to_adventure_menu()
+## Leaving mid-run still pays out (MiniGamePlayHud calls this on exit).
+func settle_run() -> void:
+	if not _round_active:
+		return
+	_round_active = false
+	_clock_running = false
+	GameState.record_potion_pipes_run(_level, _score)
 
 
 func _on_continue_pressed() -> void:
@@ -188,19 +215,7 @@ func _on_continue_pressed() -> void:
 
 
 func _update_hud() -> void:
-	_title_label.text = "Potion Pipes — Level %d" % _level
-	_status_label.text = "Lives %d   Fed %d / %d" % [
-		maxi(0, _lives),
-		_fed_this_level,
-		_needed(),
-	]
-	_score_label.text = "%d pts" % _score
 	_hud.set_score(_score)
-	_hud.set_stats_suffix("Lives %d · Fed %d / %d" % [
-		maxi(0, _lives),
-		_fed_this_level,
-		_needed(),
-	])
 	_update_cauldron_liquid()
 
 
@@ -224,17 +239,25 @@ func _requested_bottle_color() -> int:
 	return PotionPipeCell.C_NONE
 
 
+## The stage art fills the screen above the hotbar.
+func _stage_size() -> Vector2:
+	return Vector2(size.x, size.y - float(_UI.chrome_bottom_inset(get_viewport())))
+
+
 func _fit_potion_stage() -> void:
 	if _margin == null:
 		return
-	var view := size
+	var view := _stage_size()
 	if view.x < 8.0 or view.y < 8.0:
 		return
+	var stage_bottom := view.y - size.y
+	for art in [$Background, _cauldron, _liquid, $Curtains]:
+		(art as Control).offset_bottom = stage_bottom
 	var cover := maxf(view.x / ART_SIZE.x, view.y / ART_SIZE.y)
 	var origin := (view - ART_SIZE * cover) * 0.5
 	var left := origin.x + (CURTAIN_INNER_LEFT - CURTAIN_OVERLAP) * cover
 	var right := view.x - (origin.x + (CURTAIN_INNER_RIGHT + CURTAIN_OVERLAP) * cover)
-	var bottom := view.y - (origin.y + CAULDRON_TOP * cover)
+	var bottom := size.y - (origin.y + CAULDRON_TOP * cover)
 	var top := float(_UI.hud_bar_top(get_viewport()) + _UI.PLAY_HUD_BAR_HEIGHT) + FUNNEL_TOP_GAP
 	if _board_panel != null:
 		var vbox := _board_panel.get_parent() as VBoxContainer
@@ -249,7 +272,7 @@ func _fit_potion_stage() -> void:
 
 
 func _place_cauldron(animate: bool) -> void:
-	var view := size
+	var view := _stage_size()
 	if view.x < 8.0 or view.y < 8.0:
 		return
 	var cover := maxf(view.x / ART_SIZE.x, view.y / ART_SIZE.y)
@@ -282,7 +305,7 @@ func _apply_cauldron_slide(dx: float) -> void:
 
 
 func _requested_nozzle_x() -> float:
-	var view := size
+	var view := _stage_size()
 	var cover := maxf(view.x / ART_SIZE.x, view.y / ART_SIZE.y)
 	var origin := (view - ART_SIZE * cover) * 0.5
 	var rest_x := (origin + CAULDRON_MOUTH * cover).x
@@ -314,9 +337,7 @@ func _apply_ui_theme() -> void:
 	var palette := _THEME.potion_pipes_palette()
 	_UI.decorate_play_screen(self, palette)
 	_UI.decorate_result_panel(_result_panel, palette)
-	_UI.configure_play_chrome(self, "potion_pipes", palette)
+	_UI.configure_play_chrome(self)
 	if _board_panel != null:
 		_board_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	if _title_label != null:
-		_title_label.visible = false
 	_fit_potion_stage()

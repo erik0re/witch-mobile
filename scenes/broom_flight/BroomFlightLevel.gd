@@ -12,7 +12,6 @@ const OFF_SCREEN_MARGIN := 40.0
 const DEFAULT_OBSTACLE_GOAL := 10
 const ENDLESS_EXTEND_TRIGGER := 620.0
 const PIXELS_PER_METER := 10.0
-const SCORE_PER_OBSTACLE := 10
 const SIGNPOST_INTERVAL_M := 100
 const SIGNPOST_BUILD_AHEAD_M := 800
 
@@ -30,9 +29,6 @@ enum Phase { LOADING, WAITING, FLYING, WINNING, DONE }
 @onready var _platform_container: Node2D = %PlatformContainer
 @onready var _exit_door: Node2D = %ExitDoor
 @onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
-@onready var _top_hud: PanelContainer = %TopHud
-@onready var _score_label: Label = %ScoreLabel
-@onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
 @onready var _retry_button: Button = %RetryButton
@@ -47,7 +43,6 @@ var _camera_max_x := 0.0
 var _world_scale := 1.0
 var _delivery_npc: BroomDeliveryNpc
 var _endless_mode := true
-var _run_score := 0
 var _distance_m := 0
 var _extend_chunk := 6
 var _extending := false
@@ -69,9 +64,6 @@ func _ready() -> void:
 	_retry_button.pressed.connect(_restart_run)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	_result_panel.visible = false
-	_score_label.visible = false
-	if _top_hud:
-		_top_hud.visible = false
 	_camera.make_current()
 	resized.connect(_fit_world)
 	call_deferred("_fit_world")
@@ -156,17 +148,19 @@ func _fit_world() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
 	var play_top := _play_top_inset()
-	var play_size := Vector2(size.x, maxf(1.0, size.y - play_top))
+	var play_bottom := float(_UI.chrome_bottom_inset(get_viewport()))
+	var play_size := Vector2(size.x, maxf(1.0, size.y - play_top - play_bottom))
 	_world_scale = minf(play_size.x / DESIGN_WIDTH, play_size.y / DESIGN_HEIGHT)
 	_world.scale = Vector2(_world_scale, _world_scale)
 	_world.position = Vector2(
 		(size.x - DESIGN_WIDTH * _world_scale) * 0.5,
 		play_top
 	)
+	## Draw the world where it's placed: between the top boxes and the hotbar.
+	_camera.offset.y = size.y * 0.5 - (play_top + DESIGN_HEIGHT * 0.5 * _world_scale)
 	if _parallax:
 		_parallax.fit_viewport(size, play_top)
 		_parallax.update_scroll(_camera_scroll_x())
-	_UI.apply_broom_shell_layout(self)
 	if _phase == Phase.WAITING or _phase == Phase.DONE:
 		_player.position = Vector2(PLAYER_START_X, _ground_feet_y())
 		_snap_camera()
@@ -177,8 +171,8 @@ func _configure_camera_limits(level_width: float) -> void:
 	_camera_max_x = maxf(_camera_min_x, level_width - DESIGN_WIDTH * 0.5)
 	_camera.limit_left = 0
 	_camera.limit_right = int(level_width)
-	_camera.limit_top = 0
-	_camera.limit_bottom = int(DESIGN_HEIGHT)
+	_camera.limit_top = -10000000
+	_camera.limit_bottom = 10000000
 	_camera.limit_smoothed = false
 
 
@@ -215,17 +209,10 @@ func _start_run_async() -> void:
 	_apply_run_config()
 	_phase = Phase.LOADING
 	_obstacles_passed = 0
-	_run_score = 0
 	_distance_m = 0
 	_extending = false
 	_result_panel.visible = false
-	_score_label.visible = false
 	_hud.start_round(_endless_mode)
-	_update_hint_text()
-	if _hint_control != null:
-		_hint_control.close_hint()
-	if _top_hud:
-		_top_hud.visible = false
 	_exit_door.visible = false
 	_level_builder.play_height = DESIGN_HEIGHT
 	if _endless_mode:
@@ -258,24 +245,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_player.flap()
 
 
-func _update_hint_text() -> void:
-	if _hint_control == null:
-		return
-	if _endless_mode:
-		_hint_control.set_hint_text(
-			"Tap to flap and dodge obstacles. Fly as far as you can."
-		)
-	else:
-		_hint_control.set_hint_text(
-			"Tap to flap. Clear obstacles to reach the exit door."
-		)
-
-
 func _begin_flight() -> void:
 	_phase = Phase.FLYING
-	if _hint_control != null:
-		_hint_control.close_hint()
-	_score_label.visible = false
 	_player.begin_flight()
 
 
@@ -324,19 +295,13 @@ func _on_obstacle_passed() -> void:
 	if _phase != Phase.FLYING:
 		return
 	_obstacles_passed += 1
-	if _endless_mode:
-		_run_score += SCORE_PER_OBSTACLE
-		_update_hud()
-		return
-	if _obstacles_passed >= _goal:
+	if not _endless_mode and _obstacles_passed >= _goal:
 		_begin_win_sequence()
 
 
 func _update_hud() -> void:
-	_hud.set_score(_run_score)
+	_hud.set_score(_distance_m)
 	_hud.set_distance_meters(_distance_m)
-	if _score_label != null:
-		_score_label.visible = false
 
 
 func _begin_win_sequence() -> void:
@@ -406,22 +371,13 @@ func _finish_run(won: bool) -> void:
 	_player.stop_flying()
 	if _endless_mode:
 		_distance_m = _distance_meters_from_player()
-		var new_high_score := GameState.record_broom_endless_run(_obstacles_passed, _distance_m, _run_score)
-		var gold_earned := GameState.gold_for_distance_m(_distance_m)
-		var best_line := ""
-		if GameState.broom_endless_best_obstacles > 0:
-			best_line = "\nBest: %dm · %d obstacles · %d pts" % [
-				GameState.broom_endless_best_distance,
-				GameState.broom_endless_best_obstacles,
-				GameState.broom_endless_best_score,
-			]
+		_update_hud()
+		var new_high_score := GameState.record_broom_endless_run(_obstacles_passed, _distance_m)
 		_result_label.text = _UI.with_high_score_headline(
-			"You crashed!\nDistance: %dm\nObstacles: %d\nScore: %d\n+%d gold%s" % [
+			"You crashed!\nScore: %dm\nBest: %dm\n+%d gold" % [
 				_distance_m,
-				_obstacles_passed,
-				_run_score,
-				gold_earned,
-				best_line,
+				GameState.broom_endless_best_distance,
+				GameState.gold_for_distance_m(_distance_m),
 			],
 			new_high_score
 		)
@@ -437,17 +393,14 @@ func _finish_run(won: bool) -> void:
 	_result_panel.visible = true
 
 
-func settle_run_from_pause() -> void:
-	if _phase != Phase.DONE:
-		if _endless_mode:
-			_distance_m = _distance_meters_from_player()
-			GameState.record_broom_endless_run(_obstacles_passed, _distance_m, _run_score)
-		else:
-			var level := GameState.current_level
-			if level != null and not GameState.is_level_completed(level.id):
-				GameState.complete_level(level)
-		_phase = Phase.DONE
-	SceneManager.go_to_adventure_menu()
+## Leaving mid-flight still pays out (MiniGamePlayHud calls this on exit).
+func settle_run() -> void:
+	if _phase != Phase.FLYING:
+		return
+	_phase = Phase.DONE
+	if _endless_mode:
+		_distance_m = _distance_meters_from_player()
+		GameState.record_broom_endless_run(_obstacles_passed, _distance_m)
 
 
 func _on_continue_pressed() -> void:
@@ -457,5 +410,4 @@ func _on_continue_pressed() -> void:
 func _apply_ui_theme() -> void:
 	var palette := _THEME.broom_palette()
 	_UI.decorate_result_panel(_result_panel, palette)
-	_UI.configure_play_chrome(self, "broom", palette)
-	_UI.apply_broom_shell_layout(self)
+	_UI.configure_play_chrome(self)

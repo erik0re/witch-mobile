@@ -6,7 +6,7 @@ signal selection_changed()
 signal curse_defeat_triggered()
 
 const MIN_CHAIN_LENGTH := 3
-const POINTS_PER_TILE := 100
+const POINTS_PER_TILE := 10
 const CELL_GAP := 4
 const MATCH_FLASH_DURATION := 0.12
 const MATCH_POP_DURATION := 0.18
@@ -42,7 +42,7 @@ const GOLD_SCORE_MULTIPLIERS := {
 }
 const MAX_GOLD_TILES_ON_BOARD := 5
 ## Prime Steps starts at the configured primes. Each block of points adds the next one.
-const PRIME_SCORE_STEP := 1000
+const PRIME_SCORE_STEP := 100
 const PRIME_LADDER: Array[int] = [
 	2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ]
@@ -64,7 +64,6 @@ var _tile_values: Array[int] = []
 var _sequence_values: Array[int] = []
 var _tile_symbols: Array[String] = []
 var _sequence_symbols: Array[String] = []
-var _sequence_label := ""
 var _prime_pool: Array[int] = []
 var _run_score := 0
 var _primes_joined: Array[int] = []
@@ -121,7 +120,6 @@ func apply_config(config: SpellSeekerConfig) -> void:
 	_sequence_values = config.sequence_values.duplicate()
 	_tile_symbols = config.tile_symbols.duplicate()
 	_sequence_symbols = config.sequence_symbols.duplicate()
-	_sequence_label = config.sequence_label
 	grid_cols = config.grid_cols
 	grid_rows = config.grid_rows
 	number_min = config.number_min
@@ -148,20 +146,6 @@ func uses_sequence_step() -> bool:
 
 func uses_symbol_tiles() -> bool:
 	return not _tile_symbols.is_empty()
-
-
-func get_step_hint() -> String:
-	if uses_sequence_step():
-		var chain := _format_sequence_chain()
-		if chain.is_empty():
-			return "Each step moves to the next or previous value in the sequence."
-		if _sequence_label.is_empty():
-			return "Step through the sequence: %s." % chain
-		var hint := "Step through %s: %s." % [_sequence_label, chain]
-		if _scales_primes():
-			hint += " Every %d points, the next prime joins." % PRIME_SCORE_STEP
-		return hint
-	return "Each step goes up or down by 1. Direction can change mid-spell."
 
 
 func format_selection_chain(values: Array[int]) -> String:
@@ -517,15 +501,6 @@ func _sequence_indices_from_symbols() -> Array[int]:
 			return []
 		indices.append(index)
 	return indices
-
-
-func _format_sequence_chain() -> String:
-	if uses_symbol_tiles():
-		return " → ".join(_get_sequence_symbols())
-	var values := _get_sequence_values()
-	if values.is_empty():
-		return ""
-	return " → ".join(values.map(func(v: int) -> String: return str(v)))
 
 
 func _value_label(value: int) -> String:

@@ -30,8 +30,9 @@ const BUTTONS: Array[Dictionary] = [
 	{"id": FARM, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Farm"},
 	## Crafting. Reuses the shop symbol, tinted, until the workshop has its own art.
 	{"id": WORKSHOP, "tex": preload("res://assets/ui/home_menu_icons/shop.png"), "label": "Workshop", "modulate": Color(1.15, 0.72, 0.38)},
-	## Beekeeping. Reuses the farm symbol, tinted gold, until the apiary has its own art.
-	{"id": APIARY, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Apiary", "modulate": Color(1.25, 0.95, 0.4)},
+	## The ranch (id kept as "apiary" for saved hotbars). Reuses the farm symbol,
+	## tinted gold, until the ranch has its own menu art.
+	{"id": APIARY, "tex": preload("res://assets/ui/home_menu_icons/farm.png"), "label": "Ranch", "modulate": Color(1.25, 0.95, 0.4)},
 	{"id": MY_PETS, "tex": preload("res://assets/ui/home_menu_icons/my_pets.png"), "label": "My Pets"},
 	{"id": INVENTORY, "tex": preload("res://assets/ui/home_menu_icons/inventory.png"), "label": "Inventory"},
 	## Travels back to Forest One.
@@ -73,6 +74,30 @@ static func _entry(id: StringName) -> Dictionary:
 		if entry["id"] == id:
 			return entry
 	return {}
+
+
+## The hub scene a place button leads to ("" for buttons that aren't places).
+static func scene_for(id: StringName) -> String:
+	match id:
+		FORAGING:
+			return SceneManager.FORAGING_HUB
+		FARM:
+			return SceneManager.FARM_HUB
+		PET_ADOPTION:
+			return SceneManager.PET_SHOP_HUB
+		SHOP:
+			return SceneManager.ITEM_SHOP_HUB
+		WORKSHOP:
+			return SceneManager.WORKSHOP_HUB
+		APIARY:
+			return SceneManager.RANCH_HUB
+		FASHION:
+			return SceneManager.FASHION_HUB
+		MINING:
+			return SceneManager.MINING_HUB
+		GO_HOME:
+			return SceneManager.COTTAGE_HUB
+	return ""
 
 
 ## Edit Hotbar is the control that starts choosing, so it can't be chosen itself.

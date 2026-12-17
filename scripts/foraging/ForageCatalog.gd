@@ -94,6 +94,14 @@ static func level_name(level_id: String) -> String:
 	return str(_level(level_id).get("name", level_id))
 
 
+## What `level_id` can turn up: its herbs, most common first, then its stone.
+static func level_item_ids(level_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for item_id in _level(level_id).get("chances", {}):
+		out.append(str(item_id))
+	return out
+
+
 ## Random item entry using `level_id`'s % chances. A locked level uses the
 ## highest one this renown allows.
 static func pick(rng: RandomNumberGenerator, level_id: String) -> Dictionary:

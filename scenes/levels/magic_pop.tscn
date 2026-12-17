@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://magicpoplevel01" path="res://scenes/magic_pop/MagicPopLevel.tscn" id="1_base"]
+
+[node name="MagicPop" instance=ExtResource("1_base")]

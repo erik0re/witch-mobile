@@ -52,9 +52,6 @@ enum Phase { WAITING, FLYING, DONE }
 @onready var _terrain: WitchyWingsTerrain = %Terrain
 @onready var _player: WitchyWingsPlayer = %Player
 @onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
-@onready var _top_hud: MarginContainer = $UICanvas/TopHud
-@onready var _score_label: Label = %ScoreLabel
-@onready var _stats_label: Label = %StatsLabel
 @onready var _hint_label: Label = %HintLabel
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
@@ -90,8 +87,6 @@ func _ready() -> void:
 	_continue_button.pressed.connect(func() -> void: SceneManager.go_to_adventure_menu())
 	_player.died.connect(_on_player_died)
 	_player.terrain = _terrain
-	if _top_hud:
-		_top_hud.visible = false
 	_camera_zoom = CAMERA_ZOOM
 	_camera.zoom = Vector2(_camera_zoom, _camera_zoom)
 	resized.connect(_fit_world)
@@ -134,7 +129,7 @@ func _ensure_signposts_to(target_m: int) -> void:
 func _apply_ui_theme() -> void:
 	var palette := _THEME.witchy_wings_palette()
 	_UI.decorate_result_panel(_result_panel, palette)
-	_UI.configure_play_chrome(self, "witchy_wings", palette)
+	_UI.configure_play_chrome(self)
 
 
 func _fit_world() -> void:
@@ -148,8 +143,6 @@ func _fit_world() -> void:
 		(size.x - DESIGN_WIDTH * _world_scale) * 0.5,
 		play_top
 	)
-	if _top_hud:
-		_top_hud.visible = false
 	if _parallax:
 		# Full-bleed sky to the top of the screen (behind the HUD).
 		_parallax.sky_scroll_extra = SKY_START_OFFSET_M * PIXELS_PER_METER * _world_scale
@@ -167,13 +160,7 @@ func _start_waiting() -> void:
 	_result_panel.visible = false
 	_hint_label.visible = true
 	_hint_label.text = "Hold to dive · release to soar\nTap to start"
-	_score_label.visible = false
 	_hud.start_round(true)
-	var hint := _hud.get_hint_control()
-	if hint != null:
-		hint.set_hint_text("Hold to dive, then release to soar.")
-		hint.close_hint()
-	_update_stats_hud()
 	_terrain.set_cloud_ride_layer(true)
 	# Extra left pad so hills fill the screen behind the orb at start.
 	_terrain.reset_and_build(DESIGN_WIDTH * 4.0, DESIGN_WIDTH * 3.5)
@@ -217,7 +204,6 @@ func _process(delta: float) -> void:
 	_update_camera_zoom(delta)
 	_center_camera_on_player()
 	_sync_hill_fill_to_screen_bottom()
-	_update_stats_hud()
 	if _parallax:
 		_parallax.update_scroll(_camera_scroll_x(), _camera_zoom, delta, _cloud_motion_scale())
 	if _phase == Phase.FLYING:
@@ -311,21 +297,6 @@ func _smooth_hill_steepness(delta: float) -> void:
 	_terrain.set_hill_steepness(hill_steepness)
 
 
-func _update_stats_hud() -> void:
-	if _player == null:
-		return
-	var speed := _player.get_speed()
-	var accel := _player.get_acceleration()
-	var line := "Speed %d  Accel %+d  Steep %.2f" % [
-		int(round(speed)),
-		int(round(accel)),
-		hill_steepness,
-	]
-	_hud.set_stats_text(line)
-	if _stats_label != null:
-		_stats_label.text = line
-
-
 func _sync_hill_fill_to_screen_bottom() -> void:
 	if _terrain == null or _camera == null:
 		return
@@ -349,11 +320,12 @@ func _check_fail_conditions(delta: float) -> void:
 		_stall_timer = 0.0
 
 
-func settle_run_from_pause() -> void:
-	if _phase != Phase.DONE:
-		_phase = Phase.DONE
-		GameState.record_witchy_wings_endless_run(_distance_m)
-	SceneManager.go_to_adventure_menu()
+## Leaving mid-flight still pays out (MiniGamePlayHud calls this on exit).
+func settle_run() -> void:
+	if _phase != Phase.FLYING:
+		return
+	_phase = Phase.DONE
+	GameState.record_witchy_wings_endless_run(_distance_m)
 
 
 func _on_player_died() -> void:
@@ -363,7 +335,7 @@ func _on_player_died() -> void:
 	_hud.stop_timer()
 	var is_best := GameState.record_witchy_wings_endless_run(_distance_m)
 	_best_distance_m = GameState.witchy_wings_endless_best_distance
-	var gold_earned := GameState.gold_for_distance_m(_distance_m)
+	var gold_earned := GameState.gold_for_witchy_wings_distance_m(_distance_m)
 	var lines := "Flight over!\nDistance: %dm\n+%d gold" % [_distance_m, gold_earned]
 	if is_best:
 		lines += "\nNew best!"

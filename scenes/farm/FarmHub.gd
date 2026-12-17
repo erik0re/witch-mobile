@@ -10,6 +10,33 @@ var _seed_menu: SeedMenu
 var _assign_plot := -1
 
 
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.FARM
+
+
+## Choosing a seed: the first plot, its "+" square, then the seed list's top row.
+func _tutorial_targets(step: String) -> Array:
+	if step != Tutorial.FARM_PLANT:
+		return super(step)
+	if _home_menu.is_open():
+		return []
+	if _seed_menu.is_open():
+		var row := _seed_menu.first_item_row()
+		return [row] if row != null else []
+	var chip := _field.shown_chip()
+	return [chip if chip != null else _field.plot_node(0)]
+
+
+func _tutorial_poll(step: String) -> void:
+	if step != Tutorial.FARM_PLANT:
+		super(step)
+		return
+	for i in GameState.get_farm_plot_count():
+		if not GameState.get_farm_assignment(i).is_empty():
+			Tutorial.finish(step)
+			return
+
+
 func _job_active() -> bool:
 	return GameState.is_farm_active()
 

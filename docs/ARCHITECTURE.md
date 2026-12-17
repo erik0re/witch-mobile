@@ -17,7 +17,7 @@ are relative to the project root.
 | `scenes/boot/` | Boot scene (first scene, routes to creation or cottage) |
 | `scenes/cottage/` | The main world: home hub, Forest Home map, player, pets, stumps |
 | `scenes/pet_jobs/` | `PetJobHubBase`, the shared base for every job screen |
-| `scenes/foraging/`, `scenes/mining/`, `scenes/farm/`, `scenes/apiary/`, `scenes/item_shop/`, `scenes/workshop/` | Job screens (one hub each) |
+| `scenes/foraging/`, `scenes/mining/`, `scenes/farm/`, `scenes/ranch/`, `scenes/item_shop/`, `scenes/workshop/` | Job screens (one hub each) |
 | `scenes/pet_shop/`, `scenes/fashion/` | Pet shop (plus the floating pet cards) and fashion store |
 | `scenes/character/` | `LayeredCharacterSprite` (composited character renderer) |
 | `scenes/character_creation/` | Character creator flow |
@@ -61,7 +61,7 @@ Boot ──► CharacterCreation (first run)
   └────► CottageHub (ForestHome map)
              │  home menu / hotbar
              ▼
-         Job hubs (Foraging, Mining, Farm, Apiary, Item shop, Workshop),
+         Job hubs (Foraging, Mining, Farm, Ranch, Item shop, Workshop),
          Pet shop, Fashion store
          Adventure popup (home menu) ──► minigames (MiniGameLauncher)
 ```
@@ -108,13 +108,44 @@ Inventory list picks to the stump décor manager and pet cards.
 
 ## 6. Forest systems
 
-- **Scatters** — `ForestTreeScatter`, `ForestFlowerScatter`,
-  `ForestEdgeBushScatter` (`scripts/cottage/`): deterministic, seed-based
-  decoration. Nothing scattered is saved — the seed regenerates it.
+- **Scatters** — `ForestFlowerScatter`, `ForestEdgeBushScatter`
+  (`scripts/cottage/`): deterministic, seed-based decoration. Nothing
+  scattered is saved — the seed regenerates it. Forest Home is an open
+  clearing: the stump house in the middle, edge bushes around it, and the
+  player's décor trees.
 - **`scenes/cottage/ForestDecorManager.gd`** — player-placed hangout stumps
-  in Forest Home: tap a `decor_stump` in the Inventory list to place it, tap a
-  stump for Pick up / Move / Decorate (decorations come from the Inventory
-  list). Persisted in `GameState.placed_decor` with scene `"forest_home"`.
+  in Forest Home: tap a `decor_stump` in the Inventory list to place it. The
+  pencil button above the hotbar (`CottageHub`) toggles decorate mode: the
+  player stands still and tapping a piece offers Pick up / Move / Decorate
+  (decorations come from the Inventory list); outside decorate mode pieces
+  ignore taps. In decorate mode a small inventory button above the pencil
+  opens the Inventory held to décor (`InventoryList.lock_filter`, lifted when
+  the menu closes). While a piece moves, the camera looks at it between drags.
+  Persisted in `GameState.placed_decor` with scene `"forest_home"`.
+  `ForestHousePiece` is a Move-only piece over the stump house; its spot is
+  saved in `GameState.home_house_feet` (`Vector2.INF` = the map's default),
+  and ForestHome moves the yard, pet home, and player spawn with it.
+  The same pieces cover props, the summoning circle, furniture
+  (`DecorCatalog.FURNITURE`: 64 px art in `assets/cottage/decor/furniture/`,
+  drawn 1:1 and blocking along its base; `floor` pieces like the picnic
+  blanket are walked over; pieces with a `seat` take a pet like the hangout
+  stump, via `ForestDecorStump.can_seat_pet`), and décor trees
+  (`decor_tree_<color>_<size>`, drawn with `ForestTreeArt.build_tree`).
+  The first home load plants `DecorCatalog.STARTER_TREES` random trees and
+  sets `GameState.starter_trees_placed`.
+- **Tutorial** (`scripts/tutorial/`) — `Tutorial` lists the steps in tracks
+  (popup text, and the home-menu place each one happens in): the new-player
+  track, set only for new characters, and one track per renown unlock (farm,
+  workshop, each station, ranch, mining), started from
+  `GameState.add_renown_xp` when that level is reached. One track runs at a
+  time: `GameState.tutorial_step` saves the current step and
+  `tutorial_queue` the tracks waiting their turn. Each play hub adds a
+  `TutorialGuide` while a step is pending (or when one starts there): it
+  shows the step's `TutorialPopup` and pulses the next thing to tap
+  (`TutorialGlow`) with a red arrow on it (`TutorialArrows`), leading through
+  the home button to the right place and greying out the other menu buttons.
+  In its place, a hub names its own targets and moves steps on through
+  `CottagePlayHubBase._tutorial_targets` / `_tutorial_poll`.
 - **`ForestTileCollision.gd`** — static blocked-tile queries against the
   map's blocking layers (walls, furniture, props).
 
@@ -191,6 +222,35 @@ returns home with that popup open (`SceneManager.go_to_adventure_menu`):
   shadow is intentionally bespoke (it projects onto sloped hills).
 - **Spell Seeker** (`scenes/spell_seeker/`) — word/spell puzzle.
 
+Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
+(`MiniGamePlayHudBar.tscn`, its `game` picks the formulas):
+
+- Top: two gold-counter boxes, this run's Score and the game's Best, which
+  rises live once beaten. Wolf Chase, Broom Flight and Witchy Wings score the
+  distance travelled (meters). Gold earned is shown on the end-of-run popup.
+- Potion Pipes adds a third Time box (`set_time_left`): a countdown that
+  starts at 60s, gains 60s per level, and ends the run at 0 ("Time's up!").
+  Spell Seeker uses the same clock: 60s to start, +2s per tile in each cast.
+- Jelly Blobs of Doom (`scenes/jelly_blobs/`): a random darking slides toward
+  the held finger (or arrow keys) and wraps at the edges. Smaller jelly is
+  eaten for points and growth; bigger jelly ends the run; a yellow jelly (the
+  biggest of 10 sizes) wins.
+- Magic Pop (`scenes/magic_pop/`): the player's character slides along the
+  floor under the held finger (or arrow keys); lifting the finger casts one
+  spell straight up at a time.
+  Hit balls split into two of the next size down; the smallest pops. Four sizes
+  drop in from the start, a bigger one at 1000 points and another at 2000.
+  Popping the last ball on screen drops the next one in at once. A ball
+  touching the wizard ends the run.
+- Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
+  Character / Settings pages. An open menu pauses the game; place buttons
+  travel via `HomeButtonCatalog.scene_for`.
+- There is no Pause button. Leaving the scene any way calls the level's
+  `settle_run()` from the HUD's `_exit_tree`, so a run cut short still pays
+  out and records its best.
+- Play content stays between `MiniGameUi.chrome_top_inset` and
+  `chrome_bottom_inset` (the hotbar).
+
 Shared minigame UI styling lives in `scripts/ui/MiniGameTheme.gd` (wood
 buttons, palettes) and `scripts/ui/WoodlandUi.gd` (branch/paper/wood panel
 textures and styleboxes).
@@ -218,7 +278,7 @@ textures and styleboxes).
   (tap a walking pet) is the same cell + drop-down floating over the pet.
   `GameState.pet_hat_changed` lets every `CottagePet` update its hat.
 - **`scenes/pet_jobs/PetJobHubBase.gd`** — shared base for screens a pet is
-  assigned to (Foraging, Mining, Farm, Apiary, Item shop, Workshop): HUD +
+  assigned to (Foraging, Mining, Farm, Ranch, Item shop, Workshop): HUD +
   hotbar and a centered "Choose a pet" button while the job has no pet (the
   home menu's orange Home button, which can also go on the hotbar, returns to
   Forest One); picking from the My Pets list assigns it (`GameState.start_*`
@@ -230,23 +290,26 @@ textures and styleboxes).
   and only swaps the field, level list, and ground.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
-- **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Apiary, and
-  Workshop upgrades panels: dimmer, branch frame, title, and buy rows
-  (`add_buy_row` / `set_row`). Subclasses fill in `_title`, `_build_rows`, and
+- **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Ranch, and
+  Workshop upgrades panels: dimmer, branch frame, title, and a list of buy
+  cells (picture, name, price, owned count, and a Buy button that pops on a
+  buy and wobbles when you can't pay; `add_buy_row` / `set_row`). Subclasses fill in `_title`, `_build_rows`, and
   `_refresh`.
 - **`scripts/pets/PetLevels.gd`** — per-job pet levels (foraging, farming,
-  shop, crafting, beekeeping; max 20). Pets earn 1 XP per minute stationed on an active job,
+  shop, crafting, ranching, mining; max 60). Pets earn 1 XP per minute stationed on an active job,
   awarded from `GameState._tick_idle` (so offline time counts, up to the idle
   cap); totals live in each `owned_pets` entry's `"xp"`. Level L costs
-  600×1.13^(L-1) XP rounded to 10, so the first level is 10 hours on that job,
-  level 10 is about 155 hours, and level 20 is about 708 hours. A level 1 pet has a short gather
-  radius, harvests and crafts slowly, and walks slowly; level 20 is about
-  twice the reach and a bit over half the work time. The pet card
+  600×1.05^(L-1) XP rounded to 10, so the first level is 10 hours on that job,
+  reaching level 10 is about 110 hours, level 20 about 305 hours, and level 60
+  about 3,360 hours. A level 1 pet has a short gather radius, harvests and
+  crafts slowly, and walks slowly (the stats panel's +0%); each level adds
+  4%, so level 60 is +236%: about 2.5-3x the base reach and walk speed and
+  well under half the work time. The pet card
   (`PetInfoCard`, which shares `FloatingPetCard` with the pet shop's
   `PetAdoptCard`) shows each job's level and XP bar. Each level gives a bonus
   that applies on every job and in `IdleSim`: foraging widens the gather
   radius, farming cuts harvest time, shop speeds up walking, crafting shortens
-  drying time, and beekeeping shortens the hive cycle.
+  drying time, and ranching shortens the ranch tend cycle.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
   wood floor as the pet shop and item shop. Drying, tincture, candle, and jar
 	tables share one 4×3 grid. A station starts with one table
@@ -270,7 +333,14 @@ textures and styleboxes).
   growth, renewal, boundaries, abundance, scarcity, focus, and trickery). A jar takes one of each listed fresh herb,
   mineral, and candle. Love's pink wax is the pink candle. The pet spends 4
   seconds assembling a jar, then it seals for 40 seconds, and it sells for
-  twice its ingredients. The crafter
+  twice its ingredients. The jar table also sets a stone (any mineral in the
+  bag) into a ring, necklace, or crown the player owns: 3 seconds of work, 30
+  to set, worth twice the piece plus the stone. Smelting tables (renown 15)
+  turn ore of any unlocked metal into a ring (1 ore), necklace (2), or crown
+  (3), 15 seconds plus 15 per ore, worth twice the ore. Marble isn't a metal.
+  Jewelry has no .tres files: `scripts/workshop/JewelryCatalog.gd` builds the
+  item ("ring_gold", "ring_gold__ruby") and draws its icon from a pixel pattern
+  tinted by metal and stone. The crafter
   hangs up to 8 assigned plants upside down above the drying tables (1 second
   at the line per plant). Rarer plants take longer
   (`WorkshopCatalog.drying_seconds`). When the time is up the hanging herb
@@ -286,21 +356,31 @@ textures and styleboxes).
   twice the wax and tinctures it used, so a rare dye makes a more valuable
   candle than a rainbow poured from common ones. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
   with the time left; tapping anywhere else closes it. Crafting level
-  shortens the drying, brew, candle, and jar timers. The pet picks up finished
+  shortens the drying, brew, candle, jar, and smelting timers. Adding a table
+  that makes one recipe at a time: subclass `scripts/workshop/RecipeStation.gd`
+  (kind, names, unlock level, tint, menu recipes, ingredients, timings) and
+  list it in `WorkshopStations.recipe_stations()`. Saves (`recipe_tables`),
+  the floor, the drop-up, the upgrades row, the idle sim, and the level-up
+  popup all pick it up from there. The pet picks up finished
   work first (dried herbs, tinctures, candles, then jars), then brews, pours,
   seals jars, and hangs.
-- **`scenes/apiary/ApiaryHub`** — Apiary (the beekeeping job): the same grassy
-  forest backdrop as the farm and foraging, with two hives. The pet tends a
-  hive for 10 seconds (`ApiaryCatalog.TEND_SECONDS`), the hive waits 20
-  (`WAIT_SECONDS`), then the pet tends it again. After a wait, 25% of the time
-  the hive has produced something (25% honey, 75% wax); the pet spends 10
-  seconds harvesting it, then 10 seconds tending, and the cycle starts over. Honey
-  sells for three times wax, and wax matches a dried common herb, before renown. Beekeeping level shortens tend,
-  wait, and harvest together. Waits pause while no beekeeper is assigned.
+- **`scenes/ranch/RanchHub`** — Ranch (formerly the apiary; save keys, the pet
+  location, and the `beekeeping` job id keep the old names): the same grassy
+  forest backdrop as the farm, with animals on a grid the size of the farm's
+  (`RanchField`, 6×7). It starts with one beehive; beehives and chickens are
+  bought from `RanchUpgradesPanel` until the grid is full. Each animal is a
+  `GameState.apiary_hives` entry with a `kind`. The pet tends an animal for 10
+  seconds (`RanchCatalog.TEND_SECONDS`), it waits 20 (`WAIT_SECONDS`), then the
+  pet tends it again. After a wait, 25% of the time there is something to
+  collect: a beehive makes honey (25%) or wax (75%), a chicken an egg. The pet
+  spends 10 seconds collecting it, then 10 seconds tending. Ranching level
+  shortens tend, wait, and collect together. Waits pause while no rancher is
+  assigned. Older saves get their flower-plot seeds back in the bag.
 - **`scripts/renown/`** — player renown: `RenownLevels` (55 levels, level L
   takes 1100×1.09^(L-1) XP rounded to 10), `GameState.renown_xp`. A shop sale
-  grants renown equal to the item's base price divided by a common plant's
-  price (at least 1, so a dandelion sale is still 1; added in `IdleSim._sim_shop`).
+  grants 1 renown plus one for each time the item's base price doubles over a
+  common plant's (a dandelion is 1, a love jar 10, a diamond 18; added in
+  `IdleSim._sim_shop`). It's a log scale so pricey stones can't skip levels.
   A request pays twice the sum of those. `RenownBadge` (level + bar pinned top-left
   by `ForestTopHud.setup`), and `RenownMenu` (branch-framed page the badge
   opens: level, XP bar, XP until next level, sale multiplier, foraging
@@ -344,13 +424,15 @@ textures and styleboxes).
   items on the bought ones return to the bag. An up arrow at the top right opens Shop
   Upgrades, the same branch-framed menu as the home screen, where each new
   table costs 1000 gold up to 24. Tapping a table pops the same kind of square
-  (a plus until an item is chosen). Tapping it opens `ItemShopMenu`, every
-  item this renown can produce (`ItemShopCatalog.sellable_ids`), including
-  ones the bag has none of. The choice is saved on that table
+  (a plus until an item is chosen). Tapping it opens `ShopItemList`, a
+  home-menu page built on `InventoryList` (same cells and Filter by, plus
+  Sort by A to Z / Quantity / Price and an "Only items I have" filter) with
+  every item this renown can produce (`ItemShopCatalog.sellable_ids`),
+  including ones the bag has none of. The choice is saved on that table
   (`GameState.shop_assignments`). The pet stocks that item there when the table
   is empty and the bag has one, and keeps the choice after it sells.
-  Clear, at the top of that list, forgets the item and puts whatever is on
-  the table back in the bag.
+  Clear table, at the top of that list once the table has an item, forgets
+  the item and puts whatever is on the table back in the bag.
 - **`scripts/farm/FarmField.gd`** — farm pet loop: harvest ready plots, water
   dry ones, plant each empty plot's chosen seed. Plot growth is
   `GameState.farm_plots` (`{seed, watered_at}`); `FarmCatalog` derives the
@@ -362,7 +444,8 @@ textures and styleboxes).
 - **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
   and which items that level can produce. Foraging is open from level 1.
   Renown 2 opens the farm, 3 the workshop's drying station, 4 tinctures,
-  5 the apiary, 6 candles, and 7 the jar crafting station. Fresh plants, their
+  5 the ranch, 6 candles, 7 the jar crafting station, and 15 the smelting
+  table. Fresh plants, their
   seeds, and the minerals on foraging levels 1..N are available as soon as
   they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
   only after the station that makes them is open.
@@ -376,7 +459,9 @@ textures and styleboxes).
   price times the renown sale multiplier) plus a per-item bonus that starts
   at 1 gold and rises by 1 every other renown level. Completing
   one (`GameState.complete_request`) spends the items, grants the XP and
-  gold, and posts a replacement. An old request that no longer
+  gold, and leaves a waiting slot (`RequestBoard.waiting`, unix `ready_at`)
+  that `ensure_requests` refills after `REFILL_SECONDS` (10 minutes, real
+  time); `RequestsPanel` counts it down. An old request that no longer
   matches its difficulty is replaced the next time the board opens.
 
 ## 12. Tools and asset pipeline (`tools/`)

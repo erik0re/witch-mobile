@@ -82,5 +82,5 @@ func refresh() -> void:
 	var palette := MiniGameTheme.map_palette()
 	for challenge: LevelDefinition in challenges:
 		_list.add_child(MiniGameUi.make_challenge_card(challenge, palette, MiniGameLauncher.start))
-	for title in ["Jelly Blobs of Doom", "Poker", "Battle Ship"]:
+	for title in ["Poker", "Battle Ship"]:
 		_list.add_child(MiniGameUi.make_locked_game_button(title, palette))

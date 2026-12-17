@@ -312,7 +312,8 @@ static func _stockable_table(gs: Node) -> int:
 
 ## Hangs each drying hook's assigned plant, collects it once dried, brews each
 ## tincture table's assigned recipe, pours each candle table's candle, and
-## seals each jar table's jar, once the bag has the ingredients.
+## starts each recipe table's recipe (jars, smelting, ...), once the bag has
+## the ingredients.
 ## Timers are timestamps, so a long gap finishes work without walking it one
 ## second at a time.
 static func _sim_workshop(gs: Node, from: float, to: float, report: Variant) -> float:
@@ -358,16 +359,17 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant) -> 
 			t = done
 			_note_item(report, poured)
 			continue
-		var claimed := _ready_jar_slot(gs, t)
-		if claimed >= 0:
+		var claimed := _ready_recipe_table(gs, t)
+		if not claimed.is_empty():
 			done = t + collect / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
 			if done > to:
 				return t
-			var sealed: String = gs.get_jar_recipe(claimed)
-			if not gs.try_collect_jar(claimed, t):
+			var claim_kind := str(claimed.kind)
+			var made: String = gs.get_table_recipe(claim_kind, int(claimed.index))
+			if not gs.try_collect_table_recipe(claim_kind, int(claimed.index), t):
 				return t
 			t = done
-			_note_item(report, sealed)
+			_note_item(report, made)
 			continue
 		var brew_table := _assigned_craft_slot(gs, "tincture", gs.get_workshop_table_count("tincture"))
 		if brew_table >= 0:
@@ -389,15 +391,21 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant) -> 
 				return t
 			t = done
 			continue
-		var jar_table := _assigned_craft_slot(gs, "jar", gs.get_workshop_table_count("jar"))
-		if jar_table >= 0:
-			var jar_id := str(gs.get_craft_assignment("jar", jar_table))
-			done = t + WorkshopCatalog.craft_setup_seconds(jar_id) / speed / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
+		var started := false
+		for station in WorkshopStations.recipe_stations():
+			var table := _assigned_craft_slot(gs, station.kind, gs.get_workshop_table_count(station.kind))
+			if table < 0:
+				continue
+			var recipe := str(gs.get_craft_assignment(station.kind, table))
+			done = t + station.setup_seconds(recipe) / speed / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
 			if done > to:
 				return t
-			if not gs.try_start_jar(jar_table, jar_id, done):
+			if not gs.try_start_table_recipe(station.kind, table, recipe, done):
 				return t
 			t = done
+			started = true
+			break
+		if started:
 			continue
 		var empty := _assigned_craft_slot(gs, "dry", gs.drying_slot_count())
 		var plant_id := str(gs.get_craft_assignment("dry", empty)) if empty >= 0 else ""
@@ -411,18 +419,18 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant) -> 
 			continue
 		var next: float = minf(gs.next_drying_ready_time(), gs.next_tincture_ready_time())
 		next = minf(next, gs.next_candle_ready_time())
-		next = minf(next, gs.next_jar_ready_time())
+		next = minf(next, gs.next_recipe_ready_time())
 		if next >= to:
 			return to
 		t = maxf(t, next)
 	return t
 
 
-## Tends and harvests one hive at a time. Waits on the two hives run together.
-## A harvest is followed by a tend, the same as the apiary screen.
+## Tends and collects from one ranch animal at a time. Waits on all the animals
+## run together. A collect is followed by a tend, the same as the ranch screen.
 static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> float:
 	var uid := str(gs.get_apiary_pet().get("uid", ""))
-	var cycle := ApiaryCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	var cycle := RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
 	var walk := APIARY_WALK_SECONDS / PetLevels.walk_speed_mult(uid)
 	var t := from
 	## The tend that follows a harvest is at the same hive, so it skips the walk.
@@ -431,8 +439,8 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> fl
 		if t >= to:
 			return to
 		gs.resolve_apiary_waits(t, _rng)
-		var harvest := _apiary_hive(gs, ApiaryCatalog.PHASE_HARVEST)
-		var tend := _apiary_hive(gs, ApiaryCatalog.PHASE_TEND)
+		var harvest := _ranch_animal(gs, RanchCatalog.PHASE_HARVEST)
+		var tend := _ranch_animal(gs, RanchCatalog.PHASE_TEND)
 		var index := harvest if harvest >= 0 else tend
 		if index >= 0:
 			var step := cycle / _circle_pace(gs, CircleBuffs.APIARY, t)
@@ -442,7 +450,7 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> fl
 			if done > to:
 				return t
 			if harvest >= 0:
-				var product := str(gs.get_apiary_hive(index).get("product", ""))
+				var product := str(gs.get_ranch_animal(index).get("product", ""))
 				if not gs.finish_apiary_harvest(index):
 					return t
 				_note_item(report, product)
@@ -460,9 +468,9 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> fl
 	return t
 
 
-static func _apiary_hive(gs: Node, phase_name: String) -> int:
-	for i in gs.get_apiary_hive_count():
-		if str(gs.get_apiary_hive(i).get("phase", "")) == phase_name:
+static func _ranch_animal(gs: Node, phase_name: String) -> int:
+	for i in gs.get_ranch_animal_count():
+		if str(gs.get_ranch_animal(i).get("phase", "")) == phase_name:
 			return i
 	return -1
 
@@ -502,10 +510,12 @@ static func _ready_candle_slot(gs: Node, at: float) -> int:
 	return -1
 
 
-static func _ready_jar_slot(gs: Node, at: float) -> int:
-	for i in gs.get_workshop_table_count("jar"):
-		if gs.jar_ready_at(i, at):
-			return i
-	return -1
+## {"kind", "index"} of the first finished recipe table, or {}.
+static func _ready_recipe_table(gs: Node, at: float) -> Dictionary:
+	for kind in WorkshopStations.recipe_kinds():
+		for i in gs.get_workshop_table_count(kind):
+			if gs.table_recipe_ready_at(kind, i, at):
+				return {"kind": kind, "index": i}
+	return {}
 
 

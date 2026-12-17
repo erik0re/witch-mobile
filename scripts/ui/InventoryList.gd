@@ -2,12 +2,19 @@ class_name InventoryList
 extends CellList
 ## One cell per item (bag stacks summed): item icon, name, and total quantity.
 ## A Filter by button stays pinned above the list and drops down item categories.
+## Subclasses can list other items (the shop's sellable items) and turn on a
+## Sort by button and an "only items I have" filter option.
 
-const FILTER_IDS: Array[String] = ["", "plants", "dried", "tinctures", "candles", "jars", "animal", "decor"]
+const FILTER_IDS: Array[String] = ["", "plants", "dried", "tinctures", "candles", "jars", "jewelry", "animal", "decor"]
 const FILTER_LABELS: Array[String] = [
-	"All", "Plants", "Dried plants", "Tinctures", "Candles", "Spell jars", "Animal products", "Decor",
+	"All", "Plants", "Dried plants", "Teas", "Candles", "Spell jars", "Jewelry", "Animal products", "Decor",
 ]
 const FILTER_BUTTON_TEXT := "Filter by"
+const OWNED_ONLY_LABEL := "Only items I have"
+
+enum Sort { NAME, QUANTITY, PRICE }
+const SORT_LABELS: Array[String] = ["A to Z", "Quantity", "Price"]
+const SORT_BUTTON_TEXT := "Sort by"
 
 ## Place buttons on decor rows. Home turns this on; other screens leave it off.
 signal place_requested(item_id: String)
@@ -17,22 +24,33 @@ var place_enabled := false:
 		place_enabled = value
 		if is_inside_tree():
 			refresh()
+## Tutorial: this item's row comes first whatever the filters say, with a Place
+## button once `pinned_place` is on.
+var pinned_item := ""
+var pinned_place := false
 var _filter := ""
+## Category the list is held to with Filter by hidden ("" = free), and the
+## filter to go back to when it's lifted.
+var _locked_filter := ""
+var _filter_before_lock := ""
+var _owned_only := false
+var _sort := Sort.NAME
 var _filter_button: Button
+var _sort_button: Button
 var _dropdown: Control
 var _host: Control
 
 
 func _ready() -> void:
 	super._ready()
-	if not GameState.bag_changed.is_connected(refresh):
-		GameState.bag_changed.connect(refresh)
+	if not GameState.bag_changed.is_connected(_on_bag_changed):
+		GameState.bag_changed.connect(_on_bag_changed)
 	_pin_header()
 	visibility_changed.connect(_sync_host_visible)
 
 
-## Plants, dried plants, tinctures, candles, spell jars, animal products
-## (honey and wax), or decor. Anything else (seeds, stones, hats) is "".
+## Plants, dried plants, tinctures, candles, spell jars, jewelry, animal products
+## (honey, wax, and eggs), or decor. Anything else (seeds, stones, hats) is "".
 static func category_of(item_id: String) -> String:
 	if DecorCatalog.is_inventory_decor(item_id):
 		return "decor"
@@ -46,30 +64,18 @@ static func category_of(item_id: String) -> String:
 		return "candles"
 	if WorkshopCatalog.is_jar(item_id):
 		return "jars"
-	if item_id == ApiaryCatalog.HONEY_ID or item_id == WorkshopCatalog.WAX_ID or ApiaryCatalog.is_flavored_honey(item_id):
+	if JewelryCatalog.is_jewelry(item_id):
+		return "jewelry"
+	if item_id in [RanchCatalog.HONEY_ID, RanchCatalog.EGG_ID, WorkshopCatalog.WAX_ID] or RanchCatalog.is_flavored_honey(item_id):
 		return "animal"
 	return ""
 
 
-func refresh() -> void:
-	_clear()
-	var items := _collect_items()
-	if items.is_empty():
-		_add_empty_message(_empty_message())
-	for entry in items:
-		var item_id: String = entry["item_id"]
-		_add_cell(
-			item_id,
-			ItemCatalog.get_icon(item_id),
-			ItemCatalog.get_display_name(item_id),
-			"x%d" % entry["quantity"]
-		)
-		if place_enabled and _filter == "decor" and DecorCatalog.is_outdoor_placeable(item_id):
-			_add_place_button(item_id)
+## --- Hooks ----------------------------------------------------------------------
 
 
-## [{ item_id, quantity }], one entry per item, A to Z by display name.
-func _collect_items() -> Array[Dictionary]:
+## item_id -> quantity for every item the list can show. Default: the bag.
+func _source_quantities() -> Dictionary:
 	GameState.ensure_bag_initialized()
 	var totals := {}
 	for slot in GameState.bag_slots:
@@ -78,15 +84,126 @@ func _collect_items() -> Array[Dictionary]:
 		if item_id.is_empty() or quantity <= 0:
 			continue
 		totals[item_id] = int(totals.get(item_id, 0)) + quantity
+	return totals
+
+
+func _has_sort() -> bool:
+	return false
+
+
+## Adds "Only items I have" to the filter list (pointless for the bag itself).
+func _has_owned_filter() -> bool:
+	return false
+
+
+## Value used by Sort by Price.
+func _price_of(item_id: String) -> int:
+	var item := ItemCatalog.get_item(item_id)
+	return item.sale_cost if item != null else 0
+
+
+## Rows above the items (the shop's Clear row).
+func _add_leading_cells() -> void:
+	pass
+
+
+func _add_item_cell(item_id: String, quantity: int) -> void:
+	_add_cell(
+		item_id,
+		ItemCatalog.get_icon(item_id),
+		ItemCatalog.get_display_name(item_id),
+		"x%d" % quantity
+	)
+	if item_id == pinned_item:
+		if pinned_place:
+			_add_place_button(item_id)
+	elif place_enabled and _filter == "decor" and DecorCatalog.is_outdoor_placeable(item_id):
+		_add_place_button(item_id)
+
+
+func _empty_message() -> String:
+	if _filter.is_empty():
+		return "Your inventory is empty"
+	for slot in GameState.bag_slots:
+		var item_id := str(slot.get("item_id", ""))
+		if not item_id.is_empty() and int(slot.get("quantity", 0)) > 0:
+			return "Nothing in this category"
+	return "Your inventory is empty"
+
+
+## --- List -----------------------------------------------------------------------
+
+
+func refresh() -> void:
+	_clear()
+	_add_leading_cells()
+	var items := _collect_items()
+	var pinned_count := int(_source_quantities().get(pinned_item, 0)) if not pinned_item.is_empty() else 0
+	if pinned_count > 0:
+		_add_item_cell(pinned_item, pinned_count)
+	elif items.is_empty():
+		_add_empty_message(_empty_message())
+	for entry in items:
+		if str(entry["item_id"]) != pinned_item or pinned_count <= 0:
+			_add_item_cell(str(entry["item_id"]), int(entry["quantity"]))
+
+
+## Holds the list to one category (the forest's décor bag) with Filter by
+## hidden; "" lifts it and puts the earlier filter back.
+func lock_filter(filter_id: String) -> void:
+	if filter_id == _locked_filter:
+		return
+	if _locked_filter.is_empty():
+		_filter_before_lock = _filter
+	_locked_filter = filter_id
+	_filter = filter_id if not filter_id.is_empty() else _filter_before_lock
+	if _filter_button != null:
+		_filter_button.visible = filter_id.is_empty()
+	_close_dropdown()
+	_refresh_filter_text()
+	refresh()
+
+
+## Tutorial: list only what the bag holds.
+func set_owned_only(on: bool) -> void:
+	if _owned_only == on:
+		return
+	_owned_only = on
+	_refresh_filter_text()
+	refresh()
+
+
+## Items come and go while the list is open (a pet stocking a table); stay put.
+func _on_bag_changed() -> void:
+	var scroll := scroll_vertical
+	refresh()
+	if is_visible_in_tree():
+		set_deferred("scroll_vertical", scroll)
+
+
+## [{ item_id, quantity }], one entry per item that passes the filters, in the
+## chosen sort order (ties fall back to A to Z by display name).
+func _collect_items() -> Array[Dictionary]:
+	var totals := _source_quantities()
 	var items: Array[Dictionary] = []
 	for item_id in totals:
 		if not _filter.is_empty() and category_of(str(item_id)) != _filter:
 			continue
+		if _owned_only and int(totals[item_id]) <= 0:
+			continue
 		items.append({"item_id": item_id, "quantity": totals[item_id]})
+	var prices := {}
+	if _sort == Sort.PRICE:
+		for entry in items:
+			prices[entry["item_id"]] = _price_of(str(entry["item_id"]))
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var name_a := ItemCatalog.get_display_name(str(a["item_id"]))
-		var name_b := ItemCatalog.get_display_name(str(b["item_id"]))
-		var compared := name_a.nocasecmp_to(name_b)
+		if _sort == Sort.QUANTITY and int(a["quantity"]) != int(b["quantity"]):
+			return int(a["quantity"]) > int(b["quantity"])
+		if _sort == Sort.PRICE and int(prices[a["item_id"]]) != int(prices[b["item_id"]]):
+			return int(prices[a["item_id"]]) > int(prices[b["item_id"]])
+		var compared := ItemCatalog.get_display_name(str(a["item_id"])).nocasecmp_to(
+			ItemCatalog.get_display_name(str(b["item_id"]))
+		)
 		if compared == 0:
 			return str(a["item_id"]) < str(b["item_id"])
 		return compared < 0
@@ -116,17 +233,7 @@ func _on_place_pressed(item_id: String) -> void:
 	place_requested.emit(item_id)
 
 
-func _empty_message() -> String:
-	if _filter.is_empty():
-		return "Your inventory is empty"
-	for slot in GameState.bag_slots:
-		var item_id := str(slot.get("item_id", ""))
-		if not item_id.is_empty() and int(slot.get("quantity", 0)) > 0:
-			return "Nothing in this category"
-	return "Your inventory is empty"
-
-
-## The back arrow and Filter by button stay put while the cells scroll.
+## The back arrow and Filter by (and Sort by) buttons stay put while the cells scroll.
 func _pin_header() -> void:
 	var parent := get_parent()
 	if parent == null:
@@ -151,17 +258,22 @@ func _pin_header() -> void:
 	parent.remove_child(self)
 	parent.add_child(host)
 	parent.move_child(host, index)
+	## Sort by sits beside the back arrow; Filter by gets the full width below.
+	var top_row := HBoxContainer.new()
+	top_row.name = "TopRow"
+	top_row.add_theme_constant_override("separation", 16)
 	if back != null:
 		back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		host.add_child(back)
-	_filter_button = Button.new()
-	_filter_button.name = "FilterButton"
-	_filter_button.focus_mode = Control.FOCUS_NONE
-	_filter_button.text = FILTER_BUTTON_TEXT
-	_filter_button.custom_minimum_size = Vector2(0, 44)
-	_filter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	MiniGameTheme.style_wood_button(_filter_button, ProfileMenuTheme.palette())
-	_filter_button.add_theme_font_size_override("font_size", 18)
+		top_row.add_child(back)
+	if _has_sort():
+		_sort_button = _make_header_button("SortButton", _sort_text())
+		_sort_button.pressed.connect(_on_sort_pressed)
+		top_row.add_child(_sort_button)
+	if top_row.get_child_count() > 0:
+		host.add_child(top_row)
+	else:
+		top_row.free()
+	_filter_button = _make_header_button("FilterButton", FILTER_BUTTON_TEXT)
 	_filter_button.pressed.connect(_on_filter_pressed)
 	host.add_child(_filter_button)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -182,22 +294,68 @@ func _sync_host_visible() -> void:
 		_close_dropdown()
 
 
+func _make_header_button(node_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.focus_mode = Control.FOCUS_NONE
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 44)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.clip_text = true
+	MiniGameTheme.style_wood_button(button, ProfileMenuTheme.palette())
+	button.add_theme_font_size_override("font_size", 18)
+	return button
+
+
 func _on_filter_pressed() -> void:
-	if _dropdown != null:
-		_close_dropdown()
-	else:
-		_open_dropdown()
+	var was_open: bool = _dropdown != null and _dropdown.get_meta("anchor", null) == _filter_button
+	_close_dropdown()
+	if was_open:
+		return
+	var options: Array[Dictionary] = []
+	for i in FILTER_IDS.size():
+		options.append({
+			"text": FILTER_LABELS[i],
+			"selected": FILTER_IDS[i] == _filter,
+			"action": _set_filter.bind(FILTER_IDS[i]),
+		})
+	if _has_owned_filter():
+		options.append({
+			"text": OWNED_ONLY_LABEL,
+			"selected": _owned_only,
+			"action": _toggle_owned_only,
+			"gap": true,
+		})
+	_open_dropdown(_filter_button, options)
 
 
-func _open_dropdown() -> void:
+func _on_sort_pressed() -> void:
+	var was_open: bool = _dropdown != null and _dropdown.get_meta("anchor", null) == _sort_button
+	_close_dropdown()
+	if was_open:
+		return
+	var options: Array[Dictionary] = []
+	for i in SORT_LABELS.size():
+		options.append({
+			"text": SORT_LABELS[i],
+			"selected": i == _sort,
+			"action": _set_sort.bind(i),
+		})
+	_open_dropdown(_sort_button, options)
+
+
+## A paper panel of wood buttons under `anchor` ({ text, selected, action, gap }).
+## A tap outside closes it.
+func _open_dropdown(anchor: Button, options: Array[Dictionary]) -> void:
 	var overlay: Node = _host.get_parent() if _host != null else null
-	if overlay == null or _filter_button == null:
+	if overlay == null or anchor == null:
 		return
 	var dismiss := Control.new()
 	dismiss.name = "InventoryFilterDismiss"
 	dismiss.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dismiss.mouse_filter = Control.MOUSE_FILTER_STOP
 	dismiss.z_index = 20
+	dismiss.set_meta("anchor", anchor)
 	dismiss.gui_input.connect(_on_dismiss_input)
 	overlay.add_child(dismiss)
 	var panel := PanelContainer.new()
@@ -210,27 +368,31 @@ func _open_dropdown() -> void:
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
 	var palette := ProfileMenuTheme.palette()
-	for i in FILTER_IDS.size():
+	for entry in options:
+		if bool(entry.get("gap", false)):
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 6)
+			box.add_child(gap)
 		var option := Button.new()
 		option.focus_mode = Control.FOCUS_NONE
-		option.text = FILTER_LABELS[i]
+		option.text = str(entry["text"])
 		option.custom_minimum_size = Vector2(0, 40)
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		MiniGameTheme.style_wood_button(option, palette)
 		option.add_theme_font_size_override("font_size", 18)
-		if FILTER_IDS[i] == _filter:
+		if bool(entry.get("selected", false)):
 			option.modulate = Color(1.12, 1.08, 0.9)
-		option.pressed.connect(_set_filter.bind(FILTER_IDS[i]))
+		option.pressed.connect(entry["action"] as Callable)
 		box.add_child(option)
 	dismiss.add_child(panel)
 	_dropdown = dismiss
-	var width := _filter_button.get_global_rect().size.x
-	panel.custom_minimum_size.x = width
+	var origin := anchor.get_global_rect()
+	panel.custom_minimum_size.x = origin.size.x
 	panel.reset_size()
-	var origin := _filter_button.get_global_rect()
 	var panel_size := panel.get_combined_minimum_size()
-	var pos := Vector2(origin.position.x, origin.end.y + 4.0)
 	var view := get_viewport_rect().size
+	var pos := Vector2(origin.position.x, origin.end.y + 4.0)
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - panel_size.x - 8.0))
 	if pos.y + panel_size.y > view.y - 8.0:
 		pos.y = maxf(8.0, origin.position.y - panel_size.y - 4.0)
 	panel.global_position = pos
@@ -253,10 +415,42 @@ func _on_dismiss_input(event: InputEvent) -> void:
 
 func _set_filter(filter_id: String) -> void:
 	_filter = filter_id
-	if _filter_button != null:
-		_filter_button.text = FILTER_BUTTON_TEXT if filter_id.is_empty() else _label_for(filter_id)
 	_close_dropdown()
+	_refresh_filter_text()
 	refresh()
+
+
+func _toggle_owned_only() -> void:
+	_owned_only = not _owned_only
+	_close_dropdown()
+	_refresh_filter_text()
+	refresh()
+
+
+func _set_sort(sort: int) -> void:
+	_sort = sort as Sort
+	_close_dropdown()
+	if _sort_button != null:
+		_sort_button.text = _sort_text()
+	refresh()
+
+
+## "Filter by", a category ("Candles"), or with Only items I have on,
+## "Owned only" / "Owned candles".
+func _refresh_filter_text() -> void:
+	if _filter_button == null:
+		return
+	var text := FILTER_BUTTON_TEXT if _filter.is_empty() else _label_for(_filter)
+	if _owned_only:
+		text = "Owned only" if _filter.is_empty() else "Owned %s" % _label_for(_filter).to_lower()
+	_filter_button.text = text
+
+
+## "Sort by" on the default A to Z, else "By quantity" / "By price".
+func _sort_text() -> String:
+	if _sort == Sort.NAME:
+		return SORT_BUTTON_TEXT
+	return "By %s" % SORT_LABELS[_sort].to_lower()
 
 
 func _label_for(filter_id: String) -> String:
@@ -272,4 +466,3 @@ func _close_dropdown() -> void:
 	var drop := _dropdown
 	_dropdown = null
 	drop.queue_free()
-

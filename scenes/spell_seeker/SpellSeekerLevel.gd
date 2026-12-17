@@ -4,12 +4,12 @@ const _UI := preload("res://scripts/ui/MiniGameUi.gd")
 const _THEME := preload("res://scripts/ui/MiniGameTheme.gd")
 
 const DEFAULT_SCORE_GOAL := 2000
+const START_SECONDS := 60.0
+const SECONDS_PER_TILE := 2.0
 
 @export var score_goal := DEFAULT_SCORE_GOAL
 
 @onready var _hud: MiniGamePlayHud = %MiniGamePlayHud
-@onready var _title_label: Label = $MarginContainer/MainVBox/TitleLabel
-@onready var _hint_control: MiniGameHintControl = _hud.get_hint_control()
 @onready var _board: SpellSeekerBoard = %SpellSeekerBoard
 @onready var _scroll_bar: ProgressBar = %ScrollBar
 @onready var _scroll_label: Label = %ScrollLabel
@@ -27,9 +27,9 @@ var _round_active := false
 var _goal := DEFAULT_SCORE_GOAL
 var _score := 0
 var _endless_mode := false
-var _curses_enabled := false
-var _gold_tiles_enabled := false
 var _loading: MiniGameLoadingOverlay
+var _time_left := START_SECONDS
+var _clock_running := false
 
 
 func _ready() -> void:
@@ -70,35 +70,10 @@ func _apply_level_config() -> void:
 	var config := _get_spell_seeker_config()
 	if config != null:
 		_board.apply_config(config)
-		_curses_enabled = config.curses_enabled
-		_gold_tiles_enabled = config.gold_tiles_enabled
 		_endless_mode = config.endless_mode
 	else:
-		_curses_enabled = _board.initial_cursed_count > 0
-		_gold_tiles_enabled = false
 		_endless_mode = false
 	_goal = _resolve_score_goal()
-	_update_title_label()
-
-
-func _update_title_label() -> void:
-	var config := _get_spell_seeker_config()
-	var level := GameState.current_level
-	if config != null and config.step_mode == SpellSeekerConfig.StepMode.SEQUENCE_STEP:
-		var level_name := level.display_name if level != null and not level.display_name.is_empty() else "Sequence"
-		_title_label.text = "Spell Seeker — %s" % level_name
-	else:
-		_title_label.text = "Spell Seeker — Numbers"
-
-
-func _build_hint_text() -> String:
-	return "%s %s" % [_board.get_step_hint(), _default_mentor_hint()]
-
-
-func _update_hint_text() -> void:
-	if _hint_control == null:
-		return
-	_hint_control.set_hint_text(_build_hint_text())
 
 
 func _start_level_async() -> void:
@@ -106,20 +81,21 @@ func _start_level_async() -> void:
 	_apply_level_config()
 	_round_active = true
 	_score = 0
+	_time_left = START_SECONDS
+	_clock_running = false
 	_result_panel.visible = false
 	_hud.start_round()
+	_hud.set_time_left(_time_left)
 	_board.set_input_enabled(false)
 	_board.reset_board()
 	_cast_button.disabled = true
 	_shuffle_button.disabled = true
 	_mentor_label.text = ""
 	_update_hud()
-	_update_hint_text()
-	if _hint_control != null:
-		_hint_control.close_hint()
 	await _loading.finish_loading()
 	_board.set_input_enabled(true)
 	_shuffle_button.disabled = false
+	_clock_running = true
 	_on_selection_changed()
 
 
@@ -127,16 +103,13 @@ func _restart_level() -> void:
 	_start_level_async()
 
 
-func _default_mentor_hint() -> String:
-	var hints: Array[String] = ["Link adjacent tiles (3+)."]
-	if _gold_tiles_enabled:
-		hints.append("Gold tiles multiply your score when used in a chain.")
-	if _curses_enabled:
-		if _endless_mode:
-			hints.append("Cursed tiles (*) spread down each cast — survive as long as you can.")
-		else:
-			hints.append("Cursed tiles (*) spread down each cast.")
-	return " ".join(hints)
+func _process(delta: float) -> void:
+	if not _clock_running or not _round_active:
+		return
+	_time_left = maxf(0.0, _time_left - delta)
+	_hud.set_time_left(_time_left)
+	if _time_left <= 0.0:
+		_on_level_lost("Time's up!")
 
 
 func _on_selection_changed() -> void:
@@ -175,10 +148,12 @@ func _on_shuffle_pressed() -> void:
 	_on_selection_changed()
 
 
-func _on_chain_submitted(_tile_count: int, points: int, gold_tile_count: int) -> void:
+func _on_chain_submitted(tile_count: int, points: int, gold_tile_count: int) -> void:
 	if not _round_active:
 		return
 	_score += points
+	_time_left += SECONDS_PER_TILE * tile_count
+	_hud.set_time_left(_time_left)
 	_hud.add_move()
 	var notes: PackedStringArray = PackedStringArray()
 	var joined := _board.consume_joined_primes()
@@ -193,7 +168,6 @@ func _on_chain_submitted(_tile_count: int, points: int, gold_tile_count: int) ->
 	if notes.size() > 0:
 		_mentor_label.text = " ".join(notes)
 	_update_hud()
-	_update_hint_text()
 	if not _endless_mode and _goal > 0 and _score >= _goal:
 		_on_level_won()
 
@@ -209,13 +183,11 @@ func _update_hud() -> void:
 	if _endless_mode:
 		_scroll_bar.visible = false
 		_scroll_label.text = "Score: %d" % _score
-		_hud.set_stats_suffix("+%d per tile" % _board.get_points_per_tile())
 	else:
 		_scroll_bar.visible = true
 		_scroll_bar.max_value = _goal
 		_scroll_bar.value = mini(_score, _goal)
 		_scroll_label.text = "Goal: %d / %d pts" % [_score, _goal]
-		_hud.set_stats_suffix("Goal %d / %d" % [_score, _goal])
 	_score_label.text = "+%d per tile" % _board.get_points_per_tile()
 
 
@@ -223,6 +195,7 @@ func _on_level_won() -> void:
 	if not _round_active:
 		return
 	_round_active = false
+	_clock_running = false
 	_hud.stop_timer()
 	_board.set_input_enabled(false)
 	_cast_button.disabled = true
@@ -238,8 +211,9 @@ func _on_level_won() -> void:
 	_result_panel.visible = true
 
 
-func _on_level_lost() -> void:
+func _on_level_lost(headline := "The curse reached the bottom!") -> void:
 	_round_active = false
+	_clock_running = false
 	_hud.stop_timer()
 	_board.set_input_enabled(false)
 	_cast_button.disabled = true
@@ -256,27 +230,28 @@ func _on_level_lost() -> void:
 		best_line = "\nBest: %d" % GameState.get_spell_seeker_best_score(level.id)
 	if _endless_mode:
 		_result_label.text = _UI.with_high_score_headline(
-			"The curse reached the bottom!\nScore: %d\n+%d gold%s" % [_score, gold_earned, best_line],
+			"%s\nScore: %d\n+%d gold%s" % [headline, _score, gold_earned, best_line],
 			new_high_score
 		)
 	else:
 		_result_label.text = _UI.with_high_score_headline(
-			"The curse reached the bottom!\nScore: %d / %d\n+%d gold" % [_score, _goal, gold_earned],
+			"%s\nScore: %d / %d\n+%d gold" % [headline, _score, _goal, gold_earned],
 			new_high_score
 		)
 	_result_panel.visible = true
 
 
-func settle_run_from_pause() -> void:
-	if _round_active:
-		_round_active = false
-		_board.set_input_enabled(false)
-		var level := GameState.current_level
-		if level != null:
-			GameState.record_spell_seeker_run(level.id, _score)
-			if not GameState.is_level_completed(level.id):
-				GameState.complete_level(level)
-	SceneManager.go_to_adventure_menu()
+## Leaving mid-run still pays out (MiniGamePlayHud calls this on exit).
+func settle_run() -> void:
+	if not _round_active:
+		return
+	_round_active = false
+	_clock_running = false
+	var level := GameState.current_level
+	if level != null:
+		GameState.record_spell_seeker_run(level.id, _score)
+		if not GameState.is_level_completed(level.id):
+			GameState.complete_level(level)
 
 
 func _on_continue_pressed() -> void:
@@ -289,4 +264,4 @@ func _apply_ui_theme() -> void:
 	_UI.decorate_result_panel(_result_panel, palette)
 	_cast_button.custom_minimum_size = Vector2(132, 44)
 	_shuffle_button.custom_minimum_size = Vector2(112, 44)
-	_UI.configure_play_chrome(self, "spell", palette)
+	_UI.configure_play_chrome(self)

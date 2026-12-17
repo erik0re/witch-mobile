@@ -60,6 +60,10 @@ func get_camera_padding_tiles() -> Vector4:
 	return Vector4.ZERO
 
 
+func shop_pets() -> Array[CottagePet]:
+	return _shop_pets
+
+
 func remove_shop_pet(pet: CottagePet) -> void:
 	if pet == null:
 		return

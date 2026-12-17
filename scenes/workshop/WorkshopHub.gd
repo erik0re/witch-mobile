@@ -14,7 +14,7 @@ const SELL_ORANGE := Color(0.95, 0.52, 0.12)
 
 var _floor_art: TextureRect
 var _floor: WorkshopFloor
-## One recipe list per station kind ("dry", "tincture", "candle", "jar").
+## One recipe list per station kind (WorkshopStations.all_kinds()).
 var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
@@ -27,6 +27,48 @@ var _sell_armed := false
 
 func _background_color() -> Color:
 	return ForestTopHud.INTERIOR_BG
+
+
+func _tutorial_place() -> StringName:
+	return HomeButtonCatalog.WORKSHOP
+
+
+## Setting up a station: its first table, the table's "+" square, then the
+## recipe list's top row.
+func _tutorial_targets(step: String) -> Array:
+	var kind := str(Tutorial.ASSIGN_KINDS.get(step, ""))
+	if kind.is_empty():
+		return super(step)
+	if _home_menu.is_open() or _upgrades.is_open():
+		return []
+	var menu: SeedMenu = _menus[kind]
+	if menu.is_open():
+		var row := menu.first_item_row()
+		return [row] if row != null else []
+	var chip := _floor.shown_chip(kind)
+	if chip != null:
+		return [chip]
+	var tables := _floor.tables_of(kind)
+	return [tables[0]] if not tables.is_empty() else []
+
+
+func _tutorial_poll(step: String) -> void:
+	var kind := str(Tutorial.ASSIGN_KINDS.get(step, ""))
+	if kind.is_empty():
+		super(step)
+		return
+	var tables := _floor.tables_of(kind)
+	## No table of this kind (no room for the free one), or nothing in its list
+	## to choose yet (jars need ingredients from later unlocks): seeing it is enough.
+	var menu: SeedMenu = _menus[kind]
+	if tables.is_empty() or (menu.is_open() and menu.first_item_row() == null):
+		Tutorial.finish(step)
+		return
+	var slots := tables.size() * (2 if kind == "dry" else 1)
+	for slot in slots:
+		if not GameState.get_craft_assignment(kind, slot).is_empty():
+			Tutorial.finish(step)
+			return
 
 
 func _job_active() -> bool:
@@ -63,8 +105,9 @@ func _build_job_ui() -> void:
 		"dry": DryingMenu.new(),
 		"tincture": TinctureMenu.new(),
 		"candle": CandleMenu.new(),
-		"jar": JarMenu.new(),
 	}
+	for station in WorkshopStations.recipe_stations():
+		_menus[station.kind] = RecipeMenu.new(station)
 	for kind in _menus:
 		var menu: SeedMenu = _menus[kind]
 		menu.name = "%sMenu" % str(kind).capitalize()

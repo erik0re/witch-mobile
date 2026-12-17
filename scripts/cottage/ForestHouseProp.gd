@@ -74,6 +74,13 @@ static func spawn(
 	return root
 
 
+## Moves a spawned house to new feet. Its collision polygons are feet-local.
+static func move(root: Node2D, feet_world: Vector2) -> void:
+	root.position = feet_world
+	root.set_meta("visual_feet_world", feet_world)
+	root.set_meta("door_anchor_world", door_anchor_world(root.get_meta("house_texture") as Texture2D, feet_world))
+
+
 static func door_anchor_world(tex: Texture2D, feet_world: Vector2) -> Vector2:
 	if tex == null:
 		return feet_world

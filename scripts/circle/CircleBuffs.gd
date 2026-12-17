@@ -36,7 +36,7 @@ static func title_of(id: String) -> String:
 		WORKSHOP:
 			return "2× workshop"
 		APIARY:
-			return "2× apiary"
+			return "2× ranch"
 		MINE:
 			return "2× mining"
 		FARM:
@@ -54,9 +54,9 @@ static func description_of(id: String) -> String:
 		FORAGE:
 			return "Your pet gathers herbs and walks the forest path twice as fast."
 		WORKSHOP:
-			return "Drying, tinctures, candles, and jars finish in half the time."
+			return "Drying, teas, candles, and jars finish in half the time."
 		APIARY:
-			return "Tending and hive waits take half as long, so honey and wax come twice as fast."
+			return "Tending and ranch waits take half as long, so honey, wax, and eggs come twice as fast."
 		MINE:
 			return "Your pet digs and walks the mine path twice as fast."
 		FARM:

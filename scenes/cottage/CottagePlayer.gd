@@ -235,6 +235,13 @@ func set_camera_zoom_index(index: int) -> void:
 	_persist_camera_zoom()
 
 
+## Points the camera at forest-local `world` instead of the player
+## (Vector2.INF: back on the player).
+func set_camera_focus(world: Vector2) -> void:
+	if _camera != null:
+		_camera.position = Vector2.ZERO if world == Vector2.INF else world - position
+
+
 func _restore_camera_zoom_from_game_state() -> void:
 	_camera_zoom_index = clampi(
 		GameState.cottage_camera_zoom_index,

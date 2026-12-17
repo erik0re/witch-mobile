@@ -1348,13 +1348,6 @@ func _resolve_board(generation: int) -> void:
 		if not _is_generation_current(generation):
 			return
 		_refresh_all_gems()
-		if _juice and cleared > 0:
-			var points := cleared * 10 * combo
-			var score_center := _juice.match_cluster_center(
-				gem_clear_matches if not gem_clear_matches.is_empty() else matches,
-				Callable(self, "_cell_center")
-			)
-			_juice.show_score_popup(points, score_center)
 		if _juice and combo >= 2:
 			var combo_center := _juice.match_cluster_center(matches, Callable(self, "_cell_center"))
 			_juice.show_combo_callout(combo, combo_center)
@@ -2070,10 +2063,6 @@ func _detonate_bombs(origins: Array[Vector2i], generation: int) -> void:
 	if not _is_generation_current(generation):
 		return
 	_refresh_all_gems()
-	if _juice and cleared > 0:
-		var points := cleared * 10
-		var score_center := _juice.match_cluster_center(gem_cells, Callable(self, "_cell_center"))
-		_juice.show_score_popup(points, score_center)
 	if cleared > 0:
 		match_resolved.emit(cleared, 1)
 

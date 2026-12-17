@@ -15,9 +15,22 @@ const GOLD_COUNTER_RIM := 4.0
 const GOLD_COUNTER_SCALE := 4
 const GOLD_COUNTER_PAD := Vector2(8.0, 0.0)
 const GOLD_COUNTER_INK := Color(0.447, 0.333, 0.216)
+## Spent gold: the counter ticks down about this many coins a second (one per
+## frame for small amounts), but never faster than MIN or slower than MAX.
+const GOLD_TICK_PER_SEC := 60.0
+const GOLD_TICK_MIN_SEC := 0.2
+const GOLD_TICK_MAX_SEC := 0.8
+const GOLD_SPENT_COLOR := Color(1.0, 0.42, 0.36)
+const GOLD_SPENT_OUTLINE := Color(0.18, 0.05, 0.03)
+const GOLD_SPENT_FONT_SIZE := 30
+const GOLD_POPUP_LAYER := 50
+const GOLD_SPENT_SEC := 1.2
+const GOLD_SPENT_FADE_SEC := 0.4
+const GOLD_SPENT_DRIFT_PX := 10.0
 const TOP_EDGE_MARGIN := 8.0
 const PIXEL_OUTLINE_FILL := preload("res://shaders/pixel_outline_fill_material.tres")
-const PROFILE_MENU_SCENE := preload("res://scenes/ui/PlayerProfileMenu.tscn")
+## Loaded when used: a preload here makes a load cycle through the menu's script.
+const PROFILE_MENU_PATH := "res://scenes/ui/PlayerProfileMenu.tscn"
 const FOREST_BG := Color(0.02149, 0.019294, 0.014118, 1)
 const INTERIOR_BG := Color(0.12, 0.1, 0.09, 1)
 ## Integer scale for the hotbar's wood frame and the pixel-art cards / lists
@@ -64,28 +77,12 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	hotbar_canvas.name = "HotbarCanvas"
 	hotbar_canvas.layer = HOTBAR_LAYER
 	host.add_child(hotbar_canvas)
-	## Before the hotbar so the hotbar stays on top of the dim.
-	var home_menu := HomeMenuOverlay.new()
-	home_menu.name = "HomeMenuOverlay"
-	home_menu.pixel_scale = HOTBAR_SCALE
-	hotbar_canvas.add_child(home_menu)
-	var hotbar := Hotbar.new()
-	hotbar.name = "Hotbar"
-	hotbar.pixel_scale = HOTBAR_SCALE
-	var hotbar_size := Hotbar.bar_size()
-	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hotbar.offset_left = -hotbar_size.x * 0.5
-	hotbar.offset_right = hotbar_size.x * 0.5
-	hotbar.offset_top = -hotbar_size.y - HOTBAR_MARGIN_B
-	hotbar.offset_bottom = -HOTBAR_MARGIN_B
-	hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hotbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hotbar_canvas.add_child(hotbar)
-	home_menu.hotbar = hotbar
-	home_menu._refresh_locks()
-	var hotbar_reserve := hotbar_size.y + HOTBAR_MARGIN_B
+	var bar := add_hotbar(hotbar_canvas)
+	var hotbar := bar["hotbar"] as Hotbar
+	var home_menu := bar["home_menu"] as HomeMenuOverlay
+	var hotbar_reserve := Hotbar.bar_size().y + HOTBAR_MARGIN_B
 
-	var profile_menu := PROFILE_MENU_SCENE.instantiate() as PlayerProfileMenu
+	var profile_menu := (load(PROFILE_MENU_PATH) as PackedScene).instantiate() as PlayerProfileMenu
 	profile_menu.name = "PlayerProfileMenu"
 	ui_canvas.add_child(profile_menu)
 
@@ -146,6 +143,31 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	}
 
 
+## Home menu + hotbar pinned to the bottom of `canvas`.
+## Returns { hotbar, home_menu }.
+static func add_hotbar(canvas: CanvasLayer) -> Dictionary:
+	## Before the hotbar so the hotbar stays on top of the dim.
+	var home_menu := HomeMenuOverlay.new()
+	home_menu.name = "HomeMenuOverlay"
+	home_menu.pixel_scale = HOTBAR_SCALE
+	canvas.add_child(home_menu)
+	var hotbar := Hotbar.new()
+	hotbar.name = "Hotbar"
+	hotbar.pixel_scale = HOTBAR_SCALE
+	var hotbar_size := Hotbar.bar_size()
+	hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar.offset_left = -hotbar_size.x * 0.5
+	hotbar.offset_right = hotbar_size.x * 0.5
+	hotbar.offset_top = -hotbar_size.y - HOTBAR_MARGIN_B
+	hotbar.offset_bottom = -HOTBAR_MARGIN_B
+	hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	canvas.add_child(hotbar)
+	home_menu.hotbar = hotbar
+	home_menu._refresh_locks()
+	return {"hotbar": hotbar, "home_menu": home_menu}
+
+
 static func setup(
 	top_bar: MarginContainer,
 	gold_label: Label,
@@ -196,12 +218,77 @@ static func setup(
 static func format_gold_amount(label: Label) -> void:
 	if label == null:
 		return
+	_stop_gold_tick(label)
 	label.text = str(GameState.gold)
 	style_cream_label(label)
 	## Cream text would vanish on the counter's cream window.
 	label.add_theme_color_override("font_color", GOLD_COUNTER_INK)
 	label.add_theme_constant_override("outline_size", 0)
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+## Gold went down from `from` to `to`: a "-amount" popup appears under the
+## counter and the number ticks down to the new total.
+static func show_gold_spent(label: Label, from: int, to: int) -> void:
+	if label == null or to >= from:
+		format_gold_amount(label)
+		return
+	_spawn_spent_popup(label, from - to)
+	var shown := int(label.text) if label.text.is_valid_int() else from
+	_stop_gold_tick(label)
+	var seconds := clampf(float(shown - to) / GOLD_TICK_PER_SEC, GOLD_TICK_MIN_SEC, GOLD_TICK_MAX_SEC)
+	var tick := label.create_tween()
+	tick.tween_method(func(value: float) -> void: label.text = str(roundi(value)), float(shown), float(to), seconds)
+	label.set_meta(&"gold_tick", tick)
+
+
+static func _stop_gold_tick(label: Label) -> void:
+	if not label.has_meta(&"gold_tick"):
+		return
+	var tick := label.get_meta(&"gold_tick") as Tween
+	if tick != null and tick.is_valid():
+		tick.kill()
+	label.remove_meta(&"gold_tick")
+
+
+static func _spawn_spent_popup(label: Label, amount: int) -> void:
+	var chip := _find_ancestor_chip(label)
+	if chip == null or chip.get_parent() == null or chip.get_parent().get_parent() == null:
+		return
+	## Its own layer so it shows over open menus (the upgrades panel sits above the top bar).
+	var scene := chip.get_parent().get_parent()
+	var host := scene.get_node_or_null("GoldPopupCanvas") as CanvasLayer
+	if host == null:
+		host = CanvasLayer.new()
+		host.name = "GoldPopupCanvas"
+		host.layer = GOLD_POPUP_LAYER
+		scene.add_child(host)
+	var stack := 0
+	for child in host.get_children():
+		if child.has_meta(&"gold_spent"):
+			stack += 1
+	var popup := Label.new()
+	popup.name = "GoldSpentPopup"
+	popup.set_meta(&"gold_spent", true)
+	popup.text = "-%d" % amount
+	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	style_cream_label(popup)
+	popup.add_theme_font_size_override("font_size", GOLD_SPENT_FONT_SIZE)
+	popup.add_theme_color_override("font_color", GOLD_SPENT_COLOR)
+	popup.add_theme_color_override("font_outline_color", GOLD_SPENT_OUTLINE)
+	popup.add_theme_constant_override("outline_size", 6)
+	host.add_child(popup)
+	popup.size = popup.get_combined_minimum_size()
+	var rect := chip.get_rect()
+	popup.position = Vector2(
+		rect.get_center().x - popup.size.x * 0.5,
+		rect.end.y + popup.size.y * stack,
+	)
+	var fade := popup.create_tween()
+	fade.set_parallel(true)
+	fade.tween_property(popup, "position:y", popup.position.y + GOLD_SPENT_DRIFT_PX, GOLD_SPENT_SEC)
+	fade.tween_property(popup, "modulate:a", 0.0, GOLD_SPENT_FADE_SEC).set_delay(GOLD_SPENT_SEC - GOLD_SPENT_FADE_SEC)
+	fade.chain().tween_callback(popup.queue_free)
 
 
 static func currency_icon_texture() -> AtlasTexture:
@@ -212,7 +299,7 @@ static func currency_icon_texture() -> AtlasTexture:
 	return atlas
 
 
-static func _make_currency_icon(icon_size: Vector2) -> TextureRect:
+static func make_currency_icon(icon_size: Vector2) -> TextureRect:
 	var icon := TextureRect.new()
 	icon.name = "CurrencyIcon"
 	icon.texture = currency_icon_texture()
@@ -277,7 +364,7 @@ static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> Pane
 		chip = PanelContainer.new()
 		chip.name = "GoldChip"
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_theme_stylebox_override("panel", _gold_counter_style())
+		chip.add_theme_stylebox_override("panel", gold_counter_style())
 		chip.custom_minimum_size = GOLD_COUNTER_TEX.get_size() * GOLD_COUNTER_SCALE
 		chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -291,7 +378,7 @@ static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> Pane
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 6)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(_make_currency_icon(Vector2(22, 26)))
+		row.add_child(make_currency_icon(Vector2(22, 26)))
 		chip.add_child(row)
 		chip.resized.connect(_reserve_gold_counter_space.bind(top_bar, chip))
 	var row := chip.get_node("GoldRow") as HBoxContainer
@@ -339,10 +426,10 @@ static func _reserve_gold_counter_space(top_bar: MarginContainer, chip: Control)
 	top_bar.add_theme_constant_override("margin_right", int(TOP_EDGE_MARGIN + width + 6.0))
 
 
-static func _gold_counter_style() -> StyleBoxTexture:
-	var rim := GOLD_COUNTER_RIM * GOLD_COUNTER_SCALE
+static func gold_counter_style(scale: int = GOLD_COUNTER_SCALE) -> StyleBoxTexture:
+	var rim := GOLD_COUNTER_RIM * scale
 	var style := StyleBoxTexture.new()
-	style.texture = WoodlandUi._scale_texture(GOLD_COUNTER_TEX, GOLD_COUNTER_SCALE)
+	style.texture = WoodlandUi._scale_texture(GOLD_COUNTER_TEX, scale)
 	style.texture_margin_left = rim
 	style.texture_margin_top = rim
 	style.texture_margin_right = rim
