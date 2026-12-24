@@ -1360,18 +1360,20 @@ func _fill_chips() -> void:
 		_place_chips()
 
 
-## Finished, in progress, no recipe, or missing ingredients for one hook or table.
+## Finished, in progress, waiting, no recipe, or missing ingredients.
+## In progress matches a craft that is actually running, which is also when
+## the station pulses. A chosen recipe that has not started yet is Waiting.
 func _slot_status(kind: String, slot: int) -> String:
 	var now := Time.get_unix_time_from_system()
 	if _slot_occupied(kind, slot):
-		if _slot_ready(kind, slot, now):
-			return "Finished"
-		return "In progress"
+		if _slot_seconds_left(kind, slot, now) > 0.0:
+			return "In progress"
+		return "Finished"
 	var recipe := GameState.get_craft_assignment(kind, slot)
 	if recipe.is_empty():
 		return "No recipe"
 	if GameState.craft_slot_can_start(kind, slot):
-		return "In progress"
+		return "Waiting"
 	return "Missing ingredients"
 
 
@@ -1387,16 +1389,18 @@ func _slot_occupied(kind: String, slot: int) -> bool:
 			return not GameState.get_table_recipe(kind, slot).is_empty()
 
 
-func _slot_ready(kind: String, slot: int, at: float) -> bool:
+## Seconds left on the craft sitting on this hook or table. The pulse uses the
+## same timers, so In progress and the pulse stay together.
+func _slot_seconds_left(kind: String, slot: int, at: float) -> float:
 	match kind:
 		"dry":
-			return GameState.drying_ready_at(slot, at)
+			return GameState.drying_seconds_left(slot, at)
 		"tincture":
-			return GameState.tincture_ready_at(slot, at)
+			return GameState.tincture_seconds_left(slot, at)
 		"candle":
-			return GameState.candle_ready_at(slot, at)
+			return GameState.candle_seconds_left(slot, at)
 		_:
-			return GameState.table_recipe_ready_at(kind, slot, at)
+			return GameState.table_recipe_seconds_left(kind, slot, at)
 
 
 func _assignment_icon(kind: String, recipe: String) -> Texture2D:

@@ -338,8 +338,11 @@ textures and styleboxes).
   until the grid is full. The list scrolls when it is taller than the panel.
   Tapping a table opens a square menu in the middle of the screen and tints
   the workshop darker. The menu shows the station name, a smaller square with
-  a plus to choose the recipe, and the status: Finished, In progress, No recipe,
-  or Missing ingredients. A drying table shows one square for each hook.
+  a plus to choose the recipe, and the status: Finished, In progress, Waiting,
+  No recipe, or Missing ingredients. In progress means the craft is running,
+  which is also when that station pulses. Waiting means the recipe is chosen
+  and the bag can start it, but it is not on the table yet. A drying table
+  shows one square for each hook.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
