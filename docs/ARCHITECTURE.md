@@ -333,7 +333,7 @@ textures and styleboxes).
   radius, farming cuts harvest time, shop speeds up walking, crafting shortens
   drying time, and ranching shortens the ranch tend cycle.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
-  wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, and ovens use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
+  wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. The up arrow buys more of an unlocked station for 1000 gold
   until the grid is full. The list scrolls when it is taller than the panel.
   Tapping a table shows Sell for 500 at the bottom right (red, then orange,

@@ -27,6 +27,12 @@ const DRY_TEX := preload("res://assets/workshop/table_dry.png")
 const TEA_TEX := preload("res://assets/workshop/table_tea.png")
 const CANDLE_STATION_TEX := preload("res://assets/workshop/table_candle.png")
 const OVEN_TEX := preload("res://assets/workshop/table_oven.png")
+const OIL_TEX := preload("res://assets/workshop/table_oil.png")
+const RUNE_TEX := preload("res://assets/workshop/table_rune.png")
+const SMUDGE_TEX := preload("res://assets/workshop/table_smudge.png")
+const SMELTER_TEX := preload("res://assets/workshop/table_smelter.png")
+const POULTICE_TEX := preload("res://assets/workshop/table_poultice.png")
+const BATH_TEX := preload("res://assets/workshop/table_bath.png")
 ## Gap kept inside a grid cell so neighboring station art does not touch.
 const STATION_INSET := 2.0
 
@@ -201,8 +207,9 @@ func _cell_table_pos(cell: int, table_size: Vector2 = Vector2.ZERO) -> Vector2:
 	return (_cell_origin(cell) + (_cell_step - drawn) * 0.5).round()
 
 
-## Station art for `kind`. Drying, tea, candle, and the oven have their own
-## pictures. Every other table still uses the shared square.
+## Station art for `kind`. Drying, tea, candle, oven, oil, rune, incense,
+## smelting, poultice, and bath tables have their own pictures. Every other
+## table still uses the shared square.
 static func table_texture(kind: String) -> Texture2D:
 	match kind:
 		"dry":
@@ -213,12 +220,24 @@ static func table_texture(kind: String) -> Texture2D:
 			return CANDLE_STATION_TEX
 		"oven":
 			return OVEN_TEX
+		"oil":
+			return OIL_TEX
+		"rune":
+			return RUNE_TEX
+		"smudge":
+			return SMUDGE_TEX
+		"smelter":
+			return SMELTER_TEX
+		"poultice":
+			return POULTICE_TEX
+		"bath":
+			return BATH_TEX
 		_:
 			return TABLE_TEX
 
 
 static func uses_station_art(kind: String) -> bool:
-	return kind == "dry" or kind == "tincture" or kind == "candle" or kind == "oven"
+	return kind in ["dry", "tincture", "candle", "oven", "oil", "rune", "smudge", "smelter", "poultice", "bath"]
 
 
 ## Drawn size of one table of `kind`, fitted inside its grid cell.
