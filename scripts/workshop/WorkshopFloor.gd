@@ -5,9 +5,10 @@ extends Control
 ## (WorkshopStations: jars, baths, incense, oils, poultices, jewelry), all on one grid
 ## that fills the floor. Cells sit flush. Empty cells are the pet's paths, and the
 ## pet works a table from any of the eight cells around it. Tapping a table
-## shows a paper square for each recipe it can be assigned (two on a drying
-## table, one on the others). The crafter only makes what that hook or table
-## was given, once the bag has the ingredients. Tapping a herb, bottle, candle,
+## opens a square menu in the middle of the screen, with the station name, a
+## recipe square for each hook or table, and that slot's status. The crafter
+## only makes what that hook or table was given, once the bag has the
+## ingredients. Tapping a herb, bottle, candle,
 ## or recipe that is still waiting shows how long it has left.
 ##
 ## Slot contents live in GameState.drying_slots, so time keeps passing while
@@ -53,11 +54,11 @@ const WALK_SPEED := 90.0
 ## Taking a finished herb down, or picking up a finished bottle.
 const WORK_SECONDS := 0.6
 const THINK_SECONDS := 0.35
-## Wide enough for a long name such as "Lily of the Valley Tea (Silver)"
-## to wrap onto a few lines instead of being clipped.
-const CHIP_SIZE := Vector2(150, 136)
-const CHIP_ICON := 44.0
-const CHIP_NAME_FONT := 15
+const MENU_SIZE := 300.0
+const MENU_DIM := Color(0.0, 0.0, 0.0, 0.55)
+const CHIP_SIZE := Vector2(112, 112)
+const CHIP_ICON := 40.0
+const CHIP_NAME_FONT := 13
 const CHIP_PAPER := Color(0.96, 0.91, 0.78)
 const CHIP_INK := Color(0.22, 0.16, 0.08)
 
@@ -86,10 +87,14 @@ var _think_left := 0.0
 var _wait_kind := ""
 var _wait_index := -1
 var _wait_timer: WaitChip
-## Which table's recipe squares are showing. Kind is one of WorkshopStations.all_kinds().
+## Which table's menu is showing. Kind is one of WorkshopStations.all_kinds().
 var _focus_kind := ""
 var _focus_table := -1
+var _menu_dim: ColorRect
+var _menu_panel: Panel
+var _menu_title: Label
 var _chip_panels: Array[Panel] = []
+var _status_labels: Array[Label] = []
 var _move_kind := ""
 var _move_index := -1
 ## While true, tapping a table starts a move instead of its recipe squares.
@@ -495,6 +500,8 @@ func _process(delta: float) -> void:
 	_refresh_bottles()
 	_refresh_candles()
 	_refresh_recipe_tables()
+	if not _focus_kind.is_empty():
+		_fill_chips()
 	_pulse_working_stations()
 	_update_wait_timer()
 	if _pet == null:
@@ -932,7 +939,7 @@ func tables_of(kind: String) -> Array[TextureRect]:
 	return _tables_for(kind)
 
 
-## The first recipe square while a `kind` table's squares are up, else null.
+## The first recipe square while a `kind` table's menu is up, else null.
 func shown_chip(kind: String) -> Control:
 	if _focus_kind != kind:
 		return null
@@ -949,6 +956,37 @@ func refresh_assignment_chips() -> void:
 
 
 func _build_chips() -> void:
+	_menu_dim = ColorRect.new()
+	_menu_dim.name = "TableMenuDim"
+	_menu_dim.color = MENU_DIM
+	_menu_dim.visible = false
+	_menu_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_dim.z_index = 10
+	_menu_dim.gui_input.connect(_on_menu_dim_input)
+	add_child(_menu_dim)
+
+	_menu_panel = Panel.new()
+	_menu_panel.name = "TableMenu"
+	_menu_panel.visible = false
+	_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_panel.z_index = 11
+	var menu_style := StyleBoxFlat.new()
+	menu_style.bg_color = CHIP_PAPER
+	menu_style.border_color = CHIP_INK
+	menu_style.set_border_width_all(4)
+	menu_style.set_corner_radius_all(6)
+	_menu_panel.add_theme_stylebox_override("panel", menu_style)
+	add_child(_menu_panel)
+
+	_menu_title = Label.new()
+	_menu_title.name = "StationName"
+	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_menu_title.add_theme_font_size_override("font_size", 22)
+	_menu_title.add_theme_color_override("font_color", CHIP_INK)
+	_menu_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_panel.add_child(_menu_title)
+
 	for i in 2:
 		var panel := Panel.new()
 		panel.name = "AssignmentChip%d" % i
@@ -956,9 +994,8 @@ func _build_chips() -> void:
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.size = CHIP_SIZE
 		panel.custom_minimum_size = CHIP_SIZE
-		panel.z_index = 10
 		var style := StyleBoxFlat.new()
-		style.bg_color = CHIP_PAPER
+		style.bg_color = Color(1.0, 0.97, 0.88)
 		style.border_color = CHIP_INK
 		style.set_border_width_all(3)
 		style.set_corner_radius_all(4)
@@ -992,11 +1029,23 @@ func _build_chips() -> void:
 		name_label.add_theme_font_size_override("font_size", CHIP_NAME_FONT)
 		name_label.add_theme_color_override("font_color", CHIP_INK)
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_label.position = Vector2(8, 8 + CHIP_ICON + 4)
-		name_label.size = Vector2(CHIP_SIZE.x - 16, CHIP_SIZE.y - name_label.position.y - 8)
+		name_label.position = Vector2(6, 6 + CHIP_ICON + 2)
+		name_label.size = Vector2(CHIP_SIZE.x - 12, CHIP_SIZE.y - name_label.position.y - 6)
 		panel.add_child(name_label)
-		add_child(panel)
+		_menu_panel.add_child(panel)
 		_chip_panels.append(panel)
+
+		var status := Label.new()
+		status.name = "Status%d" % i
+		status.visible = false
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.add_theme_font_size_override("font_size", 16)
+		status.add_theme_color_override("font_color", CHIP_INK)
+		status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_menu_panel.add_child(status)
+		_status_labels.append(status)
 
 
 func _show_focus(kind: String, table: int) -> void:
@@ -1007,9 +1056,10 @@ func _show_focus(kind: String, table: int) -> void:
 	_focus_table = table
 	_fill_chips()
 	_place_chips()
-	for panel in _chip_panels:
-		if panel.visible:
-			move_child(panel, get_child_count() - 1)
+	if _menu_dim != null:
+		move_child(_menu_dim, get_child_count() - 1)
+	if _menu_panel != null:
+		move_child(_menu_panel, get_child_count() - 1)
 	if changed:
 		focus_changed.emit(kind, table)
 
@@ -1018,8 +1068,14 @@ func _hide_focus() -> void:
 	var had := not _focus_kind.is_empty()
 	_focus_kind = ""
 	_focus_table = -1
+	if _menu_dim != null:
+		_menu_dim.visible = false
+	if _menu_panel != null:
+		_menu_panel.visible = false
 	for panel in _chip_panels:
 		panel.visible = false
+	for status in _status_labels:
+		status.visible = false
 	if had:
 		focus_changed.emit("", -1)
 
@@ -1253,11 +1309,20 @@ func _focus_slot(chip_index: int) -> int:
 
 
 func _fill_chips() -> void:
+	var open := not _focus_kind.is_empty() and _focus_table >= 0
+	if _menu_dim != null:
+		_menu_dim.visible = open
+	if _menu_panel != null:
+		_menu_panel.visible = open
+	if _menu_title != null:
+		_menu_title.text = WorkshopStations.table_name(_focus_kind) if open else ""
 	var count := 2 if _focus_kind == "dry" else 1
 	for i in _chip_panels.size():
 		var panel := _chip_panels[i]
-		var show := not _focus_kind.is_empty() and i < count and _focus_table >= 0
+		var status := _status_labels[i]
+		var show := open and i < count
 		panel.visible = show
+		status.visible = show
 		if not show:
 			continue
 		var slot := _focus_slot(i)
@@ -1270,10 +1335,50 @@ func _fill_chips() -> void:
 		plus.visible = not chosen
 		icon.visible = chosen
 		name_label.visible = chosen
+		status.text = _slot_status(_focus_kind, slot)
 		if not chosen:
 			continue
 		icon.texture = _assignment_icon(_focus_kind, recipe)
 		name_label.text = _assignment_name(_focus_kind, recipe)
+
+
+## Finished, in progress, no recipe, or missing ingredients for one hook or table.
+func _slot_status(kind: String, slot: int) -> String:
+	var now := Time.get_unix_time_from_system()
+	if _slot_occupied(kind, slot):
+		if _slot_ready(kind, slot, now):
+			return "Finished"
+		return "In progress"
+	var recipe := GameState.get_craft_assignment(kind, slot)
+	if recipe.is_empty():
+		return "No recipe"
+	if GameState.craft_slot_can_start(kind, slot):
+		return "In progress"
+	return "Missing ingredients"
+
+
+func _slot_occupied(kind: String, slot: int) -> bool:
+	match kind:
+		"dry":
+			return not str(GameState.get_drying_slot(slot).get("plant_id", "")).is_empty()
+		"tincture":
+			return not str(GameState.get_tincture_slot(slot).get("plant_id", "")).is_empty()
+		"candle":
+			return not GameState.get_candle_recipe(slot).is_empty()
+		_:
+			return not GameState.get_table_recipe(kind, slot).is_empty()
+
+
+func _slot_ready(kind: String, slot: int, at: float) -> bool:
+	match kind:
+		"dry":
+			return GameState.drying_ready_at(slot, at)
+		"tincture":
+			return GameState.tincture_ready_at(slot, at)
+		"candle":
+			return GameState.candle_ready_at(slot, at)
+		_:
+			return GameState.table_recipe_ready_at(kind, slot, at)
 
 
 func _assignment_icon(kind: String, recipe: String) -> Texture2D:
@@ -1289,31 +1394,37 @@ func _assignment_name(kind: String, recipe: String) -> String:
 
 
 func _place_chips() -> void:
-	if _focus_kind.is_empty() or _focus_table < 0:
+	if _menu_dim != null:
+		_menu_dim.position = Vector2.ZERO
+		_menu_dim.size = size
+	if _focus_kind.is_empty() or _focus_table < 0 or _menu_panel == null:
 		return
-	var rect := _focus_table_rect()
-	if rect.size == Vector2.ZERO:
-		return
+	var side := minf(MENU_SIZE, minf(size.x, size.y) - 32.0)
+	_menu_panel.size = Vector2(side, side)
+	_menu_panel.position = ((size - _menu_panel.size) * 0.5).round()
+	_menu_title.position = Vector2(12, 14)
+	_menu_title.size = Vector2(side - 24, 36)
 	var count := 2 if _focus_kind == "dry" else 1
-	var gap := 4.0
+	var gap := 12.0
 	var total := count * CHIP_SIZE.x + (count - 1) * gap
-	var left := rect.get_center().x - total * 0.5
-	var y := rect.position.y - CHIP_SIZE.y - 4.0
-	if y < 4.0:
-		y = rect.end.y + 4.0
-	y = clampf(y, 4.0, maxf(4.0, size.y - CHIP_SIZE.y - 4.0))
+	var left := (side - total) * 0.5
+	var chip_y := 68.0
 	for i in count:
 		var panel := _chip_panels[i]
+		var status := _status_labels[i]
 		var x := left + i * (CHIP_SIZE.x + gap)
-		x = clampf(x, 4.0, maxf(4.0, size.x - CHIP_SIZE.x - 4.0))
-		panel.position = Vector2(x, y).round()
+		panel.position = Vector2(x, chip_y).round()
+		panel.size = CHIP_SIZE
+		status.position = Vector2(x - 4.0, chip_y + CHIP_SIZE.y + 10.0)
+		status.size = Vector2(CHIP_SIZE.x + 8.0, 48.0)
 
 
-func _focus_table_rect() -> Rect2:
-	var tables := _tables_for(_focus_kind)
-	if _focus_table < 0 or _focus_table >= tables.size():
-		return Rect2()
-	return tables[_focus_table].get_rect()
+func _on_menu_dim_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	_menu_dim.accept_event()
+	_hide_focus()
 
 
 func _on_chip_input(event: InputEvent, panel: Panel) -> void:

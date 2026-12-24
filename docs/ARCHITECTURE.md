@@ -336,15 +336,17 @@ textures and styleboxes).
   wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full. The list scrolls when it is taller than the panel.
-  Tapping a table shows its recipe squares. Edit Mode and Upgrades are small
+  Tapping a table opens a square menu in the middle of the screen and tints
+  the workshop darker. The menu shows the station name, a smaller square with
+  a plus to choose the recipe, and the status: Finished, In progress, No recipe,
+  or Missing ingredients. A drying table shows one square for each hook.
+  Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
   places. While a table is shaking, a red Sell button sits beside Edit Mode.
-  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. Tapping a
-  table also shows a paper square per recipe
-  (two on each drying table, one on every other table). Tapping the square
-  opens that station's drop-up so the player picks one recipe, even at a count
+  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. Tapping the
+  recipe square opens that station's drop-up so the player picks one recipe, even at a count
   of 0. The pet only makes that recipe on that hook or table, and keeps the
   choice after it finishes. Tincture tables brew dried herbs.
   Each tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its

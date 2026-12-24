@@ -24,7 +24,7 @@ func _tutorial_place() -> StringName:
 	return HomeButtonCatalog.WORKSHOP
 
 
-## Setting up a station: its first table, the table's "+" square, then the
+## Setting up a station: its first table, the menu's "+" square, then the
 ## recipe list's top row.
 func _tutorial_targets(step: String) -> Array:
 	var kind := str(Tutorial.ASSIGN_KINDS.get(step, ""))
