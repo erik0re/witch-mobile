@@ -27,7 +27,7 @@ const PIECE_NAMES := {
 	"bracelet": "Beaded Bracelet",
 	"pendulum": "Pendulum",
 }
-const ORE_COST := {"ring": 1, "chain": 2, "crown": 3}
+const ORE_COST := {"ring": 1, "chain": 2, "crown": 10}
 const NECKLACE_CHAINS := 4
 const NECKLACE_STONES := 1
 const BRACELET_CHAINS := 1
