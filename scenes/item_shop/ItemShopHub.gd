@@ -1,6 +1,6 @@
 class_name ItemShopHub
 extends PetJobHubBase
-## Item shop screen: the pet shop's wood floor on the same 6×8 grid as the
+## Item shop screen: a wood floorboard floor on the same 6×8 grid as the
 ## workshop. Empty cells are paths, and the pet stocks a table from any of the
 ## eight cells around it. Tapping a table pops a square plus Sell;
 ## tapping that square opens ShopItemList (a home-menu page laid out like
@@ -10,14 +10,13 @@ extends PetJobHubBase
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper reopens the pet list to swap.
 
-const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 const ACTION_BUTTON_H := 52.0
 ## Taller than the other jobs' gap: Sell sits above the job buttons.
 const FLOOR_GAP_ABOVE_HOTBAR := 70.0
 const SELL_RED := Color(0.78, 0.16, 0.14)
 const SELL_ORANGE := Color(0.95, 0.52, 0.12)
 
-var _floor_art: TextureRect
+var _floor_art: ShopFloorArt
 var _floor: ItemShopFloor
 var _item_list: ShopItemList
 var _assign_table := -1
@@ -86,7 +85,7 @@ func _assign_job_pet(uid: String) -> bool:
 
 
 func _build_job_ui() -> void:
-	_floor_art = make_floor_art(FLOOR_TEX)
+	_floor_art = ShopFloorArt.new()
 	add_child(_floor_art)
 
 	_floor = ItemShopFloor.new()

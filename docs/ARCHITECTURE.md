@@ -496,7 +496,9 @@ textures and styleboxes).
   plot is empty and the bag has one, and keeps the choice after harvest.
   Clear, at the top of that list, forgets the seed and puts a growing crop's
   seed back in the bag.
-- **`scenes/item_shop/ItemShopHub`** — Item shop. Tables sit on the same 6×8
+- **`scenes/item_shop/ItemShopHub`** — Item shop. The floor is the five wood
+  floorboard variants from the top left of `interior_tiles_a.png`, drawn by
+  `ShopFloorArt`. Tables sit on the same 6×8
   grid as the workshop, with no built-in aisle: empty cells are the pet's
   paths, and the pet stocks a table from any of the eight cells around it.
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back
