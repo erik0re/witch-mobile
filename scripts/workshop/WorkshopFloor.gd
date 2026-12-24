@@ -1009,6 +1009,14 @@ func is_moving() -> bool:
 	return not _move_kind.is_empty()
 
 
+func moving_kind() -> String:
+	return _move_kind
+
+
+func moving_index() -> int:
+	return _move_index
+
+
 func set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	_hide_wait_timer()

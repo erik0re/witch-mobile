@@ -313,6 +313,9 @@ const CATCHUP_BUDGET_USEC := 8000
 const CATCHUP_SLICE_SECONDS := 2.0
 ## False while a save is loading, so refunds don't record discoveries twice.
 var _discoveries_live := true
+## True after the ranch has been given its starting hive, so selling the last
+## animal does not put a free hive back.
+var _ranch_seeded := false
 var _slot_index: Array[Dictionary] = []
 
 
@@ -2228,8 +2231,10 @@ func _blank_animal(kind: String) -> Dictionary:
 
 
 func _ensure_ranch() -> void:
-	while apiary_hives.size() < RanchCatalog.START_HIVES:
-		apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
+	if not _ranch_seeded:
+		_ranch_seeded = true
+		while apiary_hives.size() < RanchCatalog.START_HIVES:
+			apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
 	if apiary_hives.size() > RanchCatalog.MAX_ANIMALS:
 		apiary_hives.resize(RanchCatalog.MAX_ANIMALS)
 	for i in apiary_hives.size():
@@ -2262,6 +2267,34 @@ func try_buy_ranch_animal(kind: String) -> bool:
 	if not try_spend_gold(RanchCatalog.animal_price(kind)):
 		return false
 	apiary_hives.append(_blank_animal(kind))
+	save()
+	apiary_upgrades_changed.emit()
+	return true
+
+
+## Trades two animals' places on the ranch grid.
+func swap_ranch_animals(a: int, b: int) -> void:
+	_ensure_ranch()
+	if a < 0 or b < 0 or a >= apiary_hives.size() or b >= apiary_hives.size() or a == b:
+		return
+	var animal := apiary_hives[a]
+	apiary_hives[a] = apiary_hives[b]
+	apiary_hives[b] = animal
+	save()
+	apiary_upgrades_changed.emit()
+
+
+## Removes one animal and pays ANIMAL_SELL_PRICE. A ready product goes back to the bag.
+func try_sell_ranch_animal(index: int) -> bool:
+	_ensure_ranch()
+	if index < 0 or index >= apiary_hives.size():
+		return false
+	var animal: Dictionary = apiary_hives[index]
+	var product := str(animal.get("product", ""))
+	if str(animal.get("phase", "")) == RanchCatalog.PHASE_HARVEST and not product.is_empty():
+		add_item(product, 1)
+	apiary_hives.remove_at(index)
+	add_gold(RanchCatalog.ANIMAL_SELL_PRICE)
 	save()
 	apiary_upgrades_changed.emit()
 	return true
@@ -2426,6 +2459,8 @@ func _load_ranch(data: Dictionary) -> void:
 	var old_count := mini(int(data.get("apiary_hive_count", 0)), RanchCatalog.MAX_ANIMALS)
 	while apiary_hives.size() < old_count:
 		apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
+	## A save that already has ranch data keeps the animals the player still owns.
+	_ranch_seeded = data.has("apiary_hives") or data.has("apiary_hive_count") or not apiary_hives.is_empty()
 	_ensure_ranch()
 	var plots: Variant = data.get("apiary_plots", [])
 	if plots is Array:
@@ -5064,6 +5099,7 @@ func _reset_game_data() -> void:
 	workshop_sim_cursor = 0.0
 	apiary_active = false
 	apiary_hives.clear()
+	_ranch_seeded = false
 	apiary_sim_cursor = 0.0
 	away_report = {}
 	pending_level_ups.clear()

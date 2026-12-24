@@ -645,6 +645,10 @@ func is_moving() -> bool:
 	return _move_index >= 0
 
 
+func moving_index() -> int:
+	return _move_index
+
+
 func set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	_hide_chip()

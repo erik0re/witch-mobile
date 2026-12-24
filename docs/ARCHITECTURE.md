@@ -340,7 +340,8 @@ textures and styleboxes).
   then it sells). Edit Mode, beside the up arrow, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
-  places. The dots stay up after the move until Edit Mode is pressed again. Tapping a
+  places. While a table is shaking, a red Sell button sits beside Edit Mode.
+  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. Tapping a
   table also shows a paper square per recipe
   (two on each drying table, one on every other table). Tapping the square
   opens that station's drop-up so the player picks one recipe, even at a count
@@ -436,7 +437,12 @@ textures and styleboxes).
   collect: a beehive makes honey (25%) or wax (75%), a chicken an egg, a cow milk. The pet
   spends 10 seconds collecting it, then 10 seconds tending. Ranching level
   shortens tend, wait, and collect together. Waits pause while no rancher is
-  assigned. Older saves get their flower-plot seeds back in the bag.
+  assigned. Edit Mode, beside the up arrow, is where animals move: the yellow
+  dots come up as soon as edit mode starts, tapping an animal shakes it, and
+  tapping another animal's dot trades their places. While an animal is shaking,
+  a red Sell button sits beside Edit Mode. The first tap arms it and the second
+  sells that animal for 500 gold, and a ready product goes back in the bag.
+  Older saves get their flower-plot seeds back in the bag.
 - **`scripts/renown/`** — player renown: `RenownLevels` (55 levels, level L
   takes 1100×1.09^(L-1) XP rounded to 10), `GameState.renown_xp`. A shop sale
   grants 1 renown plus one for each time the item's base price doubles over a
@@ -494,7 +500,9 @@ textures and styleboxes).
   along the bottom. Edit Mode, beside the up arrow, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
-  already there, so the player can leave a path. The dots stay up after the
+  already there, so the player can leave a path. While a table is shaking, a
+  red Sell button sits beside Edit Mode. The first tap arms it and the second
+  sells that table. The dots stay up after the
   move until Edit Mode is pressed again.
   Sell pays 500 gold and puts anything on the table back in the bag. Tapping
   the square opens `ShopItemList`, a home-menu page built on `InventoryList`

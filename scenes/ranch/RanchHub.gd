@@ -1,11 +1,13 @@
 class_name RanchHub
 extends PetJobHubBase
 ## Ranch: home-forest grass with the ranch animals on a farm-sized grid. The up
-## arrow buys more beehives and chickens. Picking a pet makes it the rancher.
+## arrow buys more beehives, chickens, and cows. Edit Mode, beside the up arrow,
+## is where animals move or sell. Picking a pet makes it the rancher.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
 
 var _field: RanchField
+var _edit_mode := false
 
 
 func _background_color() -> Color:
@@ -56,9 +58,14 @@ func _build_job_ui() -> void:
 	_field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_field)
 	_field.pet_tapped.connect(show_pet_card)
+	_field.move_changed.connect(_on_move_changed)
 
 	add_upgrades(RanchUpgradesPanel.new())
 	_upgrades.upgraded.connect(_field.layout_pens)
+	add_edit_mode_button()
+	_edit_button.pressed.connect(_on_edit_mode_pressed)
+	add_edit_sell_button()
+	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
 
 	if _job_active():
 		_field.set_pet(GameState.get_apiary_pet())
@@ -67,6 +74,40 @@ func _build_job_ui() -> void:
 
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 	_field.set_pet(GameState.get_apiary_pet())
+
+
+func _before_upgrades_open() -> void:
+	_set_edit_mode(false)
+
+
+func _on_move_changed(_active: bool) -> void:
+	_refresh_actions()
+
+
+func _refresh_actions() -> void:
+	set_edit_sell_visible(_edit_mode and _field != null and _field.is_moving())
+
+
+func _on_edit_mode_pressed() -> void:
+	_set_edit_mode(_edit_button.button_pressed)
+
+
+func _set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	set_edit_mode_button(on)
+	if _field != null:
+		_field.set_edit_mode(on)
+	_refresh_actions()
+
+
+func _on_edit_sell_confirmed() -> void:
+	if _field == null or not _field.is_moving():
+		return
+	var index := _field.moving_index()
+	if GameState.try_sell_ranch_animal(index):
+		_field.cancel_move()
+		_field.layout_pens()
+		_refresh_actions()
 
 
 func _layout_scene() -> void:

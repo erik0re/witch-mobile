@@ -16,6 +16,9 @@ const PLAY_GAP_ABOVE_HOTBAR := 54.0
 const UPGRADE_BUTTON_SIZE := 64.0
 const UPGRADE_ARROW_SIZE := 30.0
 const EDIT_BUTTON_SIZE := Vector2(112.0, 40.0)
+const EDIT_SELL_BUTTON_SIZE := Vector2(72.0, 40.0)
+const EDIT_SELL_RED := Color(0.78, 0.16, 0.14)
+const EDIT_SELL_ORANGE := Color(0.95, 0.52, 0.12)
 const UPGRADES_LAYER := 36
 ## Drop-up menus sit above the play area's chips and squares.
 const DROP_UP_Z := 20
@@ -25,7 +28,13 @@ var _picking := false
 var _backdrop: ForestBackdrop
 var _upgrade_button: Button
 var _edit_button: Button
+var _edit_sell_button: Button
+var _edit_sell_armed := false
 var _upgrades: UpgradesPanel
+
+
+## Edit-mode Sell was pressed twice. The hub sells the shaking table or animal.
+signal edit_sell_confirmed
 
 
 ## --- Virtual hooks ------------------------------------------------------------
@@ -189,9 +198,10 @@ func place_upgrade_button() -> void:
 		var btn := _upgrade_button.size
 		_upgrade_button.position = Vector2(size.x - btn.x - 10.0, PLAY_MARGIN_TOP - btn.y - 8.0)
 	place_edit_mode_button()
+	place_edit_sell_button()
 
 
-## Shop, workshop, and farm put plot swapping behind this button.
+## Shop, workshop, farm, and ranch put moving behind this button.
 func add_edit_mode_button() -> void:
 	_edit_button = Button.new()
 	_edit_button.name = "EditModeButton"
@@ -214,6 +224,73 @@ func place_edit_mode_button() -> void:
 		up.x - _edit_button.size.x - 8.0,
 		up.y + (_upgrade_button.size.y - _edit_button.size.y) * 0.5
 	)
+	place_edit_sell_button()
+
+
+## Red Sell button that sits beside Edit Mode while a table or animal is shaking.
+func add_edit_sell_button() -> void:
+	_edit_sell_button = Button.new()
+	_edit_sell_button.name = "EditSellButton"
+	_edit_sell_button.text = "Sell"
+	_edit_sell_button.focus_mode = Control.FOCUS_NONE
+	_edit_sell_button.visible = false
+	_edit_sell_button.custom_minimum_size = EDIT_SELL_BUTTON_SIZE
+	_edit_sell_button.size = EDIT_SELL_BUTTON_SIZE
+	_edit_sell_button.add_theme_font_size_override("font_size", 16)
+	_edit_sell_button.pressed.connect(_on_edit_sell_pressed)
+	add_child(_edit_sell_button)
+	_style_edit_sell()
+	place_edit_sell_button()
+
+
+func place_edit_sell_button() -> void:
+	if _edit_sell_button == null or _edit_button == null:
+		return
+	_edit_sell_button.size = EDIT_SELL_BUTTON_SIZE
+	_edit_sell_button.position = Vector2(
+		_edit_button.position.x - _edit_sell_button.size.x - 8.0,
+		_edit_button.position.y
+	)
+
+
+func set_edit_sell_visible(on: bool) -> void:
+	if _edit_sell_button == null:
+		return
+	if not on:
+		_edit_sell_armed = false
+		_style_edit_sell()
+	_edit_sell_button.visible = on
+	if on:
+		place_edit_sell_button()
+
+
+func _on_edit_sell_pressed() -> void:
+	if _edit_sell_button == null or not _edit_sell_button.visible:
+		return
+	if not _edit_sell_armed:
+		_edit_sell_armed = true
+		_style_edit_sell()
+		return
+	_edit_sell_armed = false
+	_style_edit_sell()
+	edit_sell_confirmed.emit()
+
+
+func _style_edit_sell() -> void:
+	if _edit_sell_button == null:
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = EDIT_SELL_ORANGE if _edit_sell_armed else EDIT_SELL_RED
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	_edit_sell_button.add_theme_stylebox_override("normal", box)
+	_edit_sell_button.add_theme_stylebox_override("hover", box)
+	_edit_sell_button.add_theme_stylebox_override("pressed", box)
+	_edit_sell_button.add_theme_stylebox_override("focus", box)
+	_edit_sell_button.add_theme_color_override("font_color", Color(1, 0.97, 0.92))
+	_edit_sell_button.add_theme_color_override("font_hover_color", Color(1, 0.97, 0.92))
+	_edit_sell_button.add_theme_color_override("font_pressed_color", Color(1, 0.97, 0.92))
 
 
 func set_edit_mode_button(active: bool) -> void:

@@ -8,6 +8,7 @@ extends Control
 ## going while this screen is closed.
 
 signal pet_tapped(pet: ScriptedPet)
+signal move_changed(active: bool)
 
 const PEN_GAP := FarmField.PLOT_GAP_PX
 const PRODUCT_SIZE := Vector2(28, 28)
@@ -29,10 +30,17 @@ var _task := Task.NONE
 var _task_pen := -1
 var _timer := 0.0
 var _think_left := 0.0
+## While true, tapping an animal starts a move instead of leaving it alone.
+var _edit_mode := false
+## Animal being moved in edit mode, or -1.
+var _move_index := -1
+var _dots: Array[Button] = []
+var _edit_pulse := 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_dots()
 	_pet_layer = Node2D.new()
 	_pet_layer.name = "PetLayer"
 	add_child(_pet_layer)
@@ -110,8 +118,12 @@ func layout_pens() -> void:
 		var pen := _pens[i]
 		pen.size = Vector2(_pen_px(), _pen_px())
 		pen.position = grid.position + cell * step
+		pen.set_meta("base_pos", pen.position)
 		pen.set_kind(str(GameState.get_ranch_animal(i).get("kind", RanchCatalog.KIND_HIVE)))
 		_icons[i].size = PRODUCT_SIZE
+	_place_dots()
+	if _edit_mode:
+		_show_edit_dots()
 	if _task_pen >= _pens.size():
 		_task = Task.NONE
 		_task_pen = -1
@@ -144,12 +156,16 @@ func _ensure_widgets() -> void:
 		_pens.remove_at(last)
 		_icons.remove_at(last)
 	move_child(_pet_layer, get_child_count() - 1)
+	if is_moving() and _move_index >= count:
+		cancel_move()
 
 
 ## --- Work loop ------------------------------------------------------------------
 
 
 func _process(delta: float) -> void:
+	_edit_pulse += delta
+	_shake_moving_animal()
 	GameState.resolve_apiary_waits(Time.get_unix_time_from_system())
 	_refresh_products()
 	if _pet == null:
@@ -252,9 +268,154 @@ func _finish_work() -> void:
 	_think_left = 0.0
 
 
+func is_moving() -> bool:
+	return _move_index >= 0
+
+
+func moving_index() -> int:
+	return _move_index
+
+
+func set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	if is_moving():
+		cancel_move()
+	elif on:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+
+
+func begin_move(index: int) -> void:
+	if index < 0 or index >= GameState.get_ranch_animal_count():
+		return
+	_move_index = index
+	_show_edit_dots()
+	move_changed.emit(true)
+
+
+func cancel_move() -> void:
+	if _move_index < 0:
+		return
+	_move_index = -1
+	layout_pens()
+	if _edit_mode:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+	move_changed.emit(false)
+
+
+## Yellow dots stay up for the whole of edit mode. The animal being moved
+## hides the dot on itself so the shake is visible.
+func _show_edit_dots() -> void:
+	_place_dots()
+	var owned := GameState.get_ranch_animal_count()
+	for i in _dots.size():
+		var dot := _dots[i]
+		dot.visible = i < owned and i != _move_index
+		dot.modulate = Color.WHITE
+		if dot.visible:
+			move_child(dot, get_child_count() - 1)
+
+
+func _hide_edit_dots() -> void:
+	for dot in _dots:
+		dot.visible = false
+		dot.modulate = Color.WHITE
+
+
+func _build_dots() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1.0, 0.86, 0.2)
+	style.set_corner_radius_all(9)
+	for i in RanchCatalog.MAX_ANIMALS:
+		var dot := Button.new()
+		dot.name = "MoveDot%d" % i
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.visible = false
+		dot.flat = false
+		dot.custom_minimum_size = Vector2(18, 18)
+		dot.size = Vector2(18, 18)
+		dot.z_index = 30
+		dot.add_theme_stylebox_override("normal", style)
+		dot.add_theme_stylebox_override("hover", style)
+		dot.add_theme_stylebox_override("pressed", style)
+		dot.add_theme_stylebox_override("focus", style)
+		dot.pressed.connect(_on_dot_pressed.bind(i))
+		add_child(dot)
+		_dots.append(dot)
+
+
+func _place_dots() -> void:
+	for i in _dots.size():
+		if i >= _pens.size():
+			continue
+		var dot := _dots[i]
+		var center := _pens[i].get_rect().get_center()
+		dot.position = (center - dot.size * 0.5).round()
+
+
+func _on_dot_pressed(index: int) -> void:
+	if not _edit_mode:
+		return
+	if not is_moving():
+		begin_move(index)
+		return
+	if index == _move_index:
+		cancel_move()
+		return
+	_swap_moving_animal(index)
+
+
+func _swap_moving_animal(index: int) -> void:
+	if index < 0 or index >= GameState.get_ranch_animal_count() or index == _move_index:
+		return
+	if _task_pen == _move_index or _task_pen == index:
+		_task = Task.NONE
+		_task_pen = -1
+		_phase = Phase.IDLE
+	GameState.swap_ranch_animals(_move_index, index)
+	cancel_move()
+	layout_pens()
+
+
+func _shake_moving_animal() -> void:
+	if not is_moving() or _move_index < 0 or _move_index >= _pens.size():
+		if _edit_mode:
+			for dot in _dots:
+				dot.modulate = Color.WHITE
+		return
+	var pen := _pens[_move_index]
+	var base: Vector2 = pen.get_meta("base_pos", pen.position)
+	pen.position = base + Vector2(sin(_edit_pulse * 16.0) * 4.0, 0.0)
+	var glow := 0.4 + 0.6 * absf(sin(_edit_pulse * 4.0))
+	for dot in _dots:
+		dot.modulate = Color(1, 1, 1, glow)
+
+
+func _pen_at(local_point: Vector2) -> int:
+	for i in range(_pens.size() - 1, -1, -1):
+		if _pens[i].get_rect().has_point(local_point):
+			return i
+	return -1
+
+
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _edit_mode:
+		accept_event()
+		if is_moving():
+			cancel_move()
+			return
+		if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+			pet_tapped.emit(_pet)
+			return
+		var pen := _pen_at(button.position)
+		if pen >= 0:
+			begin_move(pen)
 		return
 	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		accept_event()

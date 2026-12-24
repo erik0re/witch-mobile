@@ -108,6 +108,8 @@ func _build_job_ui() -> void:
 	_upgrades.upgraded.connect(_floor.layout_tables)
 	add_edit_mode_button()
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
+	add_edit_sell_button()
+	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
 
 	GameState.shop_item_sold.connect(_on_item_sold)
 	if _job_active():
@@ -221,6 +223,7 @@ func _refresh_actions() -> void:
 	var show := not _edit_mode and _focus_table >= 0 and _floor != null and not _floor.is_moving()
 	if _sell_button != null:
 		_sell_button.visible = show
+	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving())
 
 
 func _on_edit_mode_pressed() -> void:
@@ -236,6 +239,15 @@ func _set_edit_mode(on: bool) -> void:
 	if _floor != null:
 		_floor.set_edit_mode(on)
 	_refresh_actions()
+
+
+func _on_edit_sell_confirmed() -> void:
+	if _floor == null or not _floor.is_moving():
+		return
+	var index := _floor.moving_index()
+	if GameState.try_sell_shop_table(index):
+		_floor.cancel_move()
+		_refresh_actions()
 
 
 func _on_sell_pressed() -> void:

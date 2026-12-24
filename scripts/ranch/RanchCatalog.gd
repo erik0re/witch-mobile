@@ -19,6 +19,8 @@ const MAX_ANIMALS := FarmCatalog.PLOT_COUNT
 const HIVE_PRICE := 1000
 const CHICKEN_PRICE := 1000
 const COW_PRICE := 1000
+## Selling an animal pays half its buy price, the same split as a shop or workshop table.
+const ANIMAL_SELL_PRICE := 500
 const TEND_SECONDS := 10.0
 const WAIT_SECONDS := 20.0
 const PRODUCE_CHANCE := 0.25
