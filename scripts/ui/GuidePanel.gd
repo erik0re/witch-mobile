@@ -14,8 +14,22 @@ const BODY_FONT_SIZE := 16
 var _page := "toc"
 var _topic := ""
 var _game := ""
+var _table := ""
+var _focus_recipe := ""
+var _recipes_from_table := false
 var _title: Label
+var _scroll: ScrollContainer
 var _list: VBoxContainer
+var _page_list: VBoxContainer
+var _recipe_list: VBoxContainer
+var _recipe_cache_level := -1
+var _recipe_cache_found := -1
+var _recipe_build_ids: Array[String] = []
+var _recipe_build_index := 0
+var _recipe_building := false
+var _source_card: PanelContainer
+var _source_title: Label
+var _source_body: Label
 
 
 func _ready() -> void:
@@ -45,6 +59,8 @@ func _ready() -> void:
 	_title.name = "Title"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.clip_text = true
+	_title.custom_minimum_size.x = 0
 	_title.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
 	_title.add_theme_color_override("font_color", palette.title)
 	header.add_child(_title)
@@ -53,18 +69,52 @@ func _ready() -> void:
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(balance)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	vbox.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	vbox.add_child(_scroll)
 
-	_list = VBoxContainer.new()
-	_list.name = "GuideList"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 8)
-	scroll.add_child(_list)
+	_page_list = _make_list("GuideList")
+	_recipe_list = _make_list("RecipeList")
+	_recipe_list.visible = false
+	_list = _page_list
+	_scroll.add_child(_page_list)
+	_scroll.add_child(_recipe_list)
+	_source_card = PanelContainer.new()
+	_source_card.name = "SourcePopup"
+	_source_card.visible = false
+	_source_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	MiniGameTheme.style_paper_card(_source_card, palette)
+	vbox.add_child(_source_card)
+	var source_margin := MarginContainer.new()
+	source_margin.add_theme_constant_override("margin_left", 10)
+	source_margin.add_theme_constant_override("margin_right", 10)
+	source_margin.add_theme_constant_override("margin_top", 8)
+	source_margin.add_theme_constant_override("margin_bottom", 8)
+	_source_card.add_child(source_margin)
+	var source_box := VBoxContainer.new()
+	source_box.add_theme_constant_override("separation", 4)
+	source_margin.add_child(source_box)
+	_source_title = Label.new()
+	_source_title.name = "SourceTitle"
+	_source_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_source_title.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	_source_title.add_theme_color_override("font_color", palette.title)
+	source_box.add_child(_source_title)
+	_source_body = Label.new()
+	_source_body.name = "SourceBody"
+	_source_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_source_body.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	_source_body.add_theme_color_override("font_color", palette.text)
+	source_box.add_child(_source_body)
+	var close := Button.new()
+	close.text = "Close"
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(_hide_source)
+	MiniGameTheme.style_paper_button(close, palette)
+	source_box.add_child(close)
 	if not GameState.circle_buff_changed.is_connected(_on_buffs_changed):
 		GameState.circle_buff_changed.connect(_on_buffs_changed)
 
@@ -74,6 +124,9 @@ func refresh() -> void:
 	_page = "toc"
 	_topic = ""
 	_game = ""
+	_table = ""
+	_focus_recipe = ""
+	_recipes_from_table = false
 	_fill()
 
 
@@ -83,21 +136,63 @@ func _on_buffs_changed() -> void:
 
 
 func _on_back() -> void:
+	if _source_card != null and _source_card.visible:
+		_hide_source()
+		return
 	if _page == "game":
 		_page = "games"
 		_game = ""
 		_fill()
 		return
+	if _page == "workshop_table":
+		_page = "topic"
+		_topic = "workshop"
+		_table = ""
+		_fill()
+		return
+	if _page == "topic" and _topic == "recipes" and _recipes_from_table:
+		_page = "workshop_table"
+		_topic = "workshop"
+		_focus_recipe = ""
+		_recipes_from_table = false
+		_fill()
+		return
 	if _page == "games" or _page == "topic":
 		_page = "toc"
 		_topic = ""
+		_table = ""
+		_focus_recipe = ""
+		_recipes_from_table = false
 		_fill()
 		return
 	back_requested.emit()
 
 
+func _make_list(node_name: String) -> VBoxContainer:
+	var list := VBoxContainer.new()
+	list.name = node_name
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	return list
+
+
+## Recipes stay in their own list so opening one does not rebuild every card.
+func _show_scroll_list(recipes: bool) -> void:
+	_page_list.visible = not recipes
+	_recipe_list.visible = recipes
+	_list = _recipe_list if recipes else _page_list
+
+
 func _fill() -> void:
-	if _list == null:
+	if _page_list == null:
+		return
+	var recipes_page := _page == "topic" and _topic == "recipes"
+	_show_scroll_list(recipes_page)
+	_list.modulate.a = 1.0
+	_hide_source()
+	if recipes_page:
+		_ensure_recipe_cache()
+		_title.text = _topic_title(_topic)
 		return
 	var old := _list.get_children()
 	for child in old:
@@ -106,7 +201,19 @@ func _fill() -> void:
 	match _page:
 		"topic":
 			_title.text = _topic_title(_topic)
-			_add_body(GuideCatalog.topic_body(_topic))
+			if _topic == "plants":
+				_fill_found(FieldGuide.available_plants(), "No plants are available yet.")
+			elif _topic == "stones":
+				_fill_found(FieldGuide.available_stones(), "No stones are available yet.")
+			elif _topic == "recipes":
+				_fill_recipes()
+			elif _topic == "workshop":
+				_fill_workshop()
+			else:
+				_add_body(GuideCatalog.topic_body(_topic))
+		"workshop_table":
+			_title.text = WorkshopStations.table_name(_table)
+			_fill_table_recipes()
 		"games":
 			_title.text = "Mini games"
 			for game in GuideCatalog.games():
@@ -118,6 +225,17 @@ func _fill() -> void:
 			_title.text = "Guide"
 			for topic in GuideCatalog.topics_for(GameState.get_renown_level()):
 				_add_link(str(topic["title"]), _open_topic.bind(str(topic["id"])))
+	_keep_panel_size()
+
+
+## Stay inside the same panel size the home menu uses.
+func _keep_panel_size() -> void:
+	if not is_inside_tree():
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var want := MenuPanelLayout.layout_size(viewport_size)
+	if size != want:
+		size = want
 
 
 func _open_topic(id: String) -> void:
@@ -126,6 +244,9 @@ func _open_topic(id: String) -> void:
 	else:
 		_page = "topic"
 		_topic = id
+	_table = ""
+	_focus_recipe = ""
+	_recipes_from_table = false
 	_fill()
 
 
@@ -135,12 +256,496 @@ func _open_game(id: String) -> void:
 	_fill()
 
 
+func _fill_found(ids: Array[String], empty_text: String) -> void:
+	if ids.is_empty():
+		_add_body(empty_text)
+		return
+	for item_id in ids:
+		_add_found_row(item_id)
+
+
+func _fill_workshop() -> void:
+	_add_body(GuideCatalog.topic_body("workshop"))
+	var tables := FieldGuide.workshop_tables()
+	if tables.is_empty():
+		_add_body("No workshop tables are open yet.")
+		return
+	for kind in tables:
+		_add_link(WorkshopStations.table_name(kind), _open_workshop_table.bind(kind))
+	_preload_recipes()
+
+
+func _open_workshop_table(kind: String) -> void:
+	_page = "workshop_table"
+	_topic = "workshop"
+	_table = kind
+	_fill()
+	_preload_recipes()
+
+
+func _fill_table_recipes() -> void:
+	var ids := FieldGuide.recipes_for_table(_table)
+	if ids.is_empty():
+		_add_body("No recipes are available on this table yet.")
+		return
+	for recipe_id in ids:
+		_add_link(ItemCatalog.get_display_name(recipe_id), _open_recipe_from_table.bind(recipe_id))
+
+
+## Opens the recipes page on this recipe, with its ingredients showing.
+func _open_recipe_from_table(recipe_id: String) -> void:
+	_page = "topic"
+	_topic = "recipes"
+	_focus_recipe = recipe_id
+	_recipes_from_table = true
+	_ensure_recipe_cache()
+	_fill()
+	## Keep the recipes page hidden until the open cell is scrolled into place.
+	_list.modulate.a = 0.0
+	_reveal_recipe(recipe_id)
+	_settle_recipe(recipe_id)
+
+
+func _reveal_recipe(recipe_id: String) -> void:
+	if _topic != "recipes" or _focus_recipe != recipe_id:
+		return
+	_collapse_recipe_details()
+	var card := _list.get_node_or_null("Recipe_%s" % recipe_id) as Control
+	if card == null:
+		return
+	var detail := card.find_child("RecipeDetail", true, false) as VBoxContainer
+	if detail != null and not detail.visible:
+		_toggle_recipe(recipe_id)
+	_scroll_recipe_into_view(card)
+
+
+## After the first layout, refit chips to the real card width and correct the scroll.
+func _settle_recipe(recipe_id: String) -> void:
+	await get_tree().process_frame
+	if _topic != "recipes" or _focus_recipe != recipe_id:
+		_list.modulate.a = 1.0
+		return
+	var card := _list.get_node_or_null("Recipe_%s" % recipe_id) as Control
+	if card == null:
+		_list.modulate.a = 1.0
+		return
+	var detail := card.find_child("RecipeDetail", true, false) as VBoxContainer
+	if detail != null:
+		_refit_recipe_detail(detail)
+	if _scroll != null:
+		_scroll.scroll_horizontal = 0
+		_scroll.ensure_control_visible(card)
+		_scroll.scroll_horizontal = 0
+	_list.modulate.a = 1.0
+
+
+func _collapse_recipe_details() -> void:
+	for child in _list.get_children():
+		var detail := child.find_child("RecipeDetail", true, false) as CanvasItem
+		if detail != null:
+			detail.visible = false
+
+
+## Jump before the next draw, using each row's minimum height.
+func _scroll_recipe_into_view(card: Control) -> void:
+	if _scroll == null or card == null:
+		return
+	var y := 0.0
+	var separation := float(_list.get_theme_constant("separation"))
+	for child in _list.get_children():
+		if child == card:
+			break
+		var row := child as Control
+		if row == null:
+			continue
+		var height := row.size.y
+		if height <= 1.0:
+			height = row.get_combined_minimum_size().y
+		y += height + separation
+	_scroll.scroll_horizontal = 0
+	_scroll.scroll_vertical = int(y)
+
+
+func _fill_recipes() -> void:
+	_ensure_recipe_cache()
+
+
+func _recipe_cache_current() -> bool:
+	return (
+		_recipe_cache_level == GameState.get_renown_level()
+		and _recipe_cache_found == GameState.discovered_recipes.size()
+	)
+
+
+func _recipe_cache_ready() -> bool:
+	return _recipe_cache_current() and not _recipe_building and _recipe_list != null and _recipe_list.get_child_count() > 0
+
+
+func _preload_recipes() -> void:
+	if _recipe_cache_ready() or _recipe_building:
+		return
+	_begin_recipe_cache()
+	_continue_recipe_preload()
+
+
+func _continue_recipe_preload() -> void:
+	if not _recipe_building:
+		return
+	_build_recipe_batch(40)
+	if _recipe_building:
+		_continue_recipe_preload.call_deferred()
+
+
+func _ensure_recipe_cache() -> void:
+	if _recipe_cache_ready():
+		return
+	if not _recipe_building:
+		_begin_recipe_cache()
+	while _recipe_building:
+		_build_recipe_batch(100000)
+
+
+func _begin_recipe_cache() -> void:
+	_recipe_building = false
+	_recipe_build_ids.clear()
+	_recipe_build_index = 0
+	for child in _recipe_list.get_children():
+		_recipe_list.remove_child(child)
+		child.queue_free()
+	var ids := FieldGuide.available_recipes()
+	_recipe_cache_level = GameState.get_renown_level()
+	_recipe_cache_found = GameState.discovered_recipes.size()
+	if ids.is_empty():
+		var body := RichTextLabel.new()
+		body.name = "GuideBody"
+		body.bbcode_enabled = false
+		body.scroll_active = false
+		body.fit_content = true
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_theme_font_size_override("normal_font_size", BODY_FONT_SIZE)
+		body.add_theme_color_override("default_color", ProfileMenuTheme.palette().text)
+		body.text = "No recipes yet. The workshop opens at renown 3."
+		_recipe_list.add_child(body)
+		return
+	var made := 0
+	for recipe_id in ids:
+		if FieldGuide.recipe_made(recipe_id):
+			made += 1
+	var previous := _list
+	_list = _recipe_list
+	_add_recipe_progress(made, ids.size())
+	_list = previous
+	_recipe_build_ids = ids
+	_recipe_building = true
+
+
+func _build_recipe_batch(limit: int) -> void:
+	var built := 0
+	var previous := _list
+	_list = _recipe_list
+	while _recipe_build_index < _recipe_build_ids.size() and built < limit:
+		var recipe_id := _recipe_build_ids[_recipe_build_index]
+		_add_recipe_row(recipe_id, FieldGuide.recipe_made(recipe_id))
+		_recipe_build_index += 1
+		built += 1
+	_list = previous
+	if _recipe_build_index >= _recipe_build_ids.size():
+		_recipe_building = false
+		_recipe_build_ids.clear()
+
+
+## Share of the recipes this renown can make that have been made at least once.
+func _add_recipe_progress(made: int, total: int) -> void:
+	var palette := ProfileMenuTheme.palette()
+	var percent := 0
+	if total > 0:
+		percent = int(round(100.0 * float(made) / float(total)))
+	var caption := Label.new()
+	caption.name = "RecipeProgressLabel"
+	caption.text = "Made %d of %d" % [made, total]
+	caption.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	caption.add_theme_color_override("font_color", palette.title)
+	_list.add_child(caption)
+	var bar := ProgressBar.new()
+	bar.name = "RecipeProgress"
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = float(percent)
+	bar.show_percentage = true
+	bar.custom_minimum_size = Vector2(0, 22)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.72, 0.66, 0.56, 0.9)
+	back.set_corner_radius_all(6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = palette.gold
+	fill.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_color_override("font_color", palette.title)
+	bar.add_theme_font_size_override("font_size", 13)
+	_list.add_child(bar)
+
+
+func _add_found_row(item_id: String) -> void:
+	var box := _begin_card("Found_%s" % item_id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	row.add_child(_item_icon(item_id))
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 2)
+	row.add_child(text)
+	var name := Label.new()
+	name.text = ItemCatalog.get_display_name(item_id)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	text.add_child(name)
+	var where := Label.new()
+	where.name = "Where"
+	where.text = FieldGuide.source_of(item_id)
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	where.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	where.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
+	text.add_child(where)
+	_list.add_child(box.get_parent())
+
+
+func _add_recipe_row(recipe_id: String, made: bool) -> void:
+	var box := _begin_card("Recipe_%s" % recipe_id)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	box.add_child(column)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 6)
+	column.add_child(name_row)
+	var name := Button.new()
+	name.name = "RecipeName"
+	name.text = ItemCatalog.get_display_name(recipe_id)
+	name.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.focus_mode = Control.FOCUS_NONE
+	name.flat = true
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.clip_text = true
+	name.custom_minimum_size = Vector2(0, 32)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	var ink := ProfileMenuTheme.palette().title
+	name.add_theme_color_override("font_color", ink)
+	name.add_theme_color_override("font_hover_color", ink)
+	name.add_theme_color_override("font_pressed_color", ink)
+	name.add_theme_color_override("font_focus_color", ink)
+	var bare := StyleBoxEmpty.new()
+	name.add_theme_stylebox_override("normal", bare)
+	name.add_theme_stylebox_override("hover", bare)
+	name.add_theme_stylebox_override("pressed", bare)
+	name.add_theme_stylebox_override("focus", bare)
+	name.pressed.connect(_toggle_recipe.bind(recipe_id))
+	name_row.add_child(name)
+	if made:
+		## Keep the wrapped name clear of the corner star.
+		var star_gap := Control.new()
+		star_gap.custom_minimum_size = Vector2(16, 0)
+		star_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_row.add_child(star_gap)
+		_add_made_star(box.get_parent() as Control)
+	var detail := VBoxContainer.new()
+	detail.name = "RecipeDetail"
+	detail.visible = false
+	detail.add_theme_constant_override("separation", 6)
+	column.add_child(detail)
+	_list.add_child(box.get_parent())
+
+
+## Opens the full recipe under its name, or closes it if it is already open.
+func _toggle_recipe(recipe_id: String) -> void:
+	var card := _list.get_node_or_null("Recipe_%s" % recipe_id)
+	if card == null:
+		return
+	var detail := card.find_child("RecipeDetail", true, false) as VBoxContainer
+	if detail == null:
+		return
+	if detail.visible:
+		detail.visible = false
+		return
+	if detail.get_child_count() == 0:
+		_fill_recipe_detail(detail, recipe_id)
+	else:
+		_refit_recipe_detail(detail)
+	detail.visible = true
+
+
+func _fill_recipe_detail(detail: VBoxContainer, recipe_id: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	detail.add_child(row)
+	row.add_child(_item_icon(recipe_id))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(flow)
+	var palette := ProfileMenuTheme.palette()
+	for group in FieldGuide.ingredients_of(recipe_id):
+		var item_id := str(group["id"])
+		var button := Button.new()
+		button.name = "Ingredient_%s" % item_id.replace(":", "_")
+		button.text = FieldGuide.ingredient_label(item_id, int(group["count"]))
+		button.focus_mode = Control.FOCUS_NONE
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.custom_minimum_size.y = 36
+		button.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+		button.add_theme_color_override("font_color", Color(0.36, 0.16, 0.55))
+		button.add_theme_color_override("font_hover_color", Color(0.5, 0.22, 0.72))
+		button.add_theme_color_override("font_pressed_color", Color(0.28, 0.1, 0.42))
+		MiniGameTheme.style_paper_button(button, palette)
+		_fit_ingredient_button(button, detail)
+		button.pressed.connect(_show_source.bind(item_id))
+		flow.add_child(button)
+
+
+## Ingredient chips stay inside the recipe card. A label wider than the
+## remaining row wraps instead of pushing the card past the popup.
+func _fit_ingredient_button(button: Button, detail: Control) -> void:
+	var natural := _ingredient_button_width(button)
+	var limit := _recipe_flow_width(detail)
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.clip_text = true
+	if limit > 0.0 and natural > limit:
+		button.custom_minimum_size.x = limit
+	else:
+		button.custom_minimum_size.x = natural
+
+
+## Full chip width, including the paper padding around the label.
+func _ingredient_button_width(button: Button) -> float:
+	var font := button.get_theme_font("font")
+	var font_size := button.get_theme_font_size("font_size")
+	var text_w := 0.0
+	if font != null:
+		text_w = font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var pad := 8.0
+	var style := button.get_theme_stylebox("normal")
+	if style != null:
+		pad = style.content_margin_left + style.content_margin_right
+	return ceilf(text_w + pad + 4.0)
+
+
+## Re-measure chips that were sized before the recipe card had its final width.
+func _refit_recipe_detail(detail: Control) -> void:
+	if detail == null:
+		return
+	for button in detail.find_children("*", "Button", true, false):
+		_fit_ingredient_button(button as Button, detail)
+
+
+## Width left for ingredient chips beside the recipe icon.
+func _recipe_flow_width(detail: Control) -> float:
+	var card := detail
+	while card != null and not str(card.name).begins_with("Recipe_"):
+		card = card.get_parent() as Control
+	var width := 0.0
+	if card != null and card.size.x > 1.0:
+		width = card.size.x
+	elif _list != null and _list.size.x > 1.0:
+		width = _list.size.x
+	## A card that already overflowed must not be used as the chip limit.
+	var stable := _stable_recipe_card_width()
+	if stable > 1.0 and (width <= 1.0 or width > stable):
+		width = stable
+	elif _scroll != null and _scroll.size.x > 1.0:
+		var room := _scroll.size.x
+		if _list != null and _list.size.x > 1.0:
+			room = minf(room, _list.size.x)
+		if width <= 1.0 or width > room:
+			width = room
+	if card != null:
+		var style := card.get_theme_stylebox("panel")
+		if style != null:
+			width -= style.content_margin_left + style.content_margin_right
+	width -= 16.0
+	return maxf(64.0, width - 48.0 - 10.0)
+
+
+## Card width after the guide popup has its usual scrollbar. Used before layout.
+func _stable_recipe_card_width() -> float:
+	if size.x <= 1.0:
+		return 0.0
+	return size.x - 104.0
+
+
+## A gold star in the top-right corner of a recipe that has been made.
+func _add_made_star(card: Control) -> void:
+	if card == null:
+		return
+	var star := Control.new()
+	star.name = "MadeStar"
+	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star.draw.connect(func() -> void:
+		var center := Vector2(star.size.x - 16.0, 16.0)
+		star.draw_colored_polygon(_star_points(center, 7.0), ProfileMenuTheme.palette().gold)
+	)
+	star.resized.connect(star.queue_redraw)
+	card.add_child(star)
+
+
+func _star_points(center: Vector2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 10:
+		var angle := -PI * 0.5 + float(i) * PI / 5.0
+		var reach := radius if i % 2 == 0 else radius * 0.42
+		points.append(center + Vector2(cos(angle), sin(angle)) * reach)
+	return points
+
+
+func _begin_card(node_name: String) -> MarginContainer:
+	var card := PanelContainer.new()
+	card.name = node_name
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	MiniGameTheme.style_paper_card(card, ProfileMenuTheme.palette())
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	card.add_child(margin)
+	return margin
+
+
+func _item_icon(item_id: String) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(48, 48)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = ItemCatalog.get_icon(item_id)
+	return icon
+
+
+func _show_source(item_id: String) -> void:
+	if _source_card == null:
+		return
+	_source_title.text = FieldGuide.ingredient_label(item_id, 1)
+	_source_body.text = FieldGuide.source_of(item_id)
+	_source_card.visible = true
+
+
+func _hide_source() -> void:
+	if _source_card != null:
+		_source_card.visible = false
+
+
 func _add_link(text: String, on_press: Callable) -> void:
 	var button := Button.new()
 	button.text = text
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size.y = 48
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.clip_text = true
+	button.custom_minimum_size = Vector2(0, 48)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())

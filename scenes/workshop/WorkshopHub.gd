@@ -2,12 +2,12 @@ class_name WorkshopHub
 extends PetJobHubBase
 ## Workshop screen. Stations share one grid. Each station starts with one table
 ## when it unlocks; the up arrow buys more. Tapping a table shows its recipe
-## squares, plus Swap and Sell along the bottom.
+## squares and Sell. Edit Mode, beside the up arrow, is where tables are moved.
 ## Picking a pet makes it the crafter (GameState.start_workshop).
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 const ACTION_BUTTON_H := 52.0
-## Taller than the other jobs' gap: Swap and Sell sit above the hotbar.
+## Taller than the other jobs' gap: Sell sits above the hotbar.
 const FLOOR_GAP_ABOVE_HOTBAR := 70.0
 const SELL_RED := Color(0.78, 0.16, 0.14)
 const SELL_ORANGE := Color(0.95, 0.52, 0.12)
@@ -18,8 +18,8 @@ var _floor: WorkshopFloor
 var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
-var _swap_button: Button
 var _sell_button: Button
+var _edit_mode := false
 var _focus_kind := ""
 var _focus_index := -1
 var _sell_armed := false
@@ -114,6 +114,8 @@ func _build_job_ui() -> void:
 		add_drop_up(menu, _on_assignment_picked, _on_assignment_cleared)
 	add_upgrades(WorkshopUpgradesPanel.new())
 	_upgrades.upgraded.connect(_floor.layout_station)
+	add_edit_mode_button()
+	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	_build_action_buttons()
 
 	if _job_active():
@@ -180,16 +182,6 @@ func _layout_job_ui() -> void:
 
 
 func _build_action_buttons() -> void:
-	_swap_button = Button.new()
-	_swap_button.name = "SwapButton"
-	_swap_button.text = "Swap"
-	_swap_button.focus_mode = Control.FOCUS_NONE
-	_swap_button.visible = false
-	_swap_button.add_theme_font_size_override("font_size", 18)
-	MiniGameTheme.style_paper_button(_swap_button, ProfileMenuTheme.palette())
-	_swap_button.pressed.connect(_on_swap_pressed)
-	add_child(_swap_button)
-
 	_sell_button = Button.new()
 	_sell_button.name = "SellButton"
 	_sell_button.text = "Sell for %d" % WorkshopCatalog.TABLE_SELL_PRICE
@@ -202,12 +194,10 @@ func _build_action_buttons() -> void:
 
 
 func _place_action_buttons() -> void:
-	if _swap_button == null or _sell_button == null:
+	if _sell_button == null:
 		return
 	var y := size.y - MenuPanelLayout.hotbar_reserve() - ACTION_BUTTON_H - 8.0
 	var width := 150.0
-	_swap_button.position = Vector2(12.0, y)
-	_swap_button.size = Vector2(width, ACTION_BUTTON_H)
 	_sell_button.position = Vector2(size.x - width - 12.0, y)
 	_sell_button.size = Vector2(width, ACTION_BUTTON_H)
 
@@ -215,8 +205,7 @@ func _place_action_buttons() -> void:
 func _before_upgrades_open() -> void:
 	_close_menus()
 	_floor.dismiss_chip()
-	if _floor.is_moving():
-		_floor.cancel_move()
+	_set_edit_mode(false)
 
 
 func _on_table_focus(kind: String, index: int) -> void:
@@ -237,18 +226,24 @@ func _on_move_changed(active: bool) -> void:
 
 
 func _refresh_actions() -> void:
-	var show := not _focus_kind.is_empty() and _floor != null and not _floor.is_moving()
-	if _swap_button != null:
-		_swap_button.visible = show
+	var show := not _edit_mode and not _focus_kind.is_empty() and _floor != null and not _floor.is_moving()
 	if _sell_button != null:
 		_sell_button.visible = show
 
 
-func _on_swap_pressed() -> void:
+func _on_edit_mode_pressed() -> void:
+	_set_edit_mode(_edit_button.button_pressed)
+
+
+func _set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	set_edit_mode_button(on)
 	_sell_armed = false
 	_style_sell()
 	_close_menus()
-	_floor.begin_move()
+	if _floor != null:
+		_floor.set_edit_mode(on)
+	_refresh_actions()
 
 
 func _on_sell_pressed() -> void:

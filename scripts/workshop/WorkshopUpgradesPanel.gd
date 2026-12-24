@@ -3,8 +3,6 @@ extends UpgradesPanel
 ## Workshop upgrades. Each unlocked station has a row that buys one more table
 ## of that kind for TABLE_PRICE, until the shared grid has no open cells.
 
-const TABLE_TEX := preload("res://assets/cottage/pet_shop/table.png")
-
 var _spots: Label
 var _kinds := WorkshopStations.all_kinds()
 var _rows: Array[BuyRow] = []
@@ -18,7 +16,7 @@ func _build_rows() -> void:
 	_spots = make_label()
 	_column.add_child(_spots)
 	for kind in _kinds:
-		_rows.append(add_buy_row(StringName("buy_%s" % kind), TABLE_TEX, WorkshopStations.table_name(kind), GameState.try_buy_workshop_table.bind(kind)))
+		_rows.append(add_buy_row(StringName("buy_%s" % kind), WorkshopFloor.table_texture(kind), WorkshopStations.table_name(kind), GameState.try_buy_workshop_table.bind(kind)))
 	GameState.workshop_tables_changed.connect(_refresh)
 	GameState.renown_changed.connect(_refresh)
 

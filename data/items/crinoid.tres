@@ -9,4 +9,4 @@ id = "crinoid"
 display_name = "Crinoid"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 12326
+sale_cost = 733

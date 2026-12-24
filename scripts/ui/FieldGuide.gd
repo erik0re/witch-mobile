@@ -1,0 +1,328 @@
+class_name FieldGuide
+extends RefCounted
+## What the encyclopedia lists, and where an ingredient comes from.
+## Plants, stones, and recipes list everything this renown can obtain,
+## including ones not collected or made yet.
+
+
+static func kind_of(item_id: String) -> String:
+	if WorkshopCatalog.is_plant(item_id):
+		return "plant"
+	if ForageCatalog.is_mineral(item_id):
+		return "stone"
+	if _is_recipe(item_id):
+		return "recipe"
+	return ""
+
+
+static func found_plants() -> Array[String]:
+	return _by_name(GameState.discovered_plants)
+
+
+static func found_stones() -> Array[String]:
+	return _by_name(GameState.discovered_stones)
+
+
+## Every plant this renown can gather or grow, including ones not collected yet.
+static func available_plants() -> Array[String]:
+	return _by_name(RenownUnlocks.plants(GameState.get_renown_level()))
+
+
+## Every stone this renown can gather, including ones not collected yet.
+static func available_stones() -> Array[String]:
+	return _by_name(RenownUnlocks.minerals(GameState.get_renown_level()))
+
+
+static func found_recipes() -> Array[String]:
+	return _by_name(GameState.discovered_recipes)
+
+
+## Every workshop recipe this renown can make, including ones not made yet.
+static func available_recipes() -> Array[String]:
+	var level := GameState.get_renown_level()
+	var ids: Array[String] = []
+	ids.append_array(RenownUnlocks.dried(level))
+	ids.append_array(RenownUnlocks.tinctures(level))
+	ids.append_array(RenownUnlocks.candles(level))
+	ids.append_array(RenownUnlocks.jars(level))
+	ids.append_array(RenownUnlocks.baths(level))
+	ids.append_array(RenownUnlocks.smudges(level))
+	ids.append_array(RenownUnlocks.oils(level))
+	ids.append_array(RenownUnlocks.poultices(level))
+	ids.append_array(RenownUnlocks.runes(level))
+	ids.append_array(RenownUnlocks.pancakes(level))
+	ids.append_array(RenownUnlocks.breads(level))
+	ids.append_array(RenownUnlocks.cakes(level))
+	var pieces := RenownUnlocks.jewelry(level)
+	ids.append_array(pieces)
+	var metals := {}
+	for piece in pieces:
+		metals[str(JewelryCatalog.parse(piece).get("metal", ""))] = true
+	for metal in metals:
+		if str(metal).is_empty():
+			continue
+		for stone in RenownUnlocks.minerals(level):
+			ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("ring", str(metal)), stone))
+			ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("crown", str(metal)), stone))
+			ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("necklace", str(metal)), stone))
+			ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("bracelet", str(metal)), stone))
+			ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("pendulum", str(metal)), stone))
+	return _by_name(ids)
+
+
+static func recipe_made(recipe_id: String) -> bool:
+	return recipe_id in GameState.discovered_recipes
+
+
+## Workshop tables this renown has opened, in station order.
+static func workshop_tables() -> Array[String]:
+	var out: Array[String] = []
+	for kind in WorkshopStations.all_kinds():
+		if GameState.workshop_station_unlocked(kind):
+			out.append(kind)
+	return out
+
+
+## Recipes that table can make at the current renown, A to Z.
+static func recipes_for_table(kind: String) -> Array[String]:
+	var level := GameState.get_renown_level()
+	var ids: Array[String] = []
+	match kind:
+		"dry":
+			ids.append_array(RenownUnlocks.dried(level))
+		"tincture":
+			ids.append_array(RenownUnlocks.tinctures(level))
+		"candle":
+			ids.append_array(RenownUnlocks.candles(level))
+		"smelt":
+			var pieces := RenownUnlocks.jewelry(level)
+			ids.append_array(pieces)
+			var metals := {}
+			for piece in pieces:
+				metals[str(JewelryCatalog.parse(piece).get("metal", ""))] = true
+			for metal in metals:
+				if str(metal).is_empty():
+					continue
+				for stone in RenownUnlocks.minerals(level):
+					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("ring", str(metal)), stone))
+					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("crown", str(metal)), stone))
+					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("necklace", str(metal)), stone))
+					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("bracelet", str(metal)), stone))
+					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("pendulum", str(metal)), stone))
+		_:
+			var station := WorkshopStations.station(kind)
+			if station != null:
+				ids.append_array(station.menu_recipes(level))
+	return _by_name(ids)
+
+
+## One entry per ingredient, with how many the recipe uses.
+## A candle's dye is "dye:<color>" rather than one tea, because any tea of that color works.
+static func ingredients_of(recipe_id: String) -> Array[Dictionary]:
+	var counts := {}
+	var order: Array[String] = []
+	for item_id in _raw_ingredients(recipe_id):
+		if not counts.has(item_id):
+			order.append(item_id)
+		counts[item_id] = int(counts.get(item_id, 0)) + 1
+	var out: Array[Dictionary] = []
+	for item_id in order:
+		out.append({"id": item_id, "count": int(counts[item_id])})
+	return out
+
+
+static func ingredient_label(item_id: String, count: int) -> String:
+	var name := _ingredient_name(item_id)
+	if count > 1:
+		return "%s × %d" % [name, count]
+	return name
+
+
+## Where the player can get `item_id`, for a plant row or an ingredient popup.
+static func source_of(item_id: String) -> String:
+	if item_id.begins_with("dye:"):
+		var color := item_id.substr("dye:".length())
+		return "Tea table. Brew any dried herb that makes a %s tea." % color
+	if WorkshopCatalog.is_plant(item_id):
+		return _plant_source(item_id)
+	if ForageCatalog.is_mineral(item_id):
+		return _stone_source(item_id)
+	if WorkshopCatalog.is_dried(item_id):
+		var plant := WorkshopCatalog.plant_id_from_dried(item_id)
+		return "Drying table. Hang fresh %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
+	if WorkshopCatalog.is_tincture(item_id):
+		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
+		return "Tea table. Brew dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
+	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
+		return "Candle table. Pour it from wax, plus a tea for each dye color. Wax comes from a ranch beehive."
+	if item_id == WorkshopCatalog.WAX_ID:
+		return "Ranch. A beehive can make wax."
+	if item_id == RanchCatalog.HONEY_ID or RanchCatalog.is_flavored_honey(item_id):
+		return "Ranch. A beehive can make honey."
+	if item_id == RanchCatalog.EGG_ID:
+		return "Ranch. A chicken can lay an egg."
+	if item_id == RanchCatalog.MILK_ID:
+		return "Ranch. A cow can give milk."
+	if item_id in MineCatalog.ORES:
+		return _mine_rock_source(item_id)
+	if item_id in MineCatalog.FOSSILS:
+		return _fossil_source(item_id)
+	if JewelryCatalog.is_piece(item_id):
+		return _smelt_source(item_id)
+	if JewelryCatalog.is_finished(item_id):
+		return "Jewelry table. It is made from base chains or a smelted piece, plus stones."
+	if BathCatalog.is_bath(item_id):
+		return "Bath table. Press one dried herb and salt."
+	if SmudgeCatalog.is_smudge(item_id):
+		return "Incense table. Tie fresh hemp and one dried herb."
+	if OilCatalog.is_oil(item_id):
+		return "Oil table. Blend fresh hemp and three dried herbs."
+	if PoulticeCatalog.is_poultice(item_id):
+		return "Poultice table. Mix dried herbs, sometimes a tea, and honey."
+	if RuneCatalog.is_rune(item_id):
+		return "Rune table. Carve it from five of one stone."
+	if OvenCatalog.is_bread(item_id):
+		if OvenCatalog.extras_of(item_id).is_empty():
+			return "Oven. Bake it from an egg and dried wheat."
+		return "Oven. Bake it from an egg, dried wheat, and dried spices."
+	if OvenCatalog.is_pancake(item_id):
+		if OvenCatalog.extras_of(item_id).is_empty():
+			return "Oven. Bake it from dried wheat, milk, and an egg."
+		return "Oven. Bake it from dried wheat, milk, an egg, and dried spices or herbs."
+	if OvenCatalog.is_cake(item_id):
+		if OvenCatalog.extras_of(item_id).is_empty():
+			return "Oven. Bake it from dried sugar cane, milk, and eggs."
+		return "Oven. Bake it from dried sugar cane, milk, eggs, and dried herbs."
+	if WorkshopCatalog.is_jar(item_id):
+		return "Jar table. Seal one fresh herb, one stone, and one candle."
+	return "Workshop."
+
+
+static func _is_recipe(item_id: String) -> bool:
+	return (
+		WorkshopCatalog.is_dried(item_id)
+		or WorkshopCatalog.is_tincture(item_id)
+		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
+		or WorkshopCatalog.is_jar(item_id)
+		or BathCatalog.is_bath(item_id)
+		or SmudgeCatalog.is_smudge(item_id)
+		or OilCatalog.is_oil(item_id)
+		or PoulticeCatalog.is_poultice(item_id)
+		or RuneCatalog.is_rune(item_id)
+		or OvenCatalog.is_baked(item_id)
+		or JewelryCatalog.is_jewelry(item_id)
+	)
+
+
+static func _raw_ingredients(recipe_id: String) -> Array[String]:
+	var out: Array[String] = []
+	if WorkshopCatalog.is_dried(recipe_id):
+		out.append(WorkshopCatalog.plant_id_from_dried(recipe_id))
+		return out
+	if WorkshopCatalog.is_tincture(recipe_id):
+		out.append(WorkshopCatalog.dried_id(WorkshopCatalog.plant_id_from_tincture(recipe_id)))
+		return out
+	var color := WorkshopCatalog.color_from_candle(recipe_id)
+	if not color.is_empty():
+		out.append(WorkshopCatalog.WAX_ID)
+		for dye in WorkshopCatalog.dyes_for(color):
+			out.append("dye:%s" % dye)
+		return out
+	if WorkshopCatalog.is_jar(recipe_id):
+		return WorkshopCatalog.jar_ingredients(recipe_id)
+	if BathCatalog.is_bath(recipe_id):
+		return BathCatalog.ingredients(recipe_id)
+	if SmudgeCatalog.is_smudge(recipe_id):
+		return SmudgeCatalog.ingredients(recipe_id)
+	if OilCatalog.is_oil(recipe_id):
+		return OilCatalog.ingredients(recipe_id)
+	if PoulticeCatalog.is_poultice(recipe_id):
+		return PoulticeCatalog.ingredients(recipe_id)
+	if RuneCatalog.is_rune(recipe_id):
+		return RuneCatalog.ingredients(recipe_id)
+	if OvenCatalog.is_baked(recipe_id):
+		return OvenCatalog.ingredients(recipe_id)
+	if JewelryCatalog.is_jewelry(recipe_id):
+		return WorkshopStations.station("smelt").ingredients(recipe_id)
+	return out
+
+
+static func _ingredient_name(item_id: String) -> String:
+	if item_id.begins_with("dye:"):
+		var color := item_id.substr("dye:".length())
+		return "%s tea" % WorkshopCatalog.color_name(color)
+	return ItemCatalog.get_display_name(item_id)
+
+
+static func _plant_source(plant_id: String) -> String:
+	var first := ForageCatalog.first_level_for(plant_id)
+	var last := first
+	for n in ForageCatalog.level_count():
+		var level_id := ForageCatalog.level_id_for(n + 1)
+		if plant_id in ForageCatalog.level_item_ids(level_id):
+			last = n + 1
+	var text := _range_text("Foraging", first, last)
+	if not ForageCatalog.seed_id_for(plant_id).is_empty():
+		text += ". It can also be grown on the farm"
+	return text
+
+
+static func _stone_source(stone_id: String) -> String:
+	var debut := ForageCatalog.mineral_debut_level(stone_id)
+	if debut >= 1:
+		var last := mini(ForageCatalog.level_count(), debut + ForageCatalog.STONE_LEVELS - 1)
+		return _range_text("Foraging", debut, last)
+	return _mine_rock_source(stone_id)
+
+
+static func _mine_rock_source(item_id: String) -> String:
+	var index := MineCatalog.rocks().find(item_id)
+	if index < 0:
+		return "Mining."
+	var first := MineCatalog.first_level_for(item_id)
+	var last := mini(MineCatalog.level_count(), index + 1)
+	return _range_text("Mining", first, last)
+
+
+static func _fossil_source(item_id: String) -> String:
+	var index := MineCatalog.FOSSILS.find(item_id)
+	if index < 0:
+		return "Mining."
+	var first := index * MineCatalog.FOSSIL_LEVELS + 1
+	var last := mini(MineCatalog.level_count(), first + MineCatalog.FOSSIL_LEVELS - 1)
+	return _range_text("Mining", first, last)
+
+
+static func _smelt_source(item_id: String) -> String:
+	var info := JewelryCatalog.parse(item_id)
+	var ore := JewelryCatalog.ore_for(str(info.metal))
+	var count := int(JewelryCatalog.ORE_COST.get(info.piece, 1))
+	var ore_name := ItemCatalog.get_display_name(ore)
+	var amount := "one %s" % ore_name
+	if count > 1:
+		amount = "%d %s" % [count, ore_name]
+	return "Jewelry table. Smelt %s. %s is found in %s." % [amount, ore_name, _mine_rock_source(ore).to_lower()]
+
+
+static func _range_text(place: String, first: int, last: int) -> String:
+	if first <= 0:
+		return place
+	if last <= first:
+		return "%s level %d" % [place, first]
+	return "%s levels %d–%d" % [place, first, last]
+
+
+static func _by_name(ids: Array[String]) -> Array[String]:
+	var keyed: Array = []
+	for item_id in ids:
+		keyed.append([ItemCatalog.get_display_name(item_id), item_id])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool:
+		var compared := str(a[0]).nocasecmp_to(str(b[0]))
+		if compared == 0:
+			return str(a[1]) < str(b[1])
+		return compared < 0
+	)
+	var out: Array[String] = []
+	for pair in keyed:
+		out.append(str(pair[1]))
+	return out

@@ -2,29 +2,36 @@ class_name RenownUnlocks
 extends RefCounted
 ## What the player can actually obtain at a renown level, and which jobs
 ## are open. Foraging and the fashion store are available from renown 1. After that:
-##   2 farm, 3 workshop drying, 4 tinctures, 5 ranch, 6 candles,
-##   7 the jar crafting station.
+##   2 farm, 3 workshop drying, 5 teas, 6 the ranch, 7 candles, 8 chickens and the oven,
+##   9 incense, 11 bath bombs, 13 oils, 15 poultices and cows, 17 spell jars, 19 rune sets.
 ## Renown N also opens foraging levels 1..N (through the last herb). The mining
-## place, its first level, and the smelting table open at renown 15. Each renown
+## place, its first level, and the smelting table open at renown 25. Each renown
 ## after that opens the next mining level. Fresh plants, their seeds, minerals,
 ## ores, and fossils can be requested as soon as they drop.
-## Dried plants, tinctures, wax, honey, candles, jars, and jewelry join the list
+## Dried plants, tinctures, wax, honey, eggs, milk, candles, jars, incense, oils, rune sets, pancakes, breads, cakes, and jewelry join the list
 ## only once the station that makes them is open, and only from ingredients this
-## renown can already get. Stone-set jewelry is checked on demand (has_item)
+## renown can already get. Finished jewelry (a set ring or crown, a necklace,
+## a beaded bracelet, or a pendulum) is checked on demand (has_item)
 ## rather than listed, since every piece takes every stone.
 
 const FARM_LEVEL := 2
 const FASHION_LEVEL := 1
 const DRYING_LEVEL := 3
-const TINCTURE_LEVEL := 4
-const APIARY_LEVEL := 5
-const CANDLE_LEVEL := 6
-## Spell jars, the last workshop row.
-const JAR_LEVEL := 7
+const TINCTURE_LEVEL := 5
+const APIARY_LEVEL := 6
+const CANDLE_LEVEL := 7
+const CHICKEN_LEVEL := 8
+const COW_LEVEL := 15
+const SMUDGE_LEVEL := 9
+const BATH_LEVEL := 11
+const OIL_LEVEL := 13
+const POULTICE_LEVEL := 15
+const JAR_LEVEL := 17
+const RUNE_LEVEL := 19
 ## Mining place and mining level 1. Each later renown opens the next mine level.
-const MINING_LEVEL := 15
-## Smelting table: rings, necklaces, and crowns from mined metal.
-const SMELT_LEVEL := 15
+const MINING_LEVEL := 25
+## Smelting and stone setting share the jewelry table at renown 25.
+const SMELT_LEVEL := 25
 
 
 static func farm_unlocked(renown_level: int) -> bool:
@@ -43,12 +50,49 @@ static func apiary_unlocked(renown_level: int) -> bool:
 	return renown_level >= APIARY_LEVEL
 
 
+static func chicken_unlocked(renown_level: int) -> bool:
+	return renown_level >= CHICKEN_LEVEL
+
+
+static func cow_unlocked(renown_level: int) -> bool:
+	return renown_level >= COW_LEVEL
+
+
 static func candle_unlocked(renown_level: int) -> bool:
 	return renown_level >= CANDLE_LEVEL
 
 
+static func smudge_unlocked(renown_level: int) -> bool:
+	return renown_level >= SMUDGE_LEVEL
+
+
+static func bath_unlocked(renown_level: int) -> bool:
+	return renown_level >= BATH_LEVEL
+
+
+static func oil_unlocked(renown_level: int) -> bool:
+	return renown_level >= OIL_LEVEL
+
+
+static func poultice_unlocked(renown_level: int) -> bool:
+	return renown_level >= POULTICE_LEVEL
+
+
 static func jar_unlocked(renown_level: int) -> bool:
 	return renown_level >= JAR_LEVEL
+
+
+static func rune_unlocked(renown_level: int) -> bool:
+	return renown_level >= RUNE_LEVEL
+
+
+## The oven opens with chickens, once wheat and eggs can both be had.
+static func oven_level() -> int:
+	return CHICKEN_LEVEL
+
+
+static func oven_unlocked(renown_level: int) -> bool:
+	return renown_level >= oven_level()
 
 
 static func smelt_unlocked(renown_level: int) -> bool:
@@ -109,6 +153,38 @@ static func jars(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["jars"]
 
 
+static func baths(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["baths"]
+
+
+static func poultices(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["poultices"]
+
+
+static func smudges(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["smudges"]
+
+
+static func oils(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["oils"]
+
+
+static func runes(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["runes"]
+
+
+static func pancakes(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["pancakes"]
+
+
+static func breads(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["breads"]
+
+
+static func cakes(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["cakes"]
+
+
 static func ores(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["ores"]
 
@@ -117,14 +193,14 @@ static func fossils(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["fossils"]
 
 
-## Plain rings, necklaces, and crowns the smelting table can make.
+## Plain rings, base chains, and crowns the jewelry table can smelt.
 static func jewelry(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["jewelry"]
 
 
 static func has_item(renown_level: int, item_id: String) -> bool:
-	if JewelryCatalog.is_set(item_id):
-		return JewelryCatalog.set_unlocked(renown_level, item_id)
+	if JewelryCatalog.is_finished(item_id):
+		return JewelryCatalog.finished_unlocked(renown_level, item_id)
 	return bool(_entry(renown_level)["ids"].has(item_id))
 
 
@@ -141,12 +217,16 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 		lines.append("Farm")
 	if level == DRYING_LEVEL:
 		lines.append("Drying station")
-	elif level == TINCTURE_LEVEL:
+	if level == TINCTURE_LEVEL:
 		lines.append("Teas")
-	elif level == APIARY_LEVEL:
+	if level == APIARY_LEVEL:
 		lines.append("Ranch")
-	elif level == CANDLE_LEVEL:
+	if level == CANDLE_LEVEL:
 		lines.append("Candles")
+	if level == CHICKEN_LEVEL:
+		lines.append("Chickens")
+	if level == COW_LEVEL:
+		lines.append("Cows")
 	for station in WorkshopStations.recipe_stations():
 		if level == station.unlock_level:
 			lines.append(station.unlock_text)
@@ -171,7 +251,29 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 	if level > JAR_LEVEL:
 		for jar_id in _added(jars(level), jars(prev)):
 			lines.append(ItemCatalog.get_display_name(jar_id))
+	if level > BATH_LEVEL:
+		for bath_id in _added(baths(level), baths(prev)):
+			lines.append(ItemCatalog.get_display_name(bath_id))
+	if level > SMUDGE_LEVEL:
+		for smudge_id in _added(smudges(level), smudges(prev)):
+			lines.append(ItemCatalog.get_display_name(smudge_id))
+	if level > OIL_LEVEL:
+		for oil_id in _added(oils(level), oils(prev)):
+			lines.append(ItemCatalog.get_display_name(oil_id))
+	if level > POULTICE_LEVEL:
+		for poultice_id in _added(poultices(level), poultices(prev)):
+			lines.append(ItemCatalog.get_display_name(poultice_id))
+	if level > RUNE_LEVEL:
+		for rune_id in _added(runes(level), runes(prev)):
+			lines.append(ItemCatalog.get_display_name(rune_id))
 	return lines
+
+
+static func _plants_ready(item_id: String, plant_set: Dictionary) -> bool:
+	for plant_id in OvenCatalog.plants_of(item_id):
+		if not plant_set.has(plant_id):
+			return false
+	return true
 
 
 static func _added(now: Array, before: Array) -> Array[String]:
@@ -199,25 +301,25 @@ static func _entry(renown_level: int) -> Dictionary:
 static func _build(level: int) -> Dictionary:
 	var cap := mini(ForageCatalog.level_count(), level)
 	var plant_list := ForageCatalog.unlocked_plants(cap)
-	var seeds: Array[String] = []
-	var dried: Array[String] = []
-	var tinctures: Array[String] = []
+	var seed_list: Array[String] = []
+	var dried_list: Array[String] = []
+	var tincture_list: Array[String] = []
 	var dye_colors := {}
 	var plant_set := {}
 	var can_dry := drying_unlocked(level)
 	var can_brew := tincture_unlocked(level)
 	for plant in plant_list:
 		plant_set[plant] = true
-		seeds.append(ForageCatalog.seed_id_for(plant))
+		seed_list.append(ForageCatalog.seed_id_for(plant))
 		if can_dry:
-			dried.append(WorkshopCatalog.dried_id(plant))
+			dried_list.append(WorkshopCatalog.dried_id(plant))
 		if can_brew:
-			tinctures.append(WorkshopCatalog.tincture_id(plant))
+			tincture_list.append(WorkshopCatalog.tincture_id(plant))
 		var color := WorkshopCatalog.tincture_color(plant)
 		if not color.is_empty():
 			dye_colors[color] = true
 
-	var candles: Array[String] = []
+	var candle_list: Array[String] = []
 	var candle_set := {}
 	if candle_unlocked(level):
 		for color in WorkshopCatalog.CANDLE_COLORS:
@@ -229,27 +331,27 @@ static func _build(level: int) -> Dictionary:
 			if not ready:
 				continue
 			var candle := WorkshopCatalog.candle_id(color)
-			candles.append(candle)
+			candle_list.append(candle)
 			candle_set[candle] = true
 
-	var minerals: Array[String] = []
+	var mineral_list: Array[String] = []
 	var mineral_set := {}
 	for number in range(1, cap + 1):
 		var mineral := ForageCatalog.mineral_for_level(number)
 		if mineral_set.has(mineral):
 			continue
 		mineral_set[mineral] = true
-		minerals.append(mineral)
+		mineral_list.append(mineral)
 	for stone_id in MineCatalog.unlocked_stones(level):
 		if mineral_set.has(stone_id):
 			continue
 		mineral_set[stone_id] = true
-		minerals.append(stone_id)
+		mineral_list.append(stone_id)
 
 	var ore_list := MineCatalog.unlocked_ores(level)
 	var fossil_list := MineCatalog.unlocked_fossils(level)
 
-	var jars: Array[String] = []
+	var jar_list: Array[String] = []
 	if jar_unlocked(level):
 		for jar_id in WorkshopCatalog.JAR_IDS:
 			var ready := true
@@ -259,7 +361,61 @@ static func _build(level: int) -> Dictionary:
 				ready = false
 				break
 			if ready:
-				jars.append(jar_id)
+				jar_list.append(jar_id)
+
+	var bath_list: Array[String] = []
+	if bath_unlocked(level) and mineral_set.has(BathCatalog.SALT_ID):
+		for plant in BathCatalog.PLANTS:
+			if plant_set.has(plant):
+				bath_list.append(BathCatalog.id_for(plant))
+
+	var smudge_list: Array[String] = []
+	if smudge_unlocked(level) and plant_set.has(SmudgeCatalog.HEMP_ID):
+		for plant in SmudgeCatalog.PLANTS:
+			if plant_set.has(plant):
+				smudge_list.append(SmudgeCatalog.id_for(plant))
+
+	var oil_list: Array[String] = []
+	if oil_unlocked(level) and plant_set.has(OilCatalog.HEMP_ID):
+		for oil_id in OilCatalog.IDS:
+			var oil_ready := true
+			for plant_id in OilCatalog.herbs_of(oil_id):
+				if not plant_set.has(plant_id):
+					oil_ready = false
+					break
+			if oil_ready:
+				oil_list.append(oil_id)
+
+	var poultice_list: Array[String] = []
+	if poultice_unlocked(level) and apiary_unlocked(level):
+		for poultice_id in PoulticeCatalog.IDS:
+			var poultice_ready := true
+			for plant_id in PoulticeCatalog.plants_of(poultice_id):
+				if not plant_set.has(plant_id):
+					poultice_ready = false
+					break
+			if poultice_ready:
+				poultice_list.append(poultice_id)
+
+	var rune_list: Array[String] = []
+	if rune_unlocked(level):
+		for stone_id in mineral_list:
+			rune_list.append(RuneCatalog.id_for(stone_id))
+
+	var pancake_list: Array[String] = []
+	var bread_list: Array[String] = []
+	var cake_list: Array[String] = []
+	if oven_unlocked(level) and chicken_unlocked(level) and drying_unlocked(level):
+		for bread_id in OvenCatalog.BREAD_IDS:
+			if _plants_ready(bread_id, plant_set):
+				bread_list.append(bread_id)
+		if cow_unlocked(level):
+			for pancake_id in OvenCatalog.PANCAKE_IDS:
+				if _plants_ready(pancake_id, plant_set):
+					pancake_list.append(pancake_id)
+			for cake_id in OvenCatalog.CAKE_IDS:
+				if _plants_ready(cake_id, plant_set):
+					cake_list.append(cake_id)
 
 	var jewelry_list: Array[String] = []
 	if smelt_unlocked(level):
@@ -270,17 +426,33 @@ static func _build(level: int) -> Dictionary:
 		ids[item_id] = true
 	for item_id in plant_list:
 		ids[item_id] = true
-	for item_id in seeds:
+	for item_id in seed_list:
 		ids[item_id] = true
-	for item_id in minerals:
+	for item_id in mineral_list:
 		ids[item_id] = true
-	for item_id in dried:
+	for item_id in dried_list:
 		ids[item_id] = true
-	for item_id in tinctures:
+	for item_id in tincture_list:
 		ids[item_id] = true
-	for item_id in candles:
+	for item_id in candle_list:
 		ids[item_id] = true
-	for item_id in jars:
+	for item_id in jar_list:
+		ids[item_id] = true
+	for item_id in bath_list:
+		ids[item_id] = true
+	for item_id in smudge_list:
+		ids[item_id] = true
+	for item_id in oil_list:
+		ids[item_id] = true
+	for item_id in poultice_list:
+		ids[item_id] = true
+	for item_id in rune_list:
+		ids[item_id] = true
+	for item_id in pancake_list:
+		ids[item_id] = true
+	for item_id in bread_list:
+		ids[item_id] = true
+	for item_id in cake_list:
 		ids[item_id] = true
 	for item_id in ore_list:
 		ids[item_id] = true
@@ -289,18 +461,29 @@ static func _build(level: int) -> Dictionary:
 	if apiary_unlocked(level):
 		ids[WorkshopCatalog.WAX_ID] = true
 		ids[RanchCatalog.HONEY_ID] = true
-		ids[RanchCatalog.EGG_ID] = true
+		if chicken_unlocked(level):
+			ids[RanchCatalog.EGG_ID] = true
+		if cow_unlocked(level):
+			ids[RanchCatalog.MILK_ID] = true
 		for plant in plant_list:
 			ids[RanchCatalog.flavored_honey_id(plant)] = true
 
 	return {
 		"plants": plant_list,
-		"seeds": seeds,
-		"minerals": minerals,
-		"dried": dried,
-		"tinctures": tinctures,
-		"candles": candles,
-		"jars": jars,
+		"seeds": seed_list,
+		"minerals": mineral_list,
+		"dried": dried_list,
+		"tinctures": tincture_list,
+		"candles": candle_list,
+		"jars": jar_list,
+		"baths": bath_list,
+		"smudges": smudge_list,
+		"oils": oil_list,
+		"poultices": poultice_list,
+		"runes": rune_list,
+		"pancakes": pancake_list,
+		"breads": bread_list,
+		"cakes": cake_list,
 		"ores": ore_list,
 		"fossils": fossil_list,
 		"jewelry": jewelry_list,

@@ -1,21 +1,24 @@
 class_name RanchCatalog
 extends RefCounted
 ## The ranch: animals on a grid the same size as the farm's (FarmCatalog.COLS ×
-## ROWS). It opens with one beehive; beehives and chickens are bought from the
+## ROWS). It opens with one beehive; beehives, chickens, and cows are bought from the
 ## upgrades panel until the grid is full. The rancher pet tends an animal for
 ## TEND_SECONDS, it waits WAIT_SECONDS, then the pet tends it again. After a
 ## wait, PRODUCE_CHANCE of the time the animal has something to collect: a
-## beehive makes honey (HONEY_CHANCE) or wax, a chicken makes an egg. The pet
+## beehive makes honey (HONEY_CHANCE) or wax, a chicken makes an egg, a cow
+## makes milk. The pet
 ## collects it (TEND_SECONDS) before the next tend. Ranching level shortens
 ## tend, wait, and collect.
 
 const KIND_HIVE := "hive"
 const KIND_CHICKEN := "chicken"
-const KINDS: Array[String] = [KIND_HIVE, KIND_CHICKEN]
+const KIND_COW := "cow"
+const KINDS: Array[String] = [KIND_HIVE, KIND_CHICKEN, KIND_COW]
 const START_HIVES := 1
 const MAX_ANIMALS := FarmCatalog.PLOT_COUNT
 const HIVE_PRICE := 1000
 const CHICKEN_PRICE := 1000
+const COW_PRICE := 1000
 const TEND_SECONDS := 10.0
 const WAIT_SECONDS := 20.0
 const PRODUCE_CHANCE := 0.25
@@ -23,25 +26,47 @@ const HONEY_CHANCE := 0.25
 const HONEY_ID := "honey"
 const WAX_ID := "wax"
 const EGG_ID := "egg"
+const MILK_ID := "milk"
 const PHASE_TEND := "tend"
 const PHASE_WAIT := "wait"
 const PHASE_HARVEST := "harvest"
 
 const HIVE_TEX := preload("res://assets/ranch/beehive.png")
 const CHICKEN_TEX := preload("res://assets/ranch/chicken.png")
+const COW_TEX := preload("res://assets/ranch/cow.png")
 const BEE_TEX := preload("res://assets/ranch/bee.png")
 
 
 static func animal_tex(kind: String) -> Texture2D:
-	return CHICKEN_TEX if kind == KIND_CHICKEN else HIVE_TEX
+	if kind == KIND_CHICKEN:
+		return CHICKEN_TEX
+	if kind == KIND_COW:
+		return COW_TEX
+	return HIVE_TEX
 
 
 static func animal_name(kind: String) -> String:
-	return "Chicken" if kind == KIND_CHICKEN else "Beehive"
+	if kind == KIND_CHICKEN:
+		return "Chicken"
+	if kind == KIND_COW:
+		return "Cow"
+	return "Beehive"
+
+
+static func animal_unlocked(kind: String, renown_level: int) -> bool:
+	if kind == KIND_CHICKEN:
+		return RenownUnlocks.chicken_unlocked(renown_level)
+	if kind == KIND_COW:
+		return RenownUnlocks.cow_unlocked(renown_level)
+	return RenownUnlocks.apiary_unlocked(renown_level)
 
 
 static func animal_price(kind: String) -> int:
-	return CHICKEN_PRICE if kind == KIND_CHICKEN else HIVE_PRICE
+	if kind == KIND_CHICKEN:
+		return CHICKEN_PRICE
+	if kind == KIND_COW:
+		return COW_PRICE
+	return HIVE_PRICE
 
 
 ## Flavored honey ("honey_<plant>") came from the old apiary flower plots. It

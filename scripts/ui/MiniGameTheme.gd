@@ -185,6 +185,23 @@ static func magic_pop_palette() -> Palette:
 	return p
 
 
+static func wish_maker_palette() -> Palette:
+	var p := Palette.new()
+	p.id = "wish_maker"
+	p.background = Color(0.05, 0.05, 0.12)
+	p.panel_fill = Color(0.93, 0.91, 0.84)
+	p.panel_border = Color(0.36, 0.28, 0.46)
+	p.title = Color(0.16, 0.1, 0.22)
+	p.subtitle = Color(0.34, 0.26, 0.42)
+	p.text = Color(0.16, 0.12, 0.22)
+	p.muted = Color(0.42, 0.36, 0.5)
+	p.accent = Color(0.55, 0.42, 0.78)
+	p.gold = Color(0.84, 0.66, 0.2)
+	p.hud_fill = Color(0.94, 0.92, 0.86)
+	p.play_frame_fill = Color(0.1, 0.08, 0.18)
+	return p
+
+
 static func menu_panel_texture() -> Texture2D:
 	if _menu_panel_texture == null:
 		_menu_panel_texture = load(MENU_PANEL_TEXTURE_PATH) as Texture2D

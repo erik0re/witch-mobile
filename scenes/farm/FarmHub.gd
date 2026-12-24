@@ -2,12 +2,14 @@ class_name FarmHub
 extends PetJobHubBase
 ## Farm screen: a screen of the home forest behind FarmField's plot grid.
 ## Tapping a plot pops a square; tapping that square opens the seed list for
-## that plot. Picking a pet makes it the farmer (GameState.start_farming);
+## that plot. Edit Mode, beside the up arrow, is where plots trade places.
+## Picking a pet makes it the farmer (GameState.start_farming);
 ## tapping the farmer reopens the pet list to swap.
 
 var _field: FarmField
 var _seed_menu: SeedMenu
 var _assign_plot := -1
+var _edit_mode := false
 
 
 func _tutorial_place() -> StringName:
@@ -73,6 +75,8 @@ func _build_job_ui() -> void:
 	_field.crop_harvested.connect(func(_id: String) -> void: _refresh_seed_menu())
 
 	add_upgrades(FarmUpgradesPanel.new())
+	add_edit_mode_button()
+	_edit_button.pressed.connect(_on_edit_mode_pressed)
 
 	if _job_active():
 		_field.set_pet(GameState.get_farm_pet())
@@ -115,6 +119,19 @@ func _on_plot_cleared() -> void:
 func _before_upgrades_open() -> void:
 	_close_seed_list()
 	_field.dismiss_chip()
+	_set_edit_mode(false)
+
+
+func _on_edit_mode_pressed() -> void:
+	_set_edit_mode(_edit_button.button_pressed)
+
+
+func _set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	set_edit_mode_button(on)
+	_close_seed_list()
+	if _field != null:
+		_field.set_edit_mode(on)
 
 
 func _close_seed_list() -> void:

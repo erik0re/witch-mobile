@@ -1,0 +1,96 @@
+[gd_scene load_steps=3 format=3 uid="uid://wishmakerlevel01"]
+
+[ext_resource type="Script" path="res://scenes/wish_maker/WishMakerLevel.gd" id="1_level"]
+[ext_resource type="PackedScene" uid="uid://minigameplayhud01" path="res://scenes/ui/MiniGamePlayHudBar.tscn" id="2_hud"]
+
+[node name="WishMakerLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_level")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.05, 0.05, 0.12, 1)
+
+[node name="Arena" type="Control" parent="."]
+unique_name_in_owner = true
+clip_contents = true
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ResultPanel" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="ResultPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ResultCard" type="PanelContainer" parent="ResultPanel/Center"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+
+[node name="CardMargin" type="MarginContainer" parent="ResultPanel/Center/ResultCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="ResultPanel/Center/ResultCard/CardMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ResultLabel" type="Label" parent="ResultPanel/Center/ResultCard/CardMargin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="ResultPanel/Center/ResultCard/CardMargin/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="RetryButton" type="Button" parent="ResultPanel/Center/ResultCard/CardMargin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Retry"
+
+[node name="ContinueButton" type="Button" parent="ResultPanel/Center/ResultCard/CardMargin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Quit"
+
+[node name="MiniGamePlayHud" parent="." instance=ExtResource("2_hud")]
+game = 7
+unique_name_in_owner = true

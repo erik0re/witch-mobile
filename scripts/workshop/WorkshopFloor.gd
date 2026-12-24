@@ -1,8 +1,10 @@
 class_name WorkshopFloor
 extends Control
-## Workshop play area: drying tables with herbs hanging upside down above them,
-## tea tables, candle tables, and one list of tables per recipe station
-## (WorkshopStations: jars, smelting, ...), all on one grid. Tapping a table
+## Workshop play area: drying racks with herbs hanging on them,
+## tea pots, candle pots, ovens, and one list of tables per recipe station
+## (WorkshopStations: jars, baths, incense, oils, poultices, jewelry), all on one grid
+## that fills the floor. Cells sit flush. Empty cells are the pet's paths, and the
+## pet works a table from any of the eight cells around it. Tapping a table
 ## shows a paper square for each recipe it can be assigned (two on a drying
 ## table, one on the others). The crafter only makes what that hook or table
 ## was given, once the bag has the ingredients. Tapping a herb, bottle, candle,
@@ -21,17 +23,21 @@ enum Phase { IDLE, WALKING, WORKING }
 enum Task { NONE, HANG, COLLECT, BREW, BOTTLE, POUR, LIFT, SEAL, CLAIM }
 
 const TABLE_TEX := preload("res://assets/cottage/pet_shop/table.png")
+const DRY_TEX := preload("res://assets/workshop/table_dry.png")
+const TEA_TEX := preload("res://assets/workshop/table_tea.png")
+const CANDLE_STATION_TEX := preload("res://assets/workshop/table_candle.png")
+const OVEN_TEX := preload("res://assets/workshop/table_oven.png")
+## Gap kept inside a grid cell so neighboring station art does not touch.
+const STATION_INSET := 2.0
 
-const TABLE_GAP_PX := 2.0
 const MIN_TABLE_SCALE := 2.0
 const MAX_TABLE_SCALE := 4.0
-const SIDE_MARGIN := 16.0
-## Fresh herbs hang this tall; dried ones shrink to DRIED_FRACTION of that.
-const HANG_HEIGHT := 72.0
+## Dried herbs shrink to DRIED_FRACTION of the hanging size.
 const DRIED_FRACTION := 0.72
+## A station with a craft still running slowly grows and shrinks.
+const WORK_PULSE_SECONDS := 4.0
+const WORK_PULSE_AMOUNT := 0.06
 const DRIED_TINT := Color(0.45, 0.26, 0.12)
-const TINCTURE_TINT := Color(0.72, 0.62, 1.25)
-const CANDLE_TINT := Color(1.18, 1.02, 0.72)
 ## The item a recipe table is making sits on it in this child.
 const PRODUCT_NODE := "Product"
 const ROPE_COLOR := Color8(51, 47, 6)
@@ -66,6 +72,8 @@ var _task_slot := -1
 var _task_plant := ""
 ## Recipe station kind for SEAL and CLAIM tasks.
 var _task_kind := ""
+## Queue entry the pet is walking to or working on.
+var _queued_task: Dictionary = {}
 var _timer := 0.0
 var _think_left := 0.0
 ## "dry", "brew", "candle", or a recipe station kind while the wait bar is open.
@@ -78,11 +86,21 @@ var _focus_table := -1
 var _chip_panels: Array[Panel] = []
 var _move_kind := ""
 var _move_index := -1
+## While true, tapping a table starts a move instead of its recipe squares.
+var _edit_mode := false
 var _dots: Array[Button] = []
 var _pulse := 0.0
 var _grid_origin := Vector2.ZERO
 var _cell_step := Vector2.ZERO
 var _table_size := Vector2.ZERO
+## Path cell the pet is walking to for the current task. (-1, -1) when none.
+var _stand_cell := Vector2i(-1, -1)
+const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const REACH_DIRS: Array[Vector2i] = [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
 
 
 func _ready() -> void:
@@ -147,11 +165,12 @@ func set_pet(entry: Dictionary) -> void:
 
 
 func idle_spot() -> Vector2:
-	var area := _area()
-	var below := _grid_origin.y + WorkshopCatalog.GRID_ROWS * _cell_step.y
 	if _cell_step == Vector2.ZERO:
-		below = area.get_center().y
-	return Vector2(area.get_center().x, clampf(below, area.position.y, area.end.y))
+		return _area().get_center()
+	var cell := _idle_cell()
+	if cell.x < 0:
+		return _area().get_center()
+	return _cell_center_at(cell)
 
 
 ## --- Layout ----------------------------------------------------------------------
@@ -163,29 +182,55 @@ func _area() -> Rect2:
 
 func _measure_grid() -> void:
 	var area := _area()
+	if area.size.x < 1.0 or area.size.y < 1.0:
+		return
+	var cols := float(WorkshopCatalog.GRID_COLUMNS)
+	var rows := float(WorkshopCatalog.GRID_ROWS)
+	_cell_step = Vector2(area.size.x / cols, area.size.y / rows)
+	_grid_origin = area.position
 	var art := float(TABLE_TEX.get_width())
-	var herb_art := 14.0
-	var cols := WorkshopCatalog.GRID_COLUMNS
-	var rows := WorkshopCatalog.GRID_ROWS
-	var gaps_w := TABLE_GAP_PX * float(maxi(0, cols - 1))
-	var gaps_h := TABLE_GAP_PX * float(maxi(0, rows - 1))
-	var avail_w := maxf(1.0, area.size.x - SIDE_MARGIN * 2.0 - gaps_w)
-	var avail_h := maxf(1.0, area.size.y - gaps_h)
-	var span_w := float(cols) * art
-	var span_h := float(rows) * (art + herb_art)
-	var scale := clampf(floorf(minf(avail_w / span_w, avail_h / span_h)), MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+	var fit := floorf(minf(_cell_step.x, _cell_step.y) / art)
+	var scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+	if TABLE_TEX.get_width() * scale > minf(_cell_step.x, _cell_step.y):
+		scale = maxf(1.0, fit)
 	_table_size = TABLE_TEX.get_size() * scale
-	var herb := herb_art * scale
-	_cell_step = Vector2(_table_size.x + TABLE_GAP_PX, _table_size.y + herb + TABLE_GAP_PX)
-	var grid_w := float(cols) * _table_size.x + gaps_w
-	_grid_origin = Vector2(roundf(area.get_center().x - grid_w * 0.5), roundf(area.position.y))
 
 
-func _cell_table_pos(cell: int) -> Vector2:
-	var col := cell / WorkshopCatalog.GRID_ROWS
-	var row := cell % WorkshopCatalog.GRID_ROWS
-	var herb := _cell_step.y - _table_size.y - TABLE_GAP_PX
-	return _grid_origin + Vector2(col * _cell_step.x, row * _cell_step.y + herb)
+func _cell_table_pos(cell: int, table_size: Vector2 = Vector2.ZERO) -> Vector2:
+	var drawn := table_size if table_size != Vector2.ZERO else _table_size
+	return (_cell_origin(cell) + (_cell_step - drawn) * 0.5).round()
+
+
+## Station art for `kind`. Drying, tea, candle, and the oven have their own
+## pictures. Every other table still uses the shared square.
+static func table_texture(kind: String) -> Texture2D:
+	match kind:
+		"dry":
+			return DRY_TEX
+		"tincture":
+			return TEA_TEX
+		"candle":
+			return CANDLE_STATION_TEX
+		"oven":
+			return OVEN_TEX
+		_:
+			return TABLE_TEX
+
+
+static func uses_station_art(kind: String) -> bool:
+	return kind == "dry" or kind == "tincture" or kind == "candle" or kind == "oven"
+
+
+## Drawn size of one table of `kind`, fitted inside its grid cell.
+func _size_for_kind(kind: String) -> Vector2:
+	if not uses_station_art(kind):
+		return _table_size
+	var tex := table_texture(kind)
+	var fit := minf(
+		(_cell_step.x - STATION_INSET * 2.0) / float(tex.get_width()),
+		(_cell_step.y - STATION_INSET * 2.0) / float(tex.get_height())
+	)
+	return (tex.get_size() * fit).round()
 
 
 func layout_station() -> void:
@@ -198,6 +243,8 @@ func layout_station() -> void:
 		_place_kind(_recipe_tables[kind], kind)
 	_place_herbs()
 	_place_dots()
+	if _edit_mode:
+		_show_edit_dots()
 	_place_chips()
 
 
@@ -227,8 +274,9 @@ func _place_kind(list: Array[TextureRect], kind: String) -> void:
 	for i in list.size():
 		var table := list[i]
 		var cell := GameState.get_workshop_cell(kind, i)
-		table.size = _table_size
-		table.position = _cell_table_pos(cell)
+		var drawn := _size_for_kind(kind)
+		table.size = drawn
+		table.position = _cell_table_pos(cell, drawn)
 		table.set_meta("base_pos", table.position)
 		var topper_name := ""
 		if kind == "tincture":
@@ -240,29 +288,61 @@ func _place_kind(list: Array[TextureRect], kind: String) -> void:
 		if topper_name.is_empty():
 			var rope := table.get_node_or_null("Rope") as ColorRect
 			if rope != null:
-				rope.size = Vector2(_table_size.x, ROPE_THICKNESS)
-				rope.position = Vector2(0, -ROPE_THICKNESS)
+				rope.visible = false
 			continue
 		var topper := table.get_node(topper_name) as TextureRect
+		## Station art already shows the work, so the item sits on the open part
+		## of the tea pot, candle table, or oven door. Other tables keep the item centered.
 		var fraction := 0.42 if kind == "tincture" else 0.46
-		topper.size = (_table_size * fraction).round()
-		topper.position = ((_table_size - topper.size) * 0.5).round()
+		var offset := Vector2.ZERO
+		if kind == "tincture":
+			fraction = 0.40
+			offset = Vector2(0.0, drawn.y * 0.28)
+		elif kind == "candle":
+			fraction = 0.46
+			offset = Vector2(drawn.x * 0.22, drawn.y * 0.16)
+		elif kind == "oven":
+			fraction = 0.44
+			offset = Vector2(0.0, drawn.y * 0.20)
+		topper.size = (drawn * fraction).round()
+		topper.position = ((drawn - topper.size) * 0.5 + offset).round()
 
 
 func _place_herbs() -> void:
-	var band := maxf(8.0, _cell_step.y - _table_size.y - TABLE_GAP_PX)
-	for i in _tables.size():
-		var rect := _tables[i].get_rect()
-		var slot_w := rect.size.x * 0.5
-		for side in WorkshopCatalog.SLOTS_PER_TABLE:
-			var slot := i * WorkshopCatalog.SLOTS_PER_TABLE + side
-			if slot >= _herbs.size():
-				continue
-			var herb := _herbs[slot]
-			var dried := GameState.drying_ready_at(slot, Time.get_unix_time_from_system())
-			var height := band * (DRIED_FRACTION if dried else 1.0)
-			herb.size = Vector2(slot_w, height)
-			herb.position = Vector2(rect.position.x + side * slot_w, rect.position.y - height)
+	for slot in _herbs.size():
+		_layout_herb(slot)
+
+
+## Each herb hangs from the drying rack's top bar, one in each half.
+func _layout_herb(slot: int) -> void:
+	var table_index := int(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE))
+	if table_index < 0 or table_index >= _tables.size() or slot >= _herbs.size():
+		return
+	var herb := _herbs[slot]
+	var rect := _tables[table_index].get_rect()
+	var side := slot % WorkshopCatalog.SLOTS_PER_TABLE
+	var dried := GameState.drying_ready_at(slot, Time.get_unix_time_from_system())
+	## Posts take the outer edges of the rack art, so each herb stays in its half
+	## of the open span and hangs from the top bar. Plant icons are tall, so
+	## the herb keeps that shape instead of shrinking into a square.
+	var post_inset := rect.size.x * 0.14
+	var inner := rect.size.x - post_inset * 2.0
+	var aspect := 0.4
+	if herb.texture != null and herb.texture.get_height() > 0:
+		aspect = float(herb.texture.get_width()) / float(herb.texture.get_height())
+	var herb_h := rect.size.y * 0.92
+	if dried:
+		herb_h *= DRIED_FRACTION
+	var herb_w := herb_h * aspect
+	var max_w := inner * 0.5
+	if herb_w > max_w and aspect > 0.0:
+		herb_w = max_w
+		herb_h = herb_w / aspect
+	herb.size = Vector2(herb_w, herb_h).round()
+	var center_x := rect.position.x + post_inset + (float(side) + 0.5) * (inner * 0.5)
+	## Top bar ends about 8/89 down the rack art.
+	var bar_y := rect.position.y + rect.size.y * (8.0 / 89.0)
+	herb.position = Vector2(center_x - herb.size.x * 0.5, bar_y).round()
 
 
 func _on_workshop_tables_changed() -> void:
@@ -276,7 +356,7 @@ func _on_workshop_tables_changed() -> void:
 func _make_table(index: int, kind: String) -> TextureRect:
 	var table := TextureRect.new()
 	table.name = "%s_%d" % [kind.capitalize(), index]
-	table.texture = TABLE_TEX
+	table.texture = table_texture(kind)
 	table.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	table.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	table.stretch_mode = TextureRect.STRETCH_SCALE
@@ -288,13 +368,12 @@ func _make_table(index: int, kind: String) -> TextureRect:
 		rope.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		table.add_child(rope)
 	elif kind == "tincture":
-		table.self_modulate = TINCTURE_TINT
 		table.add_child(_make_topper("Bottle"))
 	elif kind == "candle":
-		table.self_modulate = CANDLE_TINT
 		table.add_child(_make_topper("Candle"))
 	elif WorkshopStations.is_recipe_kind(kind):
-		table.self_modulate = WorkshopStations.station(kind).tint
+		if not uses_station_art(kind):
+			table.self_modulate = WorkshopStations.station(kind).tint
 		table.add_child(_make_topper(PRODUCT_NODE))
 	add_child(table)
 	return table
@@ -340,9 +419,7 @@ func _refresh_herbs() -> void:
 		var dried := GameState.drying_ready_at(i, now)
 		herb.modulate = DRIED_TINT if dried else Color.WHITE
 		herb.visible = tex != null
-		var height := HANG_HEIGHT * (DRIED_FRACTION if dried else 1.0)
-		if not is_equal_approx(herb.size.y, height):
-			herb.size.y = height
+		_layout_herb(i)
 
 
 ## --- Pet loop --------------------------------------------------------------------
@@ -399,9 +476,11 @@ func _process(delta: float) -> void:
 	_refresh_bottles()
 	_refresh_candles()
 	_refresh_recipe_tables()
+	_pulse_working_stations()
 	_update_wait_timer()
 	if _pet == null:
 		return
+	_pull_onto_grid()
 	match _phase:
 		Phase.IDLE:
 			_think_left -= delta
@@ -409,11 +488,15 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
-			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
+			if _walk_toward_cell(_idle_cell(), delta):
 				_pet.stand()
 		Phase.WALKING:
-			if _pet.walk_toward(_stand_point(_task_slot), _walk_speed(), delta):
-				_pet.face(_facing_toward(_task_slot))
+			var stand := _locked_stand_cell()
+			if stand.x < 0:
+				_drop_task()
+				return
+			if _walk_toward_cell(stand, delta):
+				_pet.face(_facing_toward_table())
 				_pet.stand()
 				_phase = Phase.WORKING
 				_timer = _work_seconds()
@@ -441,136 +524,302 @@ func _walk_speed() -> float:
 
 func _pick_task() -> bool:
 	var now := Time.get_unix_time_from_system()
-	var level := GameState.get_renown_level()
-	if RenownUnlocks.drying_unlocked(level):
-		var ready := _nearest_slot(func(i: int) -> bool: return GameState.drying_ready_at(i, now))
-		if ready >= 0:
-			return _begin_task(Task.COLLECT, ready, "")
-	if RenownUnlocks.tincture_unlocked(level):
-		var bottled := _nearest_tincture(func(i: int) -> bool: return GameState.tincture_ready_at(i, now))
-		if bottled >= 0:
-			return _begin_task(Task.BOTTLE, bottled, "")
-	if RenownUnlocks.candle_unlocked(level):
-		var lifted := _nearest_candle(func(i: int) -> bool: return GameState.candle_ready_at(i, now))
-		if lifted >= 0:
-			return _begin_task(Task.LIFT, lifted, "")
-	for kind in _recipe_tables:
-		if not GameState.workshop_station_unlocked(kind):
+	GameState.refresh_workshop_tasks(now)
+	for task in GameState.workshop_tasks:
+		if not GameState.workshop_task_is_ready(task, now):
 			continue
-		var claimed := _nearest_recipe_table(kind, func(i: int) -> bool: return GameState.table_recipe_ready_at(kind, i, now))
-		if claimed >= 0:
-			return _begin_task(Task.CLAIM, claimed, "", kind)
-	if RenownUnlocks.tincture_unlocked(level):
-		var table := _nearest_tincture(func(i: int) -> bool: return GameState.craft_slot_can_start("tincture", i))
-		if table >= 0:
-			return _begin_task(Task.BREW, table, GameState.get_craft_assignment("tincture", table))
-	if RenownUnlocks.candle_unlocked(level):
-		var candle_table := _nearest_candle(func(i: int) -> bool: return GameState.craft_slot_can_start("candle", i))
-		if candle_table >= 0:
-			return _begin_task(Task.POUR, candle_table, GameState.get_craft_assignment("candle", candle_table))
-	for kind in _recipe_tables:
-		if not GameState.workshop_station_unlocked(kind):
+		var kind := str(task.get("kind", ""))
+		var slot := int(task.get("slot", -1))
+		var table := slot
+		if kind == "dry":
+			table = int(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE))
+		if not _table_reachable(kind, table):
 			continue
-		var start := _nearest_recipe_table(kind, func(i: int) -> bool: return GameState.craft_slot_can_start(kind, i))
-		if start >= 0:
-			return _begin_task(Task.SEAL, start, GameState.get_craft_assignment(kind, start), kind)
-	if not RenownUnlocks.drying_unlocked(level):
-		return false
-	var empty := _nearest_slot(func(i: int) -> bool: return GameState.craft_slot_can_start("dry", i))
-	if empty < 0:
-		return false
-	return _begin_task(Task.HANG, empty, GameState.get_craft_assignment("dry", empty))
+		var mapped := _task_from_workshop_entry(task)
+		if mapped == Task.NONE:
+			continue
+		var recipe := ""
+		if str(task.get("action", "")) == "start":
+			recipe = GameState.get_craft_assignment(kind, slot)
+		var station_kind := kind if WorkshopStations.is_recipe_kind(kind) else ""
+		if _begin_task(mapped, slot, recipe, station_kind):
+			_queued_task = task.duplicate()
+			return true
+	return false
+
+
+func _task_from_workshop_entry(task: Dictionary) -> Task:
+	var kind := str(task.get("kind", ""))
+	var collect := str(task.get("action", "")) == "collect"
+	match kind:
+		"dry":
+			return Task.COLLECT if collect else Task.HANG
+		"tincture":
+			return Task.BOTTLE if collect else Task.BREW
+		"candle":
+			return Task.LIFT if collect else Task.POUR
+		_:
+			if WorkshopStations.is_recipe_kind(kind):
+				return Task.CLAIM if collect else Task.SEAL
+	return Task.NONE
 
 
 func _begin_task(kind: Task, slot: int, plant: String, station_kind := "") -> bool:
+	var table_cell := _table_cell_for(kind, slot, station_kind)
+	var stand := _best_stand_cell(table_cell)
+	if stand.x < 0:
+		return false
 	_task = kind
 	_task_slot = slot
 	_task_plant = plant
 	_task_kind = station_kind
+	_stand_cell = stand
 	_phase = Phase.WALKING
 	return true
 
 
-func _nearest_slot(matches: Callable) -> int:
-	var best := -1
+func _drop_task() -> void:
+	_task = Task.NONE
+	_task_slot = -1
+	_task_plant = ""
+	_task_kind = ""
+	_queued_task = {}
+	_stand_cell = Vector2i(-1, -1)
+	_phase = Phase.IDLE
+	_think_left = 0.0
+
+
+func _facing_toward_table() -> float:
+	return signf(_task_table_center().x - _pet.position.x)
+
+
+## --- Paths (empty cells) ------------------------------------------------------
+
+
+func _cell_origin(cell: int) -> Vector2:
+	return _grid_origin + Vector2(_coords(cell)) * _cell_step
+
+
+func _cell_center_at(cell: Vector2i) -> Vector2:
+	return _grid_origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_step
+
+
+func _coords(cell: int) -> Vector2i:
+	var rows := WorkshopCatalog.GRID_ROWS
+	return Vector2i(floori(float(cell) / float(rows)), cell % rows)
+
+
+func _index_of(cell: Vector2i) -> int:
+	return cell.x * WorkshopCatalog.GRID_ROWS + cell.y
+
+
+func _in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 \
+		and cell.x < WorkshopCatalog.GRID_COLUMNS \
+		and cell.y < WorkshopCatalog.GRID_ROWS
+
+
+func _pet_cell() -> Vector2i:
+	if _pet == null or _cell_step.x <= 0.0 or _cell_step.y <= 0.0:
+		return Vector2i(-1, -1)
+	var local := _pet.position - _grid_origin
+	return Vector2i(floori(local.x / _cell_step.x), floori(local.y / _cell_step.y))
+
+
+func _occupied() -> Dictionary:
+	var used := {}
+	for kind in WorkshopStations.all_kinds():
+		var count := GameState.get_workshop_table_count(kind)
+		for i in count:
+			var cell := GameState.get_workshop_cell(kind, i)
+			if cell >= 0:
+				used[cell] = true
+	return used
+
+
+func _idle_cell() -> Vector2i:
+	var here := _pet_cell()
+	var blocked := _occupied()
+	if _in_bounds(here) and not blocked.has(_index_of(here)):
+		return here
+	var from := _pet.position if _pet != null else _area().get_center()
+	return _nearest_open_point(from, blocked)
+
+
+func _nearest_open_point(from: Vector2, blocked: Dictionary) -> Vector2i:
+	var best := Vector2i(-1, -1)
 	var best_dist := INF
-	for i in GameState.drying_slot_count():
-		if not matches.call(i):
+	for i in WorkshopCatalog.GRID_COUNT:
+		if blocked.has(i):
 			continue
-		var dist := _pet.position.distance_squared_to(_stand_point(i))
+		var dist := _cell_center_at(_coords(i)).distance_squared_to(from)
 		if dist < best_dist:
 			best_dist = dist
-			best = i
+			best = _coords(i)
 	return best
 
 
-func _nearest_tincture(matches: Callable) -> int:
-	var best := -1
-	var best_dist := INF
-	for i in _tincture_tables.size():
-		if not matches.call(i):
+## Snaps a pet that is outside the grid (the old spot below it) onto a path cell.
+func _pull_onto_grid() -> void:
+	if _pet == null or _in_bounds(_pet_cell()):
+		return
+	var open := _nearest_open_point(_pet.position, _occupied())
+	if open.x >= 0:
+		_pet.position = _cell_center_at(open)
+
+
+func _table_center(kind: String, index: int) -> Vector2:
+	var cell := GameState.get_workshop_cell(kind, index)
+	if cell < 0 or _cell_step == Vector2.ZERO:
+		return _area().get_center()
+	return _cell_center_at(_coords(cell))
+
+
+func _table_cell_for(task: Task, slot: int, station_kind: String) -> int:
+	var kind := "dry"
+	var index := slot
+	if task == Task.BREW or task == Task.BOTTLE:
+		kind = "tincture"
+	elif task == Task.POUR or task == Task.LIFT:
+		kind = "candle"
+	elif task == Task.SEAL or task == Task.CLAIM:
+		kind = station_kind
+	else:
+		index = int(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE))
+	return GameState.get_workshop_cell(kind, index)
+
+
+func _task_table_center() -> Vector2:
+	var cell := _table_cell_for(_task, _task_slot, _task_kind)
+	if cell < 0 or _cell_step == Vector2.ZERO:
+		return _pet.position
+	return _cell_center_at(_coords(cell))
+
+
+func _table_reachable(kind: String, index: int) -> bool:
+	return _best_stand_cell(GameState.get_workshop_cell(kind, index)).x >= 0
+
+
+## Nearest empty cell in the eight around `table_cell` that a path can reach.
+func _best_stand_cell(table_cell: int) -> Vector2i:
+	if table_cell < 0:
+		return Vector2i(-1, -1)
+	var table := _coords(table_cell)
+	var dist := _distances(_pet_cell())
+	var blocked := _occupied()
+	var best := Vector2i(-1, -1)
+	var best_cost := 999999
+	for dir in REACH_DIRS:
+		var neighbor := table + dir
+		if not _in_bounds(neighbor):
 			continue
-		var dist := _pet.position.distance_squared_to(_tincture_stand(i))
-		if dist < best_dist:
-			best_dist = dist
-			best = i
+		var index := _index_of(neighbor)
+		if blocked.has(index) or dist[index] < 0:
+			continue
+		if dist[index] < best_cost:
+			best_cost = dist[index]
+			best = neighbor
 	return best
 
 
-func _tincture_stand(index: int) -> Vector2:
-	var rect := _tincture_tables[index].get_rect()
-	return Vector2(rect.get_center().x, rect.end.y + 6.0)
+func _locked_stand_cell() -> Vector2i:
+	if _stand_still_valid(_stand_cell):
+		return _stand_cell
+	_stand_cell = _best_stand_cell(_table_cell_for(_task, _task_slot, _task_kind))
+	return _stand_cell
 
 
-func _nearest_candle(matches: Callable) -> int:
-	var best := -1
-	var best_dist := INF
-	for i in _candle_tables.size():
-		if not matches.call(i):
-			continue
-		var dist := _pet.position.distance_squared_to(_candle_stand(i))
-		if dist < best_dist:
-			best_dist = dist
-			best = i
-	return best
+func _stand_still_valid(cell: Vector2i) -> bool:
+	if not _in_bounds(cell) or _occupied().has(_index_of(cell)):
+		return false
+	var table := _coords(_table_cell_for(_task, _task_slot, _task_kind))
+	var delta := (cell - table).abs()
+	if maxi(delta.x, delta.y) != 1:
+		return false
+	return _distances(_pet_cell())[_index_of(cell)] >= 0
 
 
-func _candle_stand(index: int) -> Vector2:
-	var rect := _candle_tables[index].get_rect()
-	return Vector2(rect.get_center().x, rect.end.y + 6.0)
+## Steps from `start` through empty cells. The cell the pet is already on can
+## be a table (a table was just placed there); the first step off it may be
+## diagonal so it can still leave.
+func _distances(start: Vector2i) -> Array[int]:
+	var dist: Array[int] = []
+	dist.resize(WorkshopCatalog.GRID_COUNT)
+	dist.fill(-1)
+	if not _in_bounds(start):
+		return dist
+	var blocked := _occupied()
+	var start_i := _index_of(start)
+	dist[start_i] = 0
+	var queue: Array[int] = [start_i]
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var pos := _coords(cur)
+		var dirs := REACH_DIRS if cur == start_i and blocked.has(start_i) else WALK_DIRS
+		for dir in dirs:
+			var nxt := pos + dir
+			if not _in_bounds(nxt):
+				continue
+			var ni := _index_of(nxt)
+			if dist[ni] >= 0 or blocked.has(ni):
+				continue
+			dist[ni] = dist[cur] + 1
+			queue.append(ni)
+	return dist
 
 
-func _nearest_recipe_table(kind: String, matches: Callable) -> int:
-	var best := -1
-	var best_dist := INF
-	for i in _tables_for(kind).size():
-		if not matches.call(i):
-			continue
-		var dist := _pet.position.distance_squared_to(_recipe_stand(kind, i))
-		if dist < best_dist:
-			best_dist = dist
-			best = i
-	return best
+func _next_step(start: Vector2i, goal: Vector2i) -> Vector2i:
+	if not _in_bounds(start) or not _in_bounds(goal) or start == goal:
+		return goal if start == goal else Vector2i(-1, -1)
+	var dist := _distances(start)
+	if dist[_index_of(goal)] < 0:
+		return Vector2i(-1, -1)
+	var step := goal
+	while true:
+		var back := _toward_start(step, dist)
+		if back == start:
+			return step
+		if back.x < 0:
+			return Vector2i(-1, -1)
+		step = back
+	return Vector2i(-1, -1)
 
 
-func _recipe_stand(kind: String, index: int) -> Vector2:
-	var rect := _tables_for(kind)[index].get_rect()
-	return Vector2(rect.get_center().x, rect.end.y + 6.0)
+func _toward_start(pos: Vector2i, dist: Array[int]) -> Vector2i:
+	var ortho := _lower_neighbor(pos, dist, WALK_DIRS)
+	if ortho.x >= 0:
+		return ortho
+	return _lower_neighbor(pos, dist, REACH_DIRS)
 
 
-func _stand_point(slot: int) -> Vector2:
-	if _task == Task.BREW or _task == Task.BOTTLE:
-		return _tincture_stand(slot)
-	if _task == Task.POUR or _task == Task.LIFT:
-		return _candle_stand(slot)
-	if _task == Task.SEAL or _task == Task.CLAIM:
-		return _recipe_stand(_task_kind, slot)
-	var herb := _herbs[slot]
-	return Vector2(herb.get_rect().get_center().x, _tables[0].get_rect().end.y + 6.0)
+func _lower_neighbor(pos: Vector2i, dist: Array[int], dirs: Array[Vector2i]) -> Vector2i:
+	var want := dist[_index_of(pos)] - 1
+	for dir in dirs:
+		var prev := pos + dir
+		if _in_bounds(prev) and dist[_index_of(prev)] == want:
+			return prev
+	return Vector2i(-1, -1)
 
 
-func _facing_toward(slot: int) -> float:
-	return signf(_stand_point(slot).x - _pet.position.x)
+## Walks along empty cells toward `cell`. True once the pet is standing on its center.
+func _walk_toward_cell(cell: Vector2i, delta: float) -> bool:
+	if not _in_bounds(cell):
+		_pet.stand()
+		return false
+	var here := _pet_cell()
+	var dest := _cell_center_at(cell)
+	if here == cell:
+		if _pet.walk_toward(dest, _walk_speed(), delta):
+			return true
+		return false
+	var nxt := _next_step(here, cell)
+	if nxt.x < 0:
+		_pet.stand()
+		return false
+	_pet.walk_toward(_cell_center_at(nxt), _walk_speed(), delta)
+	return false
 
 
 func _finish_work() -> void:
@@ -594,10 +843,14 @@ func _finish_work() -> void:
 		changed = GameState.try_start_table_recipe(_task_kind, _task_slot, _task_plant)
 	elif _task == Task.CLAIM:
 		changed = GameState.try_collect_table_recipe(_task_kind, _task_slot, now)
+	if changed and not _queued_task.is_empty():
+		GameState.complete_workshop_task(_queued_task)
 	_task = Task.NONE
 	_task_slot = -1
 	_task_plant = ""
 	_task_kind = ""
+	_queued_task = {}
+	_stand_cell = Vector2i(-1, -1)
 	_phase = Phase.IDLE
 	_think_left = 0.0
 	_refresh_herbs()
@@ -756,19 +1009,25 @@ func is_moving() -> bool:
 	return not _move_kind.is_empty()
 
 
+func set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	_hide_wait_timer()
+	_hide_focus()
+	if is_moving():
+		cancel_move()
+	elif on:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+
+
 func begin_move() -> void:
 	if _focus_kind.is_empty() or _focus_table < 0:
 		return
 	_move_kind = _focus_kind
 	_move_index = _focus_table
 	_hide_focus()
-	_place_dots()
-	var here := GameState.get_workshop_cell(_move_kind, _move_index)
-	for i in _dots.size():
-		var dot := _dots[i]
-		## The table is already in this cell, so it is not a place to move.
-		dot.visible = i != here
-		move_child(dot, get_child_count() - 1)
+	_show_edit_dots()
 	move_changed.emit(true)
 
 
@@ -777,16 +1036,38 @@ func cancel_move() -> void:
 		return
 	_move_kind = ""
 	_move_index = -1
+	layout_station()
+	if _edit_mode:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+	move_changed.emit(false)
+
+
+## Yellow dots stay up for the whole of edit mode. The table being moved
+## hides the dot on its own cell so the shake is visible.
+func _show_edit_dots() -> void:
+	_place_dots()
+	var here := -1
+	if is_moving():
+		here = GameState.get_workshop_cell(_move_kind, _move_index)
+	for i in _dots.size():
+		var dot := _dots[i]
+		dot.visible = i != here
+		dot.modulate = Color.WHITE
+		move_child(dot, get_child_count() - 1)
+
+
+func _hide_edit_dots() -> void:
 	for dot in _dots:
 		dot.visible = false
-	layout_station()
-	move_changed.emit(false)
+		dot.modulate = Color.WHITE
 
 
 func _build_dots() -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(1.0, 0.86, 0.2)
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(9)
 	for i in WorkshopCatalog.GRID_COUNT:
 		var dot := Button.new()
 		dot.name = "MoveDot%d" % i
@@ -794,8 +1075,8 @@ func _build_dots() -> void:
 		dot.visible = false
 		## Flat skips the style box, which is the whole yellow dot.
 		dot.flat = false
-		dot.custom_minimum_size = Vector2(36, 36)
-		dot.size = Vector2(36, 36)
+		dot.custom_minimum_size = Vector2(18, 18)
+		dot.size = Vector2(18, 18)
 		dot.z_index = 30
 		dot.add_theme_stylebox_override("normal", style)
 		dot.add_theme_stylebox_override("hover", style)
@@ -811,12 +1092,15 @@ func _place_dots() -> void:
 		return
 	for i in _dots.size():
 		var dot := _dots[i]
-		var center := _cell_table_pos(i) + _table_size * 0.5
+		var center := _cell_origin(i) + _cell_step * 0.5
 		dot.position = (center - dot.size * 0.5).round()
 
 
 func _on_dot_pressed(cell: int) -> void:
+	if not _edit_mode:
+		return
 	if not is_moving():
+		_select_table_at_cell(cell)
 		return
 	var current := GameState.get_workshop_cell(_move_kind, _move_index)
 	if cell == current:
@@ -826,8 +1110,91 @@ func _on_dot_pressed(cell: int) -> void:
 	cancel_move()
 
 
+func _select_table_at_cell(cell: int) -> void:
+	for kind in WorkshopStations.all_kinds():
+		for i in GameState.get_workshop_table_count(kind):
+			if GameState.get_workshop_cell(kind, i) == cell:
+				_focus_kind = kind
+				_focus_table = i
+				begin_move()
+				return
+
+
+## True while `kind` table `index` still has a craft running.
+func _station_working(kind: String, index: int) -> bool:
+	var now := Time.get_unix_time_from_system()
+	if kind == "dry":
+		for side in WorkshopCatalog.SLOTS_PER_TABLE:
+			var slot := index * WorkshopCatalog.SLOTS_PER_TABLE + side
+			if GameState.drying_seconds_left(slot, now) > 0.0:
+				return true
+		return false
+	if kind == "tincture":
+		return GameState.tincture_seconds_left(index, now) > 0.0
+	if kind == "candle":
+		return GameState.candle_seconds_left(index, now) > 0.0
+	return GameState.table_recipe_seconds_left(kind, index, now) > 0.0
+
+
+func _pulse_working_stations() -> void:
+	var wave := sin(_pulse * TAU / WORK_PULSE_SECONDS)
+	var pulse := 1.0 + wave * WORK_PULSE_AMOUNT
+	_pulse_kind(_tables, "dry", pulse)
+	_pulse_kind(_tincture_tables, "tincture", pulse)
+	_pulse_kind(_candle_tables, "candle", pulse)
+	for kind in _recipe_tables:
+		_pulse_kind(_recipe_tables[kind], kind, pulse)
+	_pulse_herbs()
+
+
+func _pulse_kind(list: Array[TextureRect], kind: String, pulse: float) -> void:
+	for i in list.size():
+		var table := list[i]
+		var scale := pulse if _station_working(kind, i) else 1.0
+		table.pivot_offset = table.size * 0.5
+		table.scale = Vector2(scale, scale)
+
+
+## Herbs sit on the floor, so they follow the drying rack's pulse by hand.
+func _pulse_herbs() -> void:
+	for slot in _herbs.size():
+		var herb := _herbs[slot]
+		if not herb.visible:
+			continue
+		var table_index := int(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE))
+		if table_index < 0 or table_index >= _tables.size():
+			continue
+		var table := _tables[table_index]
+		var scale := table.scale.x
+		if is_equal_approx(scale, 1.0):
+			continue
+		var table_center := table.position + table.size * 0.5
+		var herb_center := herb.position + herb.size * 0.5
+		herb.size = (herb.size * scale).round()
+		herb.position = (table_center + (herb_center - table_center) * scale - herb.size * 0.5).round()
+
+
+## Drawn rect of a station, including its working pulse.
+func _visual_rect(node: Control) -> Rect2:
+	var drawn := node.size * node.scale
+	var center := node.position + node.size * 0.5
+	return Rect2(center - drawn * 0.5, drawn)
+
+
+## Drawn rect of an item sitting on a station, including the station's pulse.
+func _topper_visual_rect(table: Control, child: Control) -> Rect2:
+	var local_center := child.position + child.size * 0.5
+	var table_center := table.position + table.size * 0.5
+	var drawn := child.size * table.scale
+	var center := table_center + (local_center - table.size * 0.5) * table.scale
+	return Rect2(center - drawn * 0.5, drawn)
+
+
 func _shake_moving_table() -> void:
 	if not is_moving():
+		if _edit_mode:
+			for dot in _dots:
+				dot.modulate = Color.WHITE
 		return
 	var list := _tables_for(_move_kind)
 	if _move_index < 0 or _move_index >= list.size():
@@ -936,9 +1303,12 @@ func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if is_moving():
+	if _edit_mode:
 		accept_event()
-		cancel_move()
+		if is_moving():
+			cancel_move()
+		else:
+			_begin_edit_move(button.position)
 		return
 	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		_hide_wait_timer()
@@ -975,28 +1345,60 @@ func _gui_input(event: InputEvent) -> void:
 	for kind in _recipe_tables:
 		var list: Array[TextureRect] = _recipe_tables[kind]
 		for i in list.size():
-			if list[i].get_rect().has_point(button.position):
+			if _visual_rect(list[i]).has_point(button.position):
 				accept_event()
 				if GameState.workshop_station_unlocked(kind):
 					_show_focus(kind, i)
 				return
 	for i in _candle_tables.size():
-		if _candle_tables[i].get_rect().has_point(button.position):
+		if _visual_rect(_candle_tables[i]).has_point(button.position):
 			accept_event()
 			if RenownUnlocks.candle_unlocked(level):
 				_show_focus("candle", i)
 			return
 	for i in _tincture_tables.size():
-		if _tincture_tables[i].get_rect().has_point(button.position):
+		if _visual_rect(_tincture_tables[i]).has_point(button.position):
 			accept_event()
 			if RenownUnlocks.tincture_unlocked(level):
 				_show_focus("tincture", i)
 			return
 	for i in _tables.size():
-		if _tables[i].get_rect().has_point(button.position):
+		if _visual_rect(_tables[i]).has_point(button.position):
 			accept_event()
 			if RenownUnlocks.drying_unlocked(level):
 				_show_focus("dry", i)
+			return
+	_hide_focus()
+
+
+## In edit mode, a tap on a table starts moving that table.
+func _begin_edit_move(pos: Vector2) -> void:
+	var level := GameState.get_renown_level()
+	for kind in _recipe_tables:
+		var list: Array[TextureRect] = _recipe_tables[kind]
+		for i in list.size():
+			if _visual_rect(list[i]).has_point(pos) and GameState.workshop_station_unlocked(kind):
+				_focus_kind = kind
+				_focus_table = i
+				begin_move()
+				return
+	for i in _candle_tables.size():
+		if _visual_rect(_candle_tables[i]).has_point(pos) and RenownUnlocks.candle_unlocked(level):
+			_focus_kind = "candle"
+			_focus_table = i
+			begin_move()
+			return
+	for i in _tincture_tables.size():
+		if _visual_rect(_tincture_tables[i]).has_point(pos) and RenownUnlocks.tincture_unlocked(level):
+			_focus_kind = "tincture"
+			_focus_table = i
+			begin_move()
+			return
+	for i in _tables.size():
+		if _visual_rect(_tables[i]).has_point(pos) and RenownUnlocks.drying_unlocked(level):
+			_focus_kind = "dry"
+			_focus_table = i
+			begin_move()
 			return
 	_hide_focus()
 
@@ -1036,7 +1438,7 @@ func _waiting_candle_at(pos: Vector2) -> int:
 		var candle := table.get_node_or_null("Candle") as Control
 		if candle == null or not candle.visible:
 			continue
-		var rect := Rect2(table.position + candle.position, candle.size)
+		var rect := _topper_visual_rect(table, candle)
 		if rect.has_point(pos) and GameState.candle_seconds_left(i) > 0.0:
 			return i
 	return -1
@@ -1049,7 +1451,7 @@ func _waiting_recipe_at(kind: String, pos: Vector2) -> int:
 		var product := table.get_node_or_null(PRODUCT_NODE) as Control
 		if product == null or not product.visible:
 			continue
-		var rect := Rect2(table.position + product.position, product.size)
+		var rect := _topper_visual_rect(table, product)
 		if rect.has_point(pos) and GameState.table_recipe_seconds_left(kind, i) > 0.0:
 			return i
 	return -1
@@ -1061,7 +1463,7 @@ func _waiting_brew_at(pos: Vector2) -> int:
 		var bottle := table.get_node_or_null("Bottle") as Control
 		if bottle == null or not bottle.visible:
 			continue
-		var rect := Rect2(table.position + bottle.position, bottle.size)
+		var rect := _topper_visual_rect(table, bottle)
 		if rect.has_point(pos) and GameState.tincture_seconds_left(i) > 0.0:
 			return i
 	return -1
@@ -1119,15 +1521,15 @@ func _place_wait_timer() -> void:
 	elif _wait_kind == "candle":
 		var candle_table := _candle_tables[_wait_index]
 		var candle := candle_table.get_node("Candle") as Control
-		anchor = Rect2(candle_table.position + candle.position, candle.size)
+		anchor = _topper_visual_rect(candle_table, candle)
 	elif _recipe_tables.has(_wait_kind):
 		var recipe_table := _tables_for(_wait_kind)[_wait_index]
 		var product := recipe_table.get_node(PRODUCT_NODE) as Control
-		anchor = Rect2(recipe_table.position + product.position, product.size)
+		anchor = _topper_visual_rect(recipe_table, product)
 	else:
 		var table := _tincture_tables[_wait_index]
 		var bottle := table.get_node("Bottle") as Control
-		anchor = Rect2(table.position + bottle.position, bottle.size)
+		anchor = _topper_visual_rect(table, bottle)
 	var pos := Vector2(
 		anchor.get_center().x - _wait_timer.size.x * 0.5,
 		anchor.position.y - _wait_timer.size.y - 4.0

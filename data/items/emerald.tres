@@ -9,4 +9,4 @@ id = "emerald"
 display_name = "Emerald"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 134460
+sale_cost = 7833

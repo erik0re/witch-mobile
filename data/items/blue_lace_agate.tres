@@ -9,4 +9,4 @@ id = "blue_lace_agate"
 display_name = "Blue Lace Agate"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 5028
+sale_cost = 84

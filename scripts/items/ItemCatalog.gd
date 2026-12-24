@@ -26,14 +26,27 @@ static func ensure_loaded() -> void:
 	dir.list_dir_end()
 
 
-## Jewelry has no file in ITEMS_DIR; it is built (and kept) the first time it's asked for.
+## Jewelry, bath bombs, incense, oils, poultices, rune sets, breads, and cakes
+## have no file in ITEMS_DIR; each is built (and kept) the first time it's asked for.
 static func get_item(item_id: String) -> ItemDefinition:
 	ensure_loaded()
 	if not _items_by_id.has(item_id):
-		var jewelry := JewelryCatalog.make_item(item_id)
-		if jewelry == null:
+		var built := JewelryCatalog.make_item(item_id)
+		if built == null:
+			built = BathCatalog.make_item(item_id)
+		if built == null:
+			built = SmudgeCatalog.make_item(item_id)
+		if built == null:
+			built = OilCatalog.make_item(item_id)
+		if built == null:
+			built = PoulticeCatalog.make_item(item_id)
+		if built == null:
+			built = RuneCatalog.make_item(item_id)
+		if built == null:
+			built = OvenCatalog.make_item(item_id)
+		if built == null:
 			return null
-		_items_by_id[item_id] = jewelry
+		_items_by_id[item_id] = built
 	return _items_by_id[item_id]
 
 

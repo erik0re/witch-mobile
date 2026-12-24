@@ -32,46 +32,105 @@ const APIARY_WALK_SECONDS := 0.6
 
 static var _rng := RandomNumberGenerator.new()
 static var _rng_ready := false
-
+## Shop sale times drawn for the catch-up in progress. Kept across slices so a
+## paused shop does not roll the same tables again.
+static var _shop_open := false
+static var _shop_sale_at: Array[float] = []
+static var _shop_cur := 0.0
+static var _shop_sold_any := false
+static var _shop_to := 0.0
+static var _shop_restock := false
+## Which job the sliced catch-up is on. A finished job can leave its cursor
+## short of `now` when the next action does not fit, so the cursor alone
+## cannot tell a paused job from a finished one.
+static var _job_step := 0
+static var _job_now := -1.0
+## Set when a job stops because the frame budget ran out, not because the
+## away window is finished. A finished job may still leave its cursor short of now.
+static var _paused := false
 
 ## `report` (or null) collects { gold, sold, items: { item_id: count } }.
-static func advance(gs: Node, now: float, report: Variant) -> void:
+## `deadline_usec` > 0 stops after that Time.get_ticks_usec() and returns false
+## so the caller can continue on a later frame. 0 runs to `now`.
+static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 0) -> bool:
 	if not _rng_ready:
 		_rng.randomize()
 		_rng_ready = true
+	if _job_now != now:
+		_job_step = 0
+		_job_now = now
+		_shop_open = false
 	var oldest := now - OFFLINE_CAP_SECONDS
 
-	if gs.is_job_live(JOB_FORAGING) or not gs.is_foraging_active():
-		gs.forage_sim_cursor = now
-	else:
-		gs.forage_sim_cursor = _sim_forage(gs, maxf(gs.forage_sim_cursor, oldest), now, report)
+	if _job_step <= 0:
+		if gs.is_job_live(JOB_FORAGING) or not gs.is_foraging_active():
+			gs.forage_sim_cursor = now
+		else:
+			gs.forage_sim_cursor = _sim_forage(gs, maxf(gs.forage_sim_cursor, oldest), now, report, deadline_usec)
+			if _paused:
+				return false
+		_job_step = 1
 
-	if gs.is_job_live(JOB_MINING) or not gs.is_mining_active():
-		gs.mine_sim_cursor = now
-	else:
-		gs.mine_sim_cursor = _sim_mine(gs, maxf(gs.mine_sim_cursor, oldest), now, report)
+	if _job_step <= 1:
+		if gs.is_job_live(JOB_MINING) or not gs.is_mining_active():
+			gs.mine_sim_cursor = now
+		else:
+			gs.mine_sim_cursor = _sim_mine(gs, maxf(gs.mine_sim_cursor, oldest), now, report, deadline_usec)
+			if _paused:
+				return false
+		_job_step = 2
 
-	if gs.is_job_live(JOB_FARM) or not gs.is_farm_active():
-		gs.farm_sim_cursor = now
-	else:
-		gs.farm_sim_cursor = _sim_farm(gs, maxf(gs.farm_sim_cursor, oldest), now, report)
+	if _job_step <= 2:
+		if gs.is_job_live(JOB_FARM) or not gs.is_farm_active():
+			gs.farm_sim_cursor = now
+		else:
+			gs.farm_sim_cursor = _sim_farm(gs, maxf(gs.farm_sim_cursor, oldest), now, report, deadline_usec)
+			if _paused:
+				return false
+		_job_step = 3
 
-	var restock: bool = gs.is_shop_active() and not gs.is_job_live(JOB_SHOP)
-	gs.shop_sim_cursor = _sim_shop(gs, maxf(gs.shop_sim_cursor, oldest), now, restock, report)
+	if _job_step <= 3:
+		var restock: bool = gs.is_shop_active() and not gs.is_job_live(JOB_SHOP)
+		gs.shop_sim_cursor = _sim_shop(gs, maxf(gs.shop_sim_cursor, oldest), now, restock, report, deadline_usec)
+		if _shop_open:
+			return false
+		_job_step = 4
 
-	if gs.is_job_live(JOB_CRAFTING) or not gs.is_workshop_active():
-		gs.workshop_sim_cursor = now
-	else:
-		gs.workshop_sim_cursor = _sim_workshop(gs, maxf(gs.workshop_sim_cursor, oldest), now, report)
+	if _job_step <= 4:
+		if gs.is_job_live(JOB_CRAFTING) or not gs.is_workshop_active():
+			gs.workshop_sim_cursor = now
+		else:
+			gs.workshop_sim_cursor = _sim_workshop(gs, maxf(gs.workshop_sim_cursor, oldest), now, report, deadline_usec)
+			if _paused:
+				return false
+		_job_step = 5
 
-	if not gs.is_apiary_active():
-		gs.apiary_sim_cursor = now
-		gs.pause_apiary_waits(now)
-	elif gs.is_job_live(JOB_BEEKEEPING):
-		gs.apiary_sim_cursor = now
-	else:
-		gs.resume_apiary_waits(now)
-		gs.apiary_sim_cursor = _sim_apiary(gs, maxf(gs.apiary_sim_cursor, oldest), now, report)
+	if _job_step <= 5:
+		if not gs.is_apiary_active():
+			gs.apiary_sim_cursor = now
+			gs.pause_apiary_waits(now)
+		elif gs.is_job_live(JOB_BEEKEEPING):
+			gs.apiary_sim_cursor = now
+		else:
+			gs.resume_apiary_waits(now)
+			gs.apiary_sim_cursor = _sim_apiary(gs, maxf(gs.apiary_sim_cursor, oldest), now, report, deadline_usec)
+			if _paused:
+				return false
+		_job_step = 6
+
+	_job_step = 0
+	_job_now = -1.0
+	return true
+
+
+static func _late(deadline_usec: int) -> bool:
+	return deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec
+
+
+static func _loop_end(t: float, to: float) -> float:
+	if t < to:
+		_paused = true
+	return t
 
 
 static func _circle_pace(gs: Node, kind: String, at: float) -> float:
@@ -90,12 +149,16 @@ static func _credit(gs: Node, report: Variant, item_id: String) -> void:
 ## --- Foraging -------------------------------------------------------------------
 
 
-static func _sim_forage(gs: Node, from: float, to: float, report: Variant) -> float:
+static func _sim_forage(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var uid := str(gs.get_foraging_pet().get("uid", ""))
 	var harvest_mult := PetLevels.harvest_time_mult(uid)
 	var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.gather_radius_mult(uid))
 	var t := from
+	_paused = false
 	while true:
+		if _late(deadline_usec):
+			_paused = true
+			return t
 		var entry := ForageCatalog.pick(_rng, gs.forage_level)
 		var per := (PlantCatalog.harvest_seconds(str(entry["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.FORAGE, t)
 		if t + per > to:
@@ -108,12 +171,16 @@ static func _sim_forage(gs: Node, from: float, to: float, report: Variant) -> fl
 	return t
 
 
-static func _sim_mine(gs: Node, from: float, to: float, report: Variant) -> float:
+static func _sim_mine(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var uid := str(gs.get_mining_pet().get("uid", ""))
 	var harvest_mult := PetLevels.harvest_time_mult(uid)
 	var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.mining_gather_radius_mult(uid))
 	var t := from
+	_paused = false
 	while true:
+		if _late(deadline_usec):
+			_paused = true
+			return t
 		var entry := MineCatalog.pick(_rng, gs.mine_level)
 		var per := (PlantCatalog.harvest_seconds(str(entry["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.MINE, t)
 		if t + per > to:
@@ -127,14 +194,18 @@ static func _sim_mine(gs: Node, from: float, to: float, report: Variant) -> floa
 
 
 ## Same priorities as FarmField: harvest, then water, then plant a plot's chosen seed.
-static func _sim_farm(gs: Node, from: float, to: float, report: Variant) -> float:
+static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var uid := str(gs.get_farm_pet().get("uid", ""))
 	var harvest_mult := PetLevels.harvest_time_mult(uid)
 	var walk := FARM_WALK_SECONDS / PetLevels.walk_speed_mult(uid)
 	var t := from
+	_paused = false
 	for _guard in 200000:
 		if t >= to:
 			return to
+		if _late(deadline_usec):
+			_paused = true
+			return t
 		var ready := _find_plot(gs, FarmCatalog.Stage.READY, t)
 		if ready >= 0:
 			var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
@@ -163,16 +234,16 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant) -> floa
 			var done := t + (walk + FARM_STEP_SECONDS * 2.0) / _circle_pace(gs, CircleBuffs.FARM, t)
 			if done > to:
 				return t
-			var seed := str(gs.get_farm_assignment(plant_at))
-			if gs.remove_item(seed, 1) == 1:
-				gs.set_farm_plot(plant_at, {"seed": seed, "watered_at": done})
+			var seed_id := str(gs.get_farm_assignment(plant_at))
+			if gs.remove_item(seed_id, 1) == 1:
+				gs.set_farm_plot(plant_at, {"seed": seed_id, "watered_at": done})
 			t = done
 			continue
 		var next := _next_ripe_time(gs)
 		if next >= to:
 			return to
 		t = maxf(t, next)
-	return t
+	return _loop_end(t, to)
 
 
 static func _find_plot(gs: Node, stage: FarmCatalog.Stage, t: float) -> int:
@@ -186,8 +257,8 @@ static func _assigned_empty_plot(gs: Node, t: float) -> int:
 	for i in gs.get_farm_plot_count():
 		if FarmCatalog.stage_of(gs.get_farm_plot(i), t) != FarmCatalog.Stage.EMPTY:
 			continue
-		var seed := str(gs.get_farm_assignment(i))
-		if seed.is_empty() or gs.count_item(seed) <= 0:
+		var seed_id := str(gs.get_farm_assignment(i))
+		if seed_id.is_empty() or gs.count_item(seed_id) <= 0:
 			continue
 		return i
 	return -1
@@ -213,28 +284,44 @@ static func _next_ripe_time(gs: Node) -> float:
 ## Rolls every table's sale chances up to `to`; with `restock`, the shopkeeper
 ## also refills an empty table with the item chosen for it (SHOP_RESTOCK_SECONDS
 ## each), once the bag has one.
-static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: Variant) -> float:
+static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: Variant, deadline_usec: int = 0) -> float:
 	var interval := ItemShopCatalog.SALE_INTERVAL_SECONDS
-	## Sale chances older than the offline cap are forfeited, not rolled.
 	var owned: int = gs.get_shop_table_count()
-	for i in owned:
-		var table: Dictionary = gs.get_shop_table(i)
-		if table.is_empty():
-			continue
-		var placed_at := float(table.get("placed_at", to))
-		if placed_at < from:
-			var skipped := int((from - placed_at) / interval)
-			table["rolls"] = maxi(int(table.get("rolls", 0)), skipped)
-			gs.shop_tables[i] = table
 	var sale_at: Array[float] = []
-	for i in owned:
-		sale_at.append(_next_sale_at(gs, gs.get_shop_table(i)))
-	var restock_seconds := SHOP_RESTOCK_SECONDS / PetLevels.walk_speed_mult(str(gs.get_shop_pet().get("uid", "")))
 	var cur := from
 	var sold_any := false
+	if _shop_open and _shop_to == to and _shop_sale_at.size() == owned:
+		sale_at = _shop_sale_at
+		cur = _shop_cur
+		sold_any = _shop_sold_any
+		restock = _shop_restock
+	else:
+		## Sale chances older than the offline cap are forfeited, not rolled.
+		for i in owned:
+			var table: Dictionary = gs.get_shop_table(i)
+			if table.is_empty():
+				continue
+			var placed_at := float(table.get("placed_at", to))
+			if placed_at < from:
+				var skipped := int((from - placed_at) / interval)
+				table["rolls"] = maxi(int(table.get("rolls", 0)), skipped)
+				gs.shop_tables[i] = table
+		for i in owned:
+			sale_at.append(_next_sale_at(gs, gs.get_shop_table(i)))
+		_shop_open = true
+		_shop_to = to
+		_shop_restock = restock
+	var restock_seconds := SHOP_RESTOCK_SECONDS / PetLevels.walk_speed_mult(str(gs.get_shop_pet().get("uid", "")))
+	var paused := false
 	for _guard in 200000:
+		if _late(deadline_usec):
+			paused = true
+			break
 		if restock:
 			while cur + restock_seconds <= to:
+				if _late(deadline_usec):
+					paused = true
+					break
 				var empty := _stockable_table(gs)
 				if empty < 0:
 					break
@@ -244,6 +331,8 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 				cur += restock_seconds
 				gs.set_shop_table(empty, {"item_id": item_id, "placed_at": cur, "rolls": 0})
 				sale_at[empty] = _next_sale_at(gs, gs.get_shop_table(empty))
+			if paused:
+				break
 		var best := -1
 		var best_t := INF
 		for i in sale_at.size():
@@ -265,7 +354,15 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		if report != null:
 			report["gold"] = int(report["gold"]) + price
 			report["sold"] = int(report["sold"]) + 1
-		gs.shop_item_sold.emit(best, sold_id, price)
+		gs.notify_shop_item_sold(best, sold_id, price)
+	if paused:
+		_shop_sale_at = sale_at
+		_shop_cur = cur
+		_shop_sold_any = sold_any
+		_shop_open = true
+		return cur
+	_shop_open = false
+	_shop_sale_at.clear()
 	## Unsold items failed every chance up to `to`; the next tick draws afresh.
 	for i in owned:
 		var unsold: Dictionary = gs.get_shop_table(i)
@@ -293,8 +390,13 @@ static func _next_sale_at(gs: Node, table: Dictionary) -> float:
 	return float(table.get("placed_at", 0.0)) + float(rolls) * ItemShopCatalog.SALE_INTERVAL_SECONDS
 
 
-## First empty table whose chosen item is in the bag, or -1.
+## First empty table whose chosen item is in the bag and whose side a path
+## can reach, or -1. The shopkeeper is treated as starting on the first open cell.
 static func _stockable_table(gs: Node) -> int:
+	var occupied: Dictionary = gs.shop_occupied_cells()
+	var start := ItemShopCatalog.first_open_cell(occupied)
+	if start.x < 0:
+		return -1
 	for i in gs.get_shop_table_count():
 		if not gs.get_shop_table(i).is_empty():
 			continue
@@ -303,6 +405,8 @@ static func _stockable_table(gs: Node) -> int:
 			continue
 		if not ItemShopCatalog.is_sellable(item_id, gs.get_renown_level()):
 			continue
+		if not ItemShopCatalog.can_work_from(occupied, gs.get_shop_cell(i), start):
+			continue
 		return i
 	return -1
 
@@ -310,134 +414,126 @@ static func _stockable_table(gs: Node) -> int:
 ## --- Workshop --------------------------------------------------------------------
 
 
-## Hangs each drying hook's assigned plant, collects it once dried, brews each
-## tincture table's assigned recipe, pours each candle table's candle, and
-## starts each recipe table's recipe (jars, smelting, ...), once the bag has
-## the ingredients.
-## Timers are timestamps, so a long gap finishes work without walking it one
-## second at a time.
-static func _sim_workshop(gs: Node, from: float, to: float, report: Variant) -> float:
+## Works the workshop task list in the order jobs became ready: collect a
+## finished item, or start the assigned recipe once the bag has the ingredients.
+## Collects are scheduled when a craft starts, and starts join the list when
+## the bag or the slot changes. Timers are timestamps, so a long gap finishes
+## work without walking it one second at a time.
+static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var t := from
+	_paused = false
 	var speed := PetLevels.walk_speed_mult(str(gs.get_workshop_pet().get("uid", "")))
-	var collect := WORKSHOP_ACTION_SECONDS / speed
-	var hang := WorkshopCatalog.HANG_WORK_SECONDS / speed
-	var setup := WorkshopCatalog.BREW_SETUP_SECONDS / speed
-	var done := 0.0
 	for _guard in 200000:
 		if t >= to:
 			return to
-		var ready := _ready_drying_slot(gs, t)
-		if ready >= 0:
-			done = t + collect / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			var dried := WorkshopCatalog.dried_id(str(gs.get_drying_slot(ready).get("plant_id", "")))
-			if not gs.try_collect_dried(ready, t):
-				return t
-			t = done
-			_note_item(report, dried)
+		if _late(deadline_usec):
+			_paused = true
+			return t
+		gs.refresh_workshop_tasks(t)
+		var task := _next_workshop_task(gs, t)
+		if task.is_empty():
+			var next: float = minf(gs.next_drying_ready_time(), gs.next_tincture_ready_time())
+			next = minf(next, gs.next_candle_ready_time())
+			next = minf(next, gs.next_recipe_ready_time())
+			if next >= to:
+				return to
+			t = maxf(t, next)
 			continue
-		var bottled := _ready_tincture_slot(gs, t)
-		if bottled >= 0:
-			done = t + collect / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			var made := WorkshopCatalog.tincture_id(str(gs.get_tincture_slot(bottled).get("plant_id", "")))
-			if not gs.try_collect_tincture(bottled, t):
-				return t
-			t = done
-			_note_item(report, made)
-			continue
-		var lifted := _ready_candle_slot(gs, t)
-		if lifted >= 0:
-			done = t + collect / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			var poured: String = gs.get_candle_recipe(lifted)
-			if not gs.try_collect_candle(lifted, t):
-				return t
-			t = done
-			_note_item(report, poured)
-			continue
-		var claimed := _ready_recipe_table(gs, t)
-		if not claimed.is_empty():
-			done = t + collect / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			var claim_kind := str(claimed.kind)
-			var made: String = gs.get_table_recipe(claim_kind, int(claimed.index))
-			if not gs.try_collect_table_recipe(claim_kind, int(claimed.index), t):
-				return t
-			t = done
-			_note_item(report, made)
-			continue
-		var brew_table := _assigned_craft_slot(gs, "tincture", gs.get_workshop_table_count("tincture"))
-		if brew_table >= 0:
-			var brew_plant := str(gs.get_craft_assignment("tincture", brew_table))
-			done = t + setup / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			if not gs.try_start_tincture(brew_table, brew_plant, done):
-				return t
-			t = done
-			continue
-		var pour_table := _assigned_craft_slot(gs, "candle", gs.get_workshop_table_count("candle"))
-		if pour_table >= 0:
-			var pour_color := str(gs.get_craft_assignment("candle", pour_table))
-			done = t + WorkshopCatalog.craft_setup_seconds(pour_color) / speed / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			if not gs.try_start_candle(pour_table, pour_color, done):
-				return t
-			t = done
-			continue
-		var started := false
-		for station in WorkshopStations.recipe_stations():
-			var table := _assigned_craft_slot(gs, station.kind, gs.get_workshop_table_count(station.kind))
-			if table < 0:
-				continue
-			var recipe := str(gs.get_craft_assignment(station.kind, table))
-			done = t + station.setup_seconds(recipe) / speed / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			if not gs.try_start_table_recipe(station.kind, table, recipe, done):
-				return t
-			t = done
-			started = true
-			break
-		if started:
-			continue
-		var empty := _assigned_craft_slot(gs, "dry", gs.drying_slot_count())
-		var plant_id := str(gs.get_craft_assignment("dry", empty)) if empty >= 0 else ""
-		if empty >= 0 and not plant_id.is_empty():
-			done = t + hang / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
-			if done > to:
-				return t
-			if not gs.try_hang_plant(empty, plant_id, done):
-				return t
-			t = done
-			continue
-		var next: float = minf(gs.next_drying_ready_time(), gs.next_tincture_ready_time())
-		next = minf(next, gs.next_candle_ready_time())
-		next = minf(next, gs.next_recipe_ready_time())
-		if next >= to:
-			return to
-		t = maxf(t, next)
-	return t
+		var done := t + _workshop_task_seconds(gs, task, speed) / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
+		if done > to:
+			return t
+		var produced := _workshop_task_product(gs, task)
+		if not _perform_workshop_task(gs, task, t, done):
+			return t
+		gs.complete_workshop_task(task)
+		t = done
+		if not produced.is_empty():
+			_note_item(report, produced)
+	return _loop_end(t, to)
+
+
+static func _next_workshop_task(gs: Node, at: float) -> Dictionary:
+	for task in gs.workshop_tasks:
+		if gs.workshop_task_is_ready(task, at):
+			return task
+	return {}
+
+
+static func _workshop_task_seconds(gs: Node, task: Dictionary, speed: float) -> float:
+	if str(task.get("action", "")) == "collect":
+		return WORKSHOP_ACTION_SECONDS / speed
+	var kind := str(task.get("kind", ""))
+	var slot := int(task.get("slot", -1))
+	var recipe := str(gs.get_craft_assignment(kind, slot))
+	if kind == "dry":
+		return WorkshopCatalog.HANG_WORK_SECONDS / speed
+	if kind == "tincture":
+		return WorkshopCatalog.BREW_SETUP_SECONDS / speed
+	if kind == "candle":
+		return WorkshopCatalog.craft_setup_seconds(recipe) / speed
+	var station: RecipeStation = WorkshopStations.station(kind)
+	if station == null:
+		return WORKSHOP_ACTION_SECONDS / speed
+	return station.setup_seconds(recipe) / speed
+
+
+static func _workshop_task_product(gs: Node, task: Dictionary) -> String:
+	if str(task.get("action", "")) != "collect":
+		return ""
+	var kind := str(task.get("kind", ""))
+	var slot := int(task.get("slot", -1))
+	match kind:
+		"dry":
+			return WorkshopCatalog.dried_id(str(gs.get_drying_slot(slot).get("plant_id", "")))
+		"tincture":
+			return WorkshopCatalog.tincture_id(str(gs.get_tincture_slot(slot).get("plant_id", "")))
+		"candle":
+			return str(gs.get_candle_recipe(slot))
+		_:
+			return str(gs.get_table_recipe(kind, slot))
+
+
+static func _perform_workshop_task(gs: Node, task: Dictionary, at: float, done: float) -> bool:
+	var kind := str(task.get("kind", ""))
+	var slot := int(task.get("slot", -1))
+	if str(task.get("action", "")) == "collect":
+		match kind:
+			"dry":
+				return gs.try_collect_dried(slot, at)
+			"tincture":
+				return gs.try_collect_tincture(slot, at)
+			"candle":
+				return gs.try_collect_candle(slot, at)
+			_:
+				return gs.try_collect_table_recipe(kind, slot, at)
+	var recipe := str(gs.get_craft_assignment(kind, slot))
+	match kind:
+		"dry":
+			return gs.try_hang_plant(slot, recipe, done)
+		"tincture":
+			return gs.try_start_tincture(slot, recipe, done)
+		"candle":
+			return gs.try_start_candle(slot, recipe, done)
+		_:
+			return gs.try_start_table_recipe(kind, slot, recipe, done)
 
 
 ## Tends and collects from one ranch animal at a time. Waits on all the animals
 ## run together. A collect is followed by a tend, the same as the ranch screen.
-static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> float:
+static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var uid := str(gs.get_apiary_pet().get("uid", ""))
 	var cycle := RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
 	var walk := APIARY_WALK_SECONDS / PetLevels.walk_speed_mult(uid)
 	var t := from
+	_paused = false
 	## The tend that follows a harvest is at the same hive, so it skips the walk.
 	var stay_hive := -1
 	for _guard in 200000:
 		if t >= to:
 			return to
+		if _late(deadline_usec):
+			_paused = true
+			return t
 		gs.resolve_apiary_waits(t, _rng)
 		var harvest := _ranch_animal(gs, RanchCatalog.PHASE_HARVEST)
 		var tend := _ranch_animal(gs, RanchCatalog.PHASE_TEND)
@@ -465,7 +561,7 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant) -> fl
 		if next >= to:
 			return to
 		t = maxf(t, next)
-	return t
+	return _loop_end(t, to)
 
 
 static func _ranch_animal(gs: Node, phase_name: String) -> int:
@@ -480,42 +576,3 @@ static func _note_item(report: Variant, item_id: String) -> void:
 		return
 	var items: Dictionary = report["items"]
 	items[item_id] = int(items.get(item_id, 0)) + 1
-
-
-static func _ready_drying_slot(gs: Node, at: float) -> int:
-	for i in gs.drying_slot_count():
-		if gs.drying_ready_at(i, at):
-			return i
-	return -1
-
-
-static func _assigned_craft_slot(gs: Node, kind: String, count: int) -> int:
-	for i in count:
-		if gs.craft_slot_can_start(kind, i):
-			return i
-	return -1
-
-
-static func _ready_tincture_slot(gs: Node, at: float) -> int:
-	for i in gs.get_workshop_table_count("tincture"):
-		if gs.tincture_ready_at(i, at):
-			return i
-	return -1
-
-
-static func _ready_candle_slot(gs: Node, at: float) -> int:
-	for i in gs.get_workshop_table_count("candle"):
-		if gs.candle_ready_at(i, at):
-			return i
-	return -1
-
-
-## {"kind", "index"} of the first finished recipe table, or {}.
-static func _ready_recipe_table(gs: Node, at: float) -> Dictionary:
-	for kind in WorkshopStations.recipe_kinds():
-		for i in gs.get_workshop_table_count(kind):
-			if gs.table_recipe_ready_at(kind, i, at):
-				return {"kind": kind, "index": i}
-	return {}
-
-

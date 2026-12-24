@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 id = "dried_poinsettia"
-display_name = "Dried Poinsettia"
+display_name = "Dried Sugar Cane"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("dried")
 sale_cost = 96

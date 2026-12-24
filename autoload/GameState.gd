@@ -74,6 +74,15 @@ var show_fps: bool = true
 
 # Bag and placed decor
 var bag_slots: Array[Dictionary] = []
+## Plants, stones, and workshop recipes the player has held at least once.
+## Missing from older saves; the bag and shop tables fill them in on load.
+var discovered_plants: Array[String] = []
+var discovered_stones: Array[String] = []
+var discovered_recipes: Array[String] = []
+var _discovered_plants: Dictionary = {}
+var _discovered_stones: Dictionary = {}
+var _discovered_recipes: Dictionary = {}
+var _item_kinds: Dictionary = {}
 ## Placed décor: [{ uid, item_id, scene, x, y, decorations }, ...]
 ## Stumps in the home forest use scene HOME_DECOR_SCENE.
 var placed_decor: Array[Dictionary] = []
@@ -101,6 +110,7 @@ var potion_pipes_best_level: int = 0
 var potion_pipes_best_score: int = 0
 var jelly_blobs_best_score: int = 0
 var magic_pop_best_score: int = 0
+var wish_maker_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
 
 # Foraging and mining
@@ -148,9 +158,10 @@ var shop_tables: Array[Dictionary] = []
 ## Item id each table should stock next, or "" for a plus. Kept after a sale
 ## so the shopkeeper puts the same thing back when the bag has one.
 var shop_assignments: Array[String] = []
-## How many grid slots are built. The rest of the grid is bought from the
-## shop upgrades panel.
+## How many shop tables are built. Empty cells on the 6×8 floor stay paths.
 var shop_table_count: int = ItemShopCatalog.START_TABLES
+## Grid cell of each shop table, same order as shop_tables.
+var shop_cells: Array[int] = []
 ## Item ids ticked in the shop's Items menu (put out for sale when a table frees up).
 var shop_item_checks: Array[String] = []
 ## Items menu "Priority": false = stock the first checked item
@@ -206,6 +217,38 @@ var candle_order: Array[String] = []
 ## { "recipe", "started_at": unix seconds the candle was poured }.
 ## Older saves stored "color" instead of "recipe".
 var candle_slots: Array[Dictionary] = []
+## Bag totals by item id, kept in step with bag_slots so recipe checks
+## do not scan the bag. Rebuilt after a load or any direct bag rewrite.
+var _bag_counts: Dictionary = {}
+var _bag_counts_ready := false
+## Tincture totals by candle color. Rebuilt when the bag counts change.
+var _tincture_color_counts: Dictionary = {}
+var _tincture_color_ready := false
+var _makeable_cache: Dictionary = {}
+## Cached RenownLevels.level_for(renown_xp). -1 means stale.
+var _renown_level_cached := -1
+## Workshop queue upkeep. A full scan runs after a load or a table change.
+## Otherwise only slots touched by a bag or slot change are rechecked.
+var _workshop_full_scan := true
+var _craft_assignments_ready := false
+var _workshop_dirty: Dictionary = {}
+## item id -> slot keys ("kind|slot") whose start can change when that item does.
+var _workshop_waiters: Dictionary = {}
+## item id -> slot key -> how many of that item the slot needs to start.
+var _workshop_waiter_need: Dictionary = {}
+## "kind|slot" -> wall time the running craft finishes. Rebuilt when the circle
+## or the workshop pet changes, and updated when that one slot starts or clears.
+var _workshop_ready_at: Dictionary = {}
+var _workshop_ready_stale := true
+## Occupied slot keys, earliest cached finish first.
+var _workshop_ready_order: Array[String] = []
+var _workshop_collect_scan: Dictionary = {}
+var _workshop_start_scan: Dictionary = {}
+var _workshop_refresh_at := -1.0
+## "kind|slot" -> whether that slot can start. Cleared when the slot or its ingredients change.
+var _workshop_can_start: Dictionary = {}
+## Task keys currently on `workshop_tasks`.
+var _workshop_queued: Dictionary = {}
 ## Recipe tables (jars, smelting, and any other WorkshopStations kind), by kind.
 var recipe_tables: Dictionary = {}
 ## How many tables each station owns, and which grid cell each one sits on.
@@ -218,6 +261,11 @@ var tincture_gifted: bool = false
 var candle_table_count: int = 0
 var candle_cells: Array[int] = []
 var candle_gifted: bool = false
+## Workshop jobs in the order they became ready. Each entry is
+## { "action": "collect" or "start", "kind", "slot" }.
+var workshop_tasks: Array[Dictionary] = []
+## First time each start job was seen ready, keyed by action:kind:slot.
+var _workshop_start_seen: Dictionary = {}
 
 # Idle sim
 ## Idle progress (see IdleSim): unix seconds the background sim last ran up to,
@@ -246,7 +294,6 @@ var _buff_layer: CanvasLayer
 var _buff_box: VBoxContainer
 
 # Session and saving
-var _loaded := false
 var active_slot_id: String = ""
 var _in_session := false
 var _autosave_elapsed := 0.0
@@ -256,6 +303,16 @@ var _live_jobs: Dictionary = {}
 ## While > 0, save() only marks a save as pending (see begin_save_batch).
 var _save_batch_depth := 0
 var _save_pending := false
+## Long catch-up is split across frames. idle_sim_at stays put until it finishes.
+var _catchup_active := false
+var _catchup_now := 0.0
+var _catchup_gap := 0.0
+var _catchup_report: Variant = null
+const CATCHUP_BUDGET_USEC := 8000
+## Gaps at least this long are sliced. Shorter ticks finish in the same frame.
+const CATCHUP_SLICE_SECONDS := 2.0
+## False while a save is loading, so refunds don't record discoveries twice.
+var _discoveries_live := true
 var _slot_index: Array[Dictionary] = []
 
 
@@ -280,10 +337,16 @@ func _process(delta: float) -> void:
 	var now := Time.get_unix_time_from_system()
 	_sync_time_scale(now)
 	_sync_banner(now)
+	if _catchup_active:
+		_continue_catchup(CATCHUP_BUDGET_USEC)
+		return
 	_idle_tick_left -= delta
 	if _idle_tick_left <= 0.0:
 		_idle_tick_left = IDLE_TICK_SECONDS
-		_tick_idle()
+		_begin_idle_tick()
+		if _catchup_active:
+			_continue_catchup(CATCHUP_BUDGET_USEC)
+			return
 	_autosave_elapsed += delta
 	if _autosave_elapsed < AUTOSAVE_SECONDS:
 		return
@@ -295,6 +358,7 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
 			if is_in_session():
+				finish_catchup()
 				save()
 
 
@@ -319,7 +383,33 @@ func clear_away_report() -> void:
 
 ## Runs IdleSim up to now. A long gap since the last tick (app was closed or in
 ## the background) is time away: its earnings are added to away_report.
+## Direct callers finish the whole catch-up before returning.
 func _tick_idle() -> void:
+	_begin_idle_tick()
+	finish_catchup()
+
+
+func is_catching_up() -> bool:
+	return _catchup_active
+
+
+## True after a load when the coming idle tick still has a long gap to cover.
+func catchup_pending() -> bool:
+	if not is_in_session() or idle_sim_at <= 0.0:
+		return false
+	return Time.get_unix_time_from_system() - idle_sim_at >= CATCHUP_SLICE_SECONDS
+
+
+## Finish a sliced catch-up now. Used when the app pauses or closes, so the
+## save written afterwards includes the whole away gap.
+func finish_catchup() -> void:
+	while _catchup_active:
+		_continue_catchup(0)
+
+
+func _begin_idle_tick() -> void:
+	if _catchup_active:
+		return
 	_release_locked_work(true)
 	var now := Time.get_unix_time_from_system()
 	if idle_sim_at <= 0.0:
@@ -336,15 +426,35 @@ func _tick_idle() -> void:
 	var report: Variant = null
 	if gap >= AWAY_REPORT_MIN_SECONDS:
 		report = {"gold": 0, "sold": 0, "items": {}}
+	_catchup_active = true
+	_catchup_now = now
+	_catchup_gap = gap
+	_catchup_report = report
 	begin_save_batch()
 	advance_summoning_circle(idle_sim_at, now)
 	_award_job_xp(clampf(gap, 0.0, IdleSim.OFFLINE_CAP_SECONDS), now)
-	IdleSim.advance(self, now, report)
-	idle_sim_at = now
-	end_save_batch()
-	if report == null or (int(report["gold"]) <= 0 and (report["items"] as Dictionary).is_empty()):
+	if gap >= AWAY_REPORT_MIN_SECONDS:
+		SceneManager.set_catchup_overlay(true)
+
+
+## Advance catch-up by at most `budget_usec`. 0 means finish it.
+func _continue_catchup(budget_usec: int) -> void:
+	if not _catchup_active:
 		return
-	_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
+	var deadline := 0
+	if budget_usec > 0:
+		deadline = Time.get_ticks_usec() + budget_usec
+	if not IdleSim.advance(self, _catchup_now, _catchup_report, deadline):
+		return
+	idle_sim_at = _catchup_now
+	var report: Variant = _catchup_report
+	var gap := _catchup_gap
+	_catchup_active = false
+	_catchup_report = null
+	if report != null and (int(report["gold"]) > 0 or not (report["items"] as Dictionary).is_empty()):
+		_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
+	end_save_batch()
+	SceneManager.set_catchup_overlay(false)
 	save()
 
 
@@ -445,6 +555,7 @@ func add_renown_xp(amount: int, save_now := true, at := -1.0) -> void:
 	if next == renown_xp:
 		return
 	renown_xp = next
+	_renown_level_cached = -1
 	var when := at if at >= 0.0 else Time.get_unix_time_from_system()
 	for level in range(before + 1, RenownLevels.level_for(renown_xp) + 1):
 		_enqueue_level_up({"kind": "renown", "at": when, "level": level})
@@ -453,13 +564,16 @@ func add_renown_xp(amount: int, save_now := true, at := -1.0) -> void:
 		save()
 	renown_changed.emit()
 	if leveled:
+		_workshop_full_scan = true
 		_gift_workshop_tables(save_now)
 		for level in range(before + 1, RenownLevels.level_for(renown_xp) + 1):
 			Tutorial.unlock_level(level)
 
 
 func get_renown_level() -> int:
-	return RenownLevels.level_for(renown_xp)
+	if _renown_level_cached < 0:
+		_renown_level_cached = RenownLevels.level_for(renown_xp)
+	return _renown_level_cached
 
 
 ## The level-up popup that should appear next, or {} if none.
@@ -546,6 +660,7 @@ func set_renown_level(level: int) -> void:
 		return
 	var before := get_renown_level()
 	renown_xp = xp
+	_renown_level_cached = -1
 	_release_locked_work(false)
 	if clamped > before:
 		_enqueue_level_up({"kind": "renown", "at": Time.get_unix_time_from_system(), "level": clamped})
@@ -616,6 +731,7 @@ func add_item(item_id: String, amount: int) -> void:
 	if item_id.is_empty() or amount <= 0:
 		return
 	ensure_bag_initialized()
+	_ensure_bag_counts()
 	_put_in_bag(item_id, amount)
 	save()
 
@@ -625,6 +741,7 @@ func remove_item(item_id: String, amount: int) -> int:
 	if item_id.is_empty() or amount <= 0:
 		return 0
 	ensure_bag_initialized()
+	_ensure_bag_counts()
 	var remaining := amount
 	var removed := 0
 	for i in bag_slots.size():
@@ -645,6 +762,7 @@ func remove_item(item_id: String, amount: int) -> int:
 		else:
 			bag_slots[i] = {"item_id": item_id, "quantity": quantity}
 	if removed > 0:
+		_adjust_bag_count(item_id, -removed)
 		save()
 	return removed
 
@@ -652,21 +770,49 @@ func remove_item(item_id: String, amount: int) -> int:
 func count_item(item_id: String) -> int:
 	if item_id.is_empty():
 		return 0
-	ensure_bag_initialized()
-	var total := 0
+	_ensure_bag_counts()
+	return int(_bag_counts.get(item_id, 0))
+
+
+func _ensure_bag_counts() -> void:
+	if _bag_counts_ready:
+		return
+	_bag_counts.clear()
 	for slot in bag_slots:
-		if str(slot.get("item_id", "")) == item_id:
-			total += int(slot.get("quantity", 0))
-	return total
+		var item_id := str(slot.get("item_id", ""))
+		var quantity := int(slot.get("quantity", 0))
+		if item_id.is_empty() or quantity <= 0:
+			continue
+		_bag_counts[item_id] = int(_bag_counts.get(item_id, 0)) + quantity
+	_bag_counts_ready = true
+	_tincture_color_ready = false
+	_makeable_cache.clear()
+
+
+func _adjust_bag_count(item_id: String, delta: int) -> void:
+	if not _bag_counts_ready or item_id.is_empty() or delta == 0:
+		return
+	var before := int(_bag_counts.get(item_id, 0))
+	var next := before + delta
+	if next <= 0:
+		_bag_counts.erase(item_id)
+	else:
+		_bag_counts[item_id] = next
+	_workshop_note_item(item_id, before, maxi(next, 0))
+	_tincture_color_ready = false
+	_makeable_cache.clear()
 
 
 ## Stacks onto an existing slot or fills the first empty one. Doesn't save.
 func _put_in_bag(item_id: String, amount: int) -> void:
+	_ensure_bag_counts()
 	var index := _stack_slot_index(item_id)
 	if index >= 0:
 		bag_slots[index]["quantity"] = int(bag_slots[index].get("quantity", 0)) + amount
 	else:
 		bag_slots[_first_empty_slot_index()] = {"item_id": item_id, "quantity": amount}
+	_adjust_bag_count(item_id, amount)
+	_note_discovery(item_id)
 
 
 ## Index of the slot already stacking `item_id`, or -1.
@@ -745,6 +891,8 @@ func clear_bag() -> void:
 			changed = true
 	if not changed:
 		return
+	_bag_counts_ready = false
+	_workshop_full_scan = true
 	save()
 	bag_changed.emit()
 
@@ -910,6 +1058,24 @@ func record_magic_pop_run(run_score: int) -> bool:
 	return new_high_score
 
 
+func record_wish_maker_run(run_score: int) -> bool:
+	var new_high_score := run_score > wish_maker_best_score
+	var changed := false
+	if new_high_score:
+		wish_maker_best_score = run_score
+		changed = true
+	if "wish_maker" not in completed_level_ids:
+		completed_level_ids.append("wish_maker")
+		changed = true
+	var gold_earned := gold_for_score(run_score)
+	if gold_earned > 0:
+		gold += gold_earned
+		changed = true
+	if changed:
+		save()
+	return new_high_score
+
+
 func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
 	var new_high_score := run_score > potion_pipes_best_score
 	var changed := false
@@ -995,8 +1161,8 @@ func gold_for_score(run_score: int) -> int:
 
 
 func gold_for_magic_pop_score(run_score: int) -> int:
-	## Half the usual rate: 1 gold per 20 score points.
-	return maxi(0, int(float(run_score) / 20.0))
+	## 1 gold per 10 score points, same as the other score games.
+	return gold_for_score(run_score)
 
 
 func gold_for_distance_m(distance_m: int) -> int:
@@ -1135,6 +1301,8 @@ func _award_job_xp(seconds: float, ended_at := -1.0) -> void:
 		entry["xp"] = xp
 		var before_level := PetLevels.level_for(before_xp)
 		var after_level := PetLevels.level_for(after_xp)
+		if job == IdleSim.JOB_CRAFTING and after_level != before_level:
+			_workshop_ready_stale = true
 		for level in range(before_level + 1, after_level + 1):
 			var need := float(PetLevels.total_xp_for(level))
 			var offset := 0.0 if rate <= 0.0 else (need - before_xp) / rate
@@ -1156,6 +1324,8 @@ func _send_pets_home(location: String) -> bool:
 			continue
 		entry["location"] = PET_LOCATION_HOME
 		changed = true
+	if changed and location == PET_LOCATION_WORKSHOP:
+		_workshop_ready_stale = true
 	return changed
 
 
@@ -1183,10 +1353,13 @@ func _assign_pet(uid: String, location: String) -> bool:
 	var idx := _find_pet_index(uid)
 	if idx < 0:
 		return false
+	var previous := get_pet_location(owned_pets[idx])
 	for entry in owned_pets:
 		if get_pet_location(entry) == location:
 			entry["location"] = PET_LOCATION_HOME
 	owned_pets[idx]["location"] = location
+	if location == PET_LOCATION_WORKSHOP or previous == PET_LOCATION_WORKSHOP:
+		_workshop_ready_stale = true
 	return true
 
 
@@ -1587,6 +1760,25 @@ func try_buy_farm_plot() -> bool:
 	return true
 
 
+## Trades the crop and seed choice of two owned plots.
+func swap_farm_plots(a: int, b: int) -> void:
+	var owned := get_farm_plot_count()
+	if a < 0 or b < 0 or a >= owned or b >= owned or a == b:
+		return
+	while farm_plots.size() < owned:
+		farm_plots.append({})
+	while farm_assignments.size() < owned:
+		farm_assignments.append("")
+	var plot := farm_plots[a]
+	farm_plots[a] = farm_plots[b]
+	farm_plots[b] = plot
+	var seed_id := farm_assignments[a]
+	farm_assignments[a] = farm_assignments[b]
+	farm_assignments[b] = seed_id
+	save()
+	farm_plots_changed.emit()
+
+
 func get_farm_plot(index: int) -> Dictionary:
 	if index < 0 or index >= farm_plots.size():
 		return {}
@@ -1608,8 +1800,8 @@ func get_farm_assignment(index: int) -> String:
 		return ""
 	if index < 0 or index >= farm_assignments.size():
 		return ""
-	var seed := farm_assignments[index]
-	return seed if FarmCatalog.is_seed(seed) else ""
+	var seed_id: String = farm_assignments[index]
+	return seed_id if FarmCatalog.is_seed(seed_id) else ""
 
 
 ## Remembers which seed plot `index` should grow. Pass "" to clear it.
@@ -1822,19 +2014,70 @@ func start_shop(uid: String) -> bool:
 
 
 func get_shop_table_count() -> int:
-	return clampi(shop_table_count, ItemShopCatalog.START_TABLES, ItemShopCatalog.TABLE_COUNT)
+	return clampi(shop_table_count, 0, ItemShopCatalog.TABLE_COUNT)
+
+
+func get_shop_cell(index: int) -> int:
+	_repair_shop_cells()
+	if index < 0 or index >= shop_cells.size():
+		return -1
+	return int(shop_cells[index])
 
 
 ## Buys the next table for TABLE_PRICE. False when the grid is full or gold is short.
 func try_buy_shop_table() -> bool:
-	if get_shop_table_count() >= ItemShopCatalog.TABLE_COUNT:
+	_repair_shop_cells()
+	var cell := _first_free_shop_cell()
+	if cell < 0:
 		return false
 	if not try_spend_gold(ItemShopCatalog.TABLE_PRICE):
 		return false
 	shop_table_count = get_shop_table_count() + 1
+	shop_cells.append(cell)
+	shop_tables.append({})
+	shop_assignments.append("")
 	save()
 	shop_tables_changed.emit()
 	return true
+
+
+## Removes one table and pays TABLE_SELL_PRICE. Anything on it goes back to the bag.
+func try_sell_shop_table(index: int) -> bool:
+	_repair_shop_cells()
+	if index < 0 or index >= get_shop_table_count():
+		return false
+	var sitting := str(get_shop_table(index).get("item_id", ""))
+	if not sitting.is_empty():
+		add_item(sitting, 1)
+	if index < shop_tables.size():
+		shop_tables.remove_at(index)
+	if index < shop_assignments.size():
+		shop_assignments.remove_at(index)
+	if index < shop_cells.size():
+		shop_cells.remove_at(index)
+	shop_table_count = maxi(0, get_shop_table_count() - 1)
+	add_gold(ItemShopCatalog.TABLE_SELL_PRICE)
+	save()
+	shop_tables_changed.emit()
+	return true
+
+
+## Moves a table onto `cell`. A table already standing there takes the old spot.
+func move_shop_table(index: int, cell: int) -> void:
+	_repair_shop_cells()
+	if index < 0 or index >= get_shop_table_count():
+		return
+	if cell < 0 or cell >= ItemShopCatalog.GRID_COUNT:
+		return
+	var old_cell := int(shop_cells[index])
+	if old_cell == cell:
+		return
+	var other := _shop_table_at(cell)
+	shop_cells[index] = cell
+	if other >= 0:
+		shop_cells[other] = old_cell
+	save()
+	shop_tables_changed.emit()
 
 
 ## Drops every bought table and puts anything on those tables back in the bag.
@@ -1845,6 +2088,7 @@ func reset_shop_tables() -> void:
 	_shrink_shop_tables(ItemShopCatalog.START_TABLES)
 	for i in shop_assignments.size():
 		shop_assignments[i] = ""
+	_place_shop_tables_in_order()
 	save()
 	end_save_batch()
 	shop_tables_changed.emit()
@@ -1864,6 +2108,11 @@ func set_shop_table(index: int, table: Dictionary) -> void:
 		shop_tables.append({})
 	shop_tables[index] = table.duplicate()
 	save()
+
+
+## IdleSim sells straight off the table, then tells the shop screens from here.
+func notify_shop_item_sold(table_index: int, item_id: String, price: int) -> void:
+	shop_item_sold.emit(table_index, item_id, price)
 
 
 func get_shop_assignment(index: int) -> String:
@@ -1918,8 +2167,15 @@ func _shrink_shop_tables(keep: int) -> void:
 		shop_tables[i] = {}
 	for i in range(keep, shop_assignments.size()):
 		shop_assignments[i] = ""
+	if shop_tables.size() > keep:
+		shop_tables.resize(keep)
+	if shop_assignments.size() > keep:
+		shop_assignments.resize(keep)
+	if shop_cells.size() > keep:
+		shop_cells.resize(keep)
 	shop_table_count = keep
 	shop_table_count = get_shop_table_count()
+	_repair_shop_cells()
 
 
 ## --- Ranch -------------------------------------------------------------------
@@ -2001,6 +2257,8 @@ func get_ranch_kind_count(kind: String) -> int:
 func try_buy_ranch_animal(kind: String) -> bool:
 	if kind not in RanchCatalog.KINDS or get_ranch_animal_count() >= RanchCatalog.MAX_ANIMALS:
 		return false
+	if not RanchCatalog.animal_unlocked(kind, get_renown_level()):
+		return false
 	if not try_spend_gold(RanchCatalog.animal_price(kind)):
 		return false
 	apiary_hives.append(_blank_animal(kind))
@@ -2061,7 +2319,7 @@ func resume_apiary_waits(now: float) -> void:
 
 
 ## When a wait has finished, 25% of the time the animal has something to
-## collect: a beehive honey (25%) or wax (75%), a chicken an egg. Otherwise it
+## collect: a beehive honey (25%) or wax (75%), a chicken an egg, a cow milk. Otherwise it
 ## is ready to be tended again. `rng` is the idle sim's generator; the live
 ## screen uses the global one.
 func resolve_apiary_waits(at: float, rng: Variant = null) -> void:
@@ -2081,6 +2339,8 @@ func resolve_apiary_waits(at: float, rng: Variant = null) -> void:
 		if _apiary_randf(rng) < RanchCatalog.PRODUCE_CHANCE:
 			if str(animal.get("kind", "")) == RanchCatalog.KIND_CHICKEN:
 				animal["product"] = RanchCatalog.EGG_ID
+			elif str(animal.get("kind", "")) == RanchCatalog.KIND_COW:
+				animal["product"] = RanchCatalog.MILK_ID
 			elif _apiary_randf(rng) < RanchCatalog.HONEY_CHANCE:
 				animal["product"] = RanchCatalog.HONEY_ID
 			else:
@@ -2257,6 +2517,7 @@ func try_buy_workshop_table(kind: String) -> bool:
 		return false
 	_append_workshop_table(kind, cell)
 	_set_workshop_gifted(kind, true)
+	_workshop_full_scan = true
 	save()
 	workshop_tables_changed.emit()
 	return true
@@ -2269,6 +2530,7 @@ func try_sell_workshop_table(kind: String, index: int) -> bool:
 		return false
 	_refund_workshop_table(kind, index)
 	_remove_workshop_table(kind, index)
+	_workshop_full_scan = true
 	add_gold(WorkshopCatalog.TABLE_SELL_PRICE)
 	workshop_tables_changed.emit()
 	return true
@@ -2303,6 +2565,10 @@ func reset_workshop_tables() -> void:
 		_shrink_workshop_station(kind, keep)
 		_set_workshop_gifted(kind, workshop_station_unlocked(kind))
 	_repair_workshop_cells()
+	workshop_tasks.clear()
+	_workshop_queued.clear()
+	_workshop_start_seen.clear()
+	_workshop_full_scan = true
 	save()
 	end_save_batch()
 	workshop_tables_changed.emit()
@@ -2388,6 +2654,7 @@ func _workshop_table_at(cell: int) -> Dictionary:
 
 
 func _append_workshop_table(kind: String, cell: int) -> void:
+	_craft_assignments_ready = false
 	if WorkshopStations.is_recipe_kind(kind):
 		var table := _recipe_table(kind)
 		table.count += 1
@@ -2416,6 +2683,7 @@ func _append_workshop_table(kind: String, cell: int) -> void:
 
 
 func _remove_workshop_table(kind: String, index: int) -> void:
+	_craft_assignments_ready = false
 	if kind == "dry":
 		if index >= 0 and index < drying_cells.size():
 			drying_cells.remove_at(index)
@@ -2429,6 +2697,7 @@ func _remove_workshop_table(kind: String, index: int) -> void:
 		if slot >= 0 and slot < drying_assignments.size():
 			drying_assignments.remove_at(slot)
 		drying_table_count = maxi(0, drying_table_count - 1)
+		_reindex_workshop_tasks_after_remove(kind, index)
 		return
 	var cells := _workshop_cells_of(kind)
 	if index >= 0 and index < cells.size():
@@ -2452,6 +2721,7 @@ func _remove_workshop_table(kind: String, index: int) -> void:
 		if index >= 0 and index < candle_assignments.size():
 			candle_assignments.remove_at(index)
 		candle_table_count = maxi(0, candle_table_count - 1)
+	_reindex_workshop_tasks_after_remove(kind, index)
 
 
 func _clear_workshop_assignments(kind: String) -> void:
@@ -2461,6 +2731,7 @@ func _clear_workshop_assignments(kind: String) -> void:
 
 
 func _shrink_workshop_station(kind: String, keep: int) -> void:
+	_craft_assignments_ready = false
 	var count := get_workshop_table_count(kind)
 	for i in range(count - 1, keep - 1, -1):
 		_refund_workshop_table(kind, i)
@@ -2604,6 +2875,7 @@ func _trim_workshop_station(kind: String) -> void:
 
 ## The first time a station unlocks, the player gets one table of that kind.
 func _gift_workshop_tables(save_now: bool) -> void:
+	_craft_assignments_ready = false
 	var changed := false
 	for kind in WorkshopStations.all_kinds():
 		if not workshop_station_unlocked(kind) or _workshop_gifted(kind):
@@ -2650,6 +2922,9 @@ func get_drying_slot(index: int) -> Dictionary:
 
 ## True once the herb on hook `index` has hung long enough to be dried.
 func drying_ready_at(index: int, at: float) -> bool:
+	var cached := _cached_collect_ready("dry", index, at)
+	if cached >= 0:
+		return cached == 1
 	var slot := get_drying_slot(index)
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
@@ -2675,16 +2950,7 @@ func drying_seconds_left(index: int, at: float = -1.0) -> float:
 
 ## Unix time the next hanging herb finishes, or INF if nothing is drying.
 func next_drying_ready_time() -> float:
-	_ensure_drying_slots()
-	var best := INF
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
-	for slot in drying_slots:
-		var plant := str(slot.get("plant_id", ""))
-		if plant.is_empty():
-			continue
-		best = minf(best, _workshop_span_ready(float(slot.get("hung_at", 0.0)), WorkshopCatalog.drying_seconds(plant) * mult))
-	return best
+	return _next_cached_ready("dry", drying_slot_count())
 
 
 ## Takes one `plant_id` from the bag and hangs it. `hung_at` < 0 means now.
@@ -2701,6 +2967,7 @@ func try_hang_plant(index: int, plant_id: String, hung_at: float = -1.0) -> bool
 	if hung_at < 0.0:
 		hung_at = Time.get_unix_time_from_system()
 	drying_slots[index] = {"plant_id": plant_id, "hung_at": hung_at}
+	_workshop_mark_slot("dry", index)
 	save()
 	return true
 
@@ -2712,6 +2979,7 @@ func try_collect_dried(index: int, at: float) -> bool:
 	var plant := str(get_drying_slot(index).get("plant_id", ""))
 	add_item(WorkshopCatalog.dried_id(plant), 1)
 	drying_slots[index] = {}
+	_workshop_mark_slot("dry", index)
 	save()
 	return true
 
@@ -2754,7 +3022,17 @@ func set_craft_assignment(kind: String, slot: int, recipe: String) -> void:
 	if list[slot] == recipe:
 		return
 	list[slot] = recipe
+	_workshop_full_scan = true
 	save()
+
+
+func _cached_slot_can_start(kind: String, slot: int) -> bool:
+	var key := "%s|%d" % [kind, slot]
+	if _workshop_can_start.has(key):
+		return bool(_workshop_can_start[key])
+	var ok := craft_slot_can_start(kind, slot)
+	_workshop_can_start[key] = ok
+	return ok
 
 
 ## True when that hook or table is empty, has a chosen recipe, and the bag can start it.
@@ -2785,6 +3063,453 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 				and candles_makeable(recipe) > 0
 			)
 	return false
+
+
+## Puts newly ready workshop jobs on the end of the queue.
+## A collect is scheduled when its craft starts, and joins the queue once that
+## finish time has arrived. A start joins when the bag or the slot changes and
+## the recipe can be paid for. Jobs already waiting keep their order. New jobs
+## from this look are ordered by the time they became ready, then scan order.
+## Collects keep the time they finished, so a late look still queues them in
+## the order they became ready. Starts are stamped with `at`.
+func refresh_workshop_tasks(at: float = -1.0) -> void:
+	if at < 0.0:
+		at = Time.get_unix_time_from_system()
+	_ensure_bag_counts()
+	var full := _workshop_full_scan
+	if full:
+		_rebuild_workshop_waiters()
+		_rebuild_workshop_scans()
+		_workshop_can_start.clear()
+	var rebuilt := _workshop_ready_stale
+	_ensure_workshop_ready_cache()
+	var recheck_all := (
+		full
+		or rebuilt
+		or _workshop_refresh_at < 0.0
+		or at + 0.01 < _workshop_refresh_at
+	)
+	_drop_unready_workshop_tasks(at, not recheck_all)
+	_rebuild_workshop_queued()
+	var fresh: Array[Dictionary] = []
+	var ready_from := 0
+	if _workshop_refresh_at >= 0.0 and at + 0.01 >= _workshop_refresh_at:
+		ready_from = _workshop_ready_index_after(_workshop_refresh_at - 0.01)
+	for ready_i in range(ready_from, _workshop_ready_order.size()):
+		var slot_key := _workshop_ready_order[ready_i]
+		var ready_at := float(_workshop_ready_at.get(slot_key, INF))
+		if ready_at > at + 0.01:
+			break
+		var parsed := _parse_workshop_slot_key(slot_key)
+		var kind := str(parsed[0])
+		var slot := int(parsed[1])
+		if not _workshop_collect_ready(kind, slot, at):
+			continue
+		var collect := {"action": "collect", "kind": kind, "slot": slot}
+		if _workshop_queued.has(_workshop_task_key(collect)):
+			continue
+		collect["ready_at"] = ready_at
+		collect["scan"] = int(_workshop_collect_scan.get(slot_key, 0))
+		fresh.append(collect)
+	var still_starting := {}
+	var start_keys: Array = _workshop_start_scan.keys() if full else _workshop_dirty.keys()
+	for slot_key in start_keys:
+		var parsed := _parse_workshop_slot_key(str(slot_key))
+		var kind := str(parsed[0])
+		var slot := int(parsed[1])
+		var start := {"action": "start", "kind": kind, "slot": slot}
+		var start_key := _workshop_task_key(start)
+		if _cached_slot_can_start(kind, slot):
+			still_starting[start_key] = true
+			if not _workshop_start_seen.has(start_key):
+				_workshop_start_seen[start_key] = at
+			if not _workshop_queued.has(start_key):
+				start["ready_at"] = float(_workshop_start_seen[start_key])
+				start["scan"] = int(_workshop_start_scan.get(str(slot_key), 0))
+				fresh.append(start)
+		else:
+			_workshop_start_seen.erase(start_key)
+	if full:
+		for key in _workshop_start_seen.keys():
+			if not still_starting.has(key):
+				_workshop_start_seen.erase(key)
+	_workshop_dirty.clear()
+	_workshop_full_scan = false
+	_workshop_refresh_at = at
+	fresh.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ready_a := float(a.get("ready_at", 0.0))
+		var ready_b := float(b.get("ready_at", 0.0))
+		if not is_equal_approx(ready_a, ready_b):
+			return ready_a < ready_b
+		return int(a.get("scan", 0)) < int(b.get("scan", 0))
+	)
+	for task in fresh:
+		var queued := {
+			"action": str(task.get("action", "")),
+			"kind": str(task.get("kind", "")),
+			"slot": int(task.get("slot", -1)),
+		}
+		workshop_tasks.append(queued)
+		_workshop_queued[_workshop_task_key(queued)] = true
+
+
+## Drops queued jobs that can no longer be done. An ordinary look only rechecks
+## slots touched by a bag or slot change. A load, table change, or rebuilt
+## finish-time cache rechecks the whole queue.
+func _drop_unready_workshop_tasks(at: float, only_dirty: bool) -> void:
+	if only_dirty and _workshop_dirty.is_empty():
+		return
+	var kept: Array[Dictionary] = []
+	var changed := false
+	for task in workshop_tasks:
+		var slot_key := "%s|%d" % [str(task.get("kind", "")), int(task.get("slot", -1))]
+		if only_dirty and not _workshop_dirty.has(slot_key):
+			kept.append(task)
+			continue
+		if workshop_task_is_ready(task, at):
+			kept.append(task)
+			continue
+		changed = true
+		if str(task.get("action", "")) == "start":
+			_workshop_start_seen.erase(_workshop_task_key(task))
+	if changed:
+		workshop_tasks = kept
+
+
+func _rebuild_workshop_queued() -> void:
+	_workshop_queued.clear()
+	for task in workshop_tasks:
+		_workshop_queued[_workshop_task_key(task)] = true
+
+## True when that queued job can still be done at `at`.
+func workshop_task_is_ready(task: Dictionary, at: float) -> bool:
+	var kind := str(task.get("kind", ""))
+	var slot := int(task.get("slot", -1))
+	var action := str(task.get("action", ""))
+	if kind.is_empty() or slot < 0 or not workshop_station_unlocked(kind):
+		return false
+	if action == "collect":
+		return _workshop_collect_ready(kind, slot, at)
+	if action == "start":
+		return _cached_slot_can_start(kind, slot)
+	return false
+
+
+## Collect readiness from the cached finish time when that time is not on the
+## boundary. The exact circle check still decides the boundary itself.
+func _cached_collect_ready(kind: String, slot: int, at: float) -> int:
+	_ensure_workshop_ready_cache()
+	var key := "%s|%d" % [kind, slot]
+	if not _workshop_ready_at.has(key):
+		return 0
+	var ready_at := float(_workshop_ready_at[key])
+	if ready_at > at + 0.01:
+		return 0
+	if ready_at <= at - 0.01:
+		return 1
+	return -1
+
+
+## Removes the finished job. The front job is popped when it matches; a later
+## job is removed in place when the live pet had to skip an unreachable table.
+func complete_workshop_task(task: Dictionary) -> void:
+	var key := _workshop_task_key(task)
+	if workshop_tasks.is_empty():
+		return
+	if _workshop_task_key(workshop_tasks[0]) == key:
+		workshop_tasks.remove_at(0)
+		_workshop_queued.erase(key)
+		return
+	for i in workshop_tasks.size():
+		if _workshop_task_key(workshop_tasks[i]) == key:
+			workshop_tasks.remove_at(i)
+			_workshop_queued.erase(key)
+			return
+
+
+func _workshop_task_key(task: Dictionary) -> String:
+	return "%s:%s:%d" % [str(task.get("action", "")), str(task.get("kind", "")), int(task.get("slot", -1))]
+
+
+## A bag count changed. Recheck a waiting slot only when that count crosses
+## the amount the slot needs, so a stock of 4 falling to 3 leaves its starts alone.
+func _workshop_note_item(item_id: String, old_count: int, new_count: int) -> void:
+	if _workshop_full_scan or item_id.is_empty():
+		return
+	var keys: Array = _workshop_waiters.get(item_id, [])
+	var needs: Dictionary = _workshop_waiter_need.get(item_id, {})
+	for key in keys:
+		var slot_key := str(key)
+		var need := int(needs.get(slot_key, 1))
+		if not _count_crosses_need(old_count, new_count, need):
+			continue
+		_workshop_dirty[slot_key] = true
+		_workshop_can_start.erase(slot_key)
+	if item_id == WorkshopCatalog.WAX_ID or item_id.begins_with("tincture_"):
+		_note_candle_waiters(item_id, old_count, new_count)
+
+
+## Candle starts depend on wax and on the total tinctures of each dye color.
+func _note_candle_waiters(item_id: String, old_count: int, new_count: int) -> void:
+	var candle_keys: Array = _workshop_waiters.get("candle:*", [])
+	if candle_keys.is_empty():
+		return
+	var crossed := false
+	if item_id == WorkshopCatalog.WAX_ID:
+		crossed = _count_crosses_need(old_count, new_count, 1)
+	else:
+		var color := _tincture_item_color(item_id)
+		if color.is_empty():
+			crossed = true
+		else:
+			var new_total := _tincture_color_total(color, item_id, new_count)
+			var old_total := new_total - new_count + old_count
+			crossed = _count_crosses_need(old_total, new_total, 1)
+	if not crossed:
+		return
+	for key in candle_keys:
+		_workshop_dirty[str(key)] = true
+		_workshop_can_start.erase(str(key))
+
+
+func _count_crosses_need(old_count: int, new_count: int, need: int) -> bool:
+	var need_n := maxi(need, 1)
+	return (old_count >= need_n) != (new_count >= need_n)
+
+
+func _tincture_item_color(item_id: String) -> String:
+	if not item_id.begins_with("tincture_"):
+		return ""
+	return WorkshopCatalog.tincture_color(item_id.trim_prefix("tincture_"))
+
+
+## Color total after `item_id` has `item_count`. Other tinctures use the bag.
+func _tincture_color_total(color: String, item_id: String, item_count: int) -> int:
+	var total := 0
+	for plant_id in ForageCatalog.HERBS:
+		if WorkshopCatalog.tincture_color(plant_id) != color:
+			continue
+		var dye_id := WorkshopCatalog.tincture_id(plant_id)
+		if dye_id == item_id:
+			total += item_count
+		else:
+			total += count_item(dye_id)
+	return total
+
+
+func _workshop_mark_slot(kind: String, slot: int) -> void:
+	_store_workshop_ready(kind, slot)
+	_workshop_can_start.erase("%s|%d" % [kind, slot])
+	if _workshop_full_scan:
+		return
+	_workshop_dirty["%s|%d" % [kind, slot]] = true
+
+
+## Which slots care about each ingredient. Rebuilt on a full workshop scan.
+func _rebuild_workshop_waiters() -> void:
+	_workshop_waiters.clear()
+	_workshop_waiter_need.clear()
+	for kind in WorkshopStations.all_kinds():
+		if not workshop_station_unlocked(kind):
+			continue
+		var count := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in count:
+			var slot_key := "%s|%d" % [kind, slot]
+			if kind == "candle":
+				_add_workshop_waiter("candle:*", slot_key, 1)
+			var needs := _craft_ingredient_needs(kind, get_craft_assignment(kind, slot))
+			for item_id in needs:
+				_add_workshop_waiter(str(item_id), slot_key, int(needs[item_id]))
+
+
+func _add_workshop_waiter(item_id: String, slot_key: String, need: int) -> void:
+	if item_id.is_empty():
+		return
+	var keys: Array = _workshop_waiters.get(item_id, [])
+	if slot_key not in keys:
+		keys.append(slot_key)
+	_workshop_waiters[item_id] = keys
+	var needs: Dictionary = _workshop_waiter_need.get(item_id, {})
+	needs[slot_key] = maxi(need, 1)
+	_workshop_waiter_need[item_id] = needs
+
+
+## How many of each ingredient one start of `recipe` spends.
+func _craft_ingredient_needs(kind: String, recipe: String) -> Dictionary:
+	var needs := {}
+	for item_id in _craft_ingredient_ids(kind, recipe):
+		needs[item_id] = int(needs.get(item_id, 0)) + 1
+	return needs
+
+
+func _craft_ingredient_ids(kind: String, recipe: String) -> Array[String]:
+	var ids: Array[String] = []
+	if recipe.is_empty():
+		return ids
+	if kind == "dry":
+		ids.append(recipe)
+	elif kind == "tincture":
+		ids.append(WorkshopCatalog.dried_id(recipe))
+	elif kind == "candle":
+		ids.append(WorkshopCatalog.WAX_ID)
+		for color in WorkshopCatalog.dyes_for(WorkshopCatalog.color_from_candle(recipe)):
+			for plant_id in ForageCatalog.HERBS:
+				if WorkshopCatalog.tincture_color(plant_id) == color:
+					ids.append(WorkshopCatalog.tincture_id(plant_id))
+	else:
+		var station: RecipeStation = WorkshopStations.station(kind)
+		if station != null:
+			for item_id in station.ingredients(recipe):
+				ids.append(str(item_id))
+	return ids
+
+
+func _workshop_collect_ready(kind: String, slot: int, at: float) -> bool:
+	var cached := _cached_collect_ready(kind, slot, at)
+	if cached >= 0:
+		return cached == 1
+	match kind:
+		"dry":
+			return drying_ready_at(slot, at)
+		"tincture":
+			return tincture_ready_at(slot, at)
+		"candle":
+			return candle_ready_at(slot, at)
+		_:
+			return WorkshopStations.is_recipe_kind(kind) and table_recipe_ready_at(kind, slot, at)
+
+
+func _ensure_workshop_ready_cache() -> void:
+	if not _workshop_ready_stale:
+		return
+	_workshop_ready_at.clear()
+	_workshop_ready_order.clear()
+	_workshop_refresh_at = -1.0
+	_workshop_ready_stale = false
+	if _workshop_collect_scan.is_empty():
+		_rebuild_workshop_scans()
+	for kind in WorkshopStations.all_kinds():
+		if not workshop_station_unlocked(kind):
+			continue
+		var count := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in count:
+			_store_workshop_ready(kind, slot)
+
+
+func _store_workshop_ready(kind: String, slot: int) -> void:
+	if _workshop_ready_stale:
+		return
+	var key := "%s|%d" % [kind, slot]
+	_workshop_ready_order.erase(key)
+	if _workshop_slot_occupied(kind, slot):
+		var ready_at := _workshop_collect_ready_at(kind, slot)
+		_workshop_ready_at[key] = ready_at
+		var insert_at := _workshop_ready_order.size()
+		var lo := 0
+		var hi := _workshop_ready_order.size()
+		while lo < hi:
+			var mid := (lo + hi) >> 1
+			if ready_at < float(_workshop_ready_at.get(_workshop_ready_order[mid], INF)):
+				hi = mid
+			else:
+				lo = mid + 1
+		insert_at = lo
+		_workshop_ready_order.insert(insert_at, key)
+	else:
+		_workshop_ready_at.erase(key)
+
+
+func _rebuild_workshop_scans() -> void:
+	_workshop_collect_scan.clear()
+	_workshop_start_scan.clear()
+	var scan := 0
+	for kind in WorkshopStations.all_kinds():
+		if not workshop_station_unlocked(kind):
+			continue
+		var count := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in count:
+			var key := "%s|%d" % [kind, slot]
+			_workshop_collect_scan[key] = scan
+			scan += 1
+			_workshop_start_scan[key] = scan
+			scan += 1
+
+
+## First ready-order index whose cached finish is after `at`.
+func _workshop_ready_index_after(at: float) -> int:
+	var lo := 0
+	var hi := _workshop_ready_order.size()
+	while lo < hi:
+		var mid := (lo + hi) >> 1
+		var ready_at := float(_workshop_ready_at.get(_workshop_ready_order[mid], INF))
+		if ready_at <= at:
+			lo = mid + 1
+		else:
+			hi = mid
+	return lo
+
+
+func _parse_workshop_slot_key(slot_key: String) -> Array:
+	var cut := slot_key.rfind("|")
+	if cut < 0:
+		return ["", -1]
+	return [slot_key.substr(0, cut), int(slot_key.substr(cut + 1))]
+
+
+func _workshop_slot_occupied(kind: String, slot: int) -> bool:
+	match kind:
+		"dry":
+			return not str(get_drying_slot(slot).get("plant_id", "")).is_empty()
+		"tincture":
+			return not str(get_tincture_slot(slot).get("plant_id", "")).is_empty()
+		"candle":
+			return not get_candle_recipe(slot).is_empty()
+		_:
+			return WorkshopStations.is_recipe_kind(kind) and not get_table_recipe(kind, slot).is_empty()
+
+
+func _workshop_collect_ready_at(kind: String, slot: int) -> float:
+	var uid := str(get_workshop_pet().get("uid", ""))
+	var mult := PetLevels.drying_time_mult(uid)
+	match kind:
+		"dry":
+			var plant := str(get_drying_slot(slot).get("plant_id", ""))
+			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), WorkshopCatalog.drying_seconds(plant) * mult)
+		"tincture":
+			var brew := str(get_tincture_slot(slot).get("plant_id", ""))
+			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), WorkshopCatalog.brew_seconds(brew) * mult)
+		"candle":
+			var recipe := get_candle_recipe(slot)
+			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), WorkshopCatalog.craft_set_seconds(recipe) * mult)
+		_:
+			var made := get_table_recipe(kind, slot)
+			var started := float(get_recipe_slot(kind, slot).get("started_at", 0.0))
+			return _workshop_span_ready(started, _table_recipe_seconds(kind, made))
+
+
+func _reindex_workshop_tasks_after_remove(kind: String, index: int) -> void:
+	var kept: Array[Dictionary] = []
+	for task in workshop_tasks:
+		if str(task.get("kind", "")) != kind:
+			kept.append(task)
+			continue
+		var slot := int(task.get("slot", -1))
+		if kind == "dry":
+			var first := index * WorkshopCatalog.SLOTS_PER_TABLE
+			if slot == first or slot == first + 1:
+				continue
+			if slot > first + 1:
+				task = task.duplicate()
+				task["slot"] = slot - WorkshopCatalog.SLOTS_PER_TABLE
+		else:
+			if slot == index:
+				continue
+			if slot > index:
+				task = task.duplicate()
+				task["slot"] = slot - 1
+		kept.append(task)
+	workshop_tasks = kept
+	_rebuild_workshop_queued()
 
 
 func _assignment_limit(kind: String) -> int:
@@ -2824,12 +3549,30 @@ func _valid_assignment(kind: String, recipe: String) -> String:
 
 
 func _ensure_craft_assignments() -> void:
+	if _craft_assignments_ready:
+		return
+	if (
+		drying_assignments.size() == drying_slot_count()
+		and tincture_assignments.size() == get_workshop_table_count("tincture")
+		and candle_assignments.size() == get_workshop_table_count("candle")
+		and _recipe_assignments_sized()
+	):
+		_craft_assignments_ready = true
+		return
 	_pad_assignments(drying_assignments, maxi(drying_slot_count(), drying_assignments.size()))
 	_pad_assignments(tincture_assignments, maxi(get_workshop_table_count("tincture"), tincture_assignments.size()))
 	_pad_assignments(candle_assignments, maxi(get_workshop_table_count("candle"), candle_assignments.size()))
 	for kind in WorkshopStations.recipe_kinds():
 		var list := _assignment_list(kind)
 		_pad_assignments(list, maxi(get_workshop_table_count(kind), list.size()))
+	_craft_assignments_ready = true
+
+
+func _recipe_assignments_sized() -> bool:
+	for kind in WorkshopStations.recipe_kinds():
+		if _assignment_list(kind).size() != get_workshop_table_count(kind):
+			return false
+	return true
 
 
 func _pad_assignments(list: Array[String], limit: int) -> void:
@@ -2839,12 +3582,15 @@ func _pad_assignments(list: Array[String], limit: int) -> void:
 		list.resize(limit)
 
 
-func _load_craft_assignments(data: Dictionary, key: String, list: Array[String], limit: int, kind: String) -> void:
+func _load_craft_assignments(data: Dictionary, key: String, list: Array[String], limit: int, kind: String, keep_raw: bool = false) -> void:
 	list.clear()
 	var raw: Variant = data.get(key, [])
 	if raw is Array:
 		for id in raw:
-			list.append(_valid_assignment(kind, str(id)))
+			if keep_raw:
+				list.append(str(id))
+			else:
+				list.append(_valid_assignment(kind, str(id)))
 			if list.size() >= limit:
 				break
 	_pad_assignments(list, limit)
@@ -2892,6 +3638,9 @@ func get_tincture_slot(index: int) -> Dictionary:
 
 
 func tincture_ready_at(index: int, at: float) -> bool:
+	var cached := _cached_collect_ready("tincture", index, at)
+	if cached >= 0:
+		return cached == 1
 	var slot := get_tincture_slot(index)
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
@@ -2916,16 +3665,7 @@ func tincture_seconds_left(index: int, at: float = -1.0) -> float:
 
 
 func next_tincture_ready_time() -> float:
-	_ensure_tincture_slots()
-	var best := INF
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
-	for slot in tincture_slots:
-		var plant := str(slot.get("plant_id", ""))
-		if plant.is_empty():
-			continue
-		best = minf(best, _workshop_span_ready(float(slot.get("started_at", 0.0)), WorkshopCatalog.brew_seconds(plant) * mult))
-	return best
+	return _next_cached_ready("tincture", get_workshop_table_count("tincture"))
 
 
 ## Spends one dried herb and starts that tincture on table `index`.
@@ -2943,6 +3683,7 @@ func try_start_tincture(index: int, plant_id: String, started_at: float = -1.0) 
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
 	tincture_slots[index] = {"plant_id": plant_id, "started_at": started_at}
+	_workshop_mark_slot("tincture", index)
 	save()
 	return true
 
@@ -2954,6 +3695,7 @@ func try_collect_tincture(index: int, at: float) -> bool:
 	var plant := str(get_tincture_slot(index).get("plant_id", ""))
 	add_item(WorkshopCatalog.tincture_id(plant), 1)
 	tincture_slots[index] = {}
+	_workshop_mark_slot("tincture", index)
 	save()
 	return true
 
@@ -3045,6 +3787,9 @@ func _normalize_craft_id(raw: String) -> String:
 
 
 func candle_ready_at(index: int, at: float) -> bool:
+	var cached := _cached_collect_ready("candle", index, at)
+	if cached >= 0:
+		return cached == 1
 	var slot := get_candle_slot(index)
 	var recipe := _candle_recipe_of(slot)
 	if recipe.is_empty():
@@ -3069,16 +3814,7 @@ func candle_seconds_left(index: int, at: float = -1.0) -> float:
 
 
 func next_candle_ready_time() -> float:
-	_ensure_candle_slots()
-	var best := INF
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
-	for slot in candle_slots:
-		var recipe := _candle_recipe_of(slot)
-		if recipe.is_empty():
-			continue
-		best = minf(best, _workshop_span_ready(float(slot.get("started_at", 0.0)), WorkshopCatalog.craft_set_seconds(recipe) * mult))
-	return best
+	return _next_cached_ready("candle", get_workshop_table_count("candle"))
 
 
 func is_candle_checked(recipe: String) -> bool:
@@ -3123,12 +3859,15 @@ func set_candle_priority_random(random: bool) -> void:
 
 ## How many tinctures of `color` are in the bag.
 func tincture_count_of_color(color: String) -> int:
-	var total := 0
-	for plant_id in ForageCatalog.HERBS:
-		if WorkshopCatalog.tincture_color(plant_id) != color:
-			continue
-		total += count_item(WorkshopCatalog.tincture_id(plant_id))
-	return total
+	if not _tincture_color_ready:
+		_tincture_color_counts.clear()
+		for plant_id in ForageCatalog.HERBS:
+			var plant_color := WorkshopCatalog.tincture_color(plant_id)
+			if plant_color.is_empty():
+				continue
+			_tincture_color_counts[plant_color] = int(_tincture_color_counts.get(plant_color, 0)) + count_item(WorkshopCatalog.tincture_id(plant_id))
+		_tincture_color_ready = true
+	return int(_tincture_color_counts.get(color, 0))
 
 
 ## How many of `recipe` the bag can pour right now.
@@ -3136,10 +3875,14 @@ func candles_makeable(recipe: String) -> int:
 	recipe = _normalize_candle_id(recipe)
 	if recipe.is_empty():
 		return 0
+	var cache_key := "candle:" + recipe
+	if _makeable_cache.has(cache_key):
+		return int(_makeable_cache[cache_key])
 	var color := WorkshopCatalog.color_from_candle(recipe)
 	var wax_count := count_item(WorkshopCatalog.WAX_ID)
 	for dye in WorkshopCatalog.dyes_for(color):
 		wax_count = mini(wax_count, tincture_count_of_color(dye))
+	_makeable_cache[cache_key] = wax_count
 	return wax_count
 
 
@@ -3185,6 +3928,7 @@ func try_start_candle(index: int, recipe: String, started_at: float = -1.0) -> b
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
 	candle_slots[index] = {"recipe": recipe, "started_at": started_at}
+	_workshop_mark_slot("candle", index)
 	save()
 	return true
 
@@ -3198,6 +3942,7 @@ func try_collect_candle(index: int, at: float) -> bool:
 		return false
 	add_item(recipe, 1)
 	candle_slots[index] = {}
+	_workshop_mark_slot("candle", index)
 	save()
 	return true
 
@@ -3243,6 +3988,9 @@ func _table_recipe_seconds(kind: String, recipe: String) -> float:
 
 
 func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
+	var cached := _cached_collect_ready(kind, index, at)
+	if cached >= 0:
+		return cached == 1
 	var recipe := get_table_recipe(kind, index)
 	if recipe.is_empty():
 		return false
@@ -3265,17 +4013,25 @@ func table_recipe_seconds_left(kind: String, index: int, at: float = -1.0) -> fl
 func next_recipe_ready_time() -> float:
 	var best := INF
 	for kind in WorkshopStations.recipe_kinds():
-		for i in get_workshop_table_count(kind):
-			var recipe := get_table_recipe(kind, i)
-			if recipe.is_empty():
-				continue
-			var started := float(get_recipe_slot(kind, i).get("started_at", 0.0))
-			best = minf(best, _workshop_span_ready(started, _table_recipe_seconds(kind, recipe)))
+		best = minf(best, _next_cached_ready(kind, get_workshop_table_count(kind)))
+	return best
+
+
+func _next_cached_ready(kind: String, count: int) -> float:
+	_ensure_workshop_ready_cache()
+	var best := INF
+	for slot in count:
+		var key := "%s|%d" % [kind, slot]
+		if _workshop_ready_at.has(key):
+			best = minf(best, float(_workshop_ready_at[key]))
 	return best
 
 
 ## How many of `recipe` the bag can make on a `kind` table right now.
 func recipes_makeable(kind: String, recipe: String) -> int:
+	var cache_key := kind + ":" + recipe
+	if _makeable_cache.has(cache_key):
+		return int(_makeable_cache[cache_key])
 	var station := WorkshopStations.station(kind)
 	if station == null:
 		return 0
@@ -3287,6 +4043,7 @@ func recipes_makeable(kind: String, recipe: String) -> int:
 	var have := 999999
 	for item_id in need:
 		have = mini(have, floori(float(count_item(str(item_id))) / float(need[item_id])))
+	_makeable_cache[cache_key] = have
 	return have
 
 
@@ -3310,6 +4067,7 @@ func try_start_table_recipe(kind: String, index: int, recipe: String, started_at
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
 	table.slots[index] = {"recipe": recipe, "started_at": started_at}
+	_workshop_mark_slot(kind, index)
 	save()
 	return true
 
@@ -3320,6 +4078,7 @@ func try_collect_table_recipe(kind: String, index: int, at: float) -> bool:
 		return false
 	add_item(get_table_recipe(kind, index), 1)
 	_recipe_table(kind).slots[index] = {}
+	_workshop_mark_slot(kind, index)
 	save()
 	return true
 
@@ -3364,9 +4123,78 @@ func _load_recipe_tables(data: Dictionary) -> void:
 		if slots_raw is Array:
 			for slot in slots_raw:
 				table.slots.append(slot.duplicate() if slot is Dictionary else {})
-		_load_craft_assignments(entry, "assignments", table.assignments, WorkshopCatalog.GRID_COUNT, kind)
+		_load_craft_assignments(entry, "assignments", table.assignments, WorkshopCatalog.GRID_COUNT, kind, kind == "jar")
 	if not (saved is Dictionary) and not data.has("jar_slots"):
 		_move_jars_off_candle_tables()
+
+
+## Which recipe table makes `recipe`, or "" when none does.
+func _recipe_home(recipe: String) -> String:
+	if recipe.is_empty():
+		return ""
+	for recipe_station in WorkshopStations.recipe_stations():
+		if recipe_station.is_recipe(recipe):
+			return recipe_station.kind
+	return ""
+
+
+## Craft-bench saves kept baths, sticks, oils, poultices, and stone settings on
+## the jar table. Move those choices and any in-progress work to their tables.
+func _split_jar_table() -> void:
+	var jar := _recipe_table("jar")
+	for i in jar.assignments.size():
+		var recipe := jar.assignments[i]
+		var home := _recipe_home(recipe)
+		if home.is_empty() or home == "jar":
+			jar.assignments[i] = _valid_assignment("jar", recipe)
+			continue
+		jar.assignments[i] = ""
+		_give_assignment(home, recipe)
+	for i in jar.slots.size():
+		var slot: Dictionary = jar.slots[i]
+		var recipe := str(slot.get("recipe", ""))
+		var home := _recipe_home(recipe)
+		if home.is_empty() or home == "jar":
+			continue
+		jar.slots[i] = {}
+		_give_slot(home, slot)
+
+
+func _give_assignment(kind: String, recipe: String) -> void:
+	var table := _recipe_table(kind)
+	if table.count < 1:
+		return
+	while table.assignments.size() < table.count:
+		table.assignments.append("")
+	for i in table.count:
+		if table.assignments[i].is_empty():
+			table.assignments[i] = recipe
+			return
+
+
+func _give_slot(kind: String, slot: Dictionary) -> void:
+	var table := _recipe_table(kind)
+	if table.count < 1:
+		_refund_recipe_slot(str(slot.get("recipe", "")))
+		return
+	while table.slots.size() < table.count:
+		table.slots.append({})
+	for i in table.count:
+		if table.slots[i].is_empty():
+			table.slots[i] = slot.duplicate()
+			return
+	_refund_recipe_slot(str(slot.get("recipe", "")))
+
+
+## Ingredients already spent on a craft that no longer has a table.
+func _refund_recipe_slot(recipe: String) -> void:
+	var home := _recipe_home(recipe)
+	var recipe_station := WorkshopStations.station(home)
+	if recipe_station == null:
+		return
+	ensure_bag_initialized()
+	for item_id in recipe_station.ingredients(recipe):
+		_put_in_bag(item_id, 1)
 
 
 func _workshop_span_done(started: float, at: float, total: float) -> bool:
@@ -3458,6 +4286,7 @@ func advance_summoning_circle(from_time: float, now: float) -> void:
 	var prev_anchor := circle_anchor
 	var prev_sig := _circle_signature(now)
 	_circle_windows.clear()
+	_workshop_ready_stale = true
 	if not has_summoning_circle():
 		circle_anchor = 0.0
 		circle_rolled = 0
@@ -3686,6 +4515,9 @@ func load_slot(slot_id: String) -> bool:
 	_autosave_elapsed = 0.0
 	ensure_bag_initialized()
 	_purge_legacy_bag_filler()
+	_bag_counts_ready = false
+	_workshop_full_scan = true
+	_craft_assignments_ready = false
 	_preload_character_textures()
 	return true
 
@@ -3746,7 +4578,7 @@ func end_save_batch() -> void:
 
 
 func save() -> void:
-	if _save_batch_depth > 0:
+	if _catchup_active or _save_batch_depth > 0:
 		_save_pending = true
 		return
 	var data := {
@@ -3759,6 +4591,9 @@ func save() -> void:
 		"owned_pets": owned_pets.duplicate(true),
 		"completed_level_ids": completed_level_ids,
 		"bag_slots": _serialize_bag_slots(),
+		"discovered_plants": discovered_plants.duplicate(),
+		"discovered_stones": discovered_stones.duplicate(),
+		"discovered_recipes": discovered_recipes.duplicate(),
 		"placed_decor": _serialize_placed_decor(),
 		"starter_trees_placed": starter_trees_placed,
 		"home_house_feet": [] if home_house_feet == Vector2.INF else [home_house_feet.x, home_house_feet.y],
@@ -3781,6 +4616,7 @@ func save() -> void:
 		"shop_tables": shop_tables.duplicate(true),
 		"shop_assignments": shop_assignments.duplicate(),
 		"shop_table_count": get_shop_table_count(),
+		"shop_cells": shop_cells.duplicate(),
 		"shop_item_checks": shop_item_checks.duplicate(),
 		"shop_priority_random": shop_priority_random,
 		"shop_item_order": shop_item_order.duplicate(),
@@ -3803,6 +4639,7 @@ func save() -> void:
 		"recipe_tables": _serialize_recipe_tables(),
 		"drying_table_count": drying_table_count,
 		"drying_cells": drying_cells.duplicate(),
+		"workshop_grid_rows": WorkshopCatalog.GRID_ROWS,
 		"drying_gifted": drying_gifted,
 		"tincture_table_count": tincture_table_count,
 		"tincture_cells": tincture_cells.duplicate(),
@@ -3810,6 +4647,7 @@ func save() -> void:
 		"candle_table_count": candle_table_count,
 		"candle_cells": candle_cells.duplicate(),
 		"candle_gifted": candle_gifted,
+		"workshop_tasks": workshop_tasks.duplicate(true),
 		"idle_sim_at": idle_sim_at,
 		"circle_anchor": circle_anchor,
 		"circle_rolled": circle_rolled,
@@ -3832,6 +4670,7 @@ func save() -> void:
 		"potion_pipes_best_score": potion_pipes_best_score,
 		"jelly_blobs_best_score": jelly_blobs_best_score,
 		"magic_pop_best_score": magic_pop_best_score,
+		"wish_maker_best_score": wish_maker_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
 		"everything_free": everything_free,
 		"show_fps": show_fps,
@@ -3843,6 +4682,7 @@ func save() -> void:
 
 
 func _apply_save_data(data: Dictionary) -> void:
+	_discoveries_live = false
 	player_name = str(data.get("player_name", ""))
 	player_appearance = str(data.get("player_appearance", "default"))
 	character_customization = CharacterAppearance.from_dict(
@@ -3850,6 +4690,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	).to_dict()
 	gold = int(data.get("gold", 0))
 	renown_xp = clampi(int(data.get("renown_xp", 0)), 0, RenownLevels.max_xp())
+	_renown_level_cached = -1
 	everything_free = bool(data.get("everything_free", false))
 	show_fps = bool(data.get("show_fps", true))
 	_load_owned_pets(data)
@@ -3862,6 +4703,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	potion_pipes_best_score = int(data.get("potion_pipes_best_score", 0))
 	jelly_blobs_best_score = int(data.get("jelly_blobs_best_score", 0))
 	magic_pop_best_score = int(data.get("magic_pop_best_score", 0))
+	wish_maker_best_score = int(data.get("wish_maker_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})
 	spell_seeker_best_scores = saved_spell_scores if typeof(saved_spell_scores) == TYPE_DICTIONARY else {}
 	_load_bag_slots(data.get("bag_slots", []))
@@ -4014,6 +4856,18 @@ func _apply_save_data(data: Dictionary) -> void:
 	_load_recipe_tables(data)
 	_ensure_candle_slots()
 	_migrate_workshop_tables(data)
+	workshop_tasks.clear()
+	_workshop_queued.clear()
+	var tasks_raw: Variant = data.get("workshop_tasks", [])
+	if tasks_raw is Array:
+		for entry in tasks_raw:
+			if entry is Dictionary:
+				workshop_tasks.append({
+					"action": str((entry as Dictionary).get("action", "")),
+					"kind": str((entry as Dictionary).get("kind", "")),
+					"slot": int((entry as Dictionary).get("slot", -1)),
+				})
+	refresh_workshop_tasks()
 	workshop_sim_cursor = float(data.get("workshop_sim_cursor", idle_sim_at))
 	apiary_active = bool(data.get("apiary_active", false))
 	_load_ranch(data)
@@ -4040,7 +4894,69 @@ func _apply_save_data(data: Dictionary) -> void:
 				order += 1
 	_refund_removed_area_decor()
 	_migrate_shop_table_count(data)
+	_migrate_shop_cells(data)
 	_release_locked_work(false)
+	_load_discoveries(data)
+
+
+func _load_discoveries(data: Dictionary) -> void:
+	_read_discovered(data, "discovered_plants", discovered_plants, "plant")
+	_read_discovered(data, "discovered_stones", discovered_stones, "stone")
+	_read_discovered(data, "discovered_recipes", discovered_recipes, "recipe")
+	_rebuild_discovery_sets()
+	for slot in bag_slots:
+		_remember_discovery(str(slot.get("item_id", "")))
+	for table in shop_tables:
+		_remember_discovery(str(table.get("item_id", "")))
+	_discoveries_live = true
+
+
+func _read_discovered(data: Dictionary, key: String, into: Array[String], kind: String) -> void:
+	into.clear()
+	var raw: Variant = data.get(key, [])
+	if raw is Array:
+		for id in raw:
+			var item_id := str(id)
+			if FieldGuide.kind_of(item_id) == kind and item_id not in into:
+				into.append(item_id)
+
+
+func _note_discovery(item_id: String) -> void:
+	if not _discoveries_live:
+		return
+	_remember_discovery(item_id)
+
+
+func _remember_discovery(item_id: String) -> void:
+	var kind := str(_item_kinds.get(item_id, ""))
+	if kind.is_empty() and not _item_kinds.has(item_id):
+		kind = FieldGuide.kind_of(item_id)
+		_item_kinds[item_id] = kind
+	match kind:
+		"plant":
+			if not _discovered_plants.has(item_id):
+				_discovered_plants[item_id] = true
+				discovered_plants.append(item_id)
+		"stone":
+			if not _discovered_stones.has(item_id):
+				_discovered_stones[item_id] = true
+				discovered_stones.append(item_id)
+		"recipe":
+			if not _discovered_recipes.has(item_id):
+				_discovered_recipes[item_id] = true
+				discovered_recipes.append(item_id)
+
+
+func _rebuild_discovery_sets() -> void:
+	_discovered_plants.clear()
+	_discovered_stones.clear()
+	_discovered_recipes.clear()
+	for item_id in discovered_plants:
+		_discovered_plants[item_id] = true
+	for item_id in discovered_stones:
+		_discovered_stones[item_id] = true
+	for item_id in discovered_recipes:
+		_discovered_recipes[item_id] = true
 
 
 func _reset_game_data() -> void:
@@ -4049,10 +4965,18 @@ func _reset_game_data() -> void:
 	character_customization = {}
 	gold = 0
 	renown_xp = 0
+	_renown_level_cached = -1
 	pet_id = ""
 	owned_pets.clear()
 	completed_level_ids.clear()
 	bag_slots.clear()
+	discovered_plants.clear()
+	discovered_stones.clear()
+	discovered_recipes.clear()
+	_discovered_plants.clear()
+	_discovered_stones.clear()
+	_discovered_recipes.clear()
+	_discoveries_live = true
 	placed_decor.clear()
 	starter_trees_placed = false
 	home_house_feet = Vector2.INF
@@ -4075,6 +4999,8 @@ func _reset_game_data() -> void:
 	shop_tables.clear()
 	shop_assignments.clear()
 	shop_table_count = ItemShopCatalog.START_TABLES
+	shop_cells.clear()
+	_repair_shop_cells()
 	shop_item_checks.clear()
 	shop_priority_random = false
 	shop_item_order.clear()
@@ -4104,6 +5030,24 @@ func _reset_game_data() -> void:
 	candle_table_count = 0
 	candle_cells.clear()
 	candle_gifted = false
+	workshop_tasks.clear()
+	_workshop_queued.clear()
+	_workshop_start_seen.clear()
+	_workshop_full_scan = true
+	_workshop_dirty.clear()
+	_workshop_waiters.clear()
+	_workshop_waiter_need.clear()
+	_workshop_ready_at.clear()
+	_workshop_ready_order.clear()
+	_workshop_collect_scan.clear()
+	_workshop_start_scan.clear()
+	_workshop_refresh_at = -1.0
+	_workshop_can_start.clear()
+	_workshop_ready_stale = true
+	_craft_assignments_ready = false
+	_bag_counts.clear()
+	_bag_counts_ready = false
+	_catchup_active = false
 	idle_sim_at = 0.0
 	circle_anchor = 0.0
 	circle_rolled = 0
@@ -4133,6 +5077,7 @@ func _reset_game_data() -> void:
 	potion_pipes_best_score = 0
 	jelly_blobs_best_score = 0
 	magic_pop_best_score = 0
+	wish_maker_best_score = 0
 	spell_seeker_best_scores.clear()
 	everything_free = false
 	show_fps = true
@@ -4263,6 +5208,7 @@ func _purge_legacy_bag_filler() -> void:
 		var item_id := str(slot.get("item_id", ""))
 		if item_id == "wood" or item_id == "stone":
 			bag_slots[i] = _empty_slot()
+	_bag_counts_ready = false
 
 
 func _migrate_workshop_tables(data: Dictionary) -> void:
@@ -4286,9 +5232,68 @@ func _migrate_workshop_tables(data: Dictionary) -> void:
 			var keep := 1 if workshop_station_unlocked(kind) else 0
 			_shrink_workshop_station(kind, keep)
 			_set_workshop_gifted(kind, workshop_station_unlocked(kind))
+	_migrate_workshop_grid(data)
 	_fit_workshop_to_grid()
 	_repair_workshop_cells()
 	_gift_workshop_tables(false)
+	_split_jar_table()
+	_migrate_base_chains()
+
+
+## Plain necklaces from before base chains keep their metal and become chains.
+func _migrate_base_chains() -> void:
+	for i in bag_slots.size():
+		bag_slots[i]["item_id"] = JewelryCatalog.migrated_id(str(bag_slots[i].get("item_id", "")))
+	_bag_counts_ready = false
+	for i in shop_tables.size():
+		var stocked := str(shop_tables[i].get("item_id", ""))
+		if not stocked.is_empty():
+			shop_tables[i]["item_id"] = JewelryCatalog.migrated_id(stocked)
+	for i in shop_assignments.size():
+		shop_assignments[i] = JewelryCatalog.migrated_id(shop_assignments[i])
+	for i in shop_item_checks.size():
+		shop_item_checks[i] = JewelryCatalog.migrated_id(shop_item_checks[i])
+	for i in shop_item_order.size():
+		shop_item_order[i] = JewelryCatalog.migrated_id(shop_item_order[i])
+	for req in requests:
+		var lines: Variant = req.get("lines", [])
+		if lines is Array:
+			for line in lines:
+				if line is Dictionary:
+					var asked := str(line.get("item_id", ""))
+					if not asked.is_empty():
+						line["item_id"] = JewelryCatalog.migrated_id(asked)
+	var smelt := _recipe_table("smelt")
+	for i in smelt.assignments.size():
+		smelt.assignments[i] = JewelryCatalog.migrated_id(str(smelt.assignments[i]))
+	for i in smelt.slots.size():
+		if not (smelt.slots[i] is Dictionary):
+			continue
+		var recipe := str(smelt.slots[i].get("recipe", ""))
+		if recipe.is_empty():
+			continue
+		smelt.slots[i]["recipe"] = JewelryCatalog.migrated_id(recipe)
+
+
+## The old floor was 4 columns by 3 rows. Cells count down a column, so a wider
+## grid would slide saved tables unless each one is mapped back to its column
+## and row. Saves written after this change store `workshop_grid_rows`.
+func _migrate_workshop_grid(data: Dictionary) -> void:
+	var old_rows := int(data.get("workshop_grid_rows", 3))
+	if old_rows == WorkshopCatalog.GRID_ROWS or old_rows <= 0:
+		return
+	for kind in WorkshopStations.all_kinds():
+		var cells := _workshop_cells_of(kind)
+		for i in cells.size():
+			var cell := int(cells[i])
+			if cell < 0:
+				continue
+			var col := floori(float(cell) / float(old_rows))
+			var row := cell % old_rows
+			if row >= WorkshopCatalog.GRID_ROWS:
+				cells[i] = -1
+				continue
+			cells[i] = col * WorkshopCatalog.GRID_ROWS + row
 
 
 ## Décor from removed areas (Forest Two stumps, shop interior beds) can't be
@@ -4339,6 +5344,84 @@ func _migrate_shop_table_count(data: Dictionary) -> void:
 	begin_save_batch()
 	_shrink_shop_tables(ItemShopCatalog.START_TABLES)
 	end_save_batch()
+
+
+## Places each table on the 6×8 floor. Older saves kept the 4×6 slot order.
+func _migrate_shop_cells(data: Dictionary) -> void:
+	shop_cells.clear()
+	var raw: Variant = data.get("shop_cells", [])
+	if raw is Array and not (raw as Array).is_empty():
+		for cell in raw:
+			shop_cells.append(int(cell))
+	else:
+		for i in get_shop_table_count():
+			shop_cells.append(ItemShopCatalog.legacy_cell(i))
+	_repair_shop_cells()
+
+
+func _repair_shop_cells() -> void:
+	var count := get_shop_table_count()
+	while shop_tables.size() < count:
+		shop_tables.append({})
+	while shop_assignments.size() < count:
+		shop_assignments.append("")
+	if shop_tables.size() > count:
+		shop_tables.resize(count)
+	if shop_assignments.size() > count:
+		shop_assignments.resize(count)
+	var used := {}
+	while shop_cells.size() < count:
+		shop_cells.append(-1)
+	if shop_cells.size() > count:
+		shop_cells.resize(count)
+	for i in count:
+		var cell := int(shop_cells[i])
+		if cell < 0 or cell >= ItemShopCatalog.GRID_COUNT or used.has(cell):
+			cell = _first_free_shop_cell_in(used)
+		shop_cells[i] = cell
+		if cell >= 0:
+			used[cell] = true
+
+
+func _place_shop_tables_in_order() -> void:
+	shop_cells.clear()
+	var used := {}
+	for i in get_shop_table_count():
+		var cell := _first_free_shop_cell_in(used)
+		shop_cells.append(cell)
+		if cell >= 0:
+			used[cell] = true
+
+
+func _first_free_shop_cell() -> int:
+	var used := {}
+	for cell in shop_cells:
+		used[int(cell)] = true
+	return _first_free_shop_cell_in(used)
+
+
+func _first_free_shop_cell_in(used: Dictionary) -> int:
+	for i in ItemShopCatalog.GRID_COUNT:
+		if not used.has(i):
+			return i
+	return -1
+
+
+func _shop_table_at(cell: int) -> int:
+	for i in shop_cells.size():
+		if int(shop_cells[i]) == cell:
+			return i
+	return -1
+
+
+## Occupied shop cells, for path checks.
+func shop_occupied_cells() -> Dictionary:
+	_repair_shop_cells()
+	var used := {}
+	for cell in shop_cells:
+		if int(cell) >= 0:
+			used[int(cell)] = true
+	return used
 
 
 func _migrate_legacy_save() -> void:

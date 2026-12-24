@@ -5,6 +5,11 @@ extends RefCounted
 
 
 static func topics_for(renown_level: int) -> Array[Dictionary]:
+	var pinned: Array[Dictionary] = [
+		{"id": "plants", "title": "Plants", "unlock": ""},
+		{"id": "stones", "title": "Stones", "unlock": ""},
+		{"id": "recipes", "title": "Recipes", "unlock": ""},
+	]
 	var all: Array[Dictionary] = [
 		{"id": "apiary", "title": "Ranch", "unlock": "apiary"},
 		{"id": "buffs", "title": "Buffs", "unlock": ""},
@@ -21,7 +26,8 @@ static func topics_for(renown_level: int) -> Array[Dictionary]:
 	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return str(a["title"]) < str(b["title"])
 	)
-	return open
+	pinned.append_array(open)
+	return pinned
 
 
 static func topic_body(id: String) -> String:
@@ -35,7 +41,7 @@ static func topic_body(id: String) -> String:
 			)
 		"mining":
 			return (
-				"Mining opens at renown 15. Each renown level after that opens the next mine. "
+				"Mining opens at renown 25. Each renown level after that opens the next mine. "
 				+ "Your pet walks a path from the top of the mine to the bottom and digs one find at a time. "
 				+ "Common ores show up first; rarer metals wait in the deeper levels. "
 				+ "A fossil can also turn up, and which fossil it is changes every five levels."
@@ -47,18 +53,13 @@ static func topic_body(id: String) -> String:
 				+ "Seeds come from foraging. A harvest can drop another seed."
 			)
 		"workshop":
-			return (
-				"The workshop opens at renown 3, with drying racks. "
-				+ "Teas open at renown 4, candles at 6, and spell jars at 7. "
-				+ "Tick the recipes you want and your pet hangs herbs, brews bottles, pours candles, and seals jars when the ingredients are in your bag. "
-				+ "Each station can be bought more than once."
-			)
+			return "Each unlocked workshop table turns gathered ingredients into the recipes listed under it."
 		"apiary":
 			return (
-				"The ranch opens at renown 5 with one beehive. "
-				+ "Buy more beehives and chickens from the up arrow for 1000 gold each, until all %d spots on the grid are full. " % RanchCatalog.MAX_ANIMALS
+				"The ranch opens at renown 6 with one beehive. "
+				+ "Chickens can be bought at renown 8, and cows at renown 15. Buy more animals from the up arrow for 1000 gold each, until all %d spots on the grid are full. " % RanchCatalog.MAX_ANIMALS
 				+ "Your pet tends each animal, waits, then comes back. A quarter of the time there is something to collect: "
-				+ "a beehive makes honey or wax, and a chicken lays an egg."
+				+ "a beehive makes honey or wax, a chicken lays an egg, and a cow gives milk."
 			)
 		"buffs":
 			return buffs_text()
@@ -104,6 +105,7 @@ static func games() -> Array[Dictionary]:
 		{"id": "pipes", "title": "Pipes", "theme": "potion_pipes"},
 		{"id": "jelly", "title": "Jelly Blobs of Doom", "theme": "jelly"},
 		{"id": "magic_pop", "title": "Magic Pop", "theme": "magic_pop"},
+		{"id": "wish_maker", "title": "Wish Maker", "theme": "wish_maker"},
 		{"id": "poker", "title": "Poker", "theme": ""},
 		{"id": "battleship", "title": "Battle Ship", "theme": ""},
 	]
@@ -128,6 +130,21 @@ static func game_body(theme: String) -> String:
 			"Hold your finger down and the wizard walks under it. Let go to cast a spell straight up. One spell flies at a time. "
 			+ "A ball you hit splits into two smaller balls, and the smallest ones pop. "
 			+ "A new ball drops in every few seconds. If any ball touches you, the run ends."
+		)
+	if theme == "wish_maker":
+		return (
+			"Sun, moon, and planet ride the rope. Tap one and it falls into the black hole, keeping the speed it had on the rope. "
+			+ "A slow body falls straighter. A fast one arcs up or down, so let it go early. "
+			+ "A bigger body is caught as soon as its center reaches the hole, and the hole flashes white. "
+			+ "Every two wishes that make it off the screen take one tick off chaos. "
+			+ "Small bodies add 1 goo, medium 3, large 5. Each bar holds 10. "
+			+ "Goo past 10, and any body that misses the hole, fills chaos. Chaos at 10 ends the run. "
+			+ "The order names the next wish. A small wish needs 3 of one goo, a medium wish needs 8 of one or 3 each of two, "
+			+ "and a large wish needs 3 of each. Wishes leave the little portal one at a time, and the portal flashes white for each one. "
+			+ "A wish scores 10, 25, or 50 once it leaves the right side. "
+			+ "A darking pops up somewhere along the lower rope and waits. Tap it before it grabs a wish. "
+			+ "They can show up with no wish out, and they show up more often while one is hanging. "
+			+ "If it grabs the wish, it carries it back down. Gold is a tenth of the score."
 		)
 	var parts: PackedStringArray = PackedStringArray()
 	for entry in MiniGameEncyclopediaData.entries_for_theme(theme):

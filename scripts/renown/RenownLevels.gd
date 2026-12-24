@@ -6,9 +6,9 @@ extends RefCounted
 ## xp_for_item (IdleSim), which grows with the log of the item's price. A
 ## request pays twice the sum of those (RequestBoard).
 
-## 56 herb foraging levels. Mining starts at renown 15 and runs 55 levels, so the
-## last mine level is renown 69.
-const MAX_LEVEL := 69
+## 56 herb foraging levels. Mining starts at renown 25 and runs 55 levels, so the
+## last mine level is renown 79.
+const MAX_LEVEL := 79
 ## Floor for xp_for_item. A common plant sells for this many renown.
 const XP_PER_SALE := 1
 ## Level L takes XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND.
@@ -18,10 +18,10 @@ const XP_PER_SALE := 1
 ## so stocking the best goods each level unlocks keeps pace with the costs.
 ## The cap is the last mining level. Foraging is already finished by then.
 ## Shop sale prices are multiplied by 1 + SALE_BONUS_PER_LEVEL per level past 1
-## (level 1: x1.0, level 2: x1.1 ... level 69: x7.8).
+## (level 1: x1.0, level 2: x1.1 ... level 79: x8.8).
 const SALE_BONUS_PER_LEVEL := 0.1
 ## The player's own harvesting (holding on a plant, rock or crop) is this much
-## faster per level past 1 (level 10: +45%, level 69: +340%). Pets level their own.
+## faster per level past 1 (level 10: +45%, level 79: +390%). Pets level their own.
 const HARVEST_BONUS_PER_LEVEL := 0.05
 const XP_BASE := 1100.0
 const XP_RATIO := 1.09

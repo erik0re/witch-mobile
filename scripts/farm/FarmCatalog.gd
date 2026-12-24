@@ -100,14 +100,14 @@ static func ground_tex(stage: Stage) -> Texture2D:
 
 static func plant_tex(seed_id: String, stage: Stage) -> Texture2D:
 	_ensure_seeds()
-	var seed: Dictionary = SEEDS.get(seed_id, {})
+	var entry: Dictionary = SEEDS.get(seed_id, {})
 	match stage:
 		Stage.DRY, Stage.WATER, Stage.WET:
-			return SEED_TEX if not seed.is_empty() else null
+			return SEED_TEX if not entry.is_empty() else null
 		Stage.SPROUT:
-			return seed.get("sprout_tex")
+			return entry.get("sprout_tex")
 		Stage.BUD:
-			return seed.get("bud_tex")
+			return entry.get("bud_tex")
 		Stage.READY:
-			return seed.get("flower_tex")
+			return entry.get("flower_tex")
 	return null

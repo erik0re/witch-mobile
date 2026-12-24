@@ -9,4 +9,4 @@ id = "labradorite"
 display_name = "Labradorite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 68123
+sale_cost = 3164

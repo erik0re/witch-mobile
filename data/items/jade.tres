@@ -9,4 +9,4 @@ id = "jade"
 display_name = "Jade"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 19583
+sale_cost = 578

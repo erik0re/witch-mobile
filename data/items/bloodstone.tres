@@ -9,4 +9,4 @@ id = "bloodstone"
 display_name = "Bloodstone"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 3195
+sale_cost = 43

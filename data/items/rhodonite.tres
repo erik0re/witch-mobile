@@ -9,4 +9,4 @@ id = "rhodonite"
 display_name = "Rhodonite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 17485
+sale_cost = 461

@@ -9,4 +9,4 @@ id = "fluorite"
 display_name = "Fluorite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 4008
+sale_cost = 60

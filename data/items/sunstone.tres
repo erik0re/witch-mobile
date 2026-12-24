@@ -9,4 +9,4 @@ id = "sunstone"
 display_name = "Sunstone"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 6305
+sale_cost = 118

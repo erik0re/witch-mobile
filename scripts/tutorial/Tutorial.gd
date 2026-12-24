@@ -210,7 +210,7 @@ const PAGES := {
 		"You can earn renown by selling items at your shop and filling requests. The higher your renown, the higher the sell price of your goods, and the more things you'll unlock.",
 	],
 	SELL_INFO: [
-		"Your shop starts with 2 tables to sell 2 goods at a time, but over time you can buy more tables. Goods out on shop tables are sold automatically over time, as long as a pet is there to run the shop.",
+		"Your shop starts with 2 tables to sell 2 goods at a time, but over time you can buy more tables. Leave empty tiles so the shopkeeper can walk to a table. Goods out on shop tables are sold automatically over time, as long as a pet is there to run the shop.",
 		"Choose a pet to run your shop. A pet can only do one job at a time, so your forager will come work here instead. Adopt more pets to keep every job going.",
 	],
 	REQUESTS: [
@@ -220,7 +220,7 @@ const PAGES := {
 		"This is your home forest grove. Your pets who aren't out working will hang out here. You can decorate this grove as you please.",
 	],
 	HOTBAR_INTRO: [
-		"Lastly, customize your hotbar with whatever icons suit you.",
+		"Lastly, customize your hotbar with whatever buttons suit you.",
 	],
 	FINAL: [
 		"Now off to your witchy woods life!",
@@ -250,15 +250,15 @@ const PAGES := {
 		"Tap the candle table, then its square, to choose a candle.",
 	],
 	JAR_INTRO: [
-		"You unlocked spell jars! A jar table is now in your workshop. Spell jars are filled with your other goods and are your most valuable crafts.",
+		"You unlocked spell jars! A jar table is now in your workshop. Spell jars are filled with your other goods.",
 		"Each jar's list opens up as you unlock everything it needs. Tap the jar table, then its square, to see the jars.",
 	],
 	RANCH_INTRO: [
-		"You unlocked the ranch! Beehives make honey and wax, and chickens lay eggs. Your pet tends the animals and collects what they make.",
+		"You unlocked the ranch! Beehives make honey and wax. Your pet tends the animals and collects what they make.",
 		ONE_JOB_PAGE,
 	],
 	RANCH_INFO: [
-		"Buy more beehives and chickens here. More animals means more honey, wax, and eggs.",
+		"Buy more beehives here. Chickens open at renown 8, and cows at renown 15.",
 	],
 	MINE_INTRO: [
 		"You unlocked the mines! Your pet digs up ores, stones, and fossils here, just like foraging. Tap and hold a find to help.",

@@ -9,4 +9,4 @@ id = "dinosaur_bone"
 display_name = "Dinosaur Bone"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 21722
+sale_cost = 12445

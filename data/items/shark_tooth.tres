@@ -9,4 +9,4 @@ id = "shark_tooth"
 display_name = "Shark Tooth"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 15462
+sale_cost = 2275

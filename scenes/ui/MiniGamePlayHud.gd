@@ -7,7 +7,7 @@ extends CanvasLayer
 
 signal restart_pressed
 
-enum Game { WOLF_CHASE, BROOM_FLIGHT, SPELL_SEEKER, WITCHY_WINGS, POTION_PIPES, JELLY_BLOBS, MAGIC_POP }
+enum Game { WOLF_CHASE, BROOM_FLIGHT, SPELL_SEEKER, WITCHY_WINGS, POTION_PIPES, JELLY_BLOBS, MAGIC_POP, WISH_MAKER }
 
 ## Above the result overlays (90) so the hotbar always shows.
 const HOTBAR_LAYER := 95
@@ -263,6 +263,8 @@ func high_score() -> int:
 			saved = GameState.jelly_blobs_best_score
 		Game.MAGIC_POP:
 			saved = GameState.magic_pop_best_score
+		Game.WISH_MAKER:
+			saved = GameState.wish_maker_best_score
 		Game.SPELL_SEEKER:
 			var level := GameState.current_level
 			saved = GameState.get_spell_seeker_best_score(level.id if level != null else "spell_seeker_prime")

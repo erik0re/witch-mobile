@@ -299,7 +299,7 @@ class AnimalPen:
 	func _process(delta: float) -> void:
 		if _kind == RanchCatalog.KIND_HIVE:
 			queue_redraw()
-		elif _kind == RanchCatalog.KIND_CHICKEN:
+		elif _kind == RanchCatalog.KIND_CHICKEN or _kind == RanchCatalog.KIND_COW:
 			_turn_left -= delta
 			if _turn_left <= 0.0:
 				_turn_left = randf_range(TURN_SECONDS.x, TURN_SECONDS.y)

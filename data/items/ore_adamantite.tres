@@ -9,4 +9,4 @@ id = "ore_adamantite"
 display_name = "Adamantite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 6994
+sale_cost = 13805

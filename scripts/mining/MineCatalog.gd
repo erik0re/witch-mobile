@@ -1,8 +1,11 @@
 class_name MineCatalog
 extends RefCounted
 ## What a mining pet can find. Separate from foraging: its own screen, its own
-## levels, and its own renown gate (mining level 1 opens at renown 15, and each
-## renown after that opens the next mining level).
+## levels, and its own renown gate (mining level 1 opens at renown 25, and each
+## renown after that opens the next mining level). A find's price matches the
+## foraging drop in the same slot of the foraging level that opens with it:
+## mining level 1 matches foraging level 25, and each deeper level steps up
+## one herb.
 ##
 ## Metals and mine stones share one common-to-rare ladder. Each level shows
 ## three of them, one per rate: 58%, 28%, and 8%. One fossil is the 6% find
@@ -184,18 +187,28 @@ static func unlocked_fossils(renown_level: int) -> Array[String]:
 	return out
 
 
+## What a mined rock or fossil sells for before the renown bonus. Rocks (ores
+## and mine stones) use the herb price at the same rung of the ladder, starting
+## where foraging level MINING_LEVEL's common herb sits. Fossils are the 6%
+## find, so they sell for the same premium as a foraging mineral.
+static func find_sale(item_id: String) -> int:
+	var rock_index := rocks().find(item_id)
+	if rock_index >= 0:
+		return ForageCatalog.plant_sale_at(RenownUnlocks.MINING_LEVEL - 1 + rock_index)
+	var fossil_index := FOSSILS.find(item_id)
+	if fossil_index < 0:
+		return ForageCatalog.plant_sale_at(0)
+	var debut := fossil_index * FOSSIL_LEVELS + 1
+	var common := ForageCatalog.plant_sale_at(RenownUnlocks.MINING_LEVEL + debut - 2)
+	return maxi(common + 1, roundi(float(common) * ForageCatalog.MINERAL_PREMIUM))
+
+
 static func ore_sale(ore_id: String) -> int:
-	var index := ORES.find(ore_id)
-	if index < 0:
-		return ForageCatalog.plant_sale_at(ForageCatalog.HERBS.size())
-	return ForageCatalog.plant_sale_at(ForageCatalog.HERBS.size() + index)
+	return find_sale(ore_id)
 
 
 static func fossil_sale(fossil_id: String) -> int:
-	var index := FOSSILS.find(fossil_id)
-	if index < 0:
-		return ForageCatalog.plant_sale_at(0)
-	return ForageCatalog.plant_sale_at(ForageCatalog.HERBS.size() + ORES.size() + index)
+	return find_sale(fossil_id)
 
 
 static func _ensure_items() -> void:

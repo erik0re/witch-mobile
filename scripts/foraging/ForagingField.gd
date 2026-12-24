@@ -11,7 +11,8 @@ extends Control
 ## Each item takes its plant's PlantCatalog harvest time. The player can help:
 ## pressing and holding an item gathers it too. Each gatherer ticks the item's
 ## time down at its own rate (the player at 1x, the pet at its farming level),
-## so working together adds up. Letting go keeps the progress. The
+## so working together adds up. Letting go keeps the progress. While the player
+## holds an item, the pet waits on the last path tile instead of walking off. The
 ## pet's foraging level widens its gather radius and its shop level speeds up
 ## its walk (PetLevels). Tapping the pet draws that radius as a light circle
 ## that follows them until the next tap elsewhere.
@@ -80,6 +81,8 @@ var _held_item: Dictionary = {}
 ## Item lit up by show_hold_hint() ({} when none).
 var _hint_item: Dictionary = {}
 var _leave_target := Vector2.ZERO
+## Pet is standing on the last path tile until the player lets go of an item.
+var _waiting_at_exit := false
 var _radius_layer: Control
 var _show_radius := false
 const RADIUS_FILL := Color(0.62, 0.84, 0.48, 0.28)
@@ -217,6 +220,14 @@ func _follow(delta: float) -> void:
 		_pet.stand()
 		_begin_gather(item)
 		return
+	## Walking off regenerates the path and clears its items, so wait on the
+	## last path tile while the player is holding one.
+	if _route_index == _route.size() - 1 and not _held_item.is_empty():
+		if not _waiting_at_exit:
+			_waiting_at_exit = true
+			_pet.stand()
+		return
+	_waiting_at_exit = false
 	if _pet.walk_toward(_route[_route_index], _walk_speed(), delta):
 		_route_index += 1
 		if _route_index >= _route.size():

@@ -21,6 +21,7 @@ var _layer: CanvasLayer
 var _rect: ColorRect
 var _label: Label
 var _busy := false
+var _catchup_overlay := false
 var _queued_path := ""
 var _adventure_menu_requested := false
 var _fade_tween: Tween
@@ -51,6 +52,27 @@ func go_to(path: String) -> void:
 ## True while the loading screen is covering a scene change.
 func is_busy() -> bool:
 	return _busy
+
+
+## Keeps the black loading screen up while a long away catch-up is still running.
+## A scene change that is already covering the screen keeps ownership of the fade.
+func set_catchup_overlay(on: bool) -> void:
+	_catchup_overlay = on
+	if _rect == null:
+		return
+	if on:
+		_kill_fade_tween()
+		_rect.visible = true
+		_rect.modulate.a = 1.0
+		_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+		if _label != null:
+			_label.text = "Loading..."
+		return
+	if _busy:
+		return
+	_rect.modulate.a = 0.0
+	_rect.visible = false
+	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func go_to_character_creation() -> void:
@@ -127,6 +149,7 @@ func _transition(path: String) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await _await_destination_initial_load()
+		await _await_catchup()
 
 	var elapsed := float(Time.get_ticks_msec() - started_ms) / 1000.0
 	if elapsed < MIN_BLACK_SECONDS:
@@ -176,6 +199,15 @@ func _load_and_change_scene(path: String) -> bool:
 		push_error("SceneManager: change_scene_to_packed failed (%s): %s" % [err, path])
 		return false
 	return true
+
+
+## Stay on the loading screen until away time has been fully applied.
+func _await_catchup() -> void:
+	if not GameState.is_in_session():
+		return
+	await get_tree().process_frame
+	while GameState.is_catching_up() or GameState.catchup_pending():
+		await get_tree().process_frame
 
 
 func _await_destination_initial_load() -> void:
