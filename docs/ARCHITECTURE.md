@@ -340,7 +340,8 @@ textures and styleboxes).
   the workshop darker. The menu shows the station name, a smaller square with
   a plus to choose the recipe, and the status: Finished, In progress, No recipe,
   or Missing ingredients. A drying table shows one square for each hook.
-  Tapping the dark background closes the menu. Edit Mode and Upgrades are small
+  If the crafter cannot reach that table, a red "station unreachable" alert
+  shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades

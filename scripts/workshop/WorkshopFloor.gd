@@ -93,6 +93,7 @@ var _focus_table := -1
 var _menu_dim: ColorRect
 var _menu_panel: Panel
 var _menu_title: Label
+var _menu_alert: Label
 var _chip_panels: Array[Panel] = []
 var _status_labels: Array[Label] = []
 var _move_kind := ""
@@ -987,6 +988,17 @@ func _build_chips() -> void:
 	_menu_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_panel.add_child(_menu_title)
 
+	_menu_alert = Label.new()
+	_menu_alert.name = "UnreachableAlert"
+	_menu_alert.text = "station unreachable"
+	_menu_alert.visible = false
+	_menu_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_menu_alert.add_theme_font_size_override("font_size", 16)
+	_menu_alert.add_theme_color_override("font_color", Color(0.78, 0.12, 0.1))
+	_menu_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_panel.add_child(_menu_alert)
+
 	for i in 2:
 		var panel := Panel.new()
 		panel.name = "AssignmentChip%d" % i
@@ -1072,6 +1084,8 @@ func _hide_focus() -> void:
 		_menu_dim.visible = false
 	if _menu_panel != null:
 		_menu_panel.visible = false
+	if _menu_alert != null:
+		_menu_alert.visible = false
 	for panel in _chip_panels:
 		panel.visible = false
 	for status in _status_labels:
@@ -1316,6 +1330,8 @@ func _fill_chips() -> void:
 		_menu_panel.visible = open
 	if _menu_title != null:
 		_menu_title.text = WorkshopStations.table_name(_focus_kind) if open else ""
+	if _menu_alert != null:
+		_menu_alert.visible = open and _pet != null and not _table_reachable(_focus_kind, _focus_table)
 	var count := 2 if _focus_kind == "dry" else 1
 	for i in _chip_panels.size():
 		var panel := _chip_panels[i]
@@ -1340,6 +1356,8 @@ func _fill_chips() -> void:
 			continue
 		icon.texture = _assignment_icon(_focus_kind, recipe)
 		name_label.text = _assignment_name(_focus_kind, recipe)
+	if open:
+		_place_chips()
 
 
 ## Finished, in progress, no recipe, or missing ingredients for one hook or table.
@@ -1404,11 +1422,15 @@ func _place_chips() -> void:
 	_menu_panel.position = ((size - _menu_panel.size) * 0.5).round()
 	_menu_title.position = Vector2(12, 14)
 	_menu_title.size = Vector2(side - 24, 36)
+	var alert_on := _menu_alert != null and _menu_alert.visible
+	if _menu_alert != null:
+		_menu_alert.position = Vector2(12, 50)
+		_menu_alert.size = Vector2(side - 24, 24)
 	var count := 2 if _focus_kind == "dry" else 1
 	var gap := 12.0
 	var total := count * CHIP_SIZE.x + (count - 1) * gap
 	var left := (side - total) * 0.5
-	var chip_y := 68.0
+	var chip_y := 78.0 if alert_on else 68.0
 	for i in count:
 		var panel := _chip_panels[i]
 		var status := _status_labels[i]
