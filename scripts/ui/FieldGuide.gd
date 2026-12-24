@@ -165,6 +165,9 @@ static func source_of(item_id: String) -> String:
 		return "Ranch. A cow can give milk."
 	if item_id in MineCatalog.ORES:
 		return _mine_rock_source(item_id)
+	if IngotCatalog.is_ingot(item_id):
+		var ore := IngotCatalog.ore_of(item_id)
+		return "Smelting table. Melt one %s. %s" % [ItemCatalog.get_display_name(ore), _mine_rock_source(ore)]
 	if item_id in MineCatalog.FOSSILS:
 		return _fossil_source(item_id)
 	if JewelryCatalog.is_piece(item_id):
@@ -211,6 +214,7 @@ static func _is_recipe(item_id: String) -> bool:
 		or RuneCatalog.is_rune(item_id)
 		or OvenCatalog.is_baked(item_id)
 		or JewelryCatalog.is_jewelry(item_id)
+		or IngotCatalog.is_ingot(item_id)
 	)
 
 
@@ -244,6 +248,9 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 		return OvenCatalog.ingredients(recipe_id)
 	if JewelryCatalog.is_jewelry(recipe_id):
 		return WorkshopStations.station("smelt").ingredients(recipe_id)
+	if IngotCatalog.is_ingot(recipe_id):
+		out.append(IngotCatalog.ore_of(recipe_id))
+		return out
 	return out
 
 
@@ -295,13 +302,14 @@ static func _fossil_source(item_id: String) -> String:
 
 static func _smelt_source(item_id: String) -> String:
 	var info := JewelryCatalog.parse(item_id)
-	var ore := JewelryCatalog.ore_for(str(info.metal))
+	var ingot := JewelryCatalog.ingot_for(str(info.metal))
 	var count := int(JewelryCatalog.ORE_COST.get(info.piece, 1))
-	var ore_name := ItemCatalog.get_display_name(ore)
-	var amount := "one %s" % ore_name
+	var ingot_name := ItemCatalog.get_display_name(ingot)
+	var amount := "one %s" % ingot_name
 	if count > 1:
-		amount = "%d %s" % [count, ore_name]
-	return "Jewelry table. Smelt %s. %s is found in %s." % [amount, ore_name, _mine_rock_source(ore).to_lower()]
+		amount = "%d %s" % [count, ingot_name]
+	return "Jewelry table. Shape %s. %s comes from the smelting table." % [amount, ingot_name]
+
 
 
 static func _range_text(place: String, first: int, last: int) -> String:

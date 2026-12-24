@@ -387,8 +387,11 @@ textures and styleboxes).
   herbs. A bake takes 4 seconds to start and 30 to finish, and sells for
   twice its ingredients. Wheat and sugar cane keep the old plant ids
   `catnip` and `poinsettia`.
-  The jewelry table (renown 25) smelts ore into a ring (1 ore), base chain (2), or crown
-  (3), 15 seconds plus 15 per ore, worth twice the ore. It sets one stone into a ring or crown
+  The smelting table (renown 25) melts one metal ore into that metal's ingot
+  (`ingot_copper`). Marble is not a metal and is not smelted. A melt takes 3
+  seconds to start and 30 to finish, and the ingot sells for twice the ore.
+  The jewelry table (renown 25) shapes ingots into a ring (1 ingot), base chain (2), or crown
+  (3), 15 seconds plus 15 per ingot, worth twice the ingots. It sets one stone into a ring or crown
   the player owns. A necklace takes four base chains and one stone. A beaded bracelet takes
   one base chain and four of the same stone. A pendulum takes one base chain and one stone.
   Setting and assembling take 3 seconds of work and 30
@@ -514,7 +517,7 @@ textures and styleboxes).
   and which items that level can produce. Foraging is open from level 1.
   Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,
   7 candles, 8 chickens and the oven, then incense at 9, bath bombs at 11, oils at 13, poultices and cows at 15,
-  spell jars at 17, rune sets at 19, and the jewelry table at 25. Fresh plants, their
+  spell jars at 17, rune sets at 19, and the smelting table and jewelry table at 25. Fresh plants, their
   seeds, and the minerals on foraging levels 1..N are available as soon as
   they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
   only after the station that makes them is open.

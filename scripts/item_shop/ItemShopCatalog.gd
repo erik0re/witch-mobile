@@ -143,6 +143,7 @@ static func sellable_ids(renown_level: int) -> Array[String]:
 	ids.append_array(RenownUnlocks.seeds(renown_level))
 	ids.append_array(RenownUnlocks.minerals(renown_level))
 	ids.append_array(RenownUnlocks.ores(renown_level))
+	ids.append_array(RenownUnlocks.ingots(renown_level))
 	ids.append_array(RenownUnlocks.fossils(renown_level))
 	ids.append_array(RenownUnlocks.dried(renown_level))
 	ids.append_array(RenownUnlocks.tinctures(renown_level))

@@ -5,10 +5,10 @@ extends RefCounted
 ##   2 farm, 3 workshop drying, 5 teas, 6 the ranch, 7 candles, 8 chickens and the oven,
 ##   9 incense, 11 bath bombs, 13 oils, 15 poultices and cows, 17 spell jars, 19 rune sets.
 ## Renown N also opens foraging levels 1..N (through the last herb). The mining
-## place, its first level, and the smelting table open at renown 25. Each renown
+## place, its first level, the smelting table, and the jewelry table open at renown 25. Each renown
 ## after that opens the next mining level. Fresh plants, their seeds, minerals,
 ## ores, and fossils can be requested as soon as they drop.
-## Dried plants, tinctures, wax, honey, eggs, milk, candles, jars, incense, oils, rune sets, pancakes, breads, cakes, and jewelry join the list
+## Dried plants, tinctures, wax, honey, eggs, milk, candles, jars, incense, oils, rune sets, pancakes, breads, cakes, ingots, and jewelry join the list
 ## only once the station that makes them is open, and only from ingredients this
 ## renown can already get. Finished jewelry (a set ring or crown, a necklace,
 ## a beaded bracelet, or a pendulum) is checked on demand (has_item)
@@ -189,11 +189,16 @@ static func ores(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["ores"]
 
 
+## Metal ingots the smelting table can make from ores this renown can find.
+static func ingots(renown_level: int) -> Array[String]:
+	return _entry(renown_level)["ingots"]
+
+
 static func fossils(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["fossils"]
 
 
-## Plain rings, base chains, and crowns the jewelry table can smelt.
+## Plain rings, base chains, and crowns the jewelry table can shape.
 static func jewelry(renown_level: int) -> Array[String]:
 	return _entry(renown_level)["jewelry"]
 
@@ -417,6 +422,10 @@ static func _build(level: int) -> Dictionary:
 				if _plants_ready(cake_id, plant_set):
 					cake_list.append(cake_id)
 
+	var ingot_list: Array[String] = []
+	if smelt_unlocked(level):
+		ingot_list = IngotCatalog.ids_for_ores(ore_list)
+
 	var jewelry_list: Array[String] = []
 	if smelt_unlocked(level):
 		jewelry_list = JewelryCatalog.pieces_for_ores(ore_list)
@@ -456,6 +465,8 @@ static func _build(level: int) -> Dictionary:
 		ids[item_id] = true
 	for item_id in ore_list:
 		ids[item_id] = true
+	for item_id in ingot_list:
+		ids[item_id] = true
 	for item_id in fossil_list:
 		ids[item_id] = true
 	if apiary_unlocked(level):
@@ -485,6 +496,7 @@ static func _build(level: int) -> Dictionary:
 		"breads": bread_list,
 		"cakes": cake_list,
 		"ores": ore_list,
+		"ingots": ingot_list,
 		"fossils": fossil_list,
 		"jewelry": jewelry_list,
 		"ids": ids,

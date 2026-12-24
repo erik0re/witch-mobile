@@ -1,6 +1,6 @@
 class_name SmeltStation
 extends RecipeStation
-## Jewelry table: melts ore into a ring, base chain, or crown. Sets one stone
+## Jewelry table: shapes ingots into a ring, base chain, or crown. Sets one stone
 ## into a ring or crown. A necklace is four chains and one stone. A beaded
 ## bracelet is one chain and four stones. A pendulum is one chain and one stone.
 ## The save id stays "smelt".

@@ -53,7 +53,7 @@ static func topic_body(id: String) -> String:
 				+ "Seeds come from foraging. A harvest can drop another seed."
 			)
 		"workshop":
-			return "Each unlocked workshop table turns gathered ingredients into the recipes listed under it."
+			return "Each unlocked workshop table turns gathered ingredients into the recipes listed under it. The smelting table melts metal ore into ingots, and the jewelry table shapes those ingots."
 		"apiary":
 			return (
 				"The ranch opens at renown 6 with one beehive. "

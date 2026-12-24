@@ -1,6 +1,6 @@
 class_name JewelryCatalog
 extends RefCounted
-## Rings, base chains, and crowns. The jewelry table melts ORE_COST ores of one
+## Rings, base chains, and crowns. The jewelry table shapes ORE_COST ingots of one
 ## metal into a piece ("ring_gold", "chain_gold"). It sets one stone into a ring
 ## or crown ("ring_gold__ruby"). A necklace takes four base chains and one stone
 ## ("necklace_gold__ruby"). A beaded bracelet takes one base chain and four stones
@@ -8,8 +8,8 @@ extends RefCounted
 ## ("pendulum_gold__ruby"). Older saves called the plain chain "necklace_<metal>";
 ## JewelryCatalog.migrated_id renames those. Icons are drawn from PATTERNS.
 ##
-## A smelted piece sells for twice its ore. Anything set or assembled sells for
-## twice the pieces and stones it took.
+## A shaped piece sells for twice the ingots it used. Anything set or assembled
+## sells for twice the pieces and stones it took.
 
 ## Parse order: longer names first, so "necklace" is not read as another piece.
 const PIECES: Array[String] = ["pendulum", "necklace", "bracelet", "crown", "chain", "ring"]
@@ -191,6 +191,10 @@ static func ore_for(metal: String) -> String:
 	return "ore_%s" % metal
 
 
+static func ingot_for(metal: String) -> String:
+	return IngotCatalog.id_for(metal)
+
+
 static func piece_id(piece: String, metal: String) -> String:
 	return "%s_%s" % [piece, metal]
 
@@ -287,7 +291,7 @@ static func smelt_ingredients(item_id: String) -> Array[String]:
 		return out
 	var info := parse(item_id)
 	for i in int(ORE_COST[info.piece]):
-		out.append(ore_for(str(info.metal)))
+		out.append(ingot_for(str(info.metal)))
 	return out
 
 
@@ -346,14 +350,14 @@ static func sale(item_id: String) -> int:
 		return (chain_sale(metal) * BRACELET_CHAINS + ForageCatalog.mineral_sale(stone) * BRACELET_STONES) * MARKUP
 	if str(info.piece) == "pendulum":
 		return (chain_sale(metal) * PENDULUM_CHAINS + ForageCatalog.mineral_sale(stone) * PENDULUM_STONES) * MARKUP
-	var piece_sale := chain_sale(metal) if str(info.piece) == "chain" else MineCatalog.ore_sale(ore_for(metal)) * int(ORE_COST[info.piece]) * MARKUP
+	var piece_sale := chain_sale(metal) if str(info.piece) == "chain" else IngotCatalog.sale(ingot_for(metal)) * int(ORE_COST[info.piece]) * MARKUP
 	if stone.is_empty():
 		return piece_sale
 	return (piece_sale + ForageCatalog.mineral_sale(stone)) * MARKUP
 
 
 static func chain_sale(metal: String) -> int:
-	return MineCatalog.ore_sale(ore_for(metal)) * int(ORE_COST["chain"]) * MARKUP
+	return IngotCatalog.sale(ingot_for(metal)) * int(ORE_COST["chain"]) * MARKUP
 
 
 ## Every ring, base chain, and crown the jewelry table can smelt at this renown.

@@ -21,6 +21,7 @@ static func recipe_stations() -> Array[RecipeStation]:
 			PoulticeStation.new(),
 			RuneStation.new(),
 			OvenStation.new(),
+			SmelterStation.new(),
 			SmeltStation.new(),
 		])
 	return _stations

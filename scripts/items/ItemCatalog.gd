@@ -45,6 +45,8 @@ static func get_item(item_id: String) -> ItemDefinition:
 		if built == null:
 			built = OvenCatalog.make_item(item_id)
 		if built == null:
+			built = IngotCatalog.make_item(item_id)
+		if built == null:
 			return null
 		_items_by_id[item_id] = built
 	return _items_by_id[item_id]
