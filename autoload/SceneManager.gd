@@ -61,7 +61,10 @@ func set_catchup_overlay(on: bool) -> void:
 	if _rect == null:
 		return
 	if on:
-		_kill_fade_tween()
+		## A scene change already owns the fade. Stopping that fade leaves the
+		## transition waiting on a finished signal that a stopped tween never sends.
+		if not _busy:
+			_kill_fade_tween()
 		_rect.visible = true
 		_rect.modulate.a = 1.0
 		_rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -236,13 +239,21 @@ func _fade_to(target_alpha: float) -> void:
 			_rect.visible = false
 			_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return
-	_fade_tween = create_tween()
-	_fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_fade_tween.set_trans(Tween.TRANS_SINE).set_ease(
+	var tween := create_tween()
+	_fade_tween = tween
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_trans(Tween.TRANS_SINE).set_ease(
 		Tween.EASE_OUT if target_alpha > 0.5 else Tween.EASE_IN
 	)
-	_fade_tween.tween_property(_rect, "modulate:a", target_alpha, duration)
-	await _fade_tween.finished
+	tween.tween_property(_rect, "modulate:a", target_alpha, duration)
+	## Poll instead of awaiting finished. A stopped tween never emits finished,
+	## and that wait would leave the loading screen up for good.
+	while _fade_tween == tween and is_instance_valid(tween) and tween.is_valid() and tween.is_running():
+		await get_tree().process_frame
+	if _fade_tween != tween:
+		return
+	_fade_tween = null
+	_rect.modulate.a = target_alpha
 	if target_alpha <= 0.0:
 		_rect.visible = false
 		_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE

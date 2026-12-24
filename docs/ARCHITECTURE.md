@@ -53,7 +53,8 @@ Declared in `project.godot`, available by name from any script:
 - **`SceneManager`** (`autoload/SceneManager.gd`) — all scene changes go
   through `SceneManager.go_to(path)`. Threaded load behind a fade-to-black
   overlay, so destination `_ready()` work is hidden. The overlay stays up
-  until away catch-up has finished.
+  until away catch-up has finished. Catch-up leaves a scene fade that is
+  already running alone, so stopping that fade cannot strand the loading screen.
 - **`LevelRegistry`** — loads `data/levels/` and `data/locations/` `.tres`
   resources for the Adventure mini game list.
 - **`ItemRegistry`** — thin facade over `ItemCatalog` (id → definition, name,
