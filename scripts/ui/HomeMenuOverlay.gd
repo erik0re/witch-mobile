@@ -23,10 +23,10 @@ signal inventory_place_requested(item_id: String)
 const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
 const OPEN_LAYER := 35
 const GRID_COLUMNS := 3
-## Home-menu icons are smaller than the hotbar so a sixth row still fits.
-const MENU_ICON_PX := 48
-## Spacing between the menu icons, in hotbar art pixels (× pixel_scale). Rows
-## leave room for the captions under the icons.
+## Home-menu buttons match the hotbar so the names fit on the button face.
+const MENU_ICON_PX := 64
+## Spacing between the menu buttons, in hotbar art pixels (× pixel_scale). Rows
+## leave room for a locked button's renown caption.
 const GRID_H_SPACING_ART_PX := 4
 const GRID_V_SPACING_ART_PX := 7
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
@@ -96,11 +96,10 @@ func _ready() -> void:
 	center.add_child(grid)
 	for entry in HomeButtonCatalog.BUTTONS:
 		var id: StringName = entry["id"]
-		var button := Hotbar.make_icon_button(id, entry["tex"], MENU_ICON_PX)
-		button.self_modulate = HomeButtonCatalog.modulate_for(id)
+		var button := Hotbar.make_icon_button(id, MENU_ICON_PX)
 		button.pressed.connect(_on_menu_button_pressed.bind(id))
 		grid.add_child(button)
-		_add_caption(button, HomeButtonCatalog.label_for(id))
+		_add_caption(button, "")
 		_buttons[id] = button
 	_menu = menu
 
@@ -180,10 +179,9 @@ func add_page_list(id: StringName, list: CellList, list_name: String) -> void:
 	_add_list(id, list, list_name)
 
 
-## Caption under a menu icon; overflows into the grid gap without affecting layout.
+## Caption under a menu button; overflows into the grid gap without affecting layout.
+## Empty until the button is locked, when it shows the renown level that opens it.
 func _add_caption(button: TextureButton, text: String) -> void:
-	if text.is_empty():
-		return
 	var caption := Label.new()
 	caption.name = "Caption"
 	caption.text = text
@@ -329,7 +327,7 @@ func _on_menu_button_pressed(id: StringName) -> void:
 		return
 	if not _pulses.has(id):
 		return
-	if hotbar.add_button(id, HomeButtonCatalog.texture_for(id)) == null:
+	if hotbar.add_button(id) == null:
 		return
 	_stop_pulse(id)
 	if hotbar.is_full():
@@ -381,11 +379,10 @@ func _refresh_locks() -> void:
 			continue
 		var need := RenownUnlocks.place_level(id)
 		var locked := need > level
-		var tint := HomeButtonCatalog.modulate_for(id)
-		button.self_modulate = tint.darkened(0.55) if locked else tint
+		button.self_modulate = Color(0.45, 0.45, 0.45) if locked else Color.WHITE
 		var caption := button.get_node_or_null("Caption") as Label
 		if caption != null:
-			caption.text = ("Renown %d" % need) if locked else HomeButtonCatalog.label_for(id)
+			caption.text = ("Renown %d" % need) if locked else ""
 	if hotbar == null:
 		return
 	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING]:

@@ -9,4 +9,4 @@ id = "pyrite"
 display_name = "Pyrite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 5630
+sale_cost = 94

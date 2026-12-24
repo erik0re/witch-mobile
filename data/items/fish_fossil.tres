@@ -9,4 +9,4 @@ id = "fish_fossil"
 display_name = "Fish Fossil"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 17317
+sale_cost = 4008

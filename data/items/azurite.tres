@@ -9,4 +9,4 @@ id = "azurite"
 display_name = "Azurite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 21933
+sale_cost = 647

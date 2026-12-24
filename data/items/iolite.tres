@@ -9,4 +9,4 @@ id = "iolite"
 display_name = "Iolite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 107190
+sale_cost = 5576

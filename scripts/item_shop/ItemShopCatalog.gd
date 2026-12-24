@@ -4,14 +4,20 @@ extends RefCounted
 ## GameState.shop_tables; sales are rolled in GameState so they keep happening
 ## while the player is elsewhere (and catch up after the game was closed).
 
-## The shop floor is this grid. Tables are bought into it top to bottom, then
-## left to right: index 0 is the top of the left column.
-const GRID_COLUMNS := 4
-const GRID_ROWS := 6
-const TABLE_COUNT := GRID_COLUMNS * GRID_ROWS
+## Same floor grid as the workshop. Cells meet with no aisle: a table fills
+## its cell, empty cells are the pet's paths, and the pet stocks a table from
+## any of the eight cells around it.
+const GRID_COLUMNS := 6
+const GRID_ROWS := 8
+const GRID_COUNT := GRID_COLUMNS * GRID_ROWS
+const TABLE_COUNT := GRID_COUNT
+## Older shops packed tables into a 4×6 grid, top to bottom then left to right.
+const LEGACY_COLUMNS := 4
+const LEGACY_ROWS := 6
 ## Tables present before any are bought.
 const START_TABLES := 2
 const TABLE_PRICE := 1000
+const TABLE_SELL_PRICE := 500
 ## Every this many seconds on a table, an item gets one chance to sell.
 const SALE_INTERVAL_SECONDS := 10.0
 ## Level 1 is 10%. Each renown level after that adds half a percent.
@@ -19,6 +25,88 @@ const SALE_CHANCE_AT_LEVEL_1 := 0.10
 const SALE_CHANCE_PER_LEVEL := 0.005
 ## Base price for ids without an ItemDefinition.
 const DEFAULT_PRICE := 100
+
+
+static func coords(cell: int) -> Vector2i:
+	return Vector2i(floori(float(cell) / float(GRID_ROWS)), cell % GRID_ROWS)
+
+
+static func index_of(cell: Vector2i) -> int:
+	return cell.x * GRID_ROWS + cell.y
+
+
+static func in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < GRID_COLUMNS and cell.y < GRID_ROWS
+
+
+## Old 4×6 slot, kept in the same column and row on the new grid.
+static func legacy_cell(old_index: int) -> int:
+	var column := floori(float(old_index) / float(LEGACY_ROWS))
+	var row := old_index % LEGACY_ROWS
+	if column < 0 or column >= GRID_COLUMNS or row < 0 or row >= GRID_ROWS:
+		return -1
+	return column * GRID_ROWS + row
+
+
+## True when an empty path reaches one of the eight cells around `table_cell`.
+## `start` is the pet's cell. A pet standing on a table may step off diagonally.
+static func can_work_from(occupied: Dictionary, table_cell: int, start: Vector2i) -> bool:
+	if table_cell < 0 or not in_bounds(start):
+		return false
+	var dist := path_distances(occupied, start)
+	var table := coords(table_cell)
+	for dir in REACH_DIRS:
+		var neighbor: Vector2i = table + dir
+		if not in_bounds(neighbor):
+			continue
+		var index := index_of(neighbor)
+		if occupied.has(index) or dist[index] < 0:
+			continue
+		return true
+	return false
+
+
+const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const REACH_DIRS: Array[Vector2i] = [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
+
+
+static func path_distances(occupied: Dictionary, start: Vector2i) -> Array[int]:
+	var dist: Array[int] = []
+	dist.resize(GRID_COUNT)
+	dist.fill(-1)
+	if not in_bounds(start):
+		return dist
+	var start_i := index_of(start)
+	dist[start_i] = 0
+	var queue: Array[int] = [start_i]
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var pos := coords(cur)
+		var dirs := REACH_DIRS if cur == start_i and occupied.has(start_i) else WALK_DIRS
+		for dir in dirs:
+			var nxt: Vector2i = pos + dir
+			if not in_bounds(nxt):
+				continue
+			var ni := index_of(nxt)
+			if dist[ni] >= 0 or occupied.has(ni):
+				continue
+			dist[ni] = dist[cur] + 1
+			queue.append(ni)
+	return dist
+
+
+## First empty cell, used when the shop is running while the player is away.
+static func first_open_cell(occupied: Dictionary) -> Vector2i:
+	for i in GRID_COUNT:
+		if not occupied.has(i):
+			return coords(i)
+	return Vector2i(-1, -1)
 
 
 ## Chance an item sells on one 10-second mark at this renown level.
@@ -48,7 +136,7 @@ static func is_sellable(item_id: String, renown_level: int) -> bool:
 
 ## Every item this renown can produce, display name A to Z. Count in the bag
 ## does not matter; a chosen item is stocked later, once the player has one.
-## Stone-set jewelry is the exception: only the settings in the bag are listed.
+## Finished jewelry is the exception: only the pieces the bag can already make are listed.
 static func sellable_ids(renown_level: int) -> Array[String]:
 	var ids: Array[String] = []
 	ids.append_array(RenownUnlocks.plants(renown_level))
@@ -60,15 +148,26 @@ static func sellable_ids(renown_level: int) -> Array[String]:
 	ids.append_array(RenownUnlocks.tinctures(renown_level))
 	ids.append_array(RenownUnlocks.candles(renown_level))
 	ids.append_array(RenownUnlocks.jars(renown_level))
+	ids.append_array(RenownUnlocks.baths(renown_level))
+	ids.append_array(RenownUnlocks.smudges(renown_level))
+	ids.append_array(RenownUnlocks.oils(renown_level))
+	ids.append_array(RenownUnlocks.poultices(renown_level))
+	ids.append_array(RenownUnlocks.runes(renown_level))
+	ids.append_array(RenownUnlocks.pancakes(renown_level))
+	ids.append_array(RenownUnlocks.breads(renown_level))
+	ids.append_array(RenownUnlocks.cakes(renown_level))
 	ids.append_array(RenownUnlocks.jewelry(renown_level))
 	for item_id in GameState.bag_item_ids():
-		if JewelryCatalog.is_set(item_id) and RenownUnlocks.has_item(renown_level, item_id):
+		if JewelryCatalog.is_finished(item_id) and RenownUnlocks.has_item(renown_level, item_id):
 			ids.append(item_id)
 	if RenownUnlocks.has_item(renown_level, WorkshopCatalog.WAX_ID):
 		ids.append(WorkshopCatalog.WAX_ID)
 	if RenownUnlocks.has_item(renown_level, RanchCatalog.HONEY_ID):
 		ids.append(RanchCatalog.HONEY_ID)
-		ids.append(RanchCatalog.EGG_ID)
+		if RenownUnlocks.has_item(renown_level, RanchCatalog.EGG_ID):
+			ids.append(RanchCatalog.EGG_ID)
+		if RenownUnlocks.has_item(renown_level, RanchCatalog.MILK_ID):
+			ids.append(RanchCatalog.MILK_ID)
 		for plant in RenownUnlocks.plants(renown_level):
 			ids.append(RanchCatalog.flavored_honey_id(plant))
 	ids.sort_custom(func(a: String, b: String) -> bool:

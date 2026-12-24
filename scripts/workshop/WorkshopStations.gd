@@ -13,14 +13,23 @@ static var _stations: Array[RecipeStation] = []
 
 static func recipe_stations() -> Array[RecipeStation]:
 	if _stations.is_empty():
-		_stations.assign([JarStation.new(), SmeltStation.new()])
+		_stations.assign([
+			JarStation.new(),
+			BathStation.new(),
+			SmudgeStation.new(),
+			OilStation.new(),
+			PoulticeStation.new(),
+			RuneStation.new(),
+			OvenStation.new(),
+			SmeltStation.new(),
+		])
 	return _stations
 
 
 static func recipe_kinds() -> Array[String]:
 	var out: Array[String] = []
-	for station in recipe_stations():
-		out.append(station.kind)
+	for recipe_station in recipe_stations():
+		out.append(recipe_station.kind)
 	return out
 
 

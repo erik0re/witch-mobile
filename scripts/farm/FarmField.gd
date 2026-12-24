@@ -29,6 +29,8 @@ signal crop_harvested(item_id: String)
 signal assignment_requested(plot_index: int)
 ## A different plot was tapped, or the square was dismissed.
 signal focus_changed(plot_index: int)
+## Edit mode started or finished moving a plot.
+signal move_changed(active: bool)
 
 enum Task { NONE, PLANT, WATER, HARVEST }
 enum Phase { IDLE, WALKING, WORKING }
@@ -79,6 +81,12 @@ var _press_plot := -1
 var _press_time := 0.0
 ## Plot whose seed square is showing, or -1.
 var _focus := -1
+## While true, tapping a plot starts a swap instead of its seed square.
+var _edit_mode := false
+## Plot being moved in edit mode, or -1.
+var _move_index := -1
+var _dots: Array[Button] = []
+var _edit_pulse := 0.0
 var _chip: Panel
 var _chip_plus: Label
 var _chip_icon: TextureRect
@@ -93,6 +101,7 @@ func _ready() -> void:
 	_pet_layer.name = "PetLayer"
 	add_child(_pet_layer)
 	_build_chip()
+	_build_dots()
 	resized.connect(layout_plots)
 	if not GameState.farm_plots_changed.is_connected(layout_plots):
 		GameState.farm_plots_changed.connect(layout_plots)
@@ -174,7 +183,11 @@ func layout_plots() -> void:
 		var cell := Vector2(i % FarmCatalog.COLS, floori(float(i) / FarmCatalog.COLS))
 		_plots[i].visible = i < owned
 		_plots[i].position = grid.position + cell * step
+		_plots[i].set_meta("base_pos", _plots[i].position)
 	_place_chip()
+	_place_dots()
+	if _edit_mode:
+		_show_edit_dots()
 
 
 func _make_plot(index: int) -> Control:
@@ -230,6 +243,8 @@ func _refresh_plots() -> void:
 
 
 func _process(delta: float) -> void:
+	_edit_pulse += delta
+	_shake_moving_plot()
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
 		_refresh_left = VISUAL_REFRESH_SECONDS
@@ -488,9 +503,158 @@ func _stop_plant_shake(index: int) -> void:
 		node.position = node.get_meta("shake_base")
 
 
+func is_moving() -> bool:
+	return _move_index >= 0
+
+
+func set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	_pressing = false
+	_press_plot = -1
+	if _held_plot >= 0:
+		var released := _held_plot
+		_held_plot = -1
+		_update_shake(released)
+	_hide_chip()
+	if is_moving():
+		cancel_move()
+	elif on:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+
+
+func begin_move(index: int) -> void:
+	if index < 0 or index >= GameState.get_farm_plot_count():
+		return
+	_move_index = index
+	_hide_chip()
+	_show_edit_dots()
+	move_changed.emit(true)
+
+
+func cancel_move() -> void:
+	if _move_index < 0:
+		return
+	_move_index = -1
+	layout_plots()
+	if _edit_mode:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+	move_changed.emit(false)
+
+
+## Yellow dots stay up for the whole of edit mode. The plot being moved
+## hides the dot on itself so the shake is visible.
+func _show_edit_dots() -> void:
+	_place_dots()
+	var owned := GameState.get_farm_plot_count()
+	for i in _dots.size():
+		var dot := _dots[i]
+		dot.visible = i < owned and i != _move_index
+		dot.modulate = Color.WHITE
+		if dot.visible:
+			move_child(dot, get_child_count() - 1)
+
+
+func _hide_edit_dots() -> void:
+	for dot in _dots:
+		dot.visible = false
+		dot.modulate = Color.WHITE
+
+
+func _build_dots() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1.0, 0.86, 0.2)
+	style.set_corner_radius_all(9)
+	for i in FarmCatalog.PLOT_COUNT:
+		var dot := Button.new()
+		dot.name = "MoveDot%d" % i
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.visible = false
+		dot.flat = false
+		dot.custom_minimum_size = Vector2(18, 18)
+		dot.size = Vector2(18, 18)
+		dot.z_index = 30
+		dot.add_theme_stylebox_override("normal", style)
+		dot.add_theme_stylebox_override("hover", style)
+		dot.add_theme_stylebox_override("pressed", style)
+		dot.add_theme_stylebox_override("focus", style)
+		dot.pressed.connect(_on_dot_pressed.bind(i))
+		add_child(dot)
+		_dots.append(dot)
+
+
+func _place_dots() -> void:
+	for i in _dots.size():
+		if i >= _plots.size():
+			continue
+		var dot := _dots[i]
+		var center := plot_rect(i).get_center()
+		dot.position = (center - dot.size * 0.5).round()
+
+
+func _on_dot_pressed(index: int) -> void:
+	if not _edit_mode:
+		return
+	if not is_moving():
+		begin_move(index)
+		return
+	if index == _move_index:
+		cancel_move()
+		return
+	_swap_moving_plot(index)
+
+
+func _swap_moving_plot(index: int) -> void:
+	if index < 0 or index >= GameState.get_farm_plot_count() or index == _move_index:
+		return
+	if _task_plot == _move_index or _task_plot == index:
+		_finish_task()
+	_swap_harvest_state(_move_index, index)
+	GameState.swap_farm_plots(_move_index, index)
+	cancel_move()
+	_refresh_plots()
+
+
+func _swap_harvest_state(a: int, b: int) -> void:
+	var left_a: Variant = _harvest_left.get(a, null)
+	var left_b: Variant = _harvest_left.get(b, null)
+	_harvest_left.erase(a)
+	_harvest_left.erase(b)
+	if left_b != null:
+		_harvest_left[a] = left_b
+	if left_a != null:
+		_harvest_left[b] = left_a
+	_stop_plant_shake(a)
+	_stop_plant_shake(b)
+	_update_shake(a)
+	_update_shake(b)
+
+
+func _shake_moving_plot() -> void:
+	if not is_moving() or _move_index < 0 or _move_index >= _plots.size():
+		if _edit_mode:
+			for dot in _dots:
+				dot.modulate = Color.WHITE
+		return
+	var plot := _plots[_move_index]
+	var base: Vector2 = plot.get_meta("base_pos", plot.position)
+	plot.position = base + Vector2(sin(_edit_pulse * 16.0) * 4.0, 0.0)
+	var glow := 0.4 + 0.6 * absf(sin(_edit_pulse * 4.0))
+	for dot in _dots:
+		dot.modulate = Color(1, 1, 1, glow)
+
+
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _edit_mode:
+		if button.pressed:
+			_edit_tap(button.position)
+			accept_event()
 		return
 	if not button.pressed:
 		if _held_plot >= 0:
@@ -523,6 +687,21 @@ func _gui_input(event: InputEvent) -> void:
 	_press_plot = plot
 	_press_time = 0.0
 	accept_event()
+
+
+func _edit_tap(local_point: Vector2) -> void:
+	if is_moving():
+		cancel_move()
+		return
+	var point := get_global_transform_with_canvas() * local_point
+	if _pet != null and _pet.contains_screen_point(point):
+		pet_tapped.emit(_pet)
+		return
+	var plot := _plot_at(local_point)
+	if plot >= 0:
+		begin_move(plot)
+	else:
+		_hide_chip()
 
 
 ## Plot under a field-local point, preferring a flower that sticks up over the

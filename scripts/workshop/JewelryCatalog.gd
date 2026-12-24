@@ -1,15 +1,39 @@
 class_name JewelryCatalog
 extends RefCounted
-## Rings, necklaces, and crowns. The smelting table melts ORE_COST ores of one
-## metal into a piece ("ring_gold"). The jar table sets one stone into a piece
-## ("ring_gold__ruby"). These items are built in code (ItemCatalog asks here),
-## with icons drawn from PATTERNS in the metal's and stone's colors.
+## Rings, base chains, and crowns. The jewelry table melts ORE_COST ores of one
+## metal into a piece ("ring_gold", "chain_gold"). It sets one stone into a ring
+## or crown ("ring_gold__ruby"). A necklace takes four base chains and one stone
+## ("necklace_gold__ruby"). A beaded bracelet takes one base chain and four stones
+## ("bracelet_gold__ruby"). A pendulum takes one base chain and one stone
+## ("pendulum_gold__ruby"). Older saves called the plain chain "necklace_<metal>";
+## JewelryCatalog.migrated_id renames those. Icons are drawn from PATTERNS.
 ##
-## A piece sells for twice its ore. A set piece sells for twice the piece and stone.
+## A smelted piece sells for twice its ore. Anything set or assembled sells for
+## twice the pieces and stones it took.
 
-const PIECES: Array[String] = ["ring", "necklace", "crown"]
-const PIECE_NAMES := {"ring": "Ring", "necklace": "Necklace", "crown": "Crown"}
-const ORE_COST := {"ring": 1, "necklace": 2, "crown": 3}
+## Parse order: longer names first, so "necklace" is not read as another piece.
+const PIECES: Array[String] = ["pendulum", "necklace", "bracelet", "crown", "chain", "ring"]
+## Melted from ore. A chain is the old base necklace.
+const SMELT_PIECES: Array[String] = ["ring", "chain", "crown"]
+## One stone set into the plain piece.
+const SETTABLE: Array[String] = ["ring", "crown"]
+## Built from chains and stones, so the id always includes a stone.
+const ASSEMBLED: Array[String] = ["necklace", "bracelet", "pendulum"]
+const PIECE_NAMES := {
+	"ring": "Ring",
+	"chain": "Base Chain",
+	"crown": "Crown",
+	"necklace": "Necklace",
+	"bracelet": "Beaded Bracelet",
+	"pendulum": "Pendulum",
+}
+const ORE_COST := {"ring": 1, "chain": 2, "crown": 3}
+const NECKLACE_CHAINS := 4
+const NECKLACE_STONES := 1
+const BRACELET_CHAINS := 1
+const BRACELET_STONES := 4
+const PENDULUM_CHAINS := 1
+const PENDULUM_STONES := 1
 const SET_SEPARATOR := "__"
 ## Mined "ores" that aren't metal.
 const NOT_METAL: Array[String] = ["ore_marble"]
@@ -58,6 +82,24 @@ const PATTERNS := {
 		"......oooo......",
 		"................",
 	],
+	"chain": [
+		"................",
+		"................",
+		"..oo......oo....",
+		".ommo....ommo...",
+		".ommo....ommo...",
+		"..oo..oo..oo....",
+		"....ommmmo......",
+		"....ommmmo......",
+		"..oo......oo....",
+		".ommo....ommo...",
+		".ommo....ommo...",
+		"..oo......oo....",
+		"................",
+		"................",
+		"................",
+		"................",
+	],
 	"necklace": [
 		".oo..........oo.",
 		".omo........omo.",
@@ -91,6 +133,42 @@ const PATTERNS := {
 		"omgGmmmgGmmmgGmo",
 		"ommmmmmmmmmmmmmo",
 		"oooooooooooooooo",
+		"................",
+		"................",
+	],
+	"bracelet": [
+		"................",
+		"................",
+		".....oooooo.....",
+		"....oggGGgo.....",
+		"...ogGmmmmGgo...",
+		"..ogGm....mGgo..",
+		"..ogm......mgo..",
+		"..ogm......mgo..",
+		"..ogGm....mGgo..",
+		"...ogGmmmmGgo...",
+		"....oggGGgo.....",
+		".....oooooo.....",
+		"................",
+		"................",
+		"................",
+		"................",
+	],
+	"pendulum": [
+		"................",
+		".......oo.......",
+		"......ommo......",
+		".......oo.......",
+		"......ommo......",
+		".......oo.......",
+		"......oooo......",
+		".....oggGgo.....",
+		".....oggggo.....",
+		"......oggo......",
+		"......oggo......",
+		".......gg.......",
+		".......oo.......",
+		"................",
 		"................",
 		"................",
 	],
@@ -135,9 +213,23 @@ static func parse(item_id: String) -> Dictionary:
 		if not base.begins_with(piece + "_"):
 			continue
 		var metal := base.substr(piece.length() + 1)
-		if metal in metals():
-			return {"piece": piece, "metal": metal, "stone": stone}
+		if metal not in metals():
+			continue
+		if piece in ASSEMBLED and stone.is_empty():
+			return {}
+		return {"piece": piece, "metal": metal, "stone": stone}
 	return {}
+
+
+## A plain necklace from an older save is a base chain now. Finished necklaces
+## (necklace_gold__ruby) keep their id.
+static func migrated_id(item_id: String) -> String:
+	if item_id.contains(SET_SEPARATOR) or not item_id.begins_with("necklace_"):
+		return item_id
+	var metal := item_id.substr("necklace_".length())
+	if metal in metals():
+		return piece_id("chain", metal)
+	return item_id
 
 
 static func is_jewelry(item_id: String) -> bool:
@@ -146,12 +238,37 @@ static func is_jewelry(item_id: String) -> bool:
 
 static func is_piece(item_id: String) -> bool:
 	var info := parse(item_id)
-	return not info.is_empty() and str(info.stone).is_empty()
+	return not info.is_empty() and str(info.piece) in SMELT_PIECES and str(info.stone).is_empty()
 
 
 static func is_set(item_id: String) -> bool:
 	var info := parse(item_id)
-	return not info.is_empty() and not str(info.stone).is_empty()
+	return not info.is_empty() and str(info.piece) in SETTABLE and not str(info.stone).is_empty()
+
+
+static func is_necklace(item_id: String) -> bool:
+	var info := parse(item_id)
+	return not info.is_empty() and str(info.piece) == "necklace"
+
+
+static func is_bracelet(item_id: String) -> bool:
+	var info := parse(item_id)
+	return not info.is_empty() and str(info.piece) == "bracelet"
+
+
+static func is_pendulum(item_id: String) -> bool:
+	var info := parse(item_id)
+	return not info.is_empty() and str(info.piece) == "pendulum"
+
+
+static func is_assembled(item_id: String) -> bool:
+	var info := parse(item_id)
+	return not info.is_empty() and str(info.piece) in ASSEMBLED
+
+
+## A ring or crown with a stone, a necklace, a beaded bracelet, or a pendulum.
+static func is_finished(item_id: String) -> bool:
+	return is_set(item_id) or is_assembled(item_id)
 
 
 static func display_name(item_id: String) -> String:
@@ -176,7 +293,7 @@ static func smelt_ingredients(item_id: String) -> Array[String]:
 
 static func smelt_seconds(item_id: String) -> float:
 	var info := parse(item_id)
-	if info.is_empty():
+	if info.is_empty() or not ORE_COST.has(info.piece):
 		return SMELT_BASE_SECONDS
 	return SMELT_BASE_SECONDS + SMELT_SECONDS_PER_ORE * float(ORE_COST[info.piece])
 
@@ -192,29 +309,65 @@ static func set_ingredients(item_id: String) -> Array[String]:
 	return out
 
 
+static func necklace_ingredients(item_id: String) -> Array[String]:
+	return _assembly_ingredients(item_id, is_necklace(item_id), NECKLACE_CHAINS, NECKLACE_STONES)
+
+
+static func bracelet_ingredients(item_id: String) -> Array[String]:
+	return _assembly_ingredients(item_id, is_bracelet(item_id), BRACELET_CHAINS, BRACELET_STONES)
+
+
+static func pendulum_ingredients(item_id: String) -> Array[String]:
+	return _assembly_ingredients(item_id, is_pendulum(item_id), PENDULUM_CHAINS, PENDULUM_STONES)
+
+
+static func _assembly_ingredients(item_id: String, matches: bool, chains: int, stones: int) -> Array[String]:
+	var out: Array[String] = []
+	if not matches:
+		return out
+	var info := parse(item_id)
+	var chain := piece_id("chain", str(info.metal))
+	for _chain_i in chains:
+		out.append(chain)
+	for _stone_i in stones:
+		out.append(str(info.stone))
+	return out
+
+
 static func sale(item_id: String) -> int:
 	var info := parse(item_id)
 	if info.is_empty():
 		return 0
-	var piece_sale := MineCatalog.ore_sale(ore_for(str(info.metal))) * int(ORE_COST[info.piece]) * MARKUP
-	if str(info.stone).is_empty():
+	var metal := str(info.metal)
+	var stone := str(info.stone)
+	if str(info.piece) == "necklace":
+		return (chain_sale(metal) * NECKLACE_CHAINS + ForageCatalog.mineral_sale(stone) * NECKLACE_STONES) * MARKUP
+	if str(info.piece) == "bracelet":
+		return (chain_sale(metal) * BRACELET_CHAINS + ForageCatalog.mineral_sale(stone) * BRACELET_STONES) * MARKUP
+	if str(info.piece) == "pendulum":
+		return (chain_sale(metal) * PENDULUM_CHAINS + ForageCatalog.mineral_sale(stone) * PENDULUM_STONES) * MARKUP
+	var piece_sale := chain_sale(metal) if str(info.piece) == "chain" else MineCatalog.ore_sale(ore_for(metal)) * int(ORE_COST[info.piece]) * MARKUP
+	if stone.is_empty():
 		return piece_sale
-	return (piece_sale + ForageCatalog.mineral_sale(str(info.stone))) * MARKUP
+	return (piece_sale + ForageCatalog.mineral_sale(stone)) * MARKUP
 
 
-## Every piece the smelting table can make at this renown: all three pieces
-## of each metal whose ore drops by now.
+static func chain_sale(metal: String) -> int:
+	return MineCatalog.ore_sale(ore_for(metal)) * int(ORE_COST["chain"]) * MARKUP
+
+
+## Every ring, base chain, and crown the jewelry table can smelt at this renown.
 static func unlocked_pieces(level: int) -> Array[String]:
 	return RenownUnlocks.jewelry(level)
 
 
-## All three pieces of each metal in `ores`.
+## Rings, base chains, and crowns of each metal in `ores`.
 static func pieces_for_ores(ores: Array[String]) -> Array[String]:
 	var out: Array[String] = []
 	for metal in metals():
 		if ore_for(metal) not in ores:
 			continue
-		for piece in PIECES:
+		for piece in SMELT_PIECES:
 			out.append(piece_id(piece, metal))
 	return out
 
@@ -226,13 +379,27 @@ static func piece_unlocked(level: int, item_id: String) -> bool:
 
 
 static func set_unlocked(level: int, item_id: String) -> bool:
-	if not is_set(item_id) or not RenownUnlocks.jar_unlocked(level):
+	if not is_set(item_id) or not RenownUnlocks.smelt_unlocked(level):
 		return false
 	var parts := set_ingredients(item_id)
 	return piece_unlocked(level, parts[0]) and RenownUnlocks.has_item(level, parts[1])
 
 
-## Stone settings the bag holds both a piece and a stone for, by name.
+static func finished_unlocked(level: int, item_id: String) -> bool:
+	if is_set(item_id):
+		return set_unlocked(level, item_id)
+	if not is_assembled(item_id):
+		return false
+	if not RenownUnlocks.smelt_unlocked(level):
+		return false
+	var info := parse(item_id)
+	if ore_for(str(info.metal)) not in RenownUnlocks.ores(level):
+		return false
+	return RenownUnlocks.has_item(level, str(info.stone))
+
+
+## Rings and crowns the bag can set a stone into, plus necklaces, beaded
+## bracelets, and pendulums the bag has enough chains and stones for.
 static func settings_in_bag(level: int) -> Array[String]:
 	var pieces: Array[String] = []
 	var stones: Array[String] = []
@@ -243,6 +410,26 @@ static func settings_in_bag(level: int) -> Array[String]:
 			stones.append(item_id)
 	var out: Array[String] = []
 	for piece_item in pieces:
+		var info := parse(piece_item)
+		var piece := str(info.piece)
+		var metal := str(info.metal)
+		if piece == "chain":
+			var chains := GameState.count_item(piece_item)
+			for stone in stones:
+				var stone_count := GameState.count_item(stone)
+				if chains >= NECKLACE_CHAINS and stone_count >= NECKLACE_STONES:
+					var necklace := set_id(piece_id("necklace", metal), stone)
+					if finished_unlocked(level, necklace):
+						out.append(necklace)
+				if chains >= BRACELET_CHAINS and stone_count >= BRACELET_STONES:
+					var bracelet := set_id(piece_id("bracelet", metal), stone)
+					if finished_unlocked(level, bracelet):
+						out.append(bracelet)
+				if chains >= PENDULUM_CHAINS and stone_count >= PENDULUM_STONES:
+					var pendulum := set_id(piece_id("pendulum", metal), stone)
+					if finished_unlocked(level, pendulum):
+						out.append(pendulum)
+			continue
 		for stone in stones:
 			var recipe := set_id(piece_item, stone)
 			if set_unlocked(level, recipe):

@@ -9,4 +9,4 @@ id = "lapis_lazuli"
 display_name = "Lapis Lazuli"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 76295
+sale_cost = 3543

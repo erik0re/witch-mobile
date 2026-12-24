@@ -9,4 +9,4 @@ id = "chrysocolla"
 display_name = "Chrysocolla"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 12445
+sale_cost = 293

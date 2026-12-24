@@ -9,4 +9,4 @@ id = "amazonite"
 display_name = "Amazonite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 9923
+sale_cost = 208

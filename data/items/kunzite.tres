@@ -9,4 +9,4 @@ id = "kunzite"
 display_name = "Kunzite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 120053
+sale_cost = 6994

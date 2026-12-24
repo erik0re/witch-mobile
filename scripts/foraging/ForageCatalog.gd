@@ -208,10 +208,8 @@ static func mineral_sale(mineral_id: String) -> int:
 	if debut >= 1:
 		var common := plant_sale_at(debut - 1)
 		return maxi(common + 1, roundi(float(common) * MINERAL_PREMIUM))
-	var mined := mine_stones().find(mineral_id)
-	if mined >= 0:
-		var common := plant_sale_at(level_count() + mined)
-		return maxi(common + 1, roundi(float(common) * MINERAL_PREMIUM))
+	if mine_stones().find(mineral_id) >= 0:
+		return MineCatalog.find_sale(mineral_id)
 	return plant_sale_at(0)
 
 

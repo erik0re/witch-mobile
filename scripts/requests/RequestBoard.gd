@@ -77,7 +77,7 @@ static func seconds_left(request: Dictionary, now: float) -> float:
 ## "9:05" style countdown.
 static func countdown_text(seconds: float) -> String:
 	var total := int(ceilf(seconds))
-	return "%d:%02d" % [total / 60, total % 60]
+	return "%d:%02d" % [floori(float(total) / 60.0), total % 60]
 
 
 static func signature(request: Dictionary) -> String:
@@ -163,12 +163,20 @@ static func _roll_easy(renown_level: int, rng: RandomNumberGenerator) -> Array:
 		if RenownUnlocks.apiary_unlocked(renown_level):
 			extras.append("wax")
 			extras.append("honey")
+			if RenownUnlocks.chicken_unlocked(renown_level):
+				extras.append("egg")
+			if RenownUnlocks.cow_unlocked(renown_level):
+				extras.append("milk")
 		if not extras.is_empty():
 			var extra := extras[rng.randi_range(0, extras.size() - 1)]
 			if extra == "dried":
 				_add_line(lines, WorkshopCatalog.dried_id(_pick(plants, rng)), rng.randi_range(1, 2), used)
 			elif extra == "wax":
 				_add_line(lines, WorkshopCatalog.WAX_ID, rng.randi_range(1, 2), used)
+			elif extra == "egg":
+				_add_line(lines, RanchCatalog.EGG_ID, 1, used)
+			elif extra == "milk":
+				_add_line(lines, RanchCatalog.MILK_ID, 1, used)
 			else:
 				_add_line(lines, RanchCatalog.HONEY_ID, 1, used)
 	if lines.size() < 2 and not plants.is_empty():
@@ -196,6 +204,30 @@ static func _roll_hard(renown_level: int, rng: RandomNumberGenerator) -> Array:
 	var jars := _jars(renown_level)
 	if not jars.is_empty() and rng.randf() < 0.55:
 		_add_line(lines, _pick(jars, rng), 1, used)
+	var bath_list := RenownUnlocks.baths(renown_level)
+	if not bath_list.is_empty() and rng.randf() < 0.35:
+		_add_line(lines, _pick(bath_list, rng), 1, used)
+	var smudge_list := RenownUnlocks.smudges(renown_level)
+	if not smudge_list.is_empty() and rng.randf() < 0.35:
+		_add_line(lines, _pick(smudge_list, rng), 1, used)
+	var oil_list := RenownUnlocks.oils(renown_level)
+	if not oil_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(oil_list, rng), 1, used)
+	var poultice_list := RenownUnlocks.poultices(renown_level)
+	if not poultice_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(poultice_list, rng), 1, used)
+	var rune_list := RenownUnlocks.runes(renown_level)
+	if not rune_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(rune_list, rng), 1, used)
+	var pancake_list := RenownUnlocks.pancakes(renown_level)
+	if not pancake_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(pancake_list, rng), 1, used)
+	var bread_list := RenownUnlocks.breads(renown_level)
+	if not bread_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(bread_list, rng), 1, used)
+	var cake_list := RenownUnlocks.cakes(renown_level)
+	if not cake_list.is_empty() and rng.randf() < 0.3:
+		_add_line(lines, _pick(cake_list, rng), 1, used)
 	var kinds := _hard_kinds(renown_level)
 	var companions := 2 if lines.is_empty() else 1
 	for _slot in companions:
@@ -292,6 +324,8 @@ static func _is_easy_item(item_id: String) -> bool:
 		or WorkshopCatalog.is_dried(item_id)
 		or item_id == WorkshopCatalog.WAX_ID
 		or item_id == RanchCatalog.HONEY_ID
+		or item_id == RanchCatalog.EGG_ID
+		or item_id == RanchCatalog.MILK_ID
 	)
 
 
@@ -310,6 +344,12 @@ static func _is_hard_item(item_id: String) -> bool:
 		or WorkshopCatalog.is_tincture(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		or WorkshopCatalog.is_jar(item_id)
+		or BathCatalog.is_bath(item_id)
+		or SmudgeCatalog.is_smudge(item_id)
+		or OilCatalog.is_oil(item_id)
+		or PoulticeCatalog.is_poultice(item_id)
+		or RuneCatalog.is_rune(item_id)
+		or OvenCatalog.is_baked(item_id)
 	)
 
 

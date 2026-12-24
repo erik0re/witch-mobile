@@ -9,4 +9,4 @@ id = "petrified_wood"
 display_name = "Petrified Wood"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 9826
+sale_cost = 235

@@ -22,5 +22,9 @@ Woodland UI kit imported from Procreate exports. All sheets are currently **91×
 | `checkmark.png` | Check mark for selected checkbox |
 | `paper_button_circle.png` | Circular paper button |
 | `wood_button_box.png` | Wood button box |
+| `hotbar.png` | Bottom hotbar |
+| `button_base.png` | Shared button base; the button name is drawn on top |
+| `button_base_pressed.png` | Button base while the button is held |
+| `button_shadow.png` | Shadow outline around each button |
 | `menu_panel.png` | Existing stretchable menu frame |
 | `witch_font_sheet.png` / `witch_pixel_font.fnt` | Pixel UI font |

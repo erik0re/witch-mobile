@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://wishmakerlevel01" path="res://scenes/wish_maker/WishMakerLevel.tscn" id="1_base"]
+
+[node name="WishMaker" instance=ExtResource("1_base")]

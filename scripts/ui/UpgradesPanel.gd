@@ -73,19 +73,36 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_top", LIST_TOP_MARGIN)
 	_panel.add_child(margin)
 
-	_column = VBoxContainer.new()
-	_column.name = "Column"
-	_column.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_column.add_theme_constant_override("separation", ROW_GAP)
-	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(_column)
+	var outer := VBoxContainer.new()
+	outer.name = "Outer"
+	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", ROW_GAP)
+	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(outer)
 
 	var title := make_label(TITLE_FONT_SIZE)
 	title.name = "Title"
 	title.text = _title()
-	_column.add_child(title)
-	_column.add_child(HSeparator.new())
+	outer.add_child(title)
+	outer.add_child(HSeparator.new())
+
+	var scroll := DragScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	outer.add_child(scroll)
+
+	_column = VBoxContainer.new()
+	_column.name = "Column"
+	_column.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_column.add_theme_constant_override("separation", ROW_GAP)
+	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.add_child(_column)
 
 	_build_rows()
 	get_viewport().size_changed.connect(_place)

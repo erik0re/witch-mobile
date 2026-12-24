@@ -9,4 +9,4 @@ id = "belemnite"
 display_name = "Belemnite"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 13805
+sale_cost = 1290

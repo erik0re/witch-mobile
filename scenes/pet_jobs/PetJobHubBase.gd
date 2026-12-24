@@ -15,6 +15,7 @@ const PLAY_MARGIN_TOP := 188.0
 const PLAY_GAP_ABOVE_HOTBAR := 54.0
 const UPGRADE_BUTTON_SIZE := 64.0
 const UPGRADE_ARROW_SIZE := 30.0
+const EDIT_BUTTON_SIZE := Vector2(112.0, 40.0)
 const UPGRADES_LAYER := 36
 ## Drop-up menus sit above the play area's chips and squares.
 const DROP_UP_Z := 20
@@ -23,6 +24,7 @@ var _choose_button: Button
 var _picking := false
 var _backdrop: ForestBackdrop
 var _upgrade_button: Button
+var _edit_button: Button
 var _upgrades: UpgradesPanel
 
 
@@ -186,6 +188,37 @@ func place_upgrade_button() -> void:
 	if _upgrade_button != null:
 		var btn := _upgrade_button.size
 		_upgrade_button.position = Vector2(size.x - btn.x - 10.0, PLAY_MARGIN_TOP - btn.y - 8.0)
+	place_edit_mode_button()
+
+
+## Shop, workshop, and farm put plot swapping behind this button.
+func add_edit_mode_button() -> void:
+	_edit_button = Button.new()
+	_edit_button.name = "EditModeButton"
+	_edit_button.text = "Edit Mode"
+	_edit_button.focus_mode = Control.FOCUS_NONE
+	_edit_button.toggle_mode = true
+	_edit_button.custom_minimum_size = EDIT_BUTTON_SIZE
+	_edit_button.size = EDIT_BUTTON_SIZE
+	_edit_button.add_theme_font_size_override("font_size", 16)
+	MiniGameTheme.style_paper_button(_edit_button, ProfileMenuTheme.palette())
+	add_child(_edit_button)
+	place_edit_mode_button()
+
+
+func place_edit_mode_button() -> void:
+	if _edit_button == null or _upgrade_button == null:
+		return
+	var up := _upgrade_button.position
+	_edit_button.position = Vector2(
+		up.x - _edit_button.size.x - 8.0,
+		up.y + (_upgrade_button.size.y - _edit_button.size.y) * 0.5
+	)
+
+
+func set_edit_mode_button(active: bool) -> void:
+	if _edit_button != null:
+		_edit_button.set_pressed_no_signal(active)
 
 
 ## Sets up a pick-one drop-up list (seeds, shop items, recipes) that hides

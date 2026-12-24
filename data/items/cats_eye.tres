@@ -9,4 +9,4 @@ id = "cats_eye"
 display_name = "Cat's Eye"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 60823
+sale_cost = 2522

@@ -9,4 +9,4 @@ id = "black_tourmaline"
 display_name = "Black Tourmaline"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 95705
+sale_cost = 4978

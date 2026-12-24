@@ -1,6 +1,6 @@
 class_name MineLevelMenu
 extends SeedMenu
-## "Levels" drop-up on the mining screen. Level 1 opens at renown 15; each
+## "Levels" drop-up on the mining screen. Level 1 opens at renown 25; each
 ## later renown opens the next mining level.
 
 

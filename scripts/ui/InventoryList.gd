@@ -5,9 +5,9 @@ extends CellList
 ## Subclasses can list other items (the shop's sellable items) and turn on a
 ## Sort by button and an "only items I have" filter option.
 
-const FILTER_IDS: Array[String] = ["", "plants", "dried", "tinctures", "candles", "jars", "jewelry", "animal", "decor"]
+const FILTER_IDS: Array[String] = ["", "plants", "dried", "tinctures", "candles", "jars", "baths", "smudges", "oils", "poultice", "runes", "pancakes", "breads", "cakes", "jewelry", "animal", "decor"]
 const FILTER_LABELS: Array[String] = [
-	"All", "Plants", "Dried plants", "Teas", "Candles", "Spell jars", "Jewelry", "Animal products", "Decor",
+	"All", "Plants", "Dried plants", "Teas", "Candles", "Spell jars", "Bath bombs", "Incense", "Oils", "Poultice", "Rune sets", "Pancakes", "Breads", "Cakes", "Jewelry", "Animal products", "Decor",
 ]
 const FILTER_BUTTON_TEXT := "Filter by"
 const OWNED_ONLY_LABEL := "Only items I have"
@@ -49,7 +49,7 @@ func _ready() -> void:
 	visibility_changed.connect(_sync_host_visible)
 
 
-## Plants, dried plants, tinctures, candles, spell jars, jewelry, animal products
+## Plants, dried plants, tinctures, candles, spell jars, bath bombs, jewelry, animal products
 ## (honey, wax, and eggs), or decor. Anything else (seeds, stones, hats) is "".
 static func category_of(item_id: String) -> String:
 	if DecorCatalog.is_inventory_decor(item_id):
@@ -64,9 +64,25 @@ static func category_of(item_id: String) -> String:
 		return "candles"
 	if WorkshopCatalog.is_jar(item_id):
 		return "jars"
+	if BathCatalog.is_bath(item_id):
+		return "baths"
+	if SmudgeCatalog.is_smudge(item_id):
+		return "smudges"
+	if OilCatalog.is_oil(item_id):
+		return "oils"
+	if PoulticeCatalog.is_poultice(item_id):
+		return "poultice"
+	if RuneCatalog.is_rune(item_id):
+		return "runes"
+	if OvenCatalog.is_pancake(item_id):
+		return "pancakes"
+	if OvenCatalog.is_bread(item_id):
+		return "breads"
+	if OvenCatalog.is_cake(item_id):
+		return "cakes"
 	if JewelryCatalog.is_jewelry(item_id):
 		return "jewelry"
-	if item_id in [RanchCatalog.HONEY_ID, RanchCatalog.EGG_ID, WorkshopCatalog.WAX_ID] or RanchCatalog.is_flavored_honey(item_id):
+	if item_id in [RanchCatalog.HONEY_ID, RanchCatalog.EGG_ID, RanchCatalog.MILK_ID, WorkshopCatalog.WAX_ID] or RanchCatalog.is_flavored_honey(item_id):
 		return "animal"
 	return ""
 

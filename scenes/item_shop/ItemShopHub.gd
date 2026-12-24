@@ -1,19 +1,30 @@
 class_name ItemShopHub
 extends PetJobHubBase
-## Item shop screen: the pet shop's wood floor + carpet and a grid of tables.
-## Tapping a table pops a square; tapping that square opens ShopItemList (a
-## home-menu page laid out like Inventory) with everything this renown can
-## sell, even items the bag doesn't have yet.
+## Item shop screen: the pet shop's wood floor on the same 6×8 grid as the
+## workshop. Empty cells are paths, and the pet stocks a table from any of the
+## eight cells around it. Tapping a table pops a square plus Sell;
+## tapping that square opens ShopItemList (a home-menu page laid out like
+## Inventory) with everything this renown can sell, even items the bag
+## doesn't have yet.
 ## The up arrow at the top right opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper reopens the pet list to swap.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
+const ACTION_BUTTON_H := 52.0
+## Taller than the other jobs' gap: Sell sits above the hotbar.
+const FLOOR_GAP_ABOVE_HOTBAR := 70.0
+const SELL_RED := Color(0.78, 0.16, 0.14)
+const SELL_ORANGE := Color(0.95, 0.52, 0.12)
 
 var _floor_art: TextureRect
 var _floor: ItemShopFloor
 var _item_list: ShopItemList
 var _assign_table := -1
+var _sell_button: Button
+var _edit_mode := false
+var _focus_table := -1
+var _sell_armed := false
 
 
 func _tutorial_place() -> StringName:
@@ -85,6 +96,8 @@ func _build_job_ui() -> void:
 	_floor.pet_tapped.connect(show_pet_card)
 	_floor.assignment_requested.connect(_open_item_list)
 	_floor.focus_changed.connect(_on_table_focus)
+	_floor.move_changed.connect(_on_move_changed)
+	_build_action_buttons()
 
 	if _home_menu != null:
 		_item_list = ShopItemList.new()
@@ -93,6 +106,8 @@ func _build_job_ui() -> void:
 
 	add_upgrades(ShopUpgradesPanel.new())
 	_upgrades.upgraded.connect(_floor.layout_tables)
+	add_edit_mode_button()
+	_edit_button.pressed.connect(_on_edit_mode_pressed)
 
 	GameState.shop_item_sold.connect(_on_item_sold)
 	if _job_active():
@@ -105,6 +120,11 @@ func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 
 
 func _on_table_focus(index: int) -> void:
+	if index != _focus_table:
+		_sell_armed = false
+		_style_sell()
+	_focus_table = index
+	_refresh_actions()
 	if index == _assign_table:
 		return
 	_assign_table = index
@@ -114,6 +134,7 @@ func _on_table_focus(index: int) -> void:
 func _before_upgrades_open() -> void:
 	_close_item_list()
 	_floor.dismiss_chip()
+	_set_edit_mode(false)
 
 
 func _open_item_list(index: int) -> void:
@@ -161,6 +182,88 @@ func _layout_scene() -> void:
 func _layout_job_ui() -> void:
 	if _floor == null or size.x <= 0.0:
 		return
-	_floor.play_rect = job_play_rect()
+	_floor.play_rect = job_play_rect(FLOOR_GAP_ABOVE_HOTBAR)
 	_floor.layout_tables()
 	place_upgrade_button()
+	_place_action_buttons()
+
+
+func _build_action_buttons() -> void:
+	_sell_button = Button.new()
+	_sell_button.name = "SellButton"
+	_sell_button.text = "Sell for %d" % ItemShopCatalog.TABLE_SELL_PRICE
+	_sell_button.focus_mode = Control.FOCUS_NONE
+	_sell_button.visible = false
+	_sell_button.add_theme_font_size_override("font_size", 18)
+	_sell_button.pressed.connect(_on_sell_pressed)
+	add_child(_sell_button)
+	_style_sell()
+
+
+func _place_action_buttons() -> void:
+	if _sell_button == null:
+		return
+	var y := size.y - MenuPanelLayout.hotbar_reserve() - ACTION_BUTTON_H - 8.0
+	var width := 150.0
+	_sell_button.position = Vector2(size.x - width - 12.0, y)
+	_sell_button.size = Vector2(width, ACTION_BUTTON_H)
+
+
+func _on_move_changed(active: bool) -> void:
+	if active:
+		_sell_armed = false
+		_style_sell()
+		_close_item_list()
+	_refresh_actions()
+
+
+func _refresh_actions() -> void:
+	var show := not _edit_mode and _focus_table >= 0 and _floor != null and not _floor.is_moving()
+	if _sell_button != null:
+		_sell_button.visible = show
+
+
+func _on_edit_mode_pressed() -> void:
+	_set_edit_mode(_edit_button.button_pressed)
+
+
+func _set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	set_edit_mode_button(on)
+	_sell_armed = false
+	_style_sell()
+	_close_item_list()
+	if _floor != null:
+		_floor.set_edit_mode(on)
+	_refresh_actions()
+
+
+func _on_sell_pressed() -> void:
+	if _focus_table < 0:
+		return
+	if not _sell_armed:
+		_sell_armed = true
+		_style_sell()
+		return
+	_sell_armed = false
+	_style_sell()
+	var index := _focus_table
+	if GameState.try_sell_shop_table(index):
+		_floor.dismiss_chip()
+
+
+func _style_sell() -> void:
+	if _sell_button == null:
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = SELL_ORANGE if _sell_armed else SELL_RED
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	_sell_button.add_theme_stylebox_override("normal", box)
+	_sell_button.add_theme_stylebox_override("hover", box)
+	_sell_button.add_theme_stylebox_override("pressed", box)
+	_sell_button.add_theme_stylebox_override("focus", box)
+	_sell_button.add_theme_color_override("font_color", Color(1, 0.97, 0.92))
+	_sell_button.add_theme_color_override("font_hover_color", Color(1, 0.97, 0.92))
+	_sell_button.add_theme_color_override("font_pressed_color", Color(1, 0.97, 0.92))

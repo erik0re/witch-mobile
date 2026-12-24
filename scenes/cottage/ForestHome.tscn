@@ -4,6 +4,7 @@
 [ext_resource type="TileSet" uid="uid://bk3iy0j7qxhg0" path="res://assets/home/craftpix/artwork16_tileset.tres" id="2_tileset"]
 [ext_resource type="Script" uid="uid://e3shv7wtqed8" path="res://scenes/cottage/CottagePlayer.gd" id="3_player"]
 [ext_resource type="Script" uid="uid://by00g3x6vg0uj" path="res://scenes/character/LayeredCharacterSprite.gd" id="4_character"]
+
 [node name="ForestHome" type="Node2D" unique_id=2026222389]
 y_sort_enabled = true
 texture_filter = 1

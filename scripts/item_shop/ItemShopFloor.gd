@@ -1,12 +1,14 @@
 class_name ItemShopFloor
 extends Control
-## Item shop play area: a grid of tables centered in `play_rect` (bought slots
-## only), the shopkeeper pet's stocking loop, and the "Remove item" popup.
-## Table contents live in GameState.shop_tables; visuals are rebuilt from it, so
-## sales rolled in GameState show up here on the next refresh.
+## Item shop play area: the same 6×8 floor as the workshop. Cells sit flush.
+## Empty cells are the pet's paths, and the pet stocks a table from any of the
+## eight cells around it. Table contents live in GameState.shop_tables; visuals
+## are rebuilt from it, so sales rolled in GameState show up here on the next
+## refresh.
 ##
-## Idle pet: if a table is empty, an item is chosen for it, and the bag has
-## one, walk there and set that item out. The choice stays after it sells.
+## Idle pet: if a table is empty, an item is chosen for it, the bag has one,
+## and a path reaches a cell beside that table, walk there and set the item
+## out. The choice stays after it sells.
 
 signal pet_tapped(pet: ScriptedPet)
 ## Bag contents changed (an item was stocked or taken back).
@@ -15,12 +17,15 @@ signal items_changed
 signal assignment_requested(table_index: int)
 ## A different table was tapped, or the square was dismissed.
 signal focus_changed(table_index: int)
+signal move_changed(active: bool)
+
+## While true, tapping a table starts a move instead of its item square.
+var _edit_mode := false
 
 enum Phase { IDLE, WALKING, WORKING }
 
 const TABLE_TEX := preload("res://assets/cottage/pet_shop/table.png")
 
-const TABLE_GAP_ART_PX := 2
 const MIN_TABLE_SCALE := 2.0
 const MAX_TABLE_SCALE := 4.0
 ## Item icon size as a fraction of the table.
@@ -35,6 +40,12 @@ const REMOVE_BUTTON_SIZE := Vector2(120.0, 36.0)
 const CHIP_SIZE := Vector2(96, 112)
 const CHIP_INK := Color8(51, 47, 6)
 const CHIP_PAPER := Color8(214, 196, 140)
+const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const REACH_DIRS: Array[Vector2i] = [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
 
 var play_rect := Rect2()
 
@@ -56,19 +67,26 @@ var _chip: Panel
 var _chip_plus: Label
 var _chip_icon: TextureRect
 var _chip_name: Label
+var _move_index := -1
+var _dots: Array[Button] = []
+var _pulse := 0.0
+var _grid_origin := Vector2.ZERO
+var _cell_step := Vector2.ZERO
+var _table_size := Vector2.ZERO
+## Path cell the pet is walking to for the current task. (-1, -1) when none.
+var _stand_cell := Vector2i(-1, -1)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for i in ItemShopCatalog.TABLE_COUNT:
-		_tables.append(_make_table(i))
+	_build_dots()
 	_pet_layer = Node2D.new()
 	_pet_layer.name = "PetLayer"
 	add_child(_pet_layer)
 	_build_remove_popup()
 	_build_chip()
 	GameState.shop_item_sold.connect(_on_item_sold)
-	GameState.shop_tables_changed.connect(layout_tables)
+	GameState.shop_tables_changed.connect(_on_shop_tables_changed)
 	resized.connect(layout_tables)
 	layout_tables()
 	_refresh_tables()
@@ -110,7 +128,12 @@ func table_rect(index: int) -> Rect2:
 
 
 func idle_spot() -> Vector2:
-	return _area().get_center()
+	if _cell_step == Vector2.ZERO:
+		return _area().get_center()
+	var cell := _idle_cell()
+	if cell.x < 0:
+		return _area().get_center()
+	return _cell_center_at(cell)
 
 
 ## --- Layout + visuals ------------------------------------------------------------
@@ -120,50 +143,77 @@ func _area() -> Rect2:
 	return play_rect if play_rect.has_area() else Rect2(Vector2.ZERO, size)
 
 
-func _table_scale() -> float:
-	var art := TABLE_TEX.get_size()
-	var cols := ItemShopCatalog.GRID_COLUMNS
-	var rows := ItemShopCatalog.GRID_ROWS
-	var grid := Vector2(
-		cols * art.x + (cols - 1) * TABLE_GAP_ART_PX,
-		rows * art.y + (rows - 1) * TABLE_GAP_ART_PX
-	)
-	var area := _area().size
-	if grid.x <= 0.0 or grid.y <= 0.0 or area.x <= 0.0 or area.y <= 0.0:
-		return MIN_TABLE_SCALE
-	return clampf(floorf(minf(area.x / grid.x, area.y / grid.y)), MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+func _measure_grid() -> void:
+	var area := _area()
+	if area.size.x < 1.0 or area.size.y < 1.0:
+		return
+	var cols := float(ItemShopCatalog.GRID_COLUMNS)
+	var rows := float(ItemShopCatalog.GRID_ROWS)
+	_cell_step = Vector2(area.size.x / cols, area.size.y / rows)
+	_grid_origin = area.position
+	var art := float(TABLE_TEX.get_width())
+	var fit := floorf(minf(_cell_step.x, _cell_step.y) / art)
+	var scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+	if TABLE_TEX.get_width() * scale > minf(_cell_step.x, _cell_step.y):
+		scale = maxf(1.0, fit)
+	_table_size = TABLE_TEX.get_size() * scale
+
+
+func _cell_origin(cell: int) -> Vector2:
+	return _grid_origin + Vector2(ItemShopCatalog.coords(cell)) * _cell_step
+
+
+func _cell_table_pos(cell: int) -> Vector2:
+	return (_cell_origin(cell) + (_cell_step - _table_size) * 0.5).round()
+
+
+func _cell_center_at(cell: Vector2i) -> Vector2:
+	return _grid_origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_step
 
 
 func layout_tables() -> void:
-	var area := _area()
-	var s := _table_scale()
-	var table_size := TABLE_TEX.get_size() * s
-	var step := table_size + Vector2(TABLE_GAP_ART_PX, TABLE_GAP_ART_PX) * s
-	var cols := ItemShopCatalog.GRID_COLUMNS
-	var rows := ItemShopCatalog.GRID_ROWS
-	var grid_size := Vector2(
-		cols * table_size.x + (cols - 1) * TABLE_GAP_ART_PX * s,
-		rows * table_size.y + (rows - 1) * TABLE_GAP_ART_PX * s
-	)
-	var origin := (area.position + (area.size - grid_size) * 0.5).round()
+	_sync_tables()
+	_measure_grid()
 	var owned := GameState.get_shop_table_count()
 	if _task_table >= owned:
 		_finish_task()
 	if _focus >= owned:
 		_hide_chip()
+	if is_moving() and _move_index >= owned:
+		cancel_move()
 	for i in _tables.size():
 		var table := _tables[i]
-		var column := floori(float(i) / rows)
-		var row := i % rows
-		table.visible = i < owned
-		table.size = table_size
-		table.position = origin + Vector2(column * step.x, row * step.y)
+		var cell := GameState.get_shop_cell(i)
+		table.size = _table_size
+		table.position = _cell_table_pos(cell)
+		table.set_meta("base_pos", table.position)
 		var item := table.get_node("Item") as TextureRect
-		item.size = (table_size * ITEM_FILL).round()
-		item.position = ((table_size - item.size) * 0.5).round()
+		item.size = (_table_size * ITEM_FILL).round()
+		item.position = ((_table_size - item.size) * 0.5).round()
+	_place_dots()
+	if _edit_mode:
+		_show_edit_dots()
 	_place_chip()
 	if _remove_table >= 0:
 		_place_remove_button(_remove_table)
+
+
+func _sync_tables() -> void:
+	var count := GameState.get_shop_table_count()
+	while _tables.size() < count:
+		_tables.append(_make_table(_tables.size()))
+	while _tables.size() > count:
+		var table: TextureRect = _tables.pop_back()
+		table.queue_free()
+
+
+func _on_shop_tables_changed() -> void:
+	if is_moving() and _move_index >= GameState.get_shop_table_count():
+		cancel_move()
+	if _focus >= GameState.get_shop_table_count():
+		_hide_chip()
+	layout_tables()
+	_refresh_tables()
 
 
 func _make_table(index: int) -> TextureRect:
@@ -187,13 +237,18 @@ func _make_table(index: int) -> TextureRect:
 
 func _refresh_tables() -> void:
 	for i in _tables.size():
+		if i >= GameState.get_shop_table_count():
+			break
 		var item_id := str(GameState.get_shop_table(i).get("item_id", ""))
 		var item := _tables[i].get_node("Item") as TextureRect
 		var tex := ItemCatalog.get_icon(item_id) if not item_id.is_empty() else null
 		if item.texture != tex:
 			item.texture = tex
 		item.visible = tex != null
-	if _remove_table >= 0 and GameState.get_shop_table(_remove_table).is_empty():
+	if _remove_table >= 0 and (
+		_remove_table >= GameState.get_shop_table_count()
+		or GameState.get_shop_table(_remove_table).is_empty()
+	):
 		_close_remove_popup()
 
 
@@ -207,12 +262,15 @@ func _on_item_sold(table_index: int, _item_id: String, price: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_pulse += delta
+	_shake_moving_table()
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
 		_refresh_left = VISUAL_REFRESH_SECONDS
 		_refresh_tables()
 	if _pet == null:
 		return
+	_pull_onto_grid()
 	match _phase:
 		Phase.IDLE:
 			_think_left -= delta
@@ -220,11 +278,15 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
-			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
+			if _walk_toward_cell(_idle_cell(), delta):
 				_pet.stand()
 		Phase.WALKING:
-			if _pet.walk_toward(_stand_point(_task_table), _walk_speed(), delta):
-				_pet.face(1.0)
+			var stand := _locked_stand_cell()
+			if stand.x < 0:
+				_finish_task()
+				return
+			if _walk_toward_cell(stand, delta):
+				_pet.face(_facing_toward_table())
 				_pet.stand()
 				_begin_work()
 		Phase.WORKING:
@@ -248,14 +310,17 @@ func _pick_task() -> bool:
 	return true
 
 
-## Nearest empty table whose chosen item is in the bag.
+## Nearest empty table whose chosen item is in the bag and whose side a path can reach.
 func _nearest_stockable_table() -> int:
 	var best := -1
 	var best_dist := INF
 	for i in GameState.get_shop_table_count():
 		if not _can_stock(i):
 			continue
-		var dist := _pet.position.distance_squared_to(_stand_point(i))
+		var stand := _best_stand_cell(GameState.get_shop_cell(i))
+		if stand.x < 0:
+			continue
+		var dist := _pet.position.distance_squared_to(_cell_center_at(stand))
 		if dist < best_dist:
 			best_dist = dist
 			best = i
@@ -271,10 +336,176 @@ func _can_stock(index: int) -> bool:
 	return ItemShopCatalog.is_sellable(item_id, GameState.get_renown_level())
 
 
-## Just below the table, feet near its bottom edge.
-func _stand_point(index: int) -> Vector2:
-	var rect := table_rect(index)
-	return Vector2(rect.get_center().x, rect.end.y + rect.size.y * 0.15)
+func _facing_toward_table() -> float:
+	if _task_table < 0 or _task_table >= _tables.size():
+		return 1.0
+	return 1.0 if table_rect(_task_table).get_center().x >= _pet.position.x else -1.0
+
+
+func _pet_cell() -> Vector2i:
+	if _pet == null or _cell_step.x <= 0.0 or _cell_step.y <= 0.0:
+		return Vector2i(-1, -1)
+	var local := _pet.position - _grid_origin
+	return Vector2i(floori(local.x / _cell_step.x), floori(local.y / _cell_step.y))
+
+
+func _occupied() -> Dictionary:
+	return GameState.shop_occupied_cells()
+
+
+func _idle_cell() -> Vector2i:
+	var here := _pet_cell()
+	var blocked := _occupied()
+	if ItemShopCatalog.in_bounds(here) and not blocked.has(ItemShopCatalog.index_of(here)):
+		return here
+	var from := _pet.position if _pet != null else _area().get_center()
+	return _nearest_open_point(from, blocked)
+
+
+func _nearest_open_point(from: Vector2, blocked: Dictionary) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_dist := INF
+	for i in ItemShopCatalog.GRID_COUNT:
+		if blocked.has(i):
+			continue
+		var dist := _cell_center_at(ItemShopCatalog.coords(i)).distance_squared_to(from)
+		if dist < best_dist:
+			best_dist = dist
+			best = ItemShopCatalog.coords(i)
+	return best
+
+
+## Snaps a pet that is outside the grid onto a path cell.
+func _pull_onto_grid() -> void:
+	if _pet == null or ItemShopCatalog.in_bounds(_pet_cell()):
+		return
+	var open := _nearest_open_point(_pet.position, _occupied())
+	if open.x >= 0:
+		_pet.position = _cell_center_at(open)
+
+
+## Nearest empty cell in the eight around `table_cell` that a path can reach.
+func _best_stand_cell(table_cell: int) -> Vector2i:
+	if table_cell < 0:
+		return Vector2i(-1, -1)
+	var table := ItemShopCatalog.coords(table_cell)
+	var dist := _distances(_pet_cell())
+	var blocked := _occupied()
+	var best := Vector2i(-1, -1)
+	var best_cost := 999999
+	for dir in REACH_DIRS:
+		var neighbor: Vector2i = table + dir
+		if not ItemShopCatalog.in_bounds(neighbor):
+			continue
+		var index := ItemShopCatalog.index_of(neighbor)
+		if blocked.has(index) or dist[index] < 0:
+			continue
+		if dist[index] < best_cost:
+			best_cost = dist[index]
+			best = neighbor
+	return best
+
+
+func _locked_stand_cell() -> Vector2i:
+	if _stand_still_valid(_stand_cell):
+		return _stand_cell
+	_stand_cell = _best_stand_cell(GameState.get_shop_cell(_task_table))
+	return _stand_cell
+
+
+func _stand_still_valid(cell: Vector2i) -> bool:
+	if not ItemShopCatalog.in_bounds(cell) or _occupied().has(ItemShopCatalog.index_of(cell)):
+		return false
+	if _task_table < 0:
+		return false
+	var table := ItemShopCatalog.coords(GameState.get_shop_cell(_task_table))
+	var delta := (cell - table).abs()
+	if maxi(delta.x, delta.y) != 1:
+		return false
+	return _distances(_pet_cell())[ItemShopCatalog.index_of(cell)] >= 0
+
+
+## Steps from `start` through empty cells. The cell the pet is already on can
+## be a table (a table was just placed there); the first step off it may be
+## diagonal so it can still leave.
+func _distances(start: Vector2i) -> Array[int]:
+	var dist: Array[int] = []
+	dist.resize(ItemShopCatalog.GRID_COUNT)
+	dist.fill(-1)
+	if not ItemShopCatalog.in_bounds(start):
+		return dist
+	var blocked := _occupied()
+	var start_i := ItemShopCatalog.index_of(start)
+	dist[start_i] = 0
+	var queue: Array[int] = [start_i]
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var pos := ItemShopCatalog.coords(cur)
+		var dirs := REACH_DIRS if cur == start_i and blocked.has(start_i) else WALK_DIRS
+		for dir in dirs:
+			var nxt: Vector2i = pos + dir
+			if not ItemShopCatalog.in_bounds(nxt):
+				continue
+			var ni := ItemShopCatalog.index_of(nxt)
+			if dist[ni] >= 0 or blocked.has(ni):
+				continue
+			dist[ni] = dist[cur] + 1
+			queue.append(ni)
+	return dist
+
+
+func _next_step(start: Vector2i, goal: Vector2i) -> Vector2i:
+	if not ItemShopCatalog.in_bounds(start) or not ItemShopCatalog.in_bounds(goal) or start == goal:
+		return goal if start == goal else Vector2i(-1, -1)
+	var dist := _distances(start)
+	if dist[ItemShopCatalog.index_of(goal)] < 0:
+		return Vector2i(-1, -1)
+	var step := goal
+	while true:
+		var back := _toward_start(step, dist)
+		if back == start:
+			return step
+		if back.x < 0:
+			return Vector2i(-1, -1)
+		step = back
+	return Vector2i(-1, -1)
+
+
+func _toward_start(pos: Vector2i, dist: Array[int]) -> Vector2i:
+	var ortho := _lower_neighbor(pos, dist, WALK_DIRS)
+	if ortho.x >= 0:
+		return ortho
+	return _lower_neighbor(pos, dist, REACH_DIRS)
+
+
+func _lower_neighbor(pos: Vector2i, dist: Array[int], dirs: Array[Vector2i]) -> Vector2i:
+	var want := dist[ItemShopCatalog.index_of(pos)] - 1
+	for dir in dirs:
+		var prev := pos + dir
+		if ItemShopCatalog.in_bounds(prev) and dist[ItemShopCatalog.index_of(prev)] == want:
+			return prev
+	return Vector2i(-1, -1)
+
+
+## Walks along empty cells toward `cell`. True once the pet is standing on its center.
+func _walk_toward_cell(cell: Vector2i, delta: float) -> bool:
+	if not ItemShopCatalog.in_bounds(cell):
+		_pet.stand()
+		return false
+	var here := _pet_cell()
+	var dest := _cell_center_at(cell)
+	if here == cell:
+		if _pet.walk_toward(dest, _walk_speed(), delta):
+			return true
+		return false
+	var nxt := _next_step(here, cell)
+	if nxt.x < 0:
+		_pet.stand()
+		return false
+	_pet.walk_toward(_cell_center_at(nxt), _walk_speed(), delta)
+	return false
 
 
 func _begin_work() -> void:
@@ -300,6 +531,7 @@ func _stock_table() -> void:
 func _finish_task() -> void:
 	_task_table = -1
 	_task_item = ""
+	_stand_cell = Vector2i(-1, -1)
 	_phase = Phase.IDLE
 	_think_left = 0.0
 
@@ -311,12 +543,27 @@ func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
 		return
+	if _edit_mode:
+		accept_event()
+		if is_moving():
+			cancel_move()
+			return
+		for i in GameState.get_shop_table_count():
+			if i < _tables.size() and table_rect(i).has_point(button.position):
+				_focus = i
+				begin_move()
+				return
+		return
+	if is_moving():
+		accept_event()
+		cancel_move()
+		return
 	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 		accept_event()
 		pet_tapped.emit(_pet)
 		return
 	for i in GameState.get_shop_table_count():
-		if table_rect(i).has_point(button.position):
+		if i < _tables.size() and table_rect(i).has_point(button.position):
 			accept_event()
 			_show_chip(i)
 			return
@@ -392,6 +639,124 @@ func _show_chip(index: int) -> void:
 
 func table_node(index: int) -> Control:
 	return _tables[index] if index >= 0 and index < _tables.size() else null
+
+
+func is_moving() -> bool:
+	return _move_index >= 0
+
+
+func set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	_hide_chip()
+	if is_moving():
+		cancel_move()
+	elif on:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+
+
+func begin_move() -> void:
+	if _focus < 0:
+		return
+	_move_index = _focus
+	_hide_chip()
+	_show_edit_dots()
+	move_changed.emit(true)
+
+
+func cancel_move() -> void:
+	if _move_index < 0:
+		return
+	_move_index = -1
+	layout_tables()
+	if _edit_mode:
+		_show_edit_dots()
+	else:
+		_hide_edit_dots()
+	move_changed.emit(false)
+
+
+## Yellow dots stay up for the whole of edit mode. The table being moved
+## hides the dot on its own cell so the shake is visible.
+func _show_edit_dots() -> void:
+	_place_dots()
+	var here := GameState.get_shop_cell(_move_index) if is_moving() else -1
+	for i in _dots.size():
+		var dot := _dots[i]
+		dot.visible = i != here
+		dot.modulate = Color.WHITE
+		move_child(dot, get_child_count() - 1)
+
+
+func _hide_edit_dots() -> void:
+	for dot in _dots:
+		dot.visible = false
+		dot.modulate = Color.WHITE
+
+
+func _build_dots() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1.0, 0.86, 0.2)
+	style.set_corner_radius_all(9)
+	for i in ItemShopCatalog.GRID_COUNT:
+		var dot := Button.new()
+		dot.name = "MoveDot%d" % i
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.visible = false
+		## Flat skips the style box, which is the whole yellow dot.
+		dot.flat = false
+		dot.custom_minimum_size = Vector2(18, 18)
+		dot.size = Vector2(18, 18)
+		dot.z_index = 30
+		dot.add_theme_stylebox_override("normal", style)
+		dot.add_theme_stylebox_override("hover", style)
+		dot.add_theme_stylebox_override("pressed", style)
+		dot.add_theme_stylebox_override("focus", style)
+		dot.pressed.connect(_on_dot_pressed.bind(i))
+		add_child(dot)
+		_dots.append(dot)
+
+
+func _place_dots() -> void:
+	if _table_size == Vector2.ZERO:
+		return
+	for i in _dots.size():
+		var dot := _dots[i]
+		var center := _cell_table_pos(i) + _table_size * 0.5
+		dot.position = (center - dot.size * 0.5).round()
+
+
+func _on_dot_pressed(cell: int) -> void:
+	if not _edit_mode:
+		return
+	if not is_moving():
+		for i in GameState.get_shop_table_count():
+			if GameState.get_shop_cell(i) == cell:
+				_focus = i
+				begin_move()
+				return
+		return
+	var current := GameState.get_shop_cell(_move_index)
+	if cell == current:
+		cancel_move()
+		return
+	GameState.move_shop_table(_move_index, cell)
+	cancel_move()
+
+
+func _shake_moving_table() -> void:
+	if not is_moving() or _move_index < 0 or _move_index >= _tables.size():
+		if _edit_mode:
+			for dot in _dots:
+				dot.modulate = Color.WHITE
+		return
+	var table := _tables[_move_index]
+	var base: Vector2 = table.get_meta("base_pos", table.position)
+	table.position = base + Vector2(sin(_pulse * 16.0) * 4.0, 0.0)
+	var glow := 0.4 + 0.6 * absf(sin(_pulse * 4.0))
+	for dot in _dots:
+		dot.modulate = Color(1, 1, 1, glow)
 
 
 ## The "+" / item square while it's up, else null.

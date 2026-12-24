@@ -9,4 +9,4 @@ id = "ametrine"
 display_name = "Ametrine"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 27513
+sale_cost = 910

@@ -9,4 +9,4 @@ id = "ore_orichalcum"
 display_name = "Orichalcum"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("forage")
-sale_cost = 5576
+sale_cost = 6245

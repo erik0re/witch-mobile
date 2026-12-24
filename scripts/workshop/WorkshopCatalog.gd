@@ -5,8 +5,8 @@ extends RefCounted
 ## plant's tincture. Candles are a third row: one wax, plus a tincture of the
 ## candle's color (white uses wax only; rainbow uses one tincture each of red,
 ## orange, yellow, green, blue, and purple). Spell jars are one of each listed
-## fresh herb, mineral, and candle; the jar table (JarStation) and every later
-## table type are RecipeStations, listed in WorkshopStations.
+## fresh herb, mineral, and candle. Jars, baths, incense, oils, poultices,
+## and jewelry are each their own table (WorkshopStations).
 ##
 ## Sale prices (in data/items) follow the fresh plant's exponential price.
 ## Drying doubles it. Brewing doubles that again (a tincture is four times
@@ -15,10 +15,13 @@ extends RefCounted
 ## A spell jar sells for twice its ingredients. Wax matches a dried common
 ## herb; honey is three times wax.
 
-## One grid shared by every station, filled top to bottom then left to right.
-## Three rows fit larger tables than five did. The floor holds 12.
-const GRID_COLUMNS := 4
-const GRID_ROWS := 3
+## Six columns and eight rows tile the whole workshop floor (the screen between
+## the top bar and the swap row). Cells meet with no aisle between them: a table
+## fills its cell, and every empty cell is a path. The pet walks those paths and
+## works a table from any of the eight cells around it. A save from an older row
+## count is remapped so each table stays in the same column and row.
+const GRID_COLUMNS := 6
+const GRID_ROWS := 8
 const GRID_COUNT := GRID_COLUMNS * GRID_ROWS
 const SLOTS_PER_TABLE := 2
 const START_TABLES := 1

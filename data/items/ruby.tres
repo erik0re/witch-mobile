@@ -9,4 +9,4 @@ id = "ruby"
 display_name = "Ruby"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("mineral")
-sale_cost = 168665
+sale_cost = 11005

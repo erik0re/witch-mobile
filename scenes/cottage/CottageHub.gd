@@ -12,7 +12,7 @@ const DECORATE_ICON_SIZE := 44.0
 const DECORATE_MARGIN := 10.0
 const DECORATE_LABEL_FONT_SIZE := 22
 const DECORATE_ON_TINT := Color(0.72, 1.0, 0.72)
-const DECOR_BAG_BUTTON_SIZE := 48.0
+const DECOR_BAG_BUTTON_SIZE := 64.0
 const DECOR_BAG_GAP := 8.0
 
 var _decorate_layer: CanvasLayer
@@ -238,14 +238,11 @@ func _build_decorate_ui() -> void:
 	_decorate_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_decorate_label.visible = false
 	_decorate_layer.add_child(_decorate_label)
-	_decor_bag_button = TextureButton.new()
+	_decor_bag_button = Hotbar.make_icon_button(
+		HomeButtonCatalog.INVENTORY,
+		int(DECOR_BAG_BUTTON_SIZE)
+	)
 	_decor_bag_button.name = "DecorBagButton"
-	_decor_bag_button.focus_mode = Control.FOCUS_NONE
-	_decor_bag_button.texture_normal = HomeButtonCatalog.texture_for(HomeButtonCatalog.INVENTORY)
-	_decor_bag_button.self_modulate = HomeButtonCatalog.modulate_for(HomeButtonCatalog.INVENTORY)
-	_decor_bag_button.ignore_texture_size = true
-	_decor_bag_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	_decor_bag_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_decor_bag_button.size = Vector2(DECOR_BAG_BUTTON_SIZE, DECOR_BAG_BUTTON_SIZE)
 	_decor_bag_button.visible = false
 	_decor_bag_button.pressed.connect(_open_decor_bag)

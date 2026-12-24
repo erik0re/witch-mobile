@@ -44,10 +44,16 @@ Declared in `project.godot`, available by name from any script:
   the summoning circle. The file is split into labeled sections (lifecycle,
   player, gold and renown, bag, pets, one per job, circle, saving, save
   migrations). `save()` / `_apply_save_data()` serialize to JSON in
-  `user://saves/`.
+  `user://saves/`. Away time is applied by `IdleSim` in short frame slices.
+  `idle_sim_at` and the save file stay unchanged until that catch-up finishes,
+  so quitting mid-catch-up replays the same gap instead of paying twice.
+  Bag counts are kept in a map. The workshop queue schedules a collect when
+  a craft starts and adds a start when the bag or that slot changes, then
+  the pet takes jobs from the front of the list.
 - **`SceneManager`** (`autoload/SceneManager.gd`) — all scene changes go
   through `SceneManager.go_to(path)`. Threaded load behind a fade-to-black
-  overlay, so destination `_ready()` work is hidden.
+  overlay, so destination `_ready()` work is hidden. The overlay stays up
+  until away catch-up has finished.
 - **`LevelRegistry`** — loads `data/levels/` and `data/locations/` `.tres`
   resources for the Adventure mini game list.
 - **`ItemRegistry`** — thin facade over `ItemCatalog` (id → definition, name,
@@ -242,6 +248,19 @@ Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
   drop in from the start, a bigger one at 1000 points and another at 2000.
   Popping the last ball on screen drops the next one in at once. A ball
   touching the wizard ends the run.
+- Wish Maker (`scenes/wish_maker/`): sun, moon, and planet ride one vertical
+  rope. A tap lets that body fall toward the black hole on the left. Gravity
+  pulls sideways, into the hole, and the body's rope speed carries it up or
+  down. A circle on the body touches the hole to catch it, so a larger body
+  is caught sooner. The body vanishes and the hole flashes white. Every two
+  wishes that leave the screen take one tick off chaos. Small / medium / large add 1 / 3 / 5
+  to that body's goo bar (each bar
+  holds 10). The order is paid in goo and the wish scores 10 / 25 / 50 only
+  after it leaves the right edge. Overflow and misses fill a chaos bar of 10,
+  which ends the run. A darking pops up at a random spot on the lower rope and
+  can wait there before a wish appears. A wish on the rope makes one more
+  likely. A stolen wish is carried back down. Gold is
+  `gold_for_score` (score / 10).
 - Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
   Character / Settings pages. An open menu pauses the game; place buttons
   travel via `HomeButtonCatalog.scene_for`.
@@ -266,7 +285,9 @@ textures and styleboxes).
   (incl. the broom adventure button), bottom hotbar, profile/emote/inventory.
 - **`scripts/ui/Hotbar.gd`** — bottom hotbar (home + up to 4 chosen buttons);
   tracks which buttons are shown and which are permanent (home can't be
-  removed). Chosen buttons persist in `GameState.hotbar_buttons`.
+  removed). Chosen buttons persist in `GameState.hotbar_buttons`. Each button
+  is the shared base with its name centered on top, a shadow outline, and
+  the pressed base while it is held.
 - **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
   centered HomeMenu button grid; closes on home again or a tap outside the
   panel. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
@@ -311,13 +332,14 @@ textures and styleboxes).
   radius, farming cuts harvest time, shop speeds up walking, crafting shortens
   drying time, and ranching shortens the ranch tend cycle.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
-  wood floor as the pet shop and item shop. Drying, tincture, candle, and jar
-	tables share one 4×3 grid. A station starts with one table
+  wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, and ovens use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. The up arrow buys more of an unlocked station for 1000 gold
-  until the grid is full. Tapping a table shows Swap at the bottom left and
-  Sell for 500 at the bottom right (red, then orange, then it sells). Swap
-  shakes that table and pulses a yellow dot on every grid cell; choosing a
-  different cell moves it, and a table already there trades places. Tapping a
+  until the grid is full. The list scrolls when it is taller than the panel.
+  Tapping a table shows Sell for 500 at the bottom right (red, then orange,
+  then it sells). Edit Mode, beside the up arrow, is where tables move:
+  the yellow dots come up as soon as edit mode starts, tapping a table shakes
+  it, and choosing a different cell moves it, and a table already there trades
+  places. The dots stay up after the move until Edit Mode is pressed again. Tapping a
   table also shows a paper square per recipe
   (two on each drying table, one on every other table). Tapping the square
   opens that station's drop-up so the player picks one recipe, even at a count
@@ -333,17 +355,50 @@ textures and styleboxes).
   growth, renewal, boundaries, abundance, scarcity, focus, and trickery). A jar takes one of each listed fresh herb,
   mineral, and candle. Love's pink wax is the pink candle. The pet spends 4
   seconds assembling a jar, then it seals for 40 seconds, and it sells for
-  twice its ingredients. The jar table also sets a stone (any mineral in the
-  bag) into a ring, necklace, or crown the player owns: 3 seconds of work, 30
-  to set, worth twice the piece plus the stone. Smelting tables (renown 15)
-  turn ore of any unlocked metal into a ring (1 ore), necklace (2), or crown
-  (3), 15 seconds plus 15 per ore, worth twice the ore. Marble isn't a metal.
+  twice its ingredients. Incense opens at renown 9, bath bombs at 11, oils at 13,
+  poultices at 15, and spell jars at 17. Rune tables open at renown 19 and carve
+  a rune set from five of one stone. It takes 3 seconds to lay out and 20 to set,
+  sells for twice those stones, and joins the menu once that stone can be found. Bath tables press ten
+  bath bombs, each one dried
+  herb (lavender, peppermint, lemon balm, chamomile, rosemary, eucalyptus,
+  jasmine, rose, hibiscus, yarrow) plus salt. A bomb takes 3 seconds to press
+  and 20 to set, and sells for twice the herb and salt. It joins the menu once
+  that herb can be dried. Incense tables tie twelve kinds of incense, each one fresh
+  hemp plus one dried herb (dandelion, lavender, ginger, bay leaf, sage,
+  rosemary, eucalyptus, rose, juniper, mugwort, sweet grass, frankincense). A
+  bundle takes 3 seconds to tie and 20 to set, sells for twice the hemp and the
+  dried herb, and joins the menu once that herb can be dried. Oil tables blend five
+  oils from fresh hemp and three dried herbs: air (lavender, peppermint,
+  lemongrass), water (jasmine, chamomile, rose), earth (sage, patchouli,
+  rosemary), fire (cinnamon, clove, cayenne), and spirit (frankincense, myrrh,
+  lotus). An oil takes 4 seconds to mix and 30 to set, sells for twice those,
+  and joins the menu once every herb in it can be dried. Poultice tables press ten herb poultices, which take
+  4 seconds to mix and 30 to set, and sell for twice their ingredients. The
+  original is dried lavender, chamomile, and yarrow plus honey. The other nine
+  are two dried herbs, one tea, and honey, named for that tea: peppermint,
+  ginger, sage, eucalyptus, rose, juniper, mugwort, frankincense, and mandrake.
+  A poultice joins the menu once its herbs can be dried and the ranch has honey.
+  The oven opens at renown 8, with chickens. Plain bread is an egg and dried
+  wheat. Each of the ten magic breads adds two or three dried spices.
+  Pancakes open with cows at renown 15. Plain pancakes are dried wheat, milk,
+  and an egg. Each of the ten magic pancakes adds two or three dried spices
+  or herbs. Cake opens when sugar cane does. Plain cake is dried sugar cane,
+  milk, and two eggs. Each of the ten magic cakes adds two or three dried
+  herbs. A bake takes 4 seconds to start and 30 to finish, and sells for
+  twice its ingredients. Wheat and sugar cane keep the old plant ids
+  `catnip` and `poinsettia`.
+  The jewelry table (renown 25) smelts ore into a ring (1 ore), base chain (2), or crown
+  (3), 15 seconds plus 15 per ore, worth twice the ore. It sets one stone into a ring or crown
+  the player owns. A necklace takes four base chains and one stone. A beaded bracelet takes
+  one base chain and four of the same stone. A pendulum takes one base chain and one stone.
+  Setting and assembling take 3 seconds of work and 30
+  to finish, and sell for twice the pieces and stones used. Marble isn't a metal.
   Jewelry has no .tres files: `scripts/workshop/JewelryCatalog.gd` builds the
-  item ("ring_gold", "ring_gold__ruby") and draws its icon from a pixel pattern
+  item ("ring_gold", "chain_gold", "necklace_gold__ruby", "bracelet_gold__ruby", "pendulum_gold__ruby") and draws its icon from a pixel pattern
   tinted by metal and stone. The crafter
-  hangs up to 8 assigned plants upside down above the drying tables (1 second
-  at the line per plant). Rarer plants take longer
-  (`WorkshopCatalog.drying_seconds`). When the time is up the hanging herb
+  lays up to 8 assigned plants on the drying tables, each centered in its
+  half of the table (1 second at the line per plant). Rarer plants take longer
+  (`WorkshopCatalog.drying_seconds`). When the time is up the herb
   turns dark brown and shrinks, then the pet puts a dried herb in the bag at
   twice the fresh plant's sale price. An assigned tincture brews from one of that
   plant's dried herbs into a bottle worth four times the fresh plant (drying
@@ -361,18 +416,20 @@ textures and styleboxes).
   (kind, names, unlock level, tint, menu recipes, ingredients, timings) and
   list it in `WorkshopStations.recipe_stations()`. Saves (`recipe_tables`),
   the floor, the drop-up, the upgrades row, the idle sim, and the level-up
-  popup all pick it up from there. The pet picks up finished
-  work first (dried herbs, tinctures, candles, then jars), then brews, pours,
-  seals jars, and hangs.
+  popup all pick it up from there. Starting a craft schedules its collect on
+  the workshop task list (`GameState.workshop_tasks`). A start joins that list
+  when the slot is empty and the bag can pay for the recipe. The pet works
+  the list in order, skipping a job only while its table has no path.
 - **`scenes/ranch/RanchHub`** — Ranch (formerly the apiary; save keys, the pet
   location, and the `beekeeping` job id keep the old names): the same grassy
   forest backdrop as the farm, with animals on a grid the size of the farm's
-  (`RanchField`, 6×7). It starts with one beehive; beehives and chickens are
-  bought from `RanchUpgradesPanel` until the grid is full. Each animal is a
+  (`RanchField`, 6×7). It starts with one beehive; beehives are bought from
+  `RanchUpgradesPanel` until the grid is full. Chickens can be bought from
+  renown 8, and cows from renown 15. Each animal is a
   `GameState.apiary_hives` entry with a `kind`. The pet tends an animal for 10
   seconds (`RanchCatalog.TEND_SECONDS`), it waits 20 (`WAIT_SECONDS`), then the
   pet tends it again. After a wait, 25% of the time there is something to
-  collect: a beehive makes honey (25%) or wax (75%), a chicken an egg. The pet
+  collect: a beehive makes honey (25%) or wax (75%), a chicken an egg, a cow milk. The pet
   spends 10 seconds collecting it, then 10 seconds tending. Ranching level
   shortens tend, wait, and collect together. Waits pause while no rancher is
   assigned. Older saves get their flower-plot seeds back in the bag.
@@ -414,23 +471,35 @@ textures and styleboxes).
   up to 42. Tapping a plot pops a square above it (a plus until a seed is chosen,
   then that plant's picture and name). Tapping the square opens the seed list
   (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
-  (`GameState.farm_assignments`). The pet plants that seed there whenever the
+  (`GameState.farm_assignments`). Edit Mode, beside the up arrow, is where
+  plots trade places: the yellow dots come up as soon as edit mode starts,
+  tapping a plot shakes it, and tapping another owned plot swaps the two.
+  The dots stay up after the swap until Edit Mode is pressed again. The pet
+  plants that seed there whenever the
   plot is empty and the bag has one, and keeps the choice after harvest.
   Clear, at the top of that list, forgets the seed and puts a growing crop's
   seed back in the bag.
-- **`scenes/item_shop/ItemShopHub`** — Item shop. Tables sit on a 4×6 grid
-  across the floor, filled top to bottom then left to right. The shop starts
-  with 2 (`shop_table_count`). Settings can put the shop back to those 2 tables;
-  items on the bought ones return to the bag. An up arrow at the top right opens Shop
-  Upgrades, the same branch-framed menu as the home screen, where each new
-  table costs 1000 gold up to 24. Tapping a table pops the same kind of square
-  (a plus until an item is chosen). Tapping it opens `ShopItemList`, a
-  home-menu page built on `InventoryList` (same cells and Filter by, plus
-  Sort by A to Z / Quantity / Price and an "Only items I have" filter) with
-  every item this renown can produce (`ItemShopCatalog.sellable_ids`),
-  including ones the bag has none of. The choice is saved on that table
-  (`GameState.shop_assignments`). The pet stocks that item there when the table
-  is empty and the bag has one, and keeps the choice after it sells.
+- **`scenes/item_shop/ItemShopHub`** — Item shop. Tables sit on the same 6×8
+  grid as the workshop, with no built-in aisle: empty cells are the pet's
+  paths, and the pet stocks a table from any of the eight cells around it.
+  The shop starts with 2 (`shop_table_count`). Settings can put the shop back
+  to those 2 tables; items on the bought ones return to the bag. An up arrow
+  at the top right opens Shop Upgrades, the same branch-framed menu as the
+  home screen, where each new table costs 1000 gold up to 48. Tapping a table
+  pops the same kind of square (a plus until an item is chosen), plus Sell
+  along the bottom. Edit Mode, beside the up arrow, is where tables move:
+  the yellow dots come up as soon as edit mode starts, tapping a table shakes
+  it, and choosing a different cell moves it, or trades places with the table
+  already there, so the player can leave a path. The dots stay up after the
+  move until Edit Mode is pressed again.
+  Sell pays 500 gold and puts anything on the table back in the bag. Tapping
+  the square opens `ShopItemList`, a home-menu page built on `InventoryList`
+  (same cells and Filter by, plus Sort by A to Z / Quantity / Price and an
+  "Only items I have" filter) with every item this renown can produce
+  (`ItemShopCatalog.sellable_ids`), including ones the bag has none of. The
+  choice is saved on that table (`GameState.shop_assignments`). The pet
+  stocks that item there when the table is empty, the bag has one, and a
+  path reaches a cell beside it, and keeps the choice after it sells.
   Clear table, at the top of that list once the table has an item, forgets
   the item and puts whatever is on the table back in the bag.
 - **`scripts/farm/FarmField.gd`** — farm pet loop: harvest ready plots, water
@@ -439,13 +508,13 @@ textures and styleboxes).
   growth stage from time since watering (10 s per stage), so crops keep
   growing while the player is away. A short tap opens the plot's square;
   holding a ready flower harvests it.
-- **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids/icons and which
-  can go on the hotbar. Requests reuses the inventory icon, tinted.
+- **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
+  can go on the hotbar.
 - **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
   and which items that level can produce. Foraging is open from level 1.
-  Renown 2 opens the farm, 3 the workshop's drying station, 4 tinctures,
-  5 the ranch, 6 candles, 7 the jar crafting station, and 15 the smelting
-  table. Fresh plants, their
+  Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,
+  7 candles, 8 chickens and the oven, then incense at 9, bath bombs at 11, oils at 13, poultices and cows at 15,
+  spell jars at 17, rune sets at 19, and the jewelry table at 25. Fresh plants, their
   seeds, and the minerals on foraging levels 1..N are available as soon as
   they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
   only after the station that makes them is open.
