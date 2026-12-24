@@ -57,7 +57,7 @@ static func topic_body(id: String) -> String:
 		"apiary":
 			return (
 				"The ranch opens at renown 6 with one beehive. "
-				+ "Chickens can be bought at renown 8, and cows at renown 15. Buy more animals from the up arrow for 1000 gold each, until all %d spots on the grid are full. " % RanchCatalog.MAX_ANIMALS
+				+ "Chickens can be bought at renown 8, and cows at renown 15. Buy more animals from Upgrades for 1000 gold each, until all %d spots on the grid are full. " % RanchCatalog.MAX_ANIMALS
 				+ "Your pet tends each animal, waits, then comes back. A quarter of the time there is something to collect: "
 				+ "a beehive makes honey or wax, a chicken lays an egg, and a cow gives milk."
 			)

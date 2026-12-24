@@ -1,16 +1,11 @@
 class_name WorkshopHub
 extends PetJobHubBase
 ## Workshop screen. Stations share one grid. Each station starts with one table
-## when it unlocks; the up arrow buys more. Tapping a table shows its recipe
-## squares and Sell. Edit Mode, beside the up arrow, is where tables are moved.
+## when it unlocks; Upgrades buys more. Tapping a table shows its recipe
+## squares. Edit Mode, above the hotbar, is where tables are moved and sold.
 ## Picking a pet makes it the crafter (GameState.start_workshop).
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
-const ACTION_BUTTON_H := 52.0
-## Taller than the other jobs' gap: Sell sits above the hotbar.
-const FLOOR_GAP_ABOVE_HOTBAR := 70.0
-const SELL_RED := Color(0.78, 0.16, 0.14)
-const SELL_ORANGE := Color(0.95, 0.52, 0.12)
 
 var _floor_art: TextureRect
 var _floor: WorkshopFloor
@@ -18,11 +13,7 @@ var _floor: WorkshopFloor
 var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
-var _sell_button: Button
 var _edit_mode := false
-var _focus_kind := ""
-var _focus_index := -1
-var _sell_armed := false
 
 
 func _background_color() -> Color:
@@ -97,7 +88,6 @@ func _build_job_ui() -> void:
 	add_child(_floor)
 	_floor.pet_tapped.connect(show_pet_card)
 	_floor.assignment_requested.connect(_open_assignment)
-	_floor.focus_changed.connect(_on_table_focus)
 	_floor.move_changed.connect(_on_move_changed)
 	_floor.items_changed.connect(_refresh_menu)
 
@@ -118,7 +108,6 @@ func _build_job_ui() -> void:
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
-	_build_action_buttons()
 
 	if _job_active():
 		_floor.set_pet(GameState.get_workshop_pet())
@@ -175,33 +164,11 @@ func _layout_scene() -> void:
 func _layout_job_ui() -> void:
 	if _floor == null or size.x <= 0.0:
 		return
-	_floor.play_rect = job_play_rect(FLOOR_GAP_ABOVE_HOTBAR)
+	_floor.play_rect = job_play_rect()
 	_floor.layout_station()
 	place_upgrade_button()
-	_place_action_buttons()
 	for menu: SeedMenu in _menus.values():
 		place_drop_up(menu)
-
-
-func _build_action_buttons() -> void:
-	_sell_button = Button.new()
-	_sell_button.name = "SellButton"
-	_sell_button.text = "Sell for %d" % WorkshopCatalog.TABLE_SELL_PRICE
-	_sell_button.focus_mode = Control.FOCUS_NONE
-	_sell_button.visible = false
-	_sell_button.add_theme_font_size_override("font_size", 18)
-	_sell_button.pressed.connect(_on_sell_pressed)
-	add_child(_sell_button)
-	_style_sell()
-
-
-func _place_action_buttons() -> void:
-	if _sell_button == null:
-		return
-	var y := size.y - MenuPanelLayout.hotbar_reserve() - ACTION_BUTTON_H - 8.0
-	var width := 150.0
-	_sell_button.position = Vector2(size.x - width - 12.0, y)
-	_sell_button.size = Vector2(width, ACTION_BUTTON_H)
 
 
 func _before_upgrades_open() -> void:
@@ -210,27 +177,13 @@ func _before_upgrades_open() -> void:
 	_set_edit_mode(false)
 
 
-func _on_table_focus(kind: String, index: int) -> void:
-	if kind != _focus_kind or index != _focus_index:
-		_sell_armed = false
-		_style_sell()
-	_focus_kind = kind
-	_focus_index = index
-	_refresh_actions()
-
-
 func _on_move_changed(active: bool) -> void:
 	if active:
-		_sell_armed = false
-		_style_sell()
 		_close_menus()
 	_refresh_actions()
 
 
 func _refresh_actions() -> void:
-	var show := not _edit_mode and not _focus_kind.is_empty() and _floor != null and not _floor.is_moving()
-	if _sell_button != null:
-		_sell_button.visible = show
 	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving())
 
 
@@ -241,8 +194,6 @@ func _on_edit_mode_pressed() -> void:
 func _set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	set_edit_mode_button(on)
-	_sell_armed = false
-	_style_sell()
 	_close_menus()
 	if _floor != null:
 		_floor.set_edit_mode(on)
@@ -257,35 +208,3 @@ func _on_edit_sell_confirmed() -> void:
 	if GameState.try_sell_workshop_table(kind, index):
 		_floor.cancel_move()
 		_refresh_actions()
-
-
-func _on_sell_pressed() -> void:
-	if _focus_kind.is_empty() or _focus_index < 0:
-		return
-	if not _sell_armed:
-		_sell_armed = true
-		_style_sell()
-		return
-	_sell_armed = false
-	_style_sell()
-	var kind := _focus_kind
-	var index := _focus_index
-	if GameState.try_sell_workshop_table(kind, index):
-		_floor.dismiss_chip()
-
-
-func _style_sell() -> void:
-	if _sell_button == null:
-		return
-	var box := StyleBoxFlat.new()
-	box.bg_color = SELL_ORANGE if _sell_armed else SELL_RED
-	box.set_corner_radius_all(8)
-	box.content_margin_left = 8
-	box.content_margin_right = 8
-	_sell_button.add_theme_stylebox_override("normal", box)
-	_sell_button.add_theme_stylebox_override("hover", box)
-	_sell_button.add_theme_stylebox_override("pressed", box)
-	_sell_button.add_theme_stylebox_override("focus", box)
-	_sell_button.add_theme_color_override("font_color", Color(1, 0.97, 0.92))
-	_sell_button.add_theme_color_override("font_hover_color", Color(1, 0.97, 0.92))
-	_sell_button.add_theme_color_override("font_pressed_color", Color(1, 0.97, 0.92))

@@ -6,13 +6,13 @@ extends PetJobHubBase
 ## tapping that square opens ShopItemList (a home-menu page laid out like
 ## Inventory) with everything this renown can sell, even items the bag
 ## doesn't have yet.
-## The up arrow at the top right opens Shop Upgrades.
+## Upgrades, above the hotbar, opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper reopens the pet list to swap.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 const ACTION_BUTTON_H := 52.0
-## Taller than the other jobs' gap: Sell sits above the hotbar.
+## Taller than the other jobs' gap: Sell sits above the job buttons.
 const FLOOR_GAP_ABOVE_HOTBAR := 70.0
 const SELL_RED := Color(0.78, 0.16, 0.14)
 const SELL_ORANGE := Color(0.95, 0.52, 0.12)
@@ -205,7 +205,7 @@ func _build_action_buttons() -> void:
 func _place_action_buttons() -> void:
 	if _sell_button == null:
 		return
-	var y := size.y - MenuPanelLayout.hotbar_reserve() - ACTION_BUTTON_H - 8.0
+	var y := job_button_row_y() - ACTION_BUTTON_H - 8.0
 	var width := 150.0
 	_sell_button.position = Vector2(size.x - width - 12.0, y)
 	_sell_button.size = Vector2(width, ACTION_BUTTON_H)

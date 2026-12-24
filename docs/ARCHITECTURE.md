@@ -307,8 +307,8 @@ textures and styleboxes).
   set the pet's `location` and the job's active flag; the job's previous pet
   goes home). It also builds the shared pieces: the play area above the
   hotbar (`job_play_rect`), drop-up menus centered over the hotbar
-  (`add_drop_up` / `place_drop_up`), and the top-right up arrow that opens the
-  job's `UpgradesPanel` (`add_upgrades`). `MiningHub` extends `ForagingHub`
+  (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
+  hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
@@ -334,10 +334,10 @@ textures and styleboxes).
   drying time, and ranching shortens the ranch tend cycle.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
   wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
-  when it unlocks. The up arrow buys more of an unlocked station for 1000 gold
+  when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full. The list scrolls when it is taller than the panel.
-  Tapping a table shows Sell for 500 at the bottom right (red, then orange,
-  then it sells). Edit Mode, beside the up arrow, is where tables move:
+  Tapping a table shows its recipe squares. Edit Mode and Upgrades are small
+  rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
   places. While a table is shaking, a red Sell button sits beside Edit Mode.
@@ -437,7 +437,8 @@ textures and styleboxes).
   collect: a beehive makes honey (25%) or wax (75%), a chicken an egg, a cow milk. The pet
   spends 10 seconds collecting it, then 10 seconds tending. Ranching level
   shortens tend, wait, and collect together. Waits pause while no rancher is
-  assigned. Edit Mode, beside the up arrow, is where animals move: the yellow
+  assigned. Edit Mode and Upgrades are small rectangles just above the hotbar.
+  Edit Mode is where animals move: the yellow
   dots come up as soon as edit mode starts, tapping an animal shakes it, and
   tapping another animal's dot trades their places. While an animal is shaking,
   a red Sell button sits beside Edit Mode. The first tap arms it and the second
@@ -476,12 +477,12 @@ textures and styleboxes).
   `FarmCatalog` grows the same plants from seed
   (art in `assets/plants/`, 1 = small, 2 = medium, 3 = full grown).
 - **`scenes/farm/FarmHub`** — Farm screen: forest grass, `FarmField` plot grid
-  (6×7, left to right then down). The farm starts with 4 plots. An up arrow
-  at the top right opens Farm Upgrades, where each new plot costs 1000 gold
+  (6×7, left to right then down). The farm starts with 4 plots. Upgrades,
+  a small rectangle above the hotbar, opens Farm Upgrades, where each new plot costs 1000 gold
   up to 42. Tapping a plot pops a square above it (a plus until a seed is chosen,
   then that plant's picture and name). Tapping the square opens the seed list
   (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
-  (`GameState.farm_assignments`). Edit Mode, beside the up arrow, is where
+  (`GameState.farm_assignments`). Edit Mode, beside Upgrades, is where
   plots trade places: the yellow dots come up as soon as edit mode starts,
   tapping a plot shakes it, and tapping another owned plot swaps the two.
   The dots stay up after the swap until Edit Mode is pressed again. The pet
@@ -493,11 +494,11 @@ textures and styleboxes).
   grid as the workshop, with no built-in aisle: empty cells are the pet's
   paths, and the pet stocks a table from any of the eight cells around it.
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back
-  to those 2 tables; items on the bought ones return to the bag. An up arrow
-  at the top right opens Shop Upgrades, the same branch-framed menu as the
+  to those 2 tables; items on the bought ones return to the bag. Upgrades,
+  a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
   home screen, where each new table costs 1000 gold up to 48. Tapping a table
   pops the same kind of square (a plus until an item is chosen), plus Sell
-  along the bottom. Edit Mode, beside the up arrow, is where tables move:
+  along the bottom. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
   already there, so the player can leave a path. While a table is shaking, a

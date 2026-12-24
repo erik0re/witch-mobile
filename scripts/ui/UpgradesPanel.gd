@@ -1,6 +1,6 @@
 class_name UpgradesPanel
 extends Control
-## Shared shell for the hub upgrade menus opened from the up arrow: a dimmer
+## Shared shell for the hub upgrade menus opened from Upgrades: a dimmer
 ## that closes on tap, the home-menu branch frame, a title, and a list of buy
 ## cells. Each cell is an inventory_cell (picture, name, price, owned count)
 ## with a Buy button beside it. Subclasses add cells in _build_rows() and fill

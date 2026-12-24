@@ -8,15 +8,16 @@ extends CottagePlayHubBase
 ## lists with the helpers below.
 
 const CHOOSE_BUTTON_SIZE := Vector2(240.0, 64.0)
-## The play area (plots, hives, tables) starts below the top bar and the
-## upgrades arrow, and stops this far above the hotbar to leave room for the
+## The play area (plots, hives, tables) starts below the top bar and stops
+## this far above the hotbar, plus the job button row, to leave room for the
 ## drop-up menus.
-const PLAY_MARGIN_TOP := 188.0
+const PLAY_MARGIN_TOP := 120.0
 const PLAY_GAP_ABOVE_HOTBAR := 54.0
-const UPGRADE_BUTTON_SIZE := 64.0
-const UPGRADE_ARROW_SIZE := 30.0
-const EDIT_BUTTON_SIZE := Vector2(112.0, 40.0)
-const EDIT_SELL_BUTTON_SIZE := Vector2(72.0, 40.0)
+const JOB_BUTTON_H := 32.0
+const JOB_BUTTON_GAP := 8.0
+const UPGRADE_BUTTON_SIZE := Vector2(96.0, JOB_BUTTON_H)
+const EDIT_BUTTON_SIZE := Vector2(92.0, JOB_BUTTON_H)
+const EDIT_SELL_BUTTON_SIZE := Vector2(64.0, JOB_BUTTON_H)
 const EDIT_SELL_RED := Color(0.78, 0.16, 0.14)
 const EDIT_SELL_ORANGE := Color(0.95, 0.52, 0.12)
 const UPGRADES_LAYER := 36
@@ -146,28 +147,18 @@ func _hub_ready() -> void:
 		_home_menu.returned_to_menu.connect(_on_home_menu_closed)
 
 
-## Adds the up-arrow button at the top right and `panel` on its own layer.
+## Adds the Upgrades button and `panel` on its own layer.
 func add_upgrades(panel: UpgradesPanel) -> void:
 	_upgrade_button = Button.new()
 	_upgrade_button.name = "UpgradesButton"
+	_upgrade_button.text = "Upgrades"
 	_upgrade_button.focus_mode = Control.FOCUS_NONE
 	_upgrade_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	MiniGameTheme.style_paper_button(_upgrade_button, ProfileMenuTheme.palette())
-	_upgrade_button.custom_minimum_size = Vector2(UPGRADE_BUTTON_SIZE, UPGRADE_BUTTON_SIZE)
-	_upgrade_button.size = _upgrade_button.custom_minimum_size
+	_upgrade_button.custom_minimum_size = UPGRADE_BUTTON_SIZE
+	_upgrade_button.size = UPGRADE_BUTTON_SIZE
+	_upgrade_button.add_theme_font_size_override("font_size", 14)
 	_upgrade_button.pressed.connect(_on_upgrade_pressed)
-	var arrow := TextureRect.new()
-	arrow.name = "Arrow"
-	arrow.texture = WoodlandUi.arrow_sign_texture()
-	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	arrow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	arrow.size = Vector2(UPGRADE_ARROW_SIZE, UPGRADE_ARROW_SIZE)
-	arrow.pivot_offset = arrow.size * 0.5
-	arrow.rotation = -PI * 0.5
-	arrow.position = (_upgrade_button.size - arrow.size) * 0.5
-	_upgrade_button.add_child(arrow)
 	add_child(_upgrade_button)
 
 	var layer := CanvasLayer.new()
@@ -187,16 +178,28 @@ func _on_upgrade_pressed() -> void:
 	_upgrades.open()
 
 
-## Screen area for the job's field, between the upgrades arrow and the hotbar.
+## Extra space above the hotbar for the Edit Mode and Upgrades rectangles.
+func job_button_reserve() -> float:
+	if _upgrade_button == null and _edit_button == null:
+		return 0.0
+	return JOB_BUTTON_H + JOB_BUTTON_GAP
+
+
+## Top of the small button row that sits just above the hotbar.
+func job_button_row_y() -> float:
+	return size.y - MenuPanelLayout.hotbar_reserve() - JOB_BUTTON_H - JOB_BUTTON_GAP
+
+
+## Screen area for the job's field, between the top bar and the job buttons.
 func job_play_rect(gap_above_hotbar: float = PLAY_GAP_ABOVE_HOTBAR, top: float = PLAY_MARGIN_TOP) -> Rect2:
-	var height := size.y - top - MenuPanelLayout.hotbar_reserve() - gap_above_hotbar
+	var height := size.y - top - MenuPanelLayout.hotbar_reserve() - gap_above_hotbar - job_button_reserve()
 	return Rect2(0.0, top, size.x, maxf(0.0, height))
 
 
 func place_upgrade_button() -> void:
 	if _upgrade_button != null:
-		var btn := _upgrade_button.size
-		_upgrade_button.position = Vector2(size.x - btn.x - 10.0, PLAY_MARGIN_TOP - btn.y - 8.0)
+		_upgrade_button.size = UPGRADE_BUTTON_SIZE
+		_upgrade_button.position = Vector2(size.x - _upgrade_button.size.x - 10.0, job_button_row_y())
 	place_edit_mode_button()
 	place_edit_sell_button()
 
@@ -210,7 +213,7 @@ func add_edit_mode_button() -> void:
 	_edit_button.toggle_mode = true
 	_edit_button.custom_minimum_size = EDIT_BUTTON_SIZE
 	_edit_button.size = EDIT_BUTTON_SIZE
-	_edit_button.add_theme_font_size_override("font_size", 16)
+	_edit_button.add_theme_font_size_override("font_size", 14)
 	MiniGameTheme.style_paper_button(_edit_button, ProfileMenuTheme.palette())
 	add_child(_edit_button)
 	place_edit_mode_button()
@@ -219,10 +222,11 @@ func add_edit_mode_button() -> void:
 func place_edit_mode_button() -> void:
 	if _edit_button == null or _upgrade_button == null:
 		return
+	_edit_button.size = EDIT_BUTTON_SIZE
 	var up := _upgrade_button.position
 	_edit_button.position = Vector2(
-		up.x - _edit_button.size.x - 8.0,
-		up.y + (_upgrade_button.size.y - _edit_button.size.y) * 0.5
+		up.x - _edit_button.size.x - JOB_BUTTON_GAP,
+		up.y
 	)
 	place_edit_sell_button()
 
@@ -236,7 +240,7 @@ func add_edit_sell_button() -> void:
 	_edit_sell_button.visible = false
 	_edit_sell_button.custom_minimum_size = EDIT_SELL_BUTTON_SIZE
 	_edit_sell_button.size = EDIT_SELL_BUTTON_SIZE
-	_edit_sell_button.add_theme_font_size_override("font_size", 16)
+	_edit_sell_button.add_theme_font_size_override("font_size", 14)
 	_edit_sell_button.pressed.connect(_on_edit_sell_pressed)
 	add_child(_edit_sell_button)
 	_style_edit_sell()
@@ -248,7 +252,7 @@ func place_edit_sell_button() -> void:
 		return
 	_edit_sell_button.size = EDIT_SELL_BUTTON_SIZE
 	_edit_sell_button.position = Vector2(
-		_edit_button.position.x - _edit_sell_button.size.x - 8.0,
+		_edit_button.position.x - _edit_sell_button.size.x - JOB_BUTTON_GAP,
 		_edit_button.position.y
 	)
 
@@ -317,9 +321,10 @@ func place_drop_up(menu: SeedMenu, refresh_open: bool = true) -> void:
 	if _hotbar == null or menu == null or not menu.visible:
 		return
 	var bar := _hotbar.get_global_rect()
+	var lift := job_button_reserve()
 	menu.position = Vector2(
 		bar.position.x + (bar.size.x - menu.size.x) * 0.5,
-		bar.position.y - menu.size.y
+		bar.position.y - menu.size.y - lift
 	)
 	if refresh_open and menu.is_open():
 		menu.refresh()

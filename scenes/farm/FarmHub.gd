@@ -2,7 +2,7 @@ class_name FarmHub
 extends PetJobHubBase
 ## Farm screen: a screen of the home forest behind FarmField's plot grid.
 ## Tapping a plot pops a square; tapping that square opens the seed list for
-## that plot. Edit Mode, beside the up arrow, is where plots trade places.
+## that plot. Edit Mode, above the hotbar, is where plots trade places.
 ## Picking a pet makes it the farmer (GameState.start_farming);
 ## tapping the farmer reopens the pet list to swap.
 
