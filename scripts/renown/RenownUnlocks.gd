@@ -3,7 +3,8 @@ extends RefCounted
 ## What the player can actually obtain at a renown level, and which jobs
 ## are open. Foraging and the fashion store are available from renown 1. After that:
 ##   2 farm, 3 workshop drying, 5 teas, 6 the ranch, 7 candles, 8 chickens and the oven,
-##   9 incense, 11 bath bombs, 13 oils, 15 poultices and cows, 17 spell jars, 19 rune sets.
+##   9 incense, 10 a second foraging pet, 11 bath bombs, 13 oils, 15 poultices and cows,
+##   17 spell jars, 19 rune sets, 20 a third foraging pet.
 ## Renown N also opens foraging levels 1..N (through the last herb). The mining
 ## place, its first level, the smelting table, and the jewelry table open at renown 25. Each renown
 ## after that opens the next mining level. Boons opens at renown 50. Fresh plants, their seeds, minerals,
@@ -15,6 +16,10 @@ extends RefCounted
 ## rather than listed, since every piece takes every stone.
 
 const FARM_LEVEL := 2
+## Second foraging pet slot. Foraging itself is open from renown 1.
+const FORAGE_SLOT2_LEVEL := 10
+## Third foraging pet slot.
+const FORAGE_SLOT3_LEVEL := 20
 const FASHION_LEVEL := 1
 const DRYING_LEVEL := 3
 const TINCTURE_LEVEL := 5
@@ -34,6 +39,16 @@ const MINING_LEVEL := 25
 const SMELT_LEVEL := 25
 ## Home-menu Boons page.
 const BOONS_LEVEL := 50
+
+
+## How many pets can forage at once. One at the start, then one more at each
+## slot unlock.
+static func forage_slot_limit(renown_level: int) -> int:
+	if renown_level >= FORAGE_SLOT3_LEVEL:
+		return 3
+	if renown_level >= FORAGE_SLOT2_LEVEL:
+		return 2
+	return 1
 
 
 static func farm_unlocked(renown_level: int) -> bool:

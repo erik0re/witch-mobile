@@ -13,8 +13,8 @@ extends RefCounted
 ## Throughput mirrors the live screens: walk times below are rough averages of
 ## how long the visible pet spends walking per task. The job pet's level
 ## bonuses apply (PetLevels): shop level shortens walks, farming level shortens
-## harvests, and foraging level (a wider radius reaches more of each path)
-## shortens the walk per foraged item.
+## harvests, and foraging or mining level shortens the walk to the next
+## nearest find. Each foraging pet keeps its own cursor.
 
 const OFFLINE_CAP_SECONDS := 12.0 * 3600.0
 const FORAGE_WALK_SECONDS_PER_ITEM := 1.7
@@ -64,10 +64,9 @@ static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 
 
 	if _job_step <= 0:
 		if gs.is_job_live(JOB_FORAGING) or not gs.is_foraging_active():
-			gs.forage_sim_cursor = now
+			gs.sync_forage_sim_cursors(now)
 		else:
-			gs.forage_sim_cursor = _sim_forage(gs, maxf(gs.forage_sim_cursor, oldest), now, report, deadline_usec)
-			if _paused:
+			if not _sim_forage(gs, oldest, now, report, deadline_usec):
 				return false
 		_job_step = 1
 
@@ -149,27 +148,33 @@ static func _credit(gs: Node, report: Variant, item_id: String, amount: int = 1)
 ## --- Foraging -------------------------------------------------------------------
 
 
-static func _sim_forage(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
-	var uid := str(gs.get_foraging_pet().get("uid", ""))
-	var harvest_mult := PetLevels.harvest_time_mult(uid)
-	var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.gather_radius_mult(uid))
-	var t := from
+## Each forager walks to one nearest find, harvests it, then the next.
+## Returns false when the frame budget runs out mid-window.
+static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, deadline_usec: int = 0) -> bool:
 	_paused = false
-	while true:
-		if _late(deadline_usec):
-			_paused = true
-			return t
-		var entry := ForageCatalog.pick(_rng, gs.forage_level)
-		var per := (PlantCatalog.harvest_seconds(str(entry["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.FORAGE, t)
-		if t + per > to:
-			return t
-		t += per
-		var forage_id := str(entry["item_id"])
-		_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id))
-		var seed_id := str(entry.get("seed_item_id", ""))
-		if not seed_id.is_empty() and _rng.randf() < float(entry.get("seed_chance", 0.0)):
-			_credit(gs, report, seed_id)
-	return t
+	for entry in gs.get_foraging_pets():
+		var uid := str(entry.get("uid", ""))
+		var from := maxf(float(gs.forage_sim_cursor_for(uid)), oldest)
+		var harvest_mult := PetLevels.harvest_time_mult(uid)
+		var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.gather_radius_mult(uid))
+		var t := from
+		while true:
+			if _late(deadline_usec):
+				_paused = true
+				gs.set_forage_sim_cursor(uid, t)
+				return false
+			var find := ForageCatalog.pick(_rng, gs.forage_level)
+			var per := (PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.FORAGE, t)
+			if t + per > to:
+				break
+			t += per
+			var forage_id := str(find["item_id"])
+			_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id))
+			var seed_id := str(find.get("seed_item_id", ""))
+			if not seed_id.is_empty() and _rng.randf() < float(find.get("seed_chance", 0.0)):
+				_credit(gs, report, seed_id)
+		gs.set_forage_sim_cursor(uid, t)
+	return true
 
 
 static func _sim_mine(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:

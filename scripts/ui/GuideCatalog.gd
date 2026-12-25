@@ -34,15 +34,16 @@ static func topic_body(id: String) -> String:
 	match id:
 		"foraging":
 			return (
-				"Send a pet into the forest and it walks the path, gathering whatever grows at your forage level. "
+				"Send a pet into the forest. It comes in at the entrance and walks to the nearest plant, gathering whatever grows at your forage level, one plant at a time. "
 				+ "Higher levels add new herbs. Every five levels, one stone can turn up as well: "
 				+ "salt, then quartz, agate, and so on through obsidian. "
-				+ "You can gather alongside your pet. What you pick up goes straight into your bag."
+				+ "You can gather alongside your pet. What you pick up goes straight into your bag. "
+				+ "A second pet slot opens at renown 10, and a third at renown 20."
 			)
 		"mining":
 			return (
 				"Mining opens at renown 25. Each renown level after that opens the next mine. "
-				+ "Your pet walks a path from the top of the mine to the bottom and digs one find at a time. "
+				+ "Your pet comes in at the top of the mine, digs the nearest find, then the next, one at a time, and leaves at the bottom. "
 				+ "Common ores show up first; rarer metals wait in the deeper levels. "
 				+ "A fossil can also turn up, and which fossil it is changes every five levels."
 			)

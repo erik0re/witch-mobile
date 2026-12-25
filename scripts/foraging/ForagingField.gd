@@ -1,98 +1,77 @@
 class_name ForagingField
 extends Control
-## The foraging screen's play area. A pet walks a generated path; forage items
-## scattered over the field are gathered when they come within the pet's gather
-## radius (pet stops and the item shakes for its gather time, then the item goes
-## into the bag).
-##
-## Run loop: the pet walks off the right edge, a new path + items appear, and the
-## pet walks back in from the left along the path and off the right again.
+## The foraging screen's play area. Pets come in at the entrance, walk to the
+## nearest free harvestable, pick that one item, then the next nearest. When
+## nothing is left they walk out at the exit, a new scatter appears, and they
+## come back in.
 ##
 ## Each item takes its plant's PlantCatalog harvest time. The player can help:
 ## pressing and holding an item gathers it too. Each gatherer ticks the item's
 ## time down at its own rate (the player at 1x, the pet at its farming level),
-## so working together adds up. Letting go keeps the progress. While the player
-## holds an item, the pet waits on the last path tile instead of walking off. The
-## pet's foraging level widens its gather radius and its shop level speeds up
-## its walk (PetLevels). Tapping the pet draws that radius as a light circle
-## that follows them until the next tap elsewhere.
+## so working together adds up. Letting go keeps the progress. The pet's
+## foraging level and its shop level both speed up its walk (PetLevels).
+## Tapping the pet opens its card.
 
 signal pet_tapped(pet: ScriptedPet)
 signal item_gathered(item_id: String)
-## A path and its items are on screen and the pet is walking in.
+## Items are on screen and a pet is walking in from the entrance.
 signal path_shown
 ## The player pressed the item show_hold_hint() lit up (the field is unpaused).
 signal hint_item_held
 
-enum State { NONE, LEAVING, FOLLOWING, GATHERING }
+enum State { NONE, ENTERING, SEEKING, GATHERING, LEAVING, WAITING }
 
-## Two-wide dirt path sheet: each path cell is drawn as 2x2 PATH_PART_PX parts.
-const PATH_SHEET := preload("res://assets/home/craftpix/sprites/paths_large.png")
-const PATH_PART_PX := 16
-const PATH_ART_SCALE := 2
-## Sheet cell for each quarter of a path cell, indexed by quarter
-## (top-left, top-right, bottom-left, bottom-right) then by which of the
-## quarter's two outer sides connect to a neighbour cell:
-## [neither, horizontal only, vertical only, both].
-const PATH_PARTS := [
-	[Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3)],
-	[Vector2i(4, 7), Vector2i(5, 1), Vector2i(4, 0), Vector2i(4, 1)],
-	[Vector2i(1, 4), Vector2i(2, 4), Vector2i(5, 5), Vector2i(5, 4)],
-	[Vector2i(6, 6), Vector2i(7, 2), Vector2i(6, 5), Vector2i(6, 2)],
-]
 const ART_SCALE := 4
 const PET_SCALE := 3.0
 const WALK_SPEED := 80.0
 ## Gathered item shake: horizontal jiggle of this many px, one swing per SHAKE_SWING_SEC.
 const SHAKE_PX := 3.0
 const SHAKE_SWING_SEC := 0.06
-## Pet feet sit this far below a path tile's center (fraction of a tile).
-const FEET_OFFSET_TILES := 0.3
-## How far past the screen edges the pet starts / finishes.
-const OFFSCREEN_PX := 64.0
-## Gather radius from the pet to the nearest edge of an item's art, in path tiles.
-const GATHER_RADIUS_TILES := 1.5
-## Blank gap kept between every path tile and any item's art, in path tiles.
-const PATH_BUFFER_TILES := 0.5
+## Pet feet sit this far below an item's center.
+const FEET_OFFSET_PX := 18.0
+## How close the pet must get before it starts harvesting.
+const ARRIVE_PX := 8.0
 ## Placement tries per item before giving up on it.
 const PLACE_ATTEMPTS := 60
-## Chance of a vertical run in each column, and its max length in tiles.
-const TURN_CHANCE := 0.45
-const MAX_TURN_RUN := 3
-const ITEMS_PER_PATH := 5
-## Region the path and items are generated in, in field-local px.
+const ITEMS_PER_FIELD := 5
+## Blank gap kept between item art, and around the entrance and exit spots.
+const ITEM_GAP_PX := 10.0
+const SPOT_RADIUS := 16.0
+const SPOT_FILL := Color(0.36, 0.28, 0.18, 0.55)
+const SPOT_EDGE := Color(0.93, 0.86, 0.62, 0.85)
+## Region items are scattered in, in field-local px.
 var play_rect := Rect2()
 
 var _rng := RandomNumberGenerator.new()
-var _path_layer: Control
+var _spot_layer: Control
 var _item_layer: Control
 var _pet_layer: Node2D
-var _pet: ScriptedPet
-var _state := State.NONE
+## Each runner: { pet, uid, state, target }
+var _runners: Array[Dictionary] = []
 var _paused := false
-var _route: Array[Vector2] = []
-var _route_index := 0
-## { node: TextureRect, item_id, harvest_seconds, seed_item_id, seed_chance, center, rect }
+## { node: TextureRect, item_id, harvest_seconds, seed_item_id, seed_chance, center, rect, claimed }
 ## plus, once someone starts gathering it, "left" (seconds) and "shake" (Tween).
 var _items: Array[Dictionary] = []
-## Item the pet is gathering / the player is holding down on ({} when none).
-var _gather_item: Dictionary = {}
+## Item the player is holding down on ({} when none).
 var _held_item: Dictionary = {}
 ## Item lit up by show_hold_hint() ({} when none).
 var _hint_item: Dictionary = {}
-var _leave_target := Vector2.ZERO
-## Pet is standing on the last path tile until the player lets go of an item.
-var _waiting_at_exit := false
+var _field_live := false
 var _radius_layer: Control
 var _show_radius := false
+var _radius_pet: ScriptedPet
 const RADIUS_FILL := Color(0.62, 0.84, 0.48, 0.28)
 const RADIUS_EDGE := Color(0.93, 0.98, 0.78, 0.72)
+const GATHER_RADIUS_TILES := 1.5
+const PATH_PART_PX := 16
+const PATH_ART_SCALE := 2
 
 
 func _ready() -> void:
 	_rng.randomize()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_path_layer = _make_layer("PathLayer")
+	_spot_layer = _make_layer("SpotLayer")
+	_spot_layer.draw.connect(_draw_spots)
 	_item_layer = _make_layer("ItemLayer")
 	_pet_layer = Node2D.new()
 	_pet_layer.name = "PetLayer"
@@ -123,40 +102,94 @@ func _make_layer(layer_name: String) -> Control:
 
 
 func has_pet() -> bool:
-	return _pet != null
+	return not _runners.is_empty()
 
 
 func get_pet() -> ScriptedPet:
-	return _pet
+	if _runners.is_empty():
+		return null
+	return _runners[0]["pet"] as ScriptedPet
 
 
-## First send-off: the pet appears at `from`, walks off the right edge, and the
-## path is revealed once it's gone.
-func start(entry: Dictionary, from: Vector2) -> void:
-	_spawn_pet(entry, from)
-	_generate_path()
-	_path_layer.visible = false
-	_item_layer.visible = false
-	_begin_leaving()
+func get_pets() -> Array[ScriptedPet]:
+	var out: Array[ScriptedPet] = []
+	for runner in _runners:
+		out.append(runner["pet"] as ScriptedPet)
+	return out
 
 
-## Foraging already active (e.g. scene re-entered): path is shown and the pet
-## walks in from the left.
-func resume(entry: Dictionary) -> void:
-	_generate_path()
-	_spawn_pet(entry, _route[0])
-	_state = State.FOLLOWING
-	_route_index = 1
+## First send-off: items appear and the pet walks in at the entrance.
+func start(entry: Dictionary, _from: Vector2 = Vector2.ZERO) -> void:
+	_begin_field()
+	_add_runner(entry, entrance_point())
 	path_shown.emit()
 
 
+## Foraging already active (e.g. scene re-entered): items are shown and each
+## pet walks in from the entrance.
+func resume(entry: Dictionary) -> void:
+	resume_pets([entry])
+
+
+func resume_pets(entries: Array) -> void:
+	_begin_field()
+	for entry in entries:
+		if entry is Dictionary and not (entry as Dictionary).is_empty():
+			_add_runner(entry, entrance_point())
+	if has_pet():
+		path_shown.emit()
+
+
 ## Swap which pet is foraging without disturbing the run.
-func replace_pet(entry: Dictionary) -> void:
-	if _pet == null:
+func replace_pet(entry: Dictionary, old_uid: String = "") -> void:
+	var runner := _runner_for(old_uid)
+	if runner.is_empty() and not _runners.is_empty():
+		runner = _runners[0]
+	if runner.is_empty():
+		start(entry)
 		return
-	_spawn_pet(entry, _pet.position)
-	if _paused or _state == State.GATHERING:
-		_pet.stand()
+	var pos: Vector2 = (runner["pet"] as ScriptedPet).position
+	_free_runner_pet(runner)
+	runner["uid"] = str(entry.get("uid", ""))
+	runner["pet"] = _spawn_pet(entry, pos)
+	if _paused or int(runner["state"]) == State.GATHERING:
+		(runner["pet"] as ScriptedPet).stand()
+
+
+## Adds another forager at the entrance. Already-present pets stay put.
+func add_pet(entry: Dictionary) -> void:
+	var uid := str(entry.get("uid", ""))
+	if uid.is_empty() or not _runner_for(uid).is_empty():
+		return
+	if not _field_live:
+		_begin_field()
+	_add_runner(entry, entrance_point())
+
+
+## Drops a forager who went home. The rest keep harvesting.
+func remove_pet(uid: String) -> void:
+	for i in range(_runners.size() - 1, -1, -1):
+		if str(_runners[i]["uid"]) != uid:
+			continue
+		_release_claim(_runners[i])
+		_free_runner_pet(_runners[i])
+		_runners.remove_at(i)
+
+
+## Match the field's pets to the pets currently assigned to the job.
+func sync_pets(entries: Array) -> void:
+	var want: Dictionary = {}
+	for entry in entries:
+		if entry is Dictionary:
+			want[str((entry as Dictionary).get("uid", ""))] = entry
+	for i in range(_runners.size() - 1, -1, -1):
+		if not want.has(str(_runners[i]["uid"])):
+			remove_pet(str(_runners[i]["uid"]))
+	if not _field_live and not want.is_empty():
+		_begin_field()
+	for uid in want:
+		if _runner_for(str(uid)).is_empty():
+			_add_runner(want[uid], entrance_point())
 
 
 ## Unpausing waits while a hold hint is up; holding the hinted item unpauses.
@@ -171,29 +204,71 @@ func set_paused(paused: bool) -> void:
 				tween.pause()
 			else:
 				tween.play()
-	if _pet != null and paused:
-		_pet.stand()
+	if paused:
+		for runner in _runners:
+			(runner["pet"] as ScriptedPet).stand()
 
 
-func _spawn_pet(entry: Dictionary, pos: Vector2) -> void:
-	if _pet != null:
-		_pet.queue_free()
-	_pet = ScriptedPet.new()
-	_pet.name = "Pet"
-	_pet_layer.add_child(_pet)
-	_pet.scale = Vector2(PET_SCALE, PET_SCALE)
-	_pet.setup(
+func _begin_field() -> void:
+	_scatter_items()
+	_item_layer.visible = true
+	_field_live = true
+	_spot_layer.queue_redraw()
+
+
+func _add_runner(entry: Dictionary, pos: Vector2) -> void:
+	var pet := _spawn_pet(entry, pos)
+	_runners.append({
+		"pet": pet,
+		"uid": str(entry.get("uid", "")),
+		"state": State.ENTERING,
+		"target": {},
+	})
+
+
+func _spawn_pet(entry: Dictionary, pos: Vector2) -> ScriptedPet:
+	var pet := ScriptedPet.new()
+	pet.name = "Pet"
+	_pet_layer.add_child(pet)
+	pet.scale = Vector2(PET_SCALE, PET_SCALE)
+	pet.setup(
 		str(entry.get("type", "")),
 		pos,
 		str(entry.get("name", "")),
 		str(entry.get("uid", ""))
 	)
-	_pet.set_hat(str(entry.get("hat", "")))
+	pet.set_hat(str(entry.get("hat", "")))
+	return pet
 
 
-func _begin_leaving() -> void:
-	_state = State.LEAVING
-	_leave_target = Vector2(size.x + OFFSCREEN_PX, _pet.position.y)
+func _free_runner_pet(runner: Dictionary) -> void:
+	var pet := runner.get("pet") as ScriptedPet
+	if pet != null:
+		pet.queue_free()
+	runner["pet"] = null
+
+
+func _runner_for(uid: String) -> Dictionary:
+	if uid.is_empty():
+		return {}
+	for runner in _runners:
+		if str(runner["uid"]) == uid:
+			return runner
+	return {}
+
+
+func entrance_point() -> Vector2:
+	var area := _area()
+	return Vector2(area.position.x + SPOT_RADIUS, area.get_center().y)
+
+
+func exit_point() -> Vector2:
+	var area := _area()
+	return Vector2(area.end.x - SPOT_RADIUS, area.get_center().y)
+
+
+func _area() -> Rect2:
+	return play_rect if play_rect.has_area() else Rect2(Vector2.ZERO, size)
 
 
 func _process(delta: float) -> void:
@@ -202,64 +277,124 @@ func _process(delta: float) -> void:
 	if _paused:
 		return
 	_tick_gathers(delta)
-	if _pet == null:
+	for runner in _runners:
+		_tick_runner(runner, delta)
+	_maybe_refresh_field()
+
+
+func _tick_runner(runner: Dictionary, delta: float) -> void:
+	var pet := runner["pet"] as ScriptedPet
+	if pet == null:
 		return
-	match _state:
-		State.LEAVING:
-			if _pet.walk_toward(_leave_target, _walk_speed(), delta):
-				_enter_new_path(false)
-		State.FOLLOWING:
-			_follow(delta)
-
-
-func _follow(delta: float) -> void:
-	var item := _item_in_range()
-	if not item.is_empty():
-		_state = State.GATHERING
-		_gather_item = item
-		_pet.stand()
-		_begin_gather(item)
+	var state := int(runner["state"])
+	if state == State.GATHERING:
+		var target: Dictionary = runner["target"]
+		if target.is_empty() or not _items.has(target):
+			runner["target"] = {}
+			runner["state"] = State.SEEKING
+		else:
+			pet.stand()
+			return
+	if state == State.LEAVING:
+		if pet.walk_toward(exit_point(), _walk_speed(runner), delta):
+			runner["state"] = State.WAITING
+			pet.stand()
 		return
-	## Walking off regenerates the path and clears its items, so wait on the
-	## last path tile while the player is holding one.
-	if _route_index == _route.size() - 1 and not _held_item.is_empty():
-		if not _waiting_at_exit:
-			_waiting_at_exit = true
-			_pet.stand()
+	if state == State.WAITING:
+		pet.stand()
 		return
-	_waiting_at_exit = false
-	if _pet.walk_toward(_route[_route_index], _walk_speed(), delta):
-		_route_index += 1
-		if _route_index >= _route.size():
-			_enter_new_path(true)
+	if state == State.ENTERING:
+		var inside := entrance_point() + _inward()
+		if pet.walk_toward(inside, _walk_speed(runner), delta):
+			runner["state"] = State.SEEKING
+		return
+	_seek(runner, delta)
 
 
-## The pet is off the right edge: show a (new) path + items and walk back in.
-func _enter_new_path(regenerate: bool) -> void:
-	if regenerate:
-		_generate_path()
-	_path_layer.visible = true
+func _inward() -> Vector2:
+	return Vector2(SPOT_RADIUS + 8.0, 0.0)
+
+
+func _seek(runner: Dictionary, delta: float) -> void:
+	var pet := runner["pet"] as ScriptedPet
+	var target: Dictionary = runner["target"]
+	if target.is_empty() or not _items.has(target):
+		_release_claim(runner)
+		target = _nearest_free(pet.position, str(runner["uid"]))
+		runner["target"] = target
+		if target.is_empty():
+			if _items.is_empty() and _held_item.is_empty():
+				runner["state"] = State.LEAVING
+			else:
+				runner["state"] = State.WAITING
+				pet.stand()
+			return
+		target["claimed"] = str(runner["uid"])
+	runner["state"] = State.SEEKING
+	var dest: Vector2 = (target["center"] as Vector2) + Vector2(0.0, FEET_OFFSET_PX)
+	if pet.position.distance_to(dest) <= ARRIVE_PX or pet.walk_toward(dest, _walk_speed(runner), delta):
+		runner["state"] = State.GATHERING
+		pet.stand()
+		_begin_gather(target)
+
+
+## Closest unclaimed item, or one this pet already claimed. Distance is from
+## the pet's feet to the item's center.
+func _nearest_free(from: Vector2, uid: String) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := INF
+	for item in _items:
+		var claimed := str(item.get("claimed", ""))
+		if not claimed.is_empty() and claimed != uid:
+			continue
+		var d := from.distance_squared_to(item["center"] as Vector2)
+		if d < best_d:
+			best_d = d
+			best = item
+	return best
+
+
+func _release_claim(runner: Dictionary) -> void:
+	var target: Dictionary = runner.get("target", {})
+	if not target.is_empty() and str(target.get("claimed", "")) == str(runner["uid"]):
+		target["claimed"] = ""
+	runner["target"] = {}
+
+
+func _maybe_refresh_field() -> void:
+	if not _field_live or not _items.is_empty() or not _held_item.is_empty():
+		return
+	if _runners.is_empty():
+		return
+	for runner in _runners:
+		var state := int(runner["state"])
+		if state != State.WAITING and state != State.LEAVING:
+			return
+		if state == State.LEAVING:
+			return
+	_scatter_items()
 	_item_layer.visible = true
-	_pet.position = _route[0]
-	_route_index = 1
-	_state = State.FOLLOWING
+	for runner in _runners:
+		var pet := runner["pet"] as ScriptedPet
+		pet.position = entrance_point()
+		runner["state"] = State.ENTERING
+		runner["target"] = {}
 	path_shown.emit()
 
 
-## Puts the walking-in pet on the first path point a tile in from the left
-## edge at once.
+## Puts a walking-in pet a short step inside the entrance.
 func bring_pet_in() -> void:
-	if _pet == null or _state != State.FOLLOWING or _route_index > 1:
-		return
-	for i in range(1, _route.size() - 1):
-		if _route[i].x >= _tile_px():
-			_pet.position = _route[i]
-			_route_index = i + 1
-			return
+	for runner in _runners:
+		if int(runner["state"]) != State.ENTERING:
+			continue
+		var pet := runner["pet"] as ScriptedPet
+		pet.position = entrance_point() + _inward()
+		runner["state"] = State.SEEKING
 
 
 func show_gather_radius(on: bool) -> void:
 	_show_radius = on
+	_radius_pet = get_pet()
 	if _radius_layer != null:
 		_radius_layer.queue_redraw()
 
@@ -294,26 +429,17 @@ func _end_hold_hint() -> void:
 
 
 func _gather_radius() -> float:
-	if _pet == null:
+	var pet := _radius_pet if _radius_pet != null else get_pet()
+	if pet == null:
 		return 0.0
-	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(_pet.pet_uid)
+	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(pet.pet_uid)
 
 
-## Same point the gather check measures from: just above the pet's feet.
 func _gather_center() -> Vector2:
-	return _pet.position - Vector2(0.0, FEET_OFFSET_TILES * _tile_px())
-
-
-func _item_in_range() -> Dictionary:
-	if _pet.position.x < 0.0 or _pet.position.x > size.x:
-		return {}
-	var radius := _gather_radius()
-	var body := _gather_center()
-	for item in _items:
-		var rect: Rect2 = item["rect"]
-		if body.distance_to(body.clamp(rect.position, rect.end)) <= radius:
-			return item
-	return {}
+	var pet := _radius_pet if _radius_pet != null else get_pet()
+	if pet == null:
+		return Vector2.ZERO
+	return pet.position - Vector2(0.0, FEET_OFFSET_PX)
 
 
 ## --- Gathering (pet and player) ---------------------------------------------------
@@ -323,8 +449,13 @@ func _circle_job() -> String:
 	return CircleBuffs.FORAGE
 
 
-func _walk_speed() -> float:
-	return WALK_SPEED * PetLevels.walk_speed_mult(_pet.pet_uid) * GameState.circle_delta_pace(_circle_job())
+func _reach_mult(uid: String) -> float:
+	return PetLevels.gather_radius_mult(uid)
+
+
+func _walk_speed(runner: Dictionary) -> float:
+	var uid := str(runner["uid"])
+	return WALK_SPEED * PetLevels.walk_speed_mult(uid) * _reach_mult(uid) * GameState.circle_delta_pace(_circle_job())
 
 
 ## "left" counts down from the plant's harvest time, set by whoever starts first.
@@ -335,11 +466,12 @@ func _begin_gather(item: Dictionary) -> void:
 
 
 ## Seconds of harvest time removed per second: the player's rises with renown,
-## the pet's as its farming level cuts its harvest time; 0 when nobody's on it.
+## each pet's as its farming level cuts its harvest time; 0 when nobody's on it.
 func _gather_rate(item: Dictionary) -> float:
 	var rate := 0.0
-	if _state == State.GATHERING and is_same(item, _gather_item) and _pet != null:
-		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
+	for runner in _runners:
+		if int(runner["state"]) == State.GATHERING and is_same(item, runner["target"]):
+			rate += 1.0 / PetLevels.harvest_time_mult(str(runner["uid"]))
 	if is_same(item, _held_item):
 		rate += GameState.get_harvest_speed()
 	return rate * GameState.circle_delta_pace(_circle_job())
@@ -347,9 +479,8 @@ func _gather_rate(item: Dictionary) -> float:
 
 func _tick_gathers(delta: float) -> void:
 	var targets: Array[Dictionary] = []
-	for item in [_gather_item, _held_item]:
-		## The same item can be in both slots; tick it once, for everyone on it.
-		if item.has("left") and not targets.any(func(t: Dictionary) -> bool: return is_same(t, item)):
+	for item in _items:
+		if item.has("left"):
 			targets.append(item)
 	for item in targets:
 		item["left"] = float(item["left"]) - delta * _gather_rate(item)
@@ -385,10 +516,11 @@ func _finish_gather(item: Dictionary) -> void:
 		tween.kill()
 	if is_same(item, _held_item):
 		_held_item = {}
-	if is_same(item, _gather_item):
-		_gather_item = {}
-		if _state == State.GATHERING:
-			_state = State.FOLLOWING
+	for runner in _runners:
+		if is_same(item, runner.get("target", {})):
+			runner["target"] = {}
+			if int(runner["state"]) == State.GATHERING:
+				runner["state"] = State.SEEKING
 	_items.erase(item)
 	(item["node"] as Node).queue_free()
 	var item_id := str(item["item_id"])
@@ -404,15 +536,33 @@ func _finish_gather(item: Dictionary) -> void:
 		GameState.add_item(seed_id, 1)
 		PickupPopup.spawn(self, seed_id, center, 1, 1)
 		item_gathered.emit(seed_id)
+	for runner in _runners:
+		if int(runner["state"]) == State.WAITING:
+			runner["state"] = State.SEEKING
 
 
 func _draw_gather_radius() -> void:
-	if not _show_radius or _pet == null or _radius_layer == null:
+	if not _show_radius or _radius_layer == null:
+		return
+	var pet := _radius_pet if _radius_pet != null else get_pet()
+	if pet == null:
 		return
 	var center := _gather_center()
 	var radius := _gather_radius()
 	_radius_layer.draw_circle(center, radius, RADIUS_FILL)
 	_radius_layer.draw_arc(center, radius, 0.0, TAU, 72, RADIUS_EDGE, 2.5, true)
+
+
+func _draw_spots() -> void:
+	if _spot_layer == null or not _field_live:
+		return
+	_draw_spot(entrance_point())
+	_draw_spot(exit_point())
+
+
+func _draw_spot(at: Vector2) -> void:
+	_spot_layer.draw_circle(at, SPOT_RADIUS, SPOT_FILL)
+	_spot_layer.draw_arc(at, SPOT_RADIUS, 0.0, TAU, 32, SPOT_EDGE, 2.0, true)
 
 
 func _item_at(local_point: Vector2) -> Dictionary:
@@ -422,6 +572,21 @@ func _item_at(local_point: Vector2) -> Dictionary:
 		if (_items[i]["rect"] as Rect2).has_point(local_point):
 			return _items[i]
 	return {}
+
+
+func _pet_at(local_point: Vector2) -> ScriptedPet:
+	var screen := get_global_transform_with_canvas() * local_point
+	var best: ScriptedPet = null
+	var best_d := INF
+	for runner in _runners:
+		var pet := runner["pet"] as ScriptedPet
+		if pet == null or not pet.contains_screen_point(screen):
+			continue
+		var d := pet.position.distance_squared_to(local_point)
+		if d < best_d:
+			best_d = d
+			best = pet
+	return best
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -435,15 +600,17 @@ func _gui_input(event: InputEvent) -> void:
 			_update_shake(released)
 			accept_event()
 		return
-	if _pet != null and Rect2(Vector2.ZERO, size).has_point(_pet.position) \
-			and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+	var tapped := _pet_at(button.position)
+	if tapped != null:
 		accept_event()
 		_show_radius = true
+		_radius_pet = tapped
 		if _radius_layer != null:
 			_radius_layer.queue_redraw()
-		pet_tapped.emit(_pet)
+		pet_tapped.emit(tapped)
 		return
 	_show_radius = false
+	_radius_pet = null
 	if _radius_layer != null:
 		_radius_layer.queue_redraw()
 	var item := _item_at(button.position)
@@ -459,77 +626,34 @@ func _gui_input(event: InputEvent) -> void:
 		_begin_gather(item)
 
 
-## --- Path + item generation ---------------------------------------------------
+## --- Item generation ---------------------------------------------------
 
 
 func _tile_px() -> float:
 	return float(PATH_PART_PX * 2 * PATH_ART_SCALE)
 
 
-func _generate_path() -> void:
-	_end_hold_hint()
-	_clear_layer(_path_layer)
-	_clear_layer(_item_layer)
-	_items.clear()
-	_held_item = {}
-	_gather_item = {}
-	var tile := _tile_px()
-	var area := play_rect if play_rect.has_area() else Rect2(Vector2.ZERO, size)
-	var cols := maxi(2, ceili(area.size.x / tile))
-	var rows := maxi(3, floori(area.size.y / tile))
-	var origin := Vector2(
-		area.position.x + (area.size.x - cols * tile) * 0.5,
-		area.position.y + (area.size.y - rows * tile) * 0.5
-	).round()
-
-	var cells: Array[Vector2i] = []
-	var feet := Vector2(0.0, FEET_OFFSET_TILES * tile)
-	_route.clear()
-	_layout_route(cells, cols, rows, origin, tile, feet)
-	_scatter_items(cells, origin, tile, area)
-
-
-func _layout_route(cells: Array[Vector2i], cols: int, rows: int, origin: Vector2, tile: float, feet: Vector2) -> void:
-	var row := _rng.randi_range(floori(rows * 0.25), rows - 1 - floori(rows * 0.25))
-	## Turns never happen in back-to-back columns (or the first / last one), so
-	## the path stays one tile wide and enters / exits horizontally.
-	var turned_last := true
-	for col in cols:
-		cells.append(Vector2i(col, row))
-		if col == cols - 1 or turned_last or _rng.randf() >= TURN_CHANCE:
-			turned_last = false
-			continue
-		turned_last = true
-		var dir := -1 if _rng.randf() < 0.5 else 1
-		for _i in _rng.randi_range(1, MAX_TURN_RUN):
-			if row + dir < 0 or row + dir >= rows:
-				break
-			row += dir
-			cells.append(Vector2i(col, row))
-
-	_route.append(Vector2(-OFFSCREEN_PX, _cell_center(cells[0], origin, tile).y) + feet)
-	for i in cells.size():
-		var prev := cells[i] + Vector2i.LEFT if i == 0 else cells[i - 1]
-		var next := cells[i] + Vector2i.RIGHT if i == cells.size() - 1 else cells[i + 1]
-		_add_path_cell(cells[i], [prev - cells[i], next - cells[i]], origin, tile)
-		_route.append(_cell_center(cells[i], origin, tile) + feet)
-	_route.append(Vector2(size.x + OFFSCREEN_PX, _route[_route.size() - 1].y))
-
-
 func _roll_find() -> Dictionary:
 	return ForageCatalog.pick(_rng, GameState.forage_level)
 
 
-## Items grow anywhere in `area`, never on the path or within PATH_BUFFER_TILES
-## of it and never overlapping each other. Only those that end up within the
-## pet's gather radius of the path get picked by the pet; the player can hold
-## any of them.
-func _scatter_items(path: Array[Vector2i], origin: Vector2, tile: float, area: Rect2) -> void:
-	var buffer := PATH_BUFFER_TILES * tile
-	var keep_out: Array[Rect2] = []
-	for cell in path:
-		keep_out.append(Rect2(origin + Vector2(cell) * tile, Vector2(tile, tile)).grow(buffer))
-	for _i in ITEMS_PER_PATH:
+## Items grow anywhere in the play area, never overlapping each other and never
+## covering the entrance or the exit. The pet walks to the nearest free one.
+func _scatter_items() -> void:
+	_end_hold_hint()
+	_clear_layer(_item_layer)
+	_items.clear()
+	_held_item = {}
+	for runner in _runners:
+		runner["target"] = {}
+		if int(runner["state"]) == State.GATHERING:
+			runner["state"] = State.SEEKING
+	var area := _area()
+	var keep_out: Array[Rect2] = [
+		Rect2(entrance_point() - Vector2(SPOT_RADIUS, SPOT_RADIUS), Vector2(SPOT_RADIUS, SPOT_RADIUS) * 2.0).grow(ITEM_GAP_PX),
+		Rect2(exit_point() - Vector2(SPOT_RADIUS, SPOT_RADIUS), Vector2(SPOT_RADIUS, SPOT_RADIUS) * 2.0).grow(ITEM_GAP_PX),
+	]
+	for _i in ITEMS_PER_FIELD:
 		var forage := _roll_find()
 		var tex: Texture2D = forage["tex"]
 		var item_size := tex.get_size() * ForageCatalog.ITEM_ART_SCALE
@@ -539,7 +663,7 @@ func _scatter_items(path: Array[Vector2i], origin: Vector2, tile: float, area: R
 		for _attempt in PLACE_ATTEMPTS:
 			var top_left := area.position + Vector2(_rng.randf_range(0.0, room.x), _rng.randf_range(0.0, room.y))
 			var rect := Rect2(top_left.floor(), item_size)
-			if not area.encloses(rect) or _rect_hits(rect, keep_out):
+			if not area.encloses(rect) or _rect_hits(rect.grow(ITEM_GAP_PX), keep_out):
 				continue
 			keep_out.append(rect)
 			var center := rect.get_center()
@@ -551,8 +675,10 @@ func _scatter_items(path: Array[Vector2i], origin: Vector2, tile: float, area: R
 				"seed_chance": float(forage.get("seed_chance", 0.0)),
 				"center": center,
 				"rect": rect,
+				"claimed": "",
 			})
 			break
+	_spot_layer.queue_redraw()
 
 
 func _rect_hits(rect: Rect2, others: Array[Rect2]) -> bool:
@@ -560,26 +686,6 @@ func _rect_hits(rect: Rect2, others: Array[Rect2]) -> bool:
 		if rect.intersects(other):
 			return true
 	return false
-
-
-## Draws one path cell from four sheet parts, picked by which sides (`links`,
-## unit offsets to the neighbouring path cells) the path continues through.
-func _add_path_cell(cell: Vector2i, links: Array, origin: Vector2, tile: float) -> void:
-	var part_px := tile * 0.5
-	for quarter in 4:
-		var q := Vector2i(quarter % 2, quarter >> 1)
-		var h_open := links.has(Vector2i.LEFT if q.x == 0 else Vector2i.RIGHT)
-		var v_open := links.has(Vector2i.UP if q.y == 0 else Vector2i.DOWN)
-		var part: Vector2i = PATH_PARTS[quarter][int(h_open) + 2 * int(v_open)]
-		var tex := AtlasTexture.new()
-		tex.atlas = PATH_SHEET
-		tex.region = Rect2(Vector2(part * PATH_PART_PX), Vector2(PATH_PART_PX, PATH_PART_PX))
-		var top_left := origin + Vector2(cell) * tile + Vector2(q) * part_px
-		_add_tile(_path_layer, tex, top_left + Vector2(part_px, part_px) * 0.5, PATH_ART_SCALE)
-
-
-func _cell_center(cell: Vector2i, origin: Vector2, tile: float) -> Vector2:
-	return origin + (Vector2(cell) + Vector2(0.5, 0.5)) * tile
 
 
 func _add_tile(layer: Control, tex: Texture2D, center: Vector2, art_scale: int = ART_SCALE) -> TextureRect:

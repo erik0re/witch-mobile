@@ -477,11 +477,15 @@ textures and styleboxes).
   foraging and farming; the player harvests at base time, pets faster with
   their farming level).
 - **`scenes/foraging/ForagingHub`** — Foraging screen: plain background.
-  Tapping the pet pauses it and reopens the list to swap foragers.
-- **`scripts/foraging/ForagingField.gd`** — generated left-to-right path
-  (two-wide dirt path drawn from `paths_large.png` parts) + scattered forage items; the pet walks it on a loop and
-  gathers items within its radius into the bag (the item shakes while
-  gathered). `ForageCatalog.HERBS` is the rarity order (common to rare). Each
+  Tapping a pet pauses the field and opens its card to swap that forager.
+  Upgrades shows the second pet slot (renown 10) and the third (renown 20).
+  One pet forages until those renowns; then Add a pet fills a free slot.
+- **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
+  right, and scattered forage items. Each pet walks to the nearest free item,
+  harvests that one, then the next nearest (the item shakes while gathered).
+  When the field is empty the pets leave at the exit and a new scatter
+  appears. Mining uses the same loop with the entrance at the top and the
+  exit at the bottom, and still one pet. `ForageCatalog.HERBS` is the rarity order (common to rare). Each
   foraging level is three herbs in a row at 58/28/8, plus one mineral at 6%
   (`ForageCatalog.MINERALS`, salt on level 1 through diamond on the last level).
   The next level drops the 58% herb and adds the next rarest at 8%. 57 herbs

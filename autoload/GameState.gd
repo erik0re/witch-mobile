@@ -279,6 +279,9 @@ var _workshop_start_seen: Dictionary = {}
 ## and each job pet's "free again at" cursor. 0 = not started yet.
 var idle_sim_at: float = 0.0
 var forage_sim_cursor: float = 0.0
+## Per foraging pet "free again at" cursor, keyed by pet uid. A save from
+## before extra forage slots uses forage_sim_cursor for every forager.
+var forage_sim_cursors: Dictionary = {}
 var mine_sim_cursor: float = 0.0
 var farm_sim_cursor: float = 0.0
 var shop_sim_cursor: float = 0.0
@@ -425,6 +428,7 @@ func _begin_idle_tick() -> void:
 	if idle_sim_at <= 0.0:
 		idle_sim_at = now
 		forage_sim_cursor = now
+		forage_sim_cursors.clear()
 		mine_sim_cursor = now
 		farm_sim_cursor = now
 		shop_sim_cursor = now
@@ -1708,6 +1712,7 @@ func _craft_kind_unlocked(kind: String) -> bool:
 func _release_locked_work(save_now: bool) -> void:
 	var level := get_renown_level()
 	var changed := false
+	changed = _clamp_forage_slots() or changed
 	if not RenownUnlocks.farm_unlocked(level):
 		changed = _send_pets_home(PET_LOCATION_FARMING) or changed
 		if farm_active:
@@ -1860,17 +1865,104 @@ func get_foraging_pet() -> Dictionary:
 	return get_pet_at(PET_LOCATION_FORAGING)
 
 
+func get_foraging_pets() -> Array[Dictionary]:
+	return get_pets_at(PET_LOCATION_FORAGING)
+
+
+func forage_slot_limit() -> int:
+	return RenownUnlocks.forage_slot_limit(get_renown_level())
+
+
+func forage_slots_free() -> int:
+	return maxi(0, forage_slot_limit() - get_foraging_pets().size())
+
+
 func is_foraging_active() -> bool:
 	return foraging_active and not get_foraging_pet().is_empty()
 
 
-## Sends `uid` foraging (any previous forager goes home) and activates foraging.
+## Sends `uid` foraging if a slot is free, or leaves it there if it already
+## forages. A full set of slots refuses a new pet. Activates foraging.
 func start_foraging(uid: String) -> bool:
-	if not _assign_pet(uid, PET_LOCATION_FORAGING):
+	var idx := _find_pet_index(uid)
+	if idx < 0:
 		return false
+	if get_pet_location(owned_pets[idx]) == PET_LOCATION_FORAGING:
+		foraging_active = true
+		save()
+		return true
+	if get_foraging_pets().size() >= forage_slot_limit():
+		return false
+	owned_pets[idx]["location"] = PET_LOCATION_FORAGING
+	foraging_active = true
+	_touch_forage_cursor(uid)
+	save()
+	return true
+
+
+## Swaps the forager `old_uid` for `new_uid`. The new pet takes that slot.
+func replace_foraging_pet(old_uid: String, new_uid: String) -> bool:
+	if old_uid == new_uid:
+		return start_foraging(new_uid)
+	var new_idx := _find_pet_index(new_uid)
+	var old_idx := _find_pet_index(old_uid)
+	if new_idx < 0 or old_idx < 0:
+		return false
+	if get_pet_location(owned_pets[old_idx]) != PET_LOCATION_FORAGING:
+		return false
+	if get_pet_location(owned_pets[new_idx]) == PET_LOCATION_FORAGING:
+		return true
+	owned_pets[old_idx]["location"] = PET_LOCATION_HOME
+	owned_pets[new_idx]["location"] = PET_LOCATION_FORAGING
+	forage_sim_cursors.erase(old_uid)
+	_touch_forage_cursor(new_uid)
 	foraging_active = true
 	save()
 	return true
+
+
+func forage_sim_cursor_for(uid: String) -> float:
+	if forage_sim_cursors.has(uid):
+		return float(forage_sim_cursors[uid])
+	return forage_sim_cursor
+
+
+func set_forage_sim_cursor(uid: String, at: float) -> void:
+	forage_sim_cursors[uid] = at
+	forage_sim_cursor = at
+
+
+func sync_forage_sim_cursors(now: float) -> void:
+	forage_sim_cursor = now
+	var keep: Dictionary = {}
+	for entry in get_foraging_pets():
+		var uid := str(entry.get("uid", ""))
+		keep[uid] = now
+	forage_sim_cursors = keep
+
+
+func _touch_forage_cursor(uid: String) -> void:
+	var now := Time.get_unix_time_from_system()
+	forage_sim_cursors[uid] = now
+	forage_sim_cursor = now
+
+
+## Extra foragers past the unlocked slot count go home.
+func _clamp_forage_slots() -> bool:
+	var pets := get_pets_at(PET_LOCATION_FORAGING)
+	var limit := forage_slot_limit()
+	if pets.size() <= limit:
+		return false
+	var changed := false
+	for i in range(limit, pets.size()):
+		var uid := str(pets[i].get("uid", ""))
+		var idx := _find_pet_index(uid)
+		if idx < 0:
+			continue
+		owned_pets[idx]["location"] = PET_LOCATION_HOME
+		forage_sim_cursors.erase(uid)
+		changed = true
+	return changed
 
 
 func get_mining_pet() -> Dictionary:
@@ -4891,6 +4983,7 @@ func save() -> void:
 		"circle_rolled": circle_rolled,
 		"circle_buffs": _serialize_circle_buffs(),
 		"forage_sim_cursor": forage_sim_cursor,
+		"forage_sim_cursors": forage_sim_cursors.duplicate(),
 		"mine_sim_cursor": mine_sim_cursor,
 		"farm_sim_cursor": farm_sim_cursor,
 		"shop_sim_cursor": shop_sim_cursor,
@@ -5031,6 +5124,11 @@ func _apply_save_data(data: Dictionary) -> void:
 	circle_anchor = float(data.get("circle_anchor", 0.0))
 	_load_circle_buffs(data, now)
 	forage_sim_cursor = float(data.get("forage_sim_cursor", idle_sim_at))
+	forage_sim_cursors.clear()
+	var forage_cursors_raw: Variant = data.get("forage_sim_cursors", {})
+	if forage_cursors_raw is Dictionary:
+		for uid in forage_cursors_raw:
+			forage_sim_cursors[str(uid)] = float(forage_cursors_raw[uid])
 	mine_sim_cursor = float(data.get("mine_sim_cursor", idle_sim_at))
 	farm_sim_cursor = float(data.get("farm_sim_cursor", idle_sim_at))
 	shop_sim_cursor = float(data.get("shop_sim_cursor", idle_sim_at))
@@ -5300,6 +5398,7 @@ func _reset_game_data() -> void:
 	if _buff_box != null:
 		_buff_box.visible = false
 	forage_sim_cursor = 0.0
+	forage_sim_cursors.clear()
 	mine_sim_cursor = 0.0
 	farm_sim_cursor = 0.0
 	shop_sim_cursor = 0.0

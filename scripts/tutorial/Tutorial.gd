@@ -14,7 +14,7 @@ const ADOPT_INTRO := "adopt_intro"
 const ADOPT := "adopt"
 const FORAGE_INTRO := "forage_intro"
 const CHOOSE_PET := "choose_pet"
-## The first path appears: pause and explain the gather radius and holding.
+## The first forage appears: pause and explain the nearest plant and holding.
 const FIRST_PATH := "first_path"
 ## Still paused; one plant glows until the player holds it.
 const HOLD_PLANT := "hold_plant"
@@ -194,7 +194,7 @@ const PAGES := {
 		"Now that you have a pet, they can help you forage throughout the forest, collecting plants and items.",
 	],
 	FIRST_PATH: [
-		"Your pet has a foraging radius around it. It will pick any plant it touches. As your pet gains more foraging experience, its foraging radius will increase. You can see a pet's stats by tapping on the pet.",
+		"Your pet comes in at the entrance and walks to the nearest plant, then the next nearest, picking one at a time. You can see a pet's stats by tapping on the pet.",
 		"You can help your pet forage by tapping and holding a resource on the screen.",
 	],
 	FIRST_ITEM: [
