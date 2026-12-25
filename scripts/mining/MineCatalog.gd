@@ -96,6 +96,14 @@ static func level_name(level_id: String) -> String:
 	return str(_level(level_id).get("name", level_id))
 
 
+## What `level_id` can turn up: its rocks, most common first, then its fossil.
+static func level_item_ids(level_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for item_id in _level(level_id).get("chances", {}):
+		out.append(str(item_id))
+	return out
+
+
 static func pick(rng: RandomNumberGenerator, level_id: String) -> Dictionary:
 	if not is_unlocked(level_id, GameState.get_renown_level()):
 		level_id = highest_unlocked_id(GameState.get_renown_level())

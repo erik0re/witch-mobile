@@ -313,7 +313,9 @@ textures and styleboxes).
   hotbar (`job_play_rect`), drop-up menus centered over the hotbar
   (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
   hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). `MiningHub` extends `ForagingHub`
-  and only swaps the field, level list, and ground.
+  and only swaps the field, level list, and ground. The mining Levels menu
+  lists each floor's rocks and fossil, the same way the foraging Levels menu
+  lists that level's herbs and stone.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
 - **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Ranch, and
