@@ -532,10 +532,16 @@ textures and styleboxes).
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page. Five numbered tabs, one
-  god each (Persephone, Selene, Isis, Diana, Hecate). Opens on tab 1. An XP bar sits at the top of the
-  tab. Each favorite item has an Offer 100 button that spends a bundle of 100
-  when the bag has that many. Levels, leftover XP, favorite lists, and the XP
-  curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
+  god each (Persephone, Selene, Isis, Diana, Hecate). Opens on tab 1. Each tab
+  starts with a statue: offer that goddess's stone until 10000 are given.
+  Persephone wants rose quartz, Selene moonstone, Isis lapis lazuli, Diana jade,
+  and Hecate obsidian. Until the statue is complete the XP bar, levels, and
+  bundle buttons stay hidden. The statue tab has a progress bar and one Offer 1
+  button; holding it ramps from 1 to 5, then 10, then 100. After the statue, an
+  XP bar sits at the top of the tab. Each favorite item has an Offer 100 button
+  that spends a bundle of 100 when the bag has that many. Levels, leftover XP,
+  statue counts, favorite lists, and the XP curve live in
+  `scripts/boons/BoonCatalog.gd` and save on `GameState`.
   God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
   doubles a shop sale's gold, god 4 doubles ranch goods from hives, chickens,
   and cows, and god 5 doubles output from every workshop table that makes

@@ -57,6 +57,8 @@ var renown_xp: int = 0
 ## Boon level and leftover XP for gods 1..5 (BoonCatalog). Missing on old saves.
 var boon_levels: Array[int] = [0, 0, 0, 0, 0]
 var boon_xp: Array[int] = [0, 0, 0, 0, 0]
+## Stone already offered toward each goddess statue. STATUE_STONE_NEED completes it.
+var boon_statue: Array[int] = [0, 0, 0, 0, 0]
 ## Level-up popups still waiting to be shown, earliest first.
 ## { kind: "renown"|"pet", at: unix time, level, and for a pet: uid, job, name, pet_type }.
 var pending_level_ups: Array[Dictionary] = []
@@ -648,15 +650,25 @@ func get_harvest_speed() -> float:
 func _load_boons(data: Dictionary) -> void:
 	boon_levels = [0, 0, 0, 0, 0]
 	boon_xp = [0, 0, 0, 0, 0]
+	boon_statue = [0, 0, 0, 0, 0]
 	var levels_raw: Variant = data.get("boon_levels", [])
 	var xp_raw: Variant = data.get("boon_xp", [])
+	var statue_raw: Variant = data.get("boon_statue", [])
 	if levels_raw is Array:
 		for i in mini(BoonCatalog.GOD_COUNT, (levels_raw as Array).size()):
 			boon_levels[i] = int((levels_raw as Array)[i])
 	if xp_raw is Array:
 		for i in mini(BoonCatalog.GOD_COUNT, (xp_raw as Array).size()):
 			boon_xp[i] = int((xp_raw as Array)[i])
+	if statue_raw is Array:
+		for i in mini(BoonCatalog.GOD_COUNT, (statue_raw as Array).size()):
+			boon_statue[i] = int((statue_raw as Array)[i])
 	_ensure_boons()
+	## Saves from before statues treat a goddess who already has levels or XP as complete.
+	if not data.has("boon_statue"):
+		for i in BoonCatalog.GOD_COUNT:
+			if boon_levels[i] > 0 or boon_xp[i] > 0:
+				boon_statue[i] = BoonCatalog.STATUE_STONE_NEED
 
 
 func _ensure_boons() -> void:
@@ -664,11 +676,15 @@ func _ensure_boons() -> void:
 		boon_levels.append(0)
 	while boon_xp.size() < BoonCatalog.GOD_COUNT:
 		boon_xp.append(0)
+	while boon_statue.size() < BoonCatalog.GOD_COUNT:
+		boon_statue.append(0)
 	boon_levels.resize(BoonCatalog.GOD_COUNT)
 	boon_xp.resize(BoonCatalog.GOD_COUNT)
+	boon_statue.resize(BoonCatalog.GOD_COUNT)
 	for i in BoonCatalog.GOD_COUNT:
 		boon_levels[i] = BoonCatalog.clamp_level(boon_levels[i])
 		boon_xp[i] = BoonCatalog.clamp_xp(boon_levels[i], boon_xp[i])
+		boon_statue[i] = BoonCatalog.clamp_statue(boon_statue[i])
 
 
 func get_boon_level(god: int) -> int:
@@ -683,6 +699,40 @@ func get_boon_xp(god: int) -> int:
 	if god < 0 or god >= BoonCatalog.GOD_COUNT:
 		return 0
 	return boon_xp[god]
+
+
+func get_boon_statue(god: int) -> int:
+	_ensure_boons()
+	if god < 0 or god >= BoonCatalog.GOD_COUNT:
+		return 0
+	return boon_statue[god]
+
+
+func is_boon_statue_complete(god: int) -> bool:
+	return get_boon_statue(god) >= BoonCatalog.STATUE_STONE_NEED
+
+
+## Offers up to `amount` of this goddess's statue stone. Returns how many were spent.
+func try_offer_statue(god: int, amount: int) -> int:
+	_ensure_boons()
+	if god < 0 or god >= BoonCatalog.GOD_COUNT or amount <= 0:
+		return 0
+	if is_boon_statue_complete(god):
+		return 0
+	var stone := BoonCatalog.statue_stone(god)
+	var have := count_item(stone)
+	var room := BoonCatalog.STATUE_STONE_NEED - boon_statue[god]
+	var spend := mini(amount, mini(have, room))
+	if spend <= 0:
+		return 0
+	begin_save_batch()
+	if remove_item(stone, spend) != spend:
+		end_save_batch()
+		return 0
+	boon_statue[god] += spend
+	end_save_batch()
+	boons_changed.emit()
+	return spend
 
 
 func boon_chance(god: int) -> float:
@@ -727,6 +777,8 @@ func workshop_harvest_count() -> int:
 func try_offer_boon(god: int, item_id: String) -> bool:
 	_ensure_boons()
 	if god < 0 or god >= BoonCatalog.GOD_COUNT:
+		return false
+	if not is_boon_statue_complete(god):
 		return false
 	if not BoonCatalog.is_favorite(god, item_id):
 		return false
@@ -4741,6 +4793,7 @@ func save() -> void:
 		"renown_xp": renown_xp,
 		"boon_levels": boon_levels.duplicate(),
 		"boon_xp": boon_xp.duplicate(),
+		"boon_statue": boon_statue.duplicate(),
 		"pet_id": pet_id,
 		"owned_pets": owned_pets.duplicate(true),
 		"completed_level_ids": completed_level_ids,
@@ -5122,6 +5175,7 @@ func _reset_game_data() -> void:
 	renown_xp = 0
 	boon_levels = [0, 0, 0, 0, 0]
 	boon_xp = [0, 0, 0, 0, 0]
+	boon_statue = [0, 0, 0, 0, 0]
 	_renown_level_cached = -1
 	pet_id = ""
 	owned_pets.clear()

@@ -7,6 +7,12 @@ extends RefCounted
 const GOD_COUNT := 5
 const MAX_LEVEL := 100
 const OFFERING_QTY := 100
+const STATUE_STONE_NEED := 10000
+## Hold-to-offer ramp: 1, then 5, then 10, then 100 per tick.
+const STATUE_HOLD_STEP_5 := 0.45
+const STATUE_HOLD_STEP_10 := 1.0
+const STATUE_HOLD_STEP_100 := 1.8
+const STATUE_HOLD_TICK := 0.16
 
 ## God indices. Level of god N raises that god's double-outcome chance.
 const GOD_PLANTS := 0
@@ -36,6 +42,36 @@ static func god_name(god: int) -> String:
 			return "Hecate"
 		_:
 			return ""
+
+
+static func statue_stone(god: int) -> String:
+	match god:
+		GOD_PLANTS:
+			return "rose_quartz"
+		GOD_ROCKS:
+			return "moonstone"
+		GOD_SHOP:
+			return "lapis_lazuli"
+		GOD_RANCH:
+			return "jade"
+		GOD_WORKSHOP:
+			return "obsidian"
+		_:
+			return ""
+
+
+static func statue_hold_amount(held_sec: float) -> int:
+	if held_sec >= STATUE_HOLD_STEP_100:
+		return 100
+	if held_sec >= STATUE_HOLD_STEP_10:
+		return 10
+	if held_sec >= STATUE_HOLD_STEP_5:
+		return 5
+	return 1
+
+
+static func clamp_statue(offered: int) -> int:
+	return clampi(offered, 0, STATUE_STONE_NEED)
 
 
 static func god_blurb(god: int) -> String:
