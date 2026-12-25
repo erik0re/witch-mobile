@@ -137,13 +137,13 @@ static func _circle_pace(gs: Node, kind: String, at: float) -> float:
 	return float(gs.circle_pace(kind, at))
 
 
-static func _credit(gs: Node, report: Variant, item_id: String) -> void:
-	if item_id.is_empty():
+static func _credit(gs: Node, report: Variant, item_id: String, amount: int = 1) -> void:
+	if item_id.is_empty() or amount <= 0:
 		return
-	gs.add_item(item_id, 1)
+	gs.add_item(item_id, amount)
 	if report != null:
 		var items: Dictionary = report["items"]
-		items[item_id] = int(items.get(item_id, 0)) + 1
+		items[item_id] = int(items.get(item_id, 0)) + amount
 
 
 ## --- Foraging -------------------------------------------------------------------
@@ -164,7 +164,8 @@ static func _sim_forage(gs: Node, from: float, to: float, report: Variant, deadl
 		if t + per > to:
 			return t
 		t += per
-		_credit(gs, report, str(entry["item_id"]))
+		var forage_id := str(entry["item_id"])
+		_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id))
 		var seed_id := str(entry.get("seed_item_id", ""))
 		if not seed_id.is_empty() and _rng.randf() < float(entry.get("seed_chance", 0.0)):
 			_credit(gs, report, seed_id)
@@ -214,7 +215,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 			if done > to:
 				return t
 			gs.set_farm_plot(ready, {})
-			_credit(gs, report, FarmCatalog.crop_for(seed_id))
+			_credit(gs, report, FarmCatalog.crop_for(seed_id), gs.farm_harvest_count())
 			if _rng.randf() < FarmCatalog.seed_chance(seed_id):
 				_credit(gs, report, seed_id)
 			t = done
@@ -348,6 +349,8 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		if _circle_pace(gs, CircleBuffs.SHOP, cur) > 1.0:
 			price *= 2
 		gs.shop_tables[best] = {}
+		if gs.boon_doubled(BoonCatalog.GOD_SHOP):
+			price *= 2
 		gs.gold += price
 		gs.add_renown_xp(RenownLevels.xp_for_item(sold_id), false, cur)
 		sold_any = true
@@ -443,12 +446,13 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, dea
 		if done > to:
 			return t
 		var produced := _workshop_task_product(gs, task)
+		var before: int = 0 if produced.is_empty() else int(gs.count_item(produced))
 		if not _perform_workshop_task(gs, task, t, done):
 			return t
 		gs.complete_workshop_task(task)
 		t = done
 		if not produced.is_empty():
-			_note_item(report, produced)
+			_note_item(report, produced, gs.count_item(produced) - before)
 	return _loop_end(t, to)
 
 
@@ -547,9 +551,10 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadl
 				return t
 			if harvest >= 0:
 				var product := str(gs.get_ranch_animal(index).get("product", ""))
+				var before: int = int(gs.count_item(product))
 				if not gs.finish_apiary_harvest(index):
 					return t
-				_note_item(report, product)
+				_note_item(report, product, gs.count_item(product) - before)
 				stay_hive = index
 			else:
 				gs.finish_apiary_tend(index, done)
@@ -571,8 +576,8 @@ static func _ranch_animal(gs: Node, phase_name: String) -> int:
 	return -1
 
 
-static func _note_item(report: Variant, item_id: String) -> void:
-	if report == null or item_id.is_empty():
+static func _note_item(report: Variant, item_id: String, amount: int = 1) -> void:
+	if report == null or item_id.is_empty() or amount <= 0:
 		return
 	var items: Dictionary = report["items"]
-	items[item_id] = int(items.get(item_id, 0)) + 1
+	items[item_id] = int(items.get(item_id, 0)) + amount

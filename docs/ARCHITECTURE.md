@@ -531,6 +531,15 @@ textures and styleboxes).
   holding a ready flower harvests it.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
+- **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page. Five numbered tabs, one
+  god each (`god 1` … `god 5`). Opens on tab 1. An XP bar sits at the top of the
+  tab. Each favorite item has an Offer 100 button that spends a bundle of 100
+  when the bag has that many. Levels, leftover XP, favorite lists, and the XP
+  curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
+  God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
+  doubles a shop sale's gold, god 4 doubles ranch goods, and god 5 doubles
+  workshop output. Level N is an N% chance. Live screens and `IdleSim`
+  catch-up both roll those chances.
 - **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
   and which items that level can produce. Foraging is open from level 1.
   Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,

@@ -16,6 +16,8 @@ signal workshop_tables_changed
 signal pet_hat_changed(uid: String)
 ## renown_xp changed (see RenownLevels).
 signal renown_changed
+## A boon level or XP changed after an offering.
+signal boons_changed
 signal forage_level_changed
 ## Bag slots were cleared (settings). Open lists refresh from this.
 signal bag_changed
@@ -52,6 +54,9 @@ var character_customization: Dictionary = {}
 var gold: int = 0
 ## Running total of renown XP (RenownLevels turns it into a level).
 var renown_xp: int = 0
+## Boon level and leftover XP for gods 1..5 (BoonCatalog). Missing on old saves.
+var boon_levels: Array[int] = [0, 0, 0, 0, 0]
+var boon_xp: Array[int] = [0, 0, 0, 0, 0]
 ## Level-up popups still waiting to be shown, earliest first.
 ## { kind: "renown"|"pet", at: unix time, level, and for a pet: uid, job, name, pet_type }.
 var pending_level_ups: Array[Dictionary] = []
@@ -638,6 +643,117 @@ func get_sale_multiplier() -> float:
 ## The player's harvest speed from the renown level (1 at level 1).
 func get_harvest_speed() -> float:
 	return RenownLevels.harvest_speed(get_renown_level())
+
+
+func _load_boons(data: Dictionary) -> void:
+	boon_levels = [0, 0, 0, 0, 0]
+	boon_xp = [0, 0, 0, 0, 0]
+	var levels_raw: Variant = data.get("boon_levels", [])
+	var xp_raw: Variant = data.get("boon_xp", [])
+	if levels_raw is Array:
+		for i in mini(BoonCatalog.GOD_COUNT, (levels_raw as Array).size()):
+			boon_levels[i] = int((levels_raw as Array)[i])
+	if xp_raw is Array:
+		for i in mini(BoonCatalog.GOD_COUNT, (xp_raw as Array).size()):
+			boon_xp[i] = int((xp_raw as Array)[i])
+	_ensure_boons()
+
+
+func _ensure_boons() -> void:
+	while boon_levels.size() < BoonCatalog.GOD_COUNT:
+		boon_levels.append(0)
+	while boon_xp.size() < BoonCatalog.GOD_COUNT:
+		boon_xp.append(0)
+	boon_levels.resize(BoonCatalog.GOD_COUNT)
+	boon_xp.resize(BoonCatalog.GOD_COUNT)
+	for i in BoonCatalog.GOD_COUNT:
+		boon_levels[i] = BoonCatalog.clamp_level(boon_levels[i])
+		boon_xp[i] = BoonCatalog.clamp_xp(boon_levels[i], boon_xp[i])
+
+
+func get_boon_level(god: int) -> int:
+	_ensure_boons()
+	if god < 0 or god >= BoonCatalog.GOD_COUNT:
+		return 0
+	return boon_levels[god]
+
+
+func get_boon_xp(god: int) -> int:
+	_ensure_boons()
+	if god < 0 or god >= BoonCatalog.GOD_COUNT:
+		return 0
+	return boon_xp[god]
+
+
+func boon_chance(god: int) -> float:
+	return BoonCatalog.chance_at(get_boon_level(god))
+
+
+func boon_doubled(god: int) -> bool:
+	var chance := boon_chance(god)
+	if chance <= 0.0:
+		return false
+	if chance >= 1.0:
+		return true
+	return randf() < chance
+
+
+func boon_count(god: int, base: int = 1) -> int:
+	return base * 2 if boon_doubled(god) else base
+
+
+func forage_harvest_count(item_id: String) -> int:
+	if ForageCatalog.is_mineral(item_id):
+		return boon_count(BoonCatalog.GOD_ROCKS)
+	if item_id in ForageCatalog.HERBS:
+		return boon_count(BoonCatalog.GOD_PLANTS)
+	return 1
+
+
+func farm_harvest_count() -> int:
+	return boon_count(BoonCatalog.GOD_PLANTS)
+
+
+func ranch_harvest_count() -> int:
+	return boon_count(BoonCatalog.GOD_RANCH)
+
+
+func workshop_harvest_count() -> int:
+	return boon_count(BoonCatalog.GOD_WORKSHOP)
+
+
+## Spends one bundle of `item_id` on `god` and adds offering XP. False if the
+## item is not that god's favorite or the bag has fewer than 100.
+func try_offer_boon(god: int, item_id: String) -> bool:
+	_ensure_boons()
+	if god < 0 or god >= BoonCatalog.GOD_COUNT:
+		return false
+	if not BoonCatalog.is_favorite(god, item_id):
+		return false
+	if count_item(item_id) < BoonCatalog.OFFERING_QTY:
+		return false
+	begin_save_batch()
+	if remove_item(item_id, BoonCatalog.OFFERING_QTY) != BoonCatalog.OFFERING_QTY:
+		end_save_batch()
+		return false
+	_add_boon_xp(god, BoonCatalog.offering_xp(item_id))
+	end_save_batch()
+	boons_changed.emit()
+	return true
+
+
+func _add_boon_xp(god: int, amount: int) -> void:
+	if amount <= 0 or get_boon_level(god) >= BoonCatalog.MAX_LEVEL:
+		return
+	boon_xp[god] += amount
+	while boon_levels[god] < BoonCatalog.MAX_LEVEL:
+		var need := BoonCatalog.xp_to_next_level(boon_levels[god])
+		if boon_xp[god] < need:
+			break
+		boon_xp[god] -= need
+		boon_levels[god] += 1
+	if boon_levels[god] >= BoonCatalog.MAX_LEVEL:
+		boon_xp[god] = 0
 
 
 func add_gold(amount: int) -> void:
@@ -2420,7 +2536,7 @@ func finish_apiary_harvest(index: int) -> bool:
 	var product := str(animal.get("product", ""))
 	if product.is_empty():
 		return false
-	add_item(product, 1)
+	add_item(product, ranch_harvest_count())
 	animal["product"] = ""
 	animal["phase"] = RanchCatalog.PHASE_TEND
 	apiary_hives[index] = animal
@@ -3012,7 +3128,7 @@ func try_collect_dried(index: int, at: float) -> bool:
 	if not drying_ready_at(index, at):
 		return false
 	var plant := str(get_drying_slot(index).get("plant_id", ""))
-	add_item(WorkshopCatalog.dried_id(plant), 1)
+	add_item(WorkshopCatalog.dried_id(plant), workshop_harvest_count())
 	drying_slots[index] = {}
 	_workshop_mark_slot("dry", index)
 	save()
@@ -3728,7 +3844,7 @@ func try_collect_tincture(index: int, at: float) -> bool:
 	if not tincture_ready_at(index, at):
 		return false
 	var plant := str(get_tincture_slot(index).get("plant_id", ""))
-	add_item(WorkshopCatalog.tincture_id(plant), 1)
+	add_item(WorkshopCatalog.tincture_id(plant), workshop_harvest_count())
 	tincture_slots[index] = {}
 	_workshop_mark_slot("tincture", index)
 	save()
@@ -3975,7 +4091,7 @@ func try_collect_candle(index: int, at: float) -> bool:
 	var recipe := get_candle_recipe(index)
 	if recipe.is_empty():
 		return false
-	add_item(recipe, 1)
+	add_item(recipe, workshop_harvest_count())
 	candle_slots[index] = {}
 	_workshop_mark_slot("candle", index)
 	save()
@@ -4111,7 +4227,7 @@ func try_start_table_recipe(kind: String, index: int, recipe: String, started_at
 func try_collect_table_recipe(kind: String, index: int, at: float) -> bool:
 	if not table_recipe_ready_at(kind, index, at):
 		return false
-	add_item(get_table_recipe(kind, index), 1)
+	add_item(get_table_recipe(kind, index), workshop_harvest_count())
 	_recipe_table(kind).slots[index] = {}
 	_workshop_mark_slot(kind, index)
 	save()
@@ -4622,6 +4738,8 @@ func save() -> void:
 		"character_customization": character_customization,
 		"gold": gold,
 		"renown_xp": renown_xp,
+		"boon_levels": boon_levels.duplicate(),
+		"boon_xp": boon_xp.duplicate(),
 		"pet_id": pet_id,
 		"owned_pets": owned_pets.duplicate(true),
 		"completed_level_ids": completed_level_ids,
@@ -4725,6 +4843,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	).to_dict()
 	gold = int(data.get("gold", 0))
 	renown_xp = clampi(int(data.get("renown_xp", 0)), 0, RenownLevels.max_xp())
+	_load_boons(data)
 	_renown_level_cached = -1
 	everything_free = bool(data.get("everything_free", false))
 	show_fps = bool(data.get("show_fps", true))
@@ -5000,6 +5119,8 @@ func _reset_game_data() -> void:
 	character_customization = {}
 	gold = 0
 	renown_xp = 0
+	boon_levels = [0, 0, 0, 0, 0]
+	boon_xp = [0, 0, 0, 0, 0]
 	_renown_level_cached = -1
 	pet_id = ""
 	owned_pets.clear()

@@ -131,6 +131,12 @@ func _ready() -> void:
 	guide.back_requested.connect(_back_to_menu)
 	add_child(guide)
 	_lists[HomeButtonCatalog.GUIDE] = guide
+	var boons := BoonsPanel.new()
+	boons.name = "BoonsPanel"
+	boons.visible = false
+	boons.back_requested.connect(_back_to_menu)
+	add_child(boons)
+	_lists[HomeButtonCatalog.BOONS] = boons
 	_place_panels()
 	get_viewport().size_changed.connect(_place_panels)
 	GameState.renown_changed.connect(_refresh_locks)
@@ -146,6 +152,9 @@ func _place_panels() -> void:
 	var guide := _lists.get(HomeButtonCatalog.GUIDE) as Control
 	if guide != null:
 		MenuPanelLayout.place(guide, vp)
+	var boons := _lists.get(HomeButtonCatalog.BOONS) as Control
+	if boons != null:
+		MenuPanelLayout.place(boons, vp)
 
 
 func _add_list(id: StringName, list: CellList, list_name: String) -> void:

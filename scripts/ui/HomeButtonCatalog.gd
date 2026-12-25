@@ -21,6 +21,7 @@ const REQUESTS := &"requests"
 const FASHION := &"fashion"
 const MINING := &"mining"
 const GUIDE := &"guide"
+const BOONS := &"boons"
 
 const BUTTONS: Array[Dictionary] = [
 	{"id": PET_ADOPTION, "label": "Adopt"},
@@ -44,6 +45,7 @@ const BUTTONS: Array[Dictionary] = [
 	## Sits beside Fashion. Guide fills this row so Settings, Emotes, and Edit Hotbar stay the last row.
 	{"id": MINING, "label": "Mining"},
 	{"id": GUIDE, "label": "Guide"},
+	{"id": BOONS, "label": "Boons"},
 	## Bottom row of the 3-column home menu.
 	{"id": SETTINGS, "label": "Settings"},
 	{"id": EMOTES, "label": "Emotes"},

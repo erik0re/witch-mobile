@@ -452,8 +452,9 @@ func _harvest(index: int) -> void:
 	_refresh_plots()
 	var center := plot_rect(index).get_center()
 	if not crop.is_empty():
-		GameState.add_item(crop, 1)
-		PickupPopup.spawn(self, crop, center)
+		var amount := GameState.farm_harvest_count()
+		GameState.add_item(crop, amount)
+		PickupPopup.spawn(self, crop, center, amount)
 		crop_harvested.emit(crop)
 	if randf() < FarmCatalog.seed_chance(seed_id):
 		GameState.add_item(seed_id, 1)

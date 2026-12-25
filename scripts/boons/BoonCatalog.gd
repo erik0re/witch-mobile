@@ -1,0 +1,92 @@
+class_name BoonCatalog
+extends RefCounted
+## Five gods the player can level with offerings. Each god has 100 levels.
+## Level N gives that god's chance of N percent (level 0 is 0%, level 100 is 100%).
+## An offering is a bundle of OFFERING_QTY of one favorite item.
+
+const GOD_COUNT := 5
+const MAX_LEVEL := 100
+const OFFERING_QTY := 100
+
+## God indices. Level of god N raises that god's double-outcome chance.
+const GOD_PLANTS := 0
+const GOD_ROCKS := 1
+const GOD_SHOP := 2
+const GOD_RANCH := 3
+const GOD_WORKSHOP := 4
+
+## XP to leave level 0. Each later level multiplies by LEVEL_RATIO.
+const XP_BASE := 40.0
+const LEVEL_RATIO := 1.08
+## Offering XP is the item's base sale price times this, at least 10.
+const XP_PER_GOLD := 10
+
+
+static func god_name(god: int) -> String:
+	return "god %d" % (god + 1)
+
+
+static func god_blurb(god: int) -> String:
+	match god:
+		GOD_PLANTS:
+			return "Raises the chance of a double plant harvest from farming and foraging."
+		GOD_ROCKS:
+			return "Raises the chance of a double rock harvest from foraging."
+		GOD_SHOP:
+			return "Raises the chance of a customer paying double price in the shop."
+		GOD_RANCH:
+			return "Raises the chance of ranch animals dropping double the goods."
+		GOD_WORKSHOP:
+			return "Raises the chance of workshop tables making 2x the items."
+		_:
+			return ""
+
+
+## Five favorite items per god. All already exist in the game.
+static func favorites(god: int) -> Array[String]:
+	match god:
+		GOD_PLANTS:
+			return ["wheat", "lavender", "dried_lavender", "tincture_rose", "mandrake"]
+		GOD_ROCKS:
+			return ["salt", "quartz", "ore_copper", "ingot_copper", "diamond"]
+		GOD_SHOP:
+			return ["dandelion", "candle_white", "honey", "bread", "candle_gold"]
+		GOD_RANCH:
+			return ["wax", "egg", "milk", "honey", "pancake"]
+		GOD_WORKSHOP:
+			return ["wheat", "dried_wheat", "tincture_lavender", "ingot_copper", "jar_love"]
+		_:
+			return []
+
+
+static func is_favorite(god: int, item_id: String) -> bool:
+	return item_id in favorites(god)
+
+
+## XP needed to go from `level` to `level + 1`. Level 0 is cheapest; level 99 is dearest.
+static func xp_to_next_level(level: int) -> int:
+	if level < 0 or level >= MAX_LEVEL:
+		return 0
+	var raw := XP_BASE * pow(LEVEL_RATIO, float(level))
+	return maxi(10, int(round(raw / 10.0)) * 10)
+
+
+static func offering_xp(item_id: String) -> int:
+	var item := ItemCatalog.get_item(item_id)
+	var price := item.sale_cost if item != null else 1
+	return maxi(10, price * XP_PER_GOLD)
+
+
+## Chance in 0..1 for this god at `level`.
+static func chance_at(level: int) -> float:
+	return float(clampi(level, 0, MAX_LEVEL)) / float(MAX_LEVEL)
+
+
+static func clamp_level(level: int) -> int:
+	return clampi(level, 0, MAX_LEVEL)
+
+
+static func clamp_xp(level: int, xp: int) -> int:
+	if clamp_level(level) >= MAX_LEVEL:
+		return 0
+	return maxi(0, xp)

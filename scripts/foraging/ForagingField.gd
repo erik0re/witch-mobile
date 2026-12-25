@@ -393,8 +393,11 @@ func _finish_gather(item: Dictionary) -> void:
 	(item["node"] as Node).queue_free()
 	var item_id := str(item["item_id"])
 	var center: Vector2 = item["center"]
-	GameState.add_item(item_id, 1)
-	PickupPopup.spawn(self, item_id, center)
+	var amount := 1
+	if _circle_job() == CircleBuffs.FORAGE:
+		amount = GameState.forage_harvest_count(item_id)
+	GameState.add_item(item_id, amount)
+	PickupPopup.spawn(self, item_id, center, amount)
 	item_gathered.emit(item_id)
 	var seed_id := str(item["seed_item_id"])
 	if not seed_id.is_empty() and _rng.randf() < float(item["seed_chance"]):
