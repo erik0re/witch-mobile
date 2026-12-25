@@ -1,6 +1,6 @@
 class_name BoonsPanel
 extends PanelContainer
-## Boons page of the home menu. Five numbered tabs, one goddess each. Opens on tab 1.
+## Boons page of the home menu. Six numbered tabs, one goddess each. Opens on tab 1.
 ## Each tab starts locked behind a statue. After 10000 of that goddess's stone,
 ## the XP bar, levels, and bundle offering buttons appear.
 
@@ -80,7 +80,7 @@ func _ready() -> void:
 		var tab := Button.new()
 		tab.name = "Tab%d" % (i + 1)
 		tab.text = str(i + 1)
-		tab.custom_minimum_size = Vector2(44, 40)
+		tab.custom_minimum_size = Vector2(40, 40)
 		tab.focus_mode = Control.FOCUS_NONE
 		MiniGameTheme.style_wood_button(tab, MiniGameTheme.map_palette())
 		tab.pressed.connect(_on_tab_pressed.bind(i))

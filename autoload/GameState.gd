@@ -54,11 +54,11 @@ var character_customization: Dictionary = {}
 var gold: int = 0
 ## Running total of renown XP (RenownLevels turns it into a level).
 var renown_xp: int = 0
-## Boon level and leftover XP for gods 1..5 (BoonCatalog). Missing on old saves.
-var boon_levels: Array[int] = [0, 0, 0, 0, 0]
-var boon_xp: Array[int] = [0, 0, 0, 0, 0]
+## Boon level and leftover XP for gods 1..6 (BoonCatalog). Missing on old saves.
+var boon_levels: Array[int] = [0, 0, 0, 0, 0, 0]
+var boon_xp: Array[int] = [0, 0, 0, 0, 0, 0]
 ## Stone already offered toward each goddess statue. STATUE_STONE_NEED completes it.
-var boon_statue: Array[int] = [0, 0, 0, 0, 0]
+var boon_statue: Array[int] = [0, 0, 0, 0, 0, 0]
 ## Level-up popups still waiting to be shown, earliest first.
 ## { kind: "renown"|"pet", at: unix time, level, and for a pet: uid, job, name, pet_type }.
 var pending_level_ups: Array[Dictionary] = []
@@ -648,9 +648,9 @@ func get_harvest_speed() -> float:
 
 
 func _load_boons(data: Dictionary) -> void:
-	boon_levels = [0, 0, 0, 0, 0]
-	boon_xp = [0, 0, 0, 0, 0]
-	boon_statue = [0, 0, 0, 0, 0]
+	boon_levels = [0, 0, 0, 0, 0, 0]
+	boon_xp = [0, 0, 0, 0, 0, 0]
+	boon_statue = [0, 0, 0, 0, 0, 0]
 	var levels_raw: Variant = data.get("boon_levels", [])
 	var xp_raw: Variant = data.get("boon_xp", [])
 	var statue_raw: Variant = data.get("boon_statue", [])
@@ -750,6 +750,18 @@ func boon_doubled(god: int) -> bool:
 
 func boon_count(god: int, base: int = 1) -> int:
 	return base * 2 if boon_doubled(god) else base
+
+
+## Workshop table seconds after Aphrodite's 2x-speed roll stored on `slot`.
+func _workshop_boon_seconds(slot: Dictionary, seconds: float) -> float:
+	if bool(slot.get("boon_fast", false)):
+		return seconds * 0.5
+	return seconds
+
+
+func _workshop_slot_start(fields: Dictionary) -> Dictionary:
+	fields["boon_fast"] = boon_doubled(BoonCatalog.GOD_APHRODITE)
+	return fields
 
 
 func forage_harvest_count(item_id: String) -> int:
@@ -3134,7 +3146,7 @@ func drying_ready_at(index: int, at: float) -> bool:
 	if plant.is_empty():
 		return false
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid)
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_done(float(slot.get("hung_at", 0.0)), at, seconds)
 
 
@@ -3148,7 +3160,7 @@ func drying_seconds_left(index: int, at: float = -1.0) -> float:
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid)
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_left(float(slot.get("hung_at", 0.0)), at, total)
 
 
@@ -3170,7 +3182,7 @@ func try_hang_plant(index: int, plant_id: String, hung_at: float = -1.0) -> bool
 		return false
 	if hung_at < 0.0:
 		hung_at = Time.get_unix_time_from_system()
-	drying_slots[index] = {"plant_id": plant_id, "hung_at": hung_at}
+	drying_slots[index] = _workshop_slot_start({"plant_id": plant_id, "hung_at": hung_at})
 	_workshop_mark_slot("dry", index)
 	save()
 	return true
@@ -3678,17 +3690,17 @@ func _workshop_collect_ready_at(kind: String, slot: int) -> float:
 	match kind:
 		"dry":
 			var plant := str(get_drying_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), WorkshopCatalog.drying_seconds(plant) * mult)
+			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), _workshop_boon_seconds(get_drying_slot(slot), WorkshopCatalog.drying_seconds(plant) * mult))
 		"tincture":
 			var brew := str(get_tincture_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), WorkshopCatalog.brew_seconds(brew) * mult)
+			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_tincture_slot(slot), WorkshopCatalog.brew_seconds(brew) * mult))
 		"candle":
 			var recipe := get_candle_recipe(slot)
-			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), WorkshopCatalog.craft_set_seconds(recipe) * mult)
+			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_candle_slot(slot), WorkshopCatalog.craft_set_seconds(recipe) * mult))
 		_:
 			var made := get_table_recipe(kind, slot)
 			var started := float(get_recipe_slot(kind, slot).get("started_at", 0.0))
-			return _workshop_span_ready(started, _table_recipe_seconds(kind, made))
+			return _workshop_span_ready(started, _table_recipe_seconds(kind, made, get_recipe_slot(kind, slot)))
 
 
 func _reindex_workshop_tasks_after_remove(kind: String, index: int) -> void:
@@ -3850,7 +3862,7 @@ func tincture_ready_at(index: int, at: float) -> bool:
 	if plant.is_empty():
 		return false
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid)
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -3864,7 +3876,7 @@ func tincture_seconds_left(index: int, at: float = -1.0) -> float:
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid)
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -3886,7 +3898,7 @@ func try_start_tincture(index: int, plant_id: String, started_at: float = -1.0) 
 		return false
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	tincture_slots[index] = {"plant_id": plant_id, "started_at": started_at}
+	tincture_slots[index] = _workshop_slot_start({"plant_id": plant_id, "started_at": started_at})
 	_workshop_mark_slot("tincture", index)
 	save()
 	return true
@@ -3999,7 +4011,7 @@ func candle_ready_at(index: int, at: float) -> bool:
 	if recipe.is_empty():
 		return false
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid)
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -4013,7 +4025,7 @@ func candle_seconds_left(index: int, at: float = -1.0) -> float:
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
 	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid)
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid))
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -4131,7 +4143,7 @@ func try_start_candle(index: int, recipe: String, started_at: float = -1.0) -> b
 		spent.append(dye_id)
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	candle_slots[index] = {"recipe": recipe, "started_at": started_at}
+	candle_slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at})
 	_workshop_mark_slot("candle", index)
 	save()
 	return true
@@ -4186,9 +4198,9 @@ func get_table_recipe(kind: String, index: int) -> String:
 	return recipe if station != null and station.is_recipe(recipe) else ""
 
 
-func _table_recipe_seconds(kind: String, recipe: String) -> float:
+func _table_recipe_seconds(kind: String, recipe: String, slot: Dictionary = {}) -> float:
 	var uid := str(get_workshop_pet().get("uid", ""))
-	return WorkshopStations.station(kind).craft_seconds(recipe) * PetLevels.drying_time_mult(uid)
+	return _workshop_boon_seconds(slot, WorkshopStations.station(kind).craft_seconds(recipe) * PetLevels.drying_time_mult(uid))
 
 
 func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
@@ -4199,7 +4211,7 @@ func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
 	if recipe.is_empty():
 		return false
 	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
-	return _workshop_span_done(started, at, _table_recipe_seconds(kind, recipe))
+	return _workshop_span_done(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index)))
 
 
 ## Seconds until table `index` is done, 0 if it is, or -1 if it is empty. `at` < 0 means now.
@@ -4210,7 +4222,7 @@ func table_recipe_seconds_left(kind: String, index: int, at: float = -1.0) -> fl
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
 	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
-	return _workshop_span_left(started, at, _table_recipe_seconds(kind, recipe))
+	return _workshop_span_left(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index)))
 
 
 ## Unix time the next recipe on any recipe table finishes, or INF.
@@ -4270,7 +4282,7 @@ func try_start_table_recipe(kind: String, index: int, recipe: String, started_at
 		spent.append(item_id)
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	table.slots[index] = {"recipe": recipe, "started_at": started_at}
+	table.slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at})
 	_workshop_mark_slot(kind, index)
 	save()
 	return true
@@ -5173,9 +5185,9 @@ func _reset_game_data() -> void:
 	character_customization = {}
 	gold = 0
 	renown_xp = 0
-	boon_levels = [0, 0, 0, 0, 0]
-	boon_xp = [0, 0, 0, 0, 0]
-	boon_statue = [0, 0, 0, 0, 0]
+	boon_levels = [0, 0, 0, 0, 0, 0]
+	boon_xp = [0, 0, 0, 0, 0, 0]
+	boon_statue = [0, 0, 0, 0, 0, 0]
 	_renown_level_cached = -1
 	pet_id = ""
 	owned_pets.clear()

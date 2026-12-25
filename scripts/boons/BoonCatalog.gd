@@ -1,10 +1,10 @@
 class_name BoonCatalog
 extends RefCounted
-## Five gods the player can level with offerings. Each god has 100 levels.
+## Six gods the player can level with offerings. Each god has 100 levels.
 ## Level N gives that god's chance of N percent (level 0 is 0%, level 100 is 100%).
 ## An offering is a bundle of OFFERING_QTY of one favorite item.
 
-const GOD_COUNT := 5
+const GOD_COUNT := 6
 const MAX_LEVEL := 100
 const OFFERING_QTY := 100
 const STATUE_STONE_NEED := 10000
@@ -14,12 +14,13 @@ const STATUE_HOLD_STEP_10 := 1.0
 const STATUE_HOLD_STEP_100 := 1.8
 const STATUE_HOLD_TICK := 0.16
 
-## God indices. Level of god N raises that god's double-outcome chance.
+## God indices. Level of god N raises that god's chance.
 const GOD_PLANTS := 0
 const GOD_ROCKS := 1
 const GOD_SHOP := 2
 const GOD_RANCH := 3
 const GOD_WORKSHOP := 4
+const GOD_APHRODITE := 5
 
 ## XP to leave level 0. Each later level multiplies by LEVEL_RATIO.
 const XP_BASE := 40.0
@@ -40,6 +41,8 @@ static func god_name(god: int) -> String:
 			return "Diana"
 		GOD_WORKSHOP:
 			return "Hecate"
+		GOD_APHRODITE:
+			return "Aphrodite"
 		_:
 			return ""
 
@@ -56,6 +59,8 @@ static func statue_stone(god: int) -> String:
 			return "jade"
 		GOD_WORKSHOP:
 			return "obsidian"
+		GOD_APHRODITE:
+			return "amethyst"
 		_:
 			return ""
 
@@ -86,6 +91,8 @@ static func god_blurb(god: int) -> String:
 			return "Raises the chance of ranch animals dropping double the goods."
 		GOD_WORKSHOP:
 			return "Raises the chance of workshop tables making 2x the items."
+		GOD_APHRODITE:
+			return "Raises the chance that workshop tables work at 2x speed."
 		_:
 			return ""
 
@@ -103,6 +110,8 @@ static func favorites(god: int) -> Array[String]:
 			return ["wax", "egg", "milk", "honey", "pancake"]
 		GOD_WORKSHOP:
 			return ["wheat", "dried_wheat", "tincture_lavender", "ingot_copper", "jar_love"]
+		GOD_APHRODITE:
+			return ["wheat", "rose", "dried_rose", "candle_pink", "jar_love"]
 		_:
 			return []
 
