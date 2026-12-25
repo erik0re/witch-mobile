@@ -562,19 +562,20 @@ textures and styleboxes).
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
-  Six numbered tabs, one god each (Persephone, Selene, Isis, Diana, Hecate,
-  Aphrodite). Opens on tab 1. Each tab
-  starts with a statue: offer that goddess's stone until 10000 are given.
-  A statue stays locked until that stone can be harvested, and the tab names
-  the renown and foraging or mining level where the stone starts dropping.
-  Persephone wants rose quartz, Selene moonstone, Isis lapis lazuli, Diana jade,
-  Hecate obsidian, and Aphrodite amethyst. Until the statue is complete the XP bar, levels, and
-  bundle buttons stay hidden. The statue tab has a progress bar and one Offer 1
-  button; holding it ramps from 1 to 5, then 10, then 100. After the statue, an
-  XP bar sits at the top of the tab. Each favorite item has an Offer 100 button
-  that spends a bundle of 100 when the bag has that many. Levels, leftover XP,
-  statue counts, favorite lists, and the XP curve live in
-  `scripts/boons/BoonCatalog.gd` and save on `GameState`.
+  Same size as the home menu. Six tabs named for the gods (Persephone, Selene,
+  Isis, Diana, Hecate, Aphrodite). Opens on the first god. Each tab starts with
+  a tall oval statue, dark grey until rocks fill it from the bottom in off-white.
+  The line under the statue is rocks given over 10000. Build spends that god's
+  stone; holding it ramps from 1 to 5, then 10, then 100. A statue stays locked
+  until that stone can be harvested, and the tab names the renown and foraging
+  or mining level where the stone starts dropping. Persephone wants rose quartz,
+  Selene moonstone, Isis lapis lazuli, Diana jade, Hecate obsidian, and Aphrodite
+  amethyst. After the statue is built, the rock count and Build button go away.
+  Each favorite item gets its own Offer button that spends a bundle of 100.
+  The line under the statue then shows offering points toward the next level,
+  and small text at the bottom names the next level's chance, such as 1% -> 2%,
+  or "fully leveled up!". Levels, leftover XP, statue counts, favorite lists,
+  and the XP curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
   God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
   doubles a shop sale's gold, god 4 doubles ranch goods from hives, chickens,
   and cows, god 5 doubles output from every workshop table that makes

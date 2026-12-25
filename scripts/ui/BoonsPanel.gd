@@ -1,33 +1,29 @@
 class_name BoonsPanel
 extends PanelContainer
-## Boons page of the home menu. Six numbered tabs, one goddess each. Opens on tab 1.
-## Each tab starts locked behind a statue. After 10000 of that goddess's stone,
-## the XP bar, levels, and bundle offering buttons appear.
+## Boons page of the home menu. Six tabs, one god name each. Opens on the first god.
+## Each tab starts with a statue. Rocks fill the statue from the bottom.
+## After the statue is built, favorite bundles can be offered toward the next level.
 
 signal back_requested
 
 const TITLE_FONT_SIZE := 26
 const BODY_FONT_SIZE := 16
-const TAB_FONT_SIZE := 18
-const BAR_H := 22.0
+const TAB_FONT_SIZE := 12
+const STATUE_SIZE := Vector2(92, 168)
 const ICON_PX := 28
+const STATUE_DARK := Color(0.28, 0.28, 0.28)
+const STATUE_FILL := Color(0.93, 0.91, 0.84)
 
 var _tab := 0
 var _title: Label
-var _blurb: Label
-var _level_label: Label
-var _bar: RenownBar
-var _xp_label: Label
-var _chance_label: Label
+var _statue: StatueOval
+var _progress: Label
+var _build_button: Button
+var _have_label: Label
 var _offers: VBoxContainer
 var _scroll: ScrollContainer
+var _next_label: Label
 var _tab_buttons: Array[Button] = []
-var _statue_box: VBoxContainer
-var _statue_label: Label
-var _statue_bar: RenownBar
-var _statue_progress: Label
-var _statue_have: Label
-var _statue_button: Button
 var _statue_holding := false
 var _statue_held := 0.0
 var _statue_tick := 0.0
@@ -36,6 +32,7 @@ var _statue_hold_steps: Array[int] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
 	set_process(false)
 	MiniGameTheme.apply_menu_frame(self, MiniGameTheme.MenuFrameKind.BRANCHES)
 	var palette := ProfileMenuTheme.palette()
@@ -71,17 +68,21 @@ func _ready() -> void:
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(balance)
 
-	var tabs := HBoxContainer.new()
+	var tabs := GridContainer.new()
 	tabs.name = "Tabs"
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation", 6)
+	tabs.columns = 3
+	tabs.add_theme_constant_override("h_separation", 6)
+	tabs.add_theme_constant_override("v_separation", 6)
 	vbox.add_child(tabs)
 	for i in BoonCatalog.GOD_COUNT:
 		var tab := Button.new()
 		tab.name = "Tab%d" % (i + 1)
-		tab.text = str(i + 1)
-		tab.custom_minimum_size = Vector2(40, 40)
+		tab.text = BoonCatalog.god_name(i)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size = Vector2(0, 32)
+		tab.clip_text = true
 		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_size_override("font_size", TAB_FONT_SIZE)
 		MiniGameTheme.style_wood_button(tab, MiniGameTheme.map_palette())
 		tab.pressed.connect(_on_tab_pressed.bind(i))
 		tabs.add_child(tab)
@@ -94,84 +95,38 @@ func _ready() -> void:
 	_title.add_theme_color_override("font_color", palette.title)
 	vbox.add_child(_title)
 
-	_blurb = Label.new()
-	_blurb.name = "GodBlurb"
-	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_blurb.custom_minimum_size.x = 240.0
-	_blurb.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_blurb.add_theme_color_override("font_color", palette.text)
-	vbox.add_child(_blurb)
+	var statue_wrap := CenterContainer.new()
+	statue_wrap.name = "StatueWrap"
+	statue_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(statue_wrap)
+	_statue = StatueOval.new()
+	_statue.name = "Statue"
+	_statue.custom_minimum_size = STATUE_SIZE
+	_statue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	statue_wrap.add_child(_statue)
 
-	_statue_box = VBoxContainer.new()
-	_statue_box.name = "StatueBox"
-	_statue_box.add_theme_constant_override("separation", 8)
-	vbox.add_child(_statue_box)
+	_progress = Label.new()
+	_progress.name = "Progress"
+	_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	_progress.add_theme_color_override("font_color", palette.text)
+	vbox.add_child(_progress)
 
-	_statue_label = Label.new()
-	_statue_label.name = "StatueLabel"
-	_statue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_statue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_statue_label.custom_minimum_size.x = 240.0
-	_statue_label.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_statue_label.add_theme_color_override("font_color", palette.title)
-	_statue_box.add_child(_statue_label)
+	_build_button = Button.new()
+	_build_button.name = "BuildRock"
+	_build_button.focus_mode = Control.FOCUS_NONE
+	MiniGameTheme.style_wood_button(_build_button, MiniGameTheme.map_palette())
+	_build_button.button_down.connect(_on_statue_down)
+	_build_button.button_up.connect(_on_statue_up)
+	vbox.add_child(_build_button)
 
-	_statue_bar = RenownBar.new()
-	_statue_bar.name = "StatueBar"
-	_statue_bar.border = 3.0
-	_statue_bar.custom_minimum_size = Vector2(0.0, BAR_H)
-	_statue_box.add_child(_statue_bar)
-
-	_statue_progress = Label.new()
-	_statue_progress.name = "StatueProgress"
-	_statue_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_statue_progress.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_statue_progress.add_theme_color_override("font_color", palette.text)
-	_statue_box.add_child(_statue_progress)
-
-	_statue_have = Label.new()
-	_statue_have.name = "StatueHave"
-	_statue_have.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_statue_have.add_theme_font_size_override("font_size", 14)
-	_statue_have.add_theme_color_override("font_color", palette.muted)
-	_statue_box.add_child(_statue_have)
-
-	_statue_button = Button.new()
-	_statue_button.name = "StatueOffer"
-	_statue_button.text = "Offer 1"
-	_statue_button.focus_mode = Control.FOCUS_NONE
-	MiniGameTheme.style_wood_button(_statue_button, MiniGameTheme.map_palette())
-	_statue_button.button_down.connect(_on_statue_down)
-	_statue_button.button_up.connect(_on_statue_up)
-	_statue_box.add_child(_statue_button)
-
-	_level_label = Label.new()
-	_level_label.name = "LevelLabel"
-	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_level_label.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_level_label.add_theme_color_override("font_color", palette.title)
-	vbox.add_child(_level_label)
-
-	_bar = RenownBar.new()
-	_bar.name = "XpBar"
-	_bar.border = 3.0
-	_bar.custom_minimum_size = Vector2(0.0, BAR_H)
-	vbox.add_child(_bar)
-
-	_xp_label = Label.new()
-	_xp_label.name = "XpLabel"
-	_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_xp_label.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_xp_label.add_theme_color_override("font_color", palette.text)
-	vbox.add_child(_xp_label)
-
-	_chance_label = Label.new()
-	_chance_label.name = "ChanceLabel"
-	_chance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chance_label.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	_chance_label.add_theme_color_override("font_color", palette.muted)
-	vbox.add_child(_chance_label)
+	_have_label = Label.new()
+	_have_label.name = "RockHave"
+	_have_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_have_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_have_label.add_theme_font_size_override("font_size", 14)
+	_have_label.add_theme_color_override("font_color", palette.muted)
+	vbox.add_child(_have_label)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -186,6 +141,16 @@ func _ready() -> void:
 	_offers.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_offers)
 
+	_next_label = Label.new()
+	_next_label.name = "NextLevel"
+	_next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_next_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_next_label.add_theme_font_size_override("font_size", 13)
+	_next_label.add_theme_color_override("font_color", palette.muted)
+	vbox.add_child(_next_label)
+
+	_keep_panel_size()
+
 
 func refresh() -> void:
 	_stop_statue_hold()
@@ -197,12 +162,8 @@ func current_tab() -> int:
 	return _tab
 
 
-func xp_ratio() -> float:
-	return _bar.ratio if _bar != null else 0.0
-
-
 func statue_ratio() -> float:
-	return _statue_bar.ratio if _statue_bar != null else 0.0
+	return _statue.ratio if _statue != null else 0.0
 
 
 func statue_hold_steps() -> Array[int]:
@@ -234,55 +195,55 @@ func _refresh_tab() -> void:
 		else:
 			_tab_buttons[i].modulate = Color.WHITE if stone_ready else Color(0.55, 0.55, 0.55)
 	_title.text = BoonCatalog.god_name(_tab)
-	_blurb.text = BoonCatalog.god_blurb(_tab)
-	var unlocked := GameState.is_boon_statue_complete(_tab)
-	_statue_box.visible = not unlocked
-	_level_label.visible = unlocked
-	_bar.visible = unlocked
-	_xp_label.visible = unlocked
-	_chance_label.visible = unlocked
-	_scroll.visible = unlocked
-	if not unlocked:
-		_refresh_statue()
-		for child in _offers.get_children():
-			child.queue_free()
-		return
-	var level := GameState.get_boon_level(_tab)
-	var xp := GameState.get_boon_xp(_tab)
-	_level_label.text = "Level %d" % level
-	if level >= BoonCatalog.MAX_LEVEL:
-		_bar.ratio = 1.0
-		_xp_label.text = "Max level"
-	else:
-		var need := BoonCatalog.xp_to_next_level(level)
-		_bar.ratio = 0.0 if need <= 0 else float(xp) / float(need)
-		_xp_label.text = "%d / %d XP" % [xp, need]
-	_chance_label.text = "Chance %d%%" % level
+	var built := GameState.is_boon_statue_complete(_tab)
+	_build_button.visible = not built
+	_have_label.visible = not built
+	_scroll.visible = built
+	_next_label.visible = built
 	for child in _offers.get_children():
 		child.queue_free()
-	for item_id in BoonCatalog.favorites(_tab):
-		_offers.add_child(_make_offer_row(item_id))
+	if not built:
+		_refresh_statue()
+		_keep_panel_size()
+		return
+	_statue.ratio = 1.0
+	_refresh_offers()
+	_keep_panel_size()
 
 
 func _refresh_statue() -> void:
 	var stone := BoonCatalog.statue_stone(_tab)
 	var offered := GameState.get_boon_statue(_tab)
 	var need := BoonCatalog.STATUE_STONE_NEED
-	var remain := maxi(0, need - offered)
 	var have := GameState.count_item(stone)
+	var stone_name := ItemCatalog.get_display_name(stone)
 	var stone_ready := GameState.is_boon_statue_stone_unlocked(_tab)
+	_progress.visible = true
+	_statue.ratio = 0.0 if need <= 0 else float(offered) / float(need)
+	_build_button.text = "Build: %s x1" % stone_name
 	if not stone_ready:
-		_statue_label.text = BoonCatalog.statue_stone_drop_text(_tab)
-		_statue_bar.ratio = 0.0
-		_statue_progress.text = "Statue locked"
-		_statue_have.text = ""
-		_statue_button.disabled = true
+		_progress.text = BoonCatalog.statue_stone_drop_text(_tab)
+		_have_label.text = ""
+		_build_button.disabled = true
 		return
-	_statue_label.text = "Build the statue with %s" % ItemCatalog.get_display_name(stone)
-	_statue_bar.ratio = 0.0 if need <= 0 else float(offered) / float(need)
-	_statue_progress.text = "%d offered · %d remaining" % [offered, remain]
-	_statue_have.text = "%d %s in the bag" % [have, ItemCatalog.get_display_name(stone)]
-	_statue_button.disabled = have <= 0 or remain <= 0
+	_progress.text = "%d/%d" % [offered, need]
+	_have_label.text = "%d %s in the bag" % [have, stone_name]
+	_build_button.disabled = have <= 0
+
+
+func _refresh_offers() -> void:
+	var level := GameState.get_boon_level(_tab)
+	var xp := GameState.get_boon_xp(_tab)
+	if level >= BoonCatalog.MAX_LEVEL:
+		_progress.visible = false
+		_next_label.text = "fully leveled up!"
+	else:
+		var need := BoonCatalog.xp_to_next_level(level)
+		_progress.visible = true
+		_progress.text = "%d/%d" % [xp, need]
+		_next_label.text = "%d%% -> %d%%" % [level, level + 1]
+	for item_id in BoonCatalog.favorites(_tab):
+		_offers.add_child(_make_offer_row(item_id))
 
 
 func _make_offer_row(item_id: String) -> Control:
@@ -306,21 +267,22 @@ func _make_offer_row(item_id: String) -> Control:
 	row.add_child(labels)
 	var name_label := Label.new()
 	name_label.text = ItemCatalog.get_display_name(item_id)
+	name_label.clip_text = true
 	name_label.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	name_label.add_theme_color_override("font_color", palette.title)
 	labels.add_child(name_label)
 	var have := GameState.count_item(item_id)
 	var count_label := Label.new()
-	count_label.text = "%d / %d  ·  +%d XP" % [have, BoonCatalog.OFFERING_QTY, BoonCatalog.offering_xp(item_id)]
+	count_label.text = "%d / %d" % [have, BoonCatalog.OFFERING_QTY]
 	count_label.add_theme_font_size_override("font_size", 14)
 	count_label.add_theme_color_override("font_color", palette.text)
 	labels.add_child(count_label)
 
 	var button := Button.new()
 	button.name = "Offer_%s" % item_id
-	button.text = "Offer 100"
+	button.text = "Offer"
 	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = have < BoonCatalog.OFFERING_QTY
+	button.disabled = have < BoonCatalog.OFFERING_QTY or GameState.get_boon_level(_tab) >= BoonCatalog.MAX_LEVEL
 	MiniGameTheme.style_wood_button(button, MiniGameTheme.map_palette())
 	button.pressed.connect(_on_offer_pressed.bind(item_id))
 	row.add_child(button)
@@ -364,3 +326,50 @@ func _offer_statue(amount: int) -> void:
 		_refresh_tab()
 		return
 	_refresh_statue()
+
+
+## Stay the same size as the home menu.
+func _keep_panel_size() -> void:
+	if not is_inside_tree():
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var want := MenuPanelLayout.layout_size(viewport_size)
+	if size != want:
+		size = want
+
+
+## Tall oval placeholder statue. Dark grey fills from the bottom with off-white.
+class StatueOval extends Control:
+	var ratio := 0.0:
+		set(value):
+			ratio = clampf(value, 0.0, 1.0)
+			queue_redraw()
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		_draw_ellipse(rect, BoonsPanel.STATUE_DARK, rect.position.y, rect.end.y)
+		if ratio <= 0.0:
+			return
+		var fill_top := rect.end.y - rect.size.y * ratio
+		_draw_ellipse(rect, BoonsPanel.STATUE_FILL, fill_top, rect.end.y)
+
+	## Fills the oval between two horizontal cuts.
+	func _draw_ellipse(rect: Rect2, color: Color, y0: float, y1: float) -> void:
+		var top := maxf(rect.position.y, y0)
+		var bottom := minf(rect.end.y, y1)
+		var y := top
+		while y <= bottom:
+			var half := _half_width(rect, y)
+			if half > 0.0:
+				draw_line(
+					Vector2(rect.get_center().x - half, y),
+					Vector2(rect.get_center().x + half, y),
+					color,
+					1.0
+				)
+			y += 1.0
+
+	func _half_width(rect: Rect2, y: float) -> float:
+		var radius := rect.size * 0.5
+		var ny := (y - rect.get_center().y) / maxf(radius.y, 0.001)
+		return radius.x * sqrt(maxf(0.0, 1.0 - ny * ny))
