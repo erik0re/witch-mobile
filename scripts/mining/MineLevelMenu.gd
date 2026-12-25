@@ -1,6 +1,6 @@
 class_name MineLevelMenu
 extends SeedMenu
-## "Levels" drop-up on the mining screen. Level 1 opens at renown 25; each
+## "Levels" paper button on the mining job row. Level 1 opens at renown 25; each
 ## later renown opens the next mining level. Each cell lists that floor's
 ## rocks and fossil, so the menu is wider than the others.
 
@@ -23,6 +23,10 @@ func _on_renown_changed() -> void:
 
 func _title() -> String:
 	return "Levels"
+
+
+func _paper_header() -> bool:
+	return true
 
 
 func _empty_text() -> String:

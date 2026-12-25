@@ -62,6 +62,8 @@ const DRAG_NUDGE_PX := 8.0
 ## Dragging within this far of the list's top / bottom edge scrolls it.
 const DRAG_EDGE_PX := 24.0
 const DRAG_SCROLL_SPEED := 240.0
+## Foraging and mining Levels header: same rectangle as Edit Mode.
+const PAPER_HEADER_SIZE := Vector2(92, 32)
 
 var _open := false
 var _header: Control
@@ -92,6 +94,12 @@ const CLEAR_ID := "__clear__"
 
 func _title() -> String:
 	return "Seeds"
+
+
+## Foraging and mining Levels use the small paper button. Other seed menus keep
+## the wide art header.
+func _paper_header() -> bool:
+	return false
 
 
 func _empty_text() -> String:
@@ -170,20 +178,25 @@ func _cell_font_size(_text: String, _width_px: float) -> int:
 
 ## --- Menu -----------------------------------------------------------------------
 
-
 func _ready() -> void:
 	custom_minimum_size = Vector2(_width_art_px(), HEIGHT_ART_PX) * ART_SCALE
 	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_header = _make_art_rect(CLOSED_TEX, HEADER_MARGINS)
-	_header.name = "Header"
-	_header.mouse_filter = Control.MOUSE_FILTER_STOP
-	_header.gui_input.connect(_on_header_input)
-	add_child(_header)
-	var title := _make_label(_title(), HEADER_FONT_SIZE)
-	_place(title, _widened(HEADER_TEXT_RECT))
-	_header.add_child(title)
+	if _paper_header():
+		size.y = PAPER_HEADER_SIZE.y
+		custom_minimum_size.y = PAPER_HEADER_SIZE.y
+		_header = _make_paper_header()
+		add_child(_header)
+	else:
+		_header = _make_art_rect(CLOSED_TEX, HEADER_MARGINS)
+		_header.name = "Header"
+		_header.mouse_filter = Control.MOUSE_FILTER_STOP
+		_header.gui_input.connect(_on_header_input)
+		add_child(_header)
+		var title := _make_label(_title(), HEADER_FONT_SIZE)
+		_place(title, _widened(HEADER_TEXT_RECT))
+		_header.add_child(title)
 
 	_priority_button = _make_art_rect(CLOSED_TEX, TOGGLE_MARGINS, TOGGLE_REGION)
 	_priority_button.name = "Priority"
@@ -253,7 +266,9 @@ func set_open(open: bool) -> void:
 	var was_open := _open
 	_open = open
 	_cancel_gesture()
-	(_header.get_node("Art") as NinePatchRect).texture = OPEN_TEX if open else CLOSED_TEX
+	var art := _header.get_node_or_null("Art") as NinePatchRect
+	if art != null:
+		art.texture = OPEN_TEX if open else CLOSED_TEX
 	_scroll.visible = open
 	_priority_button.visible = open and _has_priority_toggle()
 	if open:
@@ -612,6 +627,23 @@ func _make_art_rect(tex: Texture2D, margins: Vector2i, region := Rect2()) -> Con
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(art)
 	return holder
+
+
+## Small paper rectangle, same look as the job Edit Mode and Upgrades buttons.
+## The open list stays full width; the foraging screen places this button.
+func _make_paper_header() -> Button:
+	var button := Button.new()
+	button.name = "Header"
+	button.text = _title()
+	button.focus_mode = Control.FOCUS_NONE
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.custom_minimum_size = PAPER_HEADER_SIZE
+	button.size = PAPER_HEADER_SIZE
+	button.position = Vector2((size.x - PAPER_HEADER_SIZE.x) * 0.5, 0.0)
+	button.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
+	button.pressed.connect(toggle)
+	return button
 
 
 func _make_label(text: String, font_size: int) -> Label:

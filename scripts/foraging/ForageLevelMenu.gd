@@ -1,6 +1,6 @@
 class_name ForageLevelMenu
 extends SeedMenu
-## "Levels" drop-up centered above the foraging screen's hotbar: one cell per
+## "Levels" paper button on the foraging job row: one cell per
 ## foraging level this renown has unlocked (level N at renown N). Exactly one
 ## is ticked (GameState.forage_level); it sets what the forager finds. Each
 ## cell lists the level's herbs and stone, so the menu is wider than the others.
@@ -24,6 +24,10 @@ func _on_renown_changed() -> void:
 
 func _title() -> String:
 	return "Levels"
+
+
+func _paper_header() -> bool:
+	return true
 
 
 func _empty_text() -> String:

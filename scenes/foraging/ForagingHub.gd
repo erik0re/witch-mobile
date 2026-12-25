@@ -3,9 +3,9 @@ extends PetJobHubBase
 ## Foraging screen: a screen of the home forest as the background. Picking a
 ## pet sends it in at ForagingField's entrance. Tapping a pet pauses the field
 ## and opens its card; Swap reopens the pet list for that pet. The Levels
-## drop-up, centered just above the hotbar, picks the level (what the pet
-## finds). Upgrades buys an extra pet slot once renown opens it, and only
-## shows while a slot can be bought. Edit Mode adds a pet to a free slot or
+## paper button on the job row picks the level (what the pet finds). Upgrades
+## buys an extra pet slot once renown opens it, and only shows while a slot
+## can be bought. Edit Mode adds a pet to a free slot or
 ## sends a tapped pet home. MiningHub reuses this screen with its own field,
 ## level list, and ground.
 
@@ -233,4 +233,20 @@ func _layout_field() -> void:
 		return
 	place_upgrade_button()
 	_field.play_rect = job_play_rect(PLAY_GAP_ABOVE_HOTBAR, FIELD_MARGIN_TOP)
-	place_drop_up(_level_menu, false)
+	_place_level_menu()
+
+
+## Levels sits on the same row as Edit Mode and Upgrades. The open list stays
+## as wide as the level rows and centered over the hotbar.
+func _place_level_menu() -> void:
+	if _level_menu == null or not _level_menu.visible or size.x <= 0.0:
+		return
+	_level_menu.position = Vector2(
+		(size.x - _level_menu.size.x) * 0.5,
+		job_button_row_y()
+	)
+	## Left of the row, so Levels stays clear of Edit Mode and Upgrades.
+	var header := _level_menu.header()
+	header.position = Vector2(10.0 - _level_menu.position.x, 0.0)
+	if _level_menu.is_open():
+		_level_menu.refresh()
