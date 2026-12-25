@@ -1,9 +1,10 @@
 class_name ForagingField
 extends Control
 ## The foraging screen's play area. Pets come in at the entrance, walk to the
-## nearest free harvestable, pick that one item, then the next nearest. When
-## nothing is left they walk out at the exit, a new scatter appears, and they
-## come back in.
+## nearest free harvestable, pick that one item, then the next nearest. A pet
+## with nothing free left walks over and helps finish an item another pet is
+## already gathering. When nothing is left they walk out at the exit, a new
+## scatter appears, and they come back in.
 ##
 ## Each item takes its plant's PlantCatalog harvest time. The player can help:
 ## pressing and holding an item gathers it too. Each gatherer ticks the item's
@@ -288,7 +289,7 @@ func _tick_runner(runner: Dictionary, delta: float) -> void:
 			pet.stand()
 		return
 	if state == State.WAITING:
-		pet.stand()
+		_seek(runner, delta)
 		return
 	if state == State.ENTERING:
 		var inside := entrance_point() + _inward()
@@ -308,6 +309,8 @@ func _seek(runner: Dictionary, delta: float) -> void:
 	if target.is_empty() or not _items.has(target):
 		_release_claim(runner)
 		target = _nearest_free(pet.position, str(runner["uid"]))
+		if target.is_empty():
+			target = _nearest_help(pet.position, str(runner["uid"]))
 		runner["target"] = target
 		if target.is_empty():
 			if _items.is_empty() and _held_item.is_empty():
@@ -316,7 +319,8 @@ func _seek(runner: Dictionary, delta: float) -> void:
 				runner["state"] = State.WAITING
 				pet.stand()
 			return
-		target["claimed"] = str(runner["uid"])
+		if str(target.get("claimed", "")).is_empty():
+			target["claimed"] = str(runner["uid"])
 	runner["state"] = State.SEEKING
 	var dest: Vector2 = (target["center"] as Vector2) + Vector2(0.0, FEET_OFFSET_PX)
 	if pet.position.distance_to(dest) <= ARRIVE_PX or pet.walk_toward(dest, _walk_speed(runner), delta):
@@ -339,6 +343,29 @@ func _nearest_free(from: Vector2, uid: String) -> Dictionary:
 			best_d = d
 			best = item
 	return best
+
+
+## Closest item another pet is already gathering, for a pet with nothing free.
+func _nearest_help(from: Vector2, uid: String) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := INF
+	for item in _items:
+		if not _item_being_gathered(item, uid):
+			continue
+		var d := from.distance_squared_to(item["center"] as Vector2)
+		if d < best_d:
+			best_d = d
+			best = item
+	return best
+
+
+func _item_being_gathered(item: Dictionary, uid: String) -> bool:
+	for runner in _runners:
+		if str(runner["uid"]) == uid:
+			continue
+		if int(runner["state"]) == State.GATHERING and is_same(item, runner.get("target", {})):
+			return true
+	return false
 
 
 func _release_claim(runner: Dictionary) -> void:

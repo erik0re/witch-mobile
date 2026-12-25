@@ -208,9 +208,6 @@ func place_upgrade_button() -> void:
 		_upgrade_button.size = UPGRADE_BUTTON_SIZE
 		_upgrade_button.position = Vector2(size.x - _upgrade_button.size.x - 10.0, job_button_row_y())
 	place_edit_mode_button()
-	place_edit_sell_button()
-	place_edit_remove_button()
-	_place_add_pet_button()
 
 
 ## Shop, workshop, farm, and ranch put moving behind this button.
@@ -241,6 +238,7 @@ func place_edit_mode_button() -> void:
 		)
 	else:
 		_edit_button.position = Vector2(size.x - _edit_button.size.x - 10.0, row_y)
+	_place_add_pet_button()
 	place_edit_sell_button()
 	place_edit_remove_button()
 
@@ -266,7 +264,7 @@ func place_edit_sell_button() -> void:
 		return
 	_edit_sell_button.size = EDIT_SELL_BUTTON_SIZE
 	_edit_sell_button.position = Vector2(
-		_edit_button.position.x - _edit_sell_button.size.x - JOB_BUTTON_GAP,
+		_job_button_left_of_edit() - _edit_sell_button.size.x - JOB_BUTTON_GAP,
 		_edit_button.position.y
 	)
 
@@ -319,9 +317,16 @@ func set_edit_mode_button(active: bool) -> void:
 
 ## Add a pet and Remove, used while Edit Mode is on.
 func add_job_pet_controls() -> void:
-	_add_pet_button = make_wood_button("Add a pet", 18)
+	_add_pet_button = Button.new()
 	_add_pet_button.name = "AddPetButton"
-	_add_pet_button.custom_minimum_size = Vector2(140.0, 40.0)
+	_add_pet_button.text = "Add a pet"
+	_add_pet_button.focus_mode = Control.FOCUS_NONE
+	_add_pet_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_add_pet_button.custom_minimum_size = EDIT_BUTTON_SIZE
+	_add_pet_button.size = EDIT_BUTTON_SIZE
+	_add_pet_button.clip_text = true
+	_add_pet_button.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(_add_pet_button, ProfileMenuTheme.palette())
 	_add_pet_button.pressed.connect(_on_add_pet_pressed)
 	_add_pet_button.visible = false
 	add_child(_add_pet_button)
@@ -376,6 +381,7 @@ func refresh_job_pet_controls() -> void:
 			and not _picking
 		)
 		_place_add_pet_button()
+		place_edit_sell_button()
 	if _edit_remove_button != null:
 		_edit_remove_button.visible = _job_edit_mode and not _edit_pet_uid.is_empty()
 		if _edit_remove_button.visible:
@@ -415,7 +421,7 @@ func place_edit_remove_button() -> void:
 	if _edit_remove_button == null or _edit_button == null:
 		return
 	_edit_remove_button.size = EDIT_REMOVE_BUTTON_SIZE
-	var anchor := _edit_button.position.x
+	var anchor := _job_button_left_of_edit()
 	if _edit_sell_button != null and _edit_sell_button.visible:
 		anchor = _edit_sell_button.position.x
 	_edit_remove_button.position = Vector2(
@@ -424,12 +430,21 @@ func place_edit_remove_button() -> void:
 	)
 
 
+## Left edge of the control immediately left of Edit Mode: Add a pet, when shown.
+func _job_button_left_of_edit() -> float:
+	if _add_pet_button != null and _add_pet_button.visible:
+		return _add_pet_button.position.x
+	return _edit_button.position.x
+
+
+## Same paper rectangle as Edit Mode, sitting just left of it.
 func _place_add_pet_button() -> void:
-	if _add_pet_button == null or not _add_pet_button.visible:
+	if _add_pet_button == null or _edit_button == null or not _add_pet_button.visible:
 		return
+	_add_pet_button.size = EDIT_BUTTON_SIZE
 	_add_pet_button.position = Vector2(
-		(size.x - _add_pet_button.size.x) * 0.5,
-		job_button_row_y() - _add_pet_button.size.y - 8.0
+		_edit_button.position.x - _add_pet_button.size.x - JOB_BUTTON_GAP,
+		_edit_button.position.y
 	)
 
 

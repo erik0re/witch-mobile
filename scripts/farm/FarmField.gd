@@ -59,7 +59,9 @@ const CHIP_PAPER := Color8(214, 196, 140)
 var play_rect := Rect2()
 
 var _plots: Array[Control] = []
-var _pet_layer: Node2D
+## Plants and pets share this layer. Y-sort uses each plant's base and each pet's feet.
+var _world_layer: Node2D
+var _plant_anchors: Array[Node2D] = []
 var _pet: ScriptedPet
 var _phase := Phase.IDLE
 var _task := Task.NONE
@@ -100,9 +102,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	for i in FarmCatalog.PLOT_COUNT:
 		_plots.append(_make_plot(i))
-	_pet_layer = Node2D.new()
-	_pet_layer.name = "PetLayer"
-	add_child(_pet_layer)
+	_world_layer = Node2D.new()
+	_world_layer.name = "WorldLayer"
+	_world_layer.y_sort_enabled = true
+	add_child(_world_layer)
+	for i in FarmCatalog.PLOT_COUNT:
+		_plant_anchors.append(_make_plant_anchor(i))
 	_build_chip()
 	_build_dots()
 	resized.connect(layout_plots)
@@ -166,7 +171,7 @@ func sync_pets(entries: Array) -> void:
 func _make_runner(entry: Dictionary, pos: Vector2) -> Dictionary:
 	var pet := ScriptedPet.new()
 	pet.name = "Pet"
-	_pet_layer.add_child(pet)
+	_world_layer.add_child(pet)
 	pet.scale = Vector2(PET_SCALE, PET_SCALE)
 	pet.setup(
 		str(entry.get("type", "")),
@@ -175,6 +180,9 @@ func _make_runner(entry: Dictionary, pos: Vector2) -> Dictionary:
 		str(entry.get("uid", ""))
 	)
 	pet.set_hat(str(entry.get("hat", "")))
+	## Stay on the shared Y-sort band so a plant in front covers the pet.
+	pet.z_as_relative = true
+	pet.z_index = 0
 	return {
 		"pet": pet,
 		"uid": str(entry.get("uid", "")),
@@ -273,6 +281,7 @@ func layout_plots() -> void:
 		_plots[i].visible = i < owned
 		_plots[i].position = grid.position + cell * step
 		_plots[i].set_meta("base_pos", _plots[i].position)
+		_place_plant_anchor(i)
 	_place_chip()
 	_place_dots()
 	if _edit_mode:
@@ -285,7 +294,7 @@ func _make_plot(index: int) -> Control:
 	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plot.size = Vector2(_plot_px(), _plot_px())
 	add_child(plot)
-	for layer_name in ["Base", "Ground", "Plant"]:
+	for layer_name in ["Base", "Ground"]:
 		var rect := TextureRect.new()
 		rect.name = layer_name
 		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -295,6 +304,26 @@ func _make_plot(index: int) -> Control:
 		plot.add_child(rect)
 	_set_layer(plot, "Base", FarmCatalog.DRY_DIRT_TEX)
 	return plot
+
+
+func _make_plant_anchor(index: int) -> Node2D:
+	var anchor := Node2D.new()
+	anchor.name = "Plant_%d" % index
+	anchor.y_sort_enabled = false
+	_world_layer.add_child(anchor)
+	var rect := TextureRect.new()
+	rect.name = "Plant"
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.visible = false
+	anchor.add_child(rect)
+	return anchor
+
+
+func _plant_node(index: int) -> TextureRect:
+	return _plant_anchors[index].get_node("Plant") as TextureRect
 
 
 ## Shows `tex` centered on the plot (null hides the layer). Grown plants stand
@@ -307,15 +336,43 @@ func _set_layer(plot: Control, layer_name: String, tex: Texture2D) -> void:
 	rect.visible = tex != null
 	if tex == null:
 		return
-	if layer_name == "Plant" and tex != FarmCatalog.SEED_TEX:
-		rect.size = tex.get_size() * FarmCatalog.PLANT_ART_SCALE
-		rect.position = Vector2(
-			(plot.size.x - rect.size.x) * 0.5,
-			plot.size.y * PLANT_BASE_Y - rect.size.y
-		).round()
-		return
 	rect.size = tex.get_size() * (BASE_ART_SCALE if layer_name == "Base" else ART_SCALE)
 	rect.position = ((plot.size - rect.size) * 0.5).round()
+
+
+func _set_plant(index: int, tex: Texture2D) -> void:
+	var rect := _plant_node(index)
+	var plot := _plots[index]
+	if rect.texture == tex:
+		return
+	rect.texture = tex
+	rect.visible = tex != null and plot.visible
+	if tex == null:
+		return
+	if tex != FarmCatalog.SEED_TEX:
+		rect.size = tex.get_size() * FarmCatalog.PLANT_ART_SCALE
+	else:
+		rect.size = tex.get_size() * ART_SCALE
+	_place_plant_anchor(index)
+
+
+## Plant art sits on a Y-sort anchor at the plant's base, so a pet whose feet
+## are above that base draws behind the plant.
+func _place_plant_anchor(index: int) -> void:
+	if index < 0 or index >= _plant_anchors.size():
+		return
+	var plot := _plots[index]
+	var anchor := _plant_anchors[index]
+	var rect := _plant_node(index)
+	anchor.visible = plot.visible
+	rect.visible = plot.visible and rect.texture != null
+	if rect.texture == null:
+		return
+	var local_base := Vector2(plot.size.x * 0.5, plot.size.y * 0.5 + rect.size.y * 0.5)
+	if rect.texture != FarmCatalog.SEED_TEX:
+		local_base = Vector2(plot.size.x * 0.5, plot.size.y * PLANT_BASE_Y)
+	anchor.position = (plot.position + local_base).round()
+	rect.position = Vector2(-rect.size.x * 0.5, -rect.size.y).round()
 
 
 func _refresh_plots() -> void:
@@ -325,7 +382,7 @@ func _refresh_plots() -> void:
 		var data := GameState.get_farm_plot(i)
 		var stage := FarmCatalog.stage_of(data, now)
 		_set_layer(plot, "Ground", FarmCatalog.ground_tex(stage))
-		_set_layer(plot, "Plant", FarmCatalog.plant_tex(str(data.get("seed", "")), stage))
+		_set_plant(i, FarmCatalog.plant_tex(str(data.get("seed", "")), stage))
 
 
 ## --- Pet work loop ---------------------------------------------------------------
@@ -598,7 +655,7 @@ func _update_shake(index: int) -> void:
 func _start_plant_shake(index: int) -> void:
 	if _shakes.has(index):
 		return
-	var node := _plots[index].get_node("Plant") as Control
+	var node := _plant_node(index)
 	var base := node.position
 	node.set_meta("shake_base", base)
 	var tween := node.create_tween().set_loops()
@@ -614,7 +671,7 @@ func _stop_plant_shake(index: int) -> void:
 		return
 	tween.kill()
 	_shakes.erase(index)
-	var node := _plots[index].get_node("Plant") as Control
+	var node := _plant_node(index)
 	if node.has_meta("shake_base"):
 		node.position = node.get_meta("shake_base")
 
@@ -763,6 +820,7 @@ func _shake_moving_plot() -> void:
 	var plot := _plots[_move_index]
 	var base: Vector2 = plot.get_meta("base_pos", plot.position)
 	plot.position = base + Vector2(sin(_edit_pulse * 16.0) * 4.0, 0.0)
+	_place_plant_anchor(_move_index)
 	var glow := 0.4 + 0.6 * absf(sin(_edit_pulse * 4.0))
 	for dot in _dots:
 		dot.modulate = Color(1, 1, 1, glow)
@@ -851,7 +909,7 @@ func _plot_at(local_point: Vector2) -> int:
 			continue
 		if plot.get_global_rect().has_point(global_point):
 			return i
-		var plant := plot.get_node("Plant") as Control
+		var plant := _plant_node(i)
 		if plant.visible and plant.get_global_rect().has_point(global_point):
 			return i
 	return -1

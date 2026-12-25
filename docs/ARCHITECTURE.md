@@ -485,13 +485,16 @@ textures and styleboxes).
   for 1000 gold each, and the Upgrades button shows only while a slot can
   be bought. One pet forages until a slot is bought; Edit Mode is where
   Add a pet fills a free slot, and where tapping a pet and pressing Remove
-  sends it home. Levels is the same small paper rectangle, on that same row.
+  sends it home. Add a pet is the same small paper rectangle as Edit Mode,
+  sitting just left of it. Levels is the same small paper rectangle, on that same row.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
   right, and scattered forage items. The entrance and exit are not drawn.
   Plants and pets share one Y-sorted layer: a pet whose feet are above a
   plant's base draws behind that plant, and a pet in front draws over it.
   Each pet walks to the nearest free item,
   harvests that one, then the next nearest (the item shakes while gathered).
+  A pet with no free item left walks over and helps finish an item another
+  pet is already gathering.
   When the field is empty the pets leave at the exit and a new scatter
   appears. Mining uses the same loop with the entrance at the top and the
   exit at the bottom. Mining opens at renown 25 with one pet; the second and
@@ -516,9 +519,11 @@ textures and styleboxes).
   (`GameState.farm_assignments`). Edit Mode, beside Upgrades, is where
   plots trade places: the yellow dots come up as soon as edit mode starts,
   tapping a plot shakes it, and tapping another owned plot swaps the two.
-  The dots stay up after the swap until Edit Mode is pressed again. The pet
-  plants that seed there whenever the
-  plot is empty and the bag has one, and keeps the choice after harvest.
+  The dots stay up after the swap until Edit Mode is pressed again.
+  Plants and pets share one Y-sorted layer: a pet whose feet are above a
+  plant's base draws behind that plant, and a pet in front draws over it.
+  The pet plants that seed there whenever the plot is empty and the bag has
+  one, and keeps the choice after harvest.
   Clear, at the top of that list, forgets the seed and puts a growing crop's
   seed back in the bag.
 - **`scenes/item_shop/ItemShopHub`** — Item shop. The floor is the five wood
