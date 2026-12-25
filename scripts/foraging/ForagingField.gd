@@ -314,6 +314,12 @@ func _seek(runner: Dictionary, delta: float) -> void:
 		runner["target"] = target
 		if target.is_empty():
 			if _items.is_empty() and _held_item.is_empty():
+				## Already at the exit: stay put so the field can refresh.
+				## Sending a waiting pet back to LEAVING makes two pets
+				## alternate and never both wait on the same frame.
+				if int(runner["state"]) == State.WAITING:
+					pet.stand()
+					return
 				runner["state"] = State.LEAVING
 			else:
 				runner["state"] = State.WAITING

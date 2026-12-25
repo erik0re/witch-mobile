@@ -495,8 +495,9 @@ textures and styleboxes).
   harvests that one, then the next nearest (the item shakes while gathered).
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
-  When the field is empty the pets leave at the exit and a new scatter
-  appears. Mining uses the same loop with the entrance at the top and the
+  When the field is empty the pets leave at the exit and wait there. A pet
+  already waiting at the exit stays put until every pet has arrived, then a
+  new scatter appears. Mining uses the same loop with the entrance at the top and the
   exit at the bottom. Mining opens at renown 25 with one pet; the second and
   third mining slots can be bought then too, since renown 10 and 20 are already past.
   The mining Upgrades button shows only while one of those slots is still unbought. `ForageCatalog.HERBS` is the rarity order (common to rare). Each
