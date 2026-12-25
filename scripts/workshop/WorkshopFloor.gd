@@ -1589,6 +1589,12 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _edit_mode:
 		accept_event()
+		var edit_pet := _pet_at(get_global_transform_with_canvas() * button.position)
+		if edit_pet != null:
+			if is_moving():
+				cancel_move()
+			pet_tapped.emit(edit_pet)
+			return
 		if is_moving():
 			cancel_move()
 		else:

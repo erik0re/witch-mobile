@@ -16,6 +16,8 @@ extends RefCounted
 ## rather than listed, since every piece takes every stone.
 
 const FARM_LEVEL := 2
+## Gold to buy one extra pet slot after that slot's renown unlock.
+const PET_SLOT_PRICE := 1000
 ## Second foraging pet slot. Foraging itself is open from renown 1.
 const FORAGE_SLOT2_LEVEL := 10
 ## Third foraging pet slot.

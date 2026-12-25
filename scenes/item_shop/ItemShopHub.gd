@@ -8,7 +8,7 @@ extends PetJobHubBase
 ## doesn't have yet.
 ## Upgrades, above the hotbar, opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
-## shopkeeper reopens the pet list to swap.
+## shopkeeper reopens the pet list to swap. Edit Mode can send that pet home.
 
 const ACTION_BUTTON_H := 52.0
 ## Taller than the other jobs' gap: Sell sits above the job buttons.
@@ -92,7 +92,7 @@ func _build_job_ui() -> void:
 	_floor.name = "ItemShopFloor"
 	_floor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_floor)
-	_floor.pet_tapped.connect(show_pet_card)
+	_floor.pet_tapped.connect(on_job_pet_tapped)
 	_floor.assignment_requested.connect(_open_item_list)
 	_floor.focus_changed.connect(_on_table_focus)
 	_floor.move_changed.connect(_on_move_changed)
@@ -109,6 +109,7 @@ func _build_job_ui() -> void:
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
+	add_job_pet_controls()
 
 	GameState.shop_item_sold.connect(_on_item_sold)
 	if _job_active():
@@ -117,7 +118,18 @@ func _build_job_ui() -> void:
 
 
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
-	_floor.set_pet(GameState.get_shop_pet())
+	_refresh_job_pets()
+
+
+func _refresh_job_pets() -> void:
+	if _floor == null:
+		return
+	_floor.set_pet(GameState.get_shop_pet() if _job_active() else {})
+
+
+func _cancel_edit_move() -> void:
+	if _floor != null and _floor.is_moving():
+		_floor.cancel_move()
 
 
 func _on_table_focus(index: int) -> void:
@@ -215,6 +227,7 @@ func _on_move_changed(active: bool) -> void:
 		_sell_armed = false
 		_style_sell()
 		_close_item_list()
+		clear_edit_pet()
 	_refresh_actions()
 
 
@@ -222,7 +235,7 @@ func _refresh_actions() -> void:
 	var show := not _edit_mode and _focus_table >= 0 and _floor != null and not _floor.is_moving()
 	if _sell_button != null:
 		_sell_button.visible = show
-	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving())
+	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving() and _edit_pet_uid.is_empty())
 
 
 func _on_edit_mode_pressed() -> void:
@@ -232,6 +245,7 @@ func _on_edit_mode_pressed() -> void:
 func _set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	set_edit_mode_button(on)
+	set_job_edit_mode(on)
 	_sell_armed = false
 	_style_sell()
 	_close_item_list()

@@ -38,7 +38,7 @@ static func topic_body(id: String) -> String:
 				+ "Higher levels add new herbs. Every five levels, one stone can turn up as well: "
 				+ "salt, then quartz, agate, and so on through obsidian. "
 				+ "You can gather alongside your pet. What you pick up goes straight into your bag. "
-				+ "A second pet slot opens at renown 10, and a third at renown 20."
+				+ "A second pet slot opens at renown 10, and a third at renown 20. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
 			)
 		"mining":
 			return (
@@ -46,16 +46,17 @@ static func topic_body(id: String) -> String:
 				+ "Your pet comes in at the top of the mine, digs the nearest find, then the next, one at a time, and leaves at the bottom. "
 				+ "Common ores show up first; rarer metals wait in the deeper levels. "
 				+ "A fossil can also turn up, and which fossil it is changes every five levels. "
-				+ "The second and third pet slots open with mining, at renown 25."
+				+ "The second and third pet slots open with mining, at renown 25. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
 			)
 		"farming":
 			return (
 				"Farming opens at renown 2. Buy plots, choose a seed for each one, and your pet plants, waters, and harvests them. "
 				+ "A crop has to be watered or it dries out. Once it is ripe it waits until someone picks it. "
-				+ "Seeds come from foraging. A harvest can drop another seed."
+				+ "Seeds come from foraging. A harvest can drop another seed. "
+				+ "A second pet slot opens at renown 10, and a third at renown 20. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
 			)
 		"workshop":
-			return "Each unlocked workshop table turns gathered ingredients into the recipes listed under it. The smelting table melts metal ore into ingots, and the jewelry table shapes those ingots."
+			return "Each unlocked workshop table turns gathered ingredients into the recipes listed under it. The smelting table melts metal ore into ingots, and the jewelry table shapes those ingots. A second pet slot opens at renown 10, and a third at renown 20. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
 		"apiary":
 			return (
 				"The ranch opens at renown 6 with one beehive. "

@@ -4,6 +4,7 @@ extends CottagePlayHubBase
 ## workshop, shop): the HUD and hotbar and, while no pet has the job, a
 ## centered "Choose a pet" button that opens the My Pets list. Tapping the
 ## working pet opens its card, whose Swap button opens the same list.
+## Edit Mode is where a pet is added to a free bought slot or sent home.
 ## Subclasses build the play area and may add an upgrades arrow and drop-up
 ## lists with the helpers below.
 
@@ -18,6 +19,7 @@ const JOB_BUTTON_GAP := 8.0
 const UPGRADE_BUTTON_SIZE := Vector2(96.0, JOB_BUTTON_H)
 const EDIT_BUTTON_SIZE := Vector2(92.0, JOB_BUTTON_H)
 const EDIT_SELL_BUTTON_SIZE := Vector2(64.0, JOB_BUTTON_H)
+const EDIT_REMOVE_BUTTON_SIZE := Vector2(76.0, JOB_BUTTON_H)
 const EDIT_SELL_RED := Color(0.78, 0.16, 0.14)
 const EDIT_SELL_ORANGE := Color(0.95, 0.52, 0.12)
 const UPGRADES_LAYER := 36
@@ -31,6 +33,10 @@ var _upgrade_button: Button
 var _edit_button: Button
 var _edit_sell_button: Button
 var _edit_sell_armed := false
+var _edit_remove_button: Button
+var _add_pet_button: Button
+var _job_edit_mode := false
+var _edit_pet_uid := ""
 var _upgrades: UpgradesPanel
 
 
@@ -180,7 +186,8 @@ func _on_upgrade_pressed() -> void:
 
 ## Extra space above the hotbar for the Edit Mode and Upgrades rectangles.
 func job_button_reserve() -> float:
-	if _upgrade_button == null and _edit_button == null:
+	var upgrade_on := _upgrade_button != null and _upgrade_button.visible
+	if not upgrade_on and _edit_button == null:
 		return 0.0
 	return JOB_BUTTON_H + JOB_BUTTON_GAP
 
@@ -202,6 +209,8 @@ func place_upgrade_button() -> void:
 		_upgrade_button.position = Vector2(size.x - _upgrade_button.size.x - 10.0, job_button_row_y())
 	place_edit_mode_button()
 	place_edit_sell_button()
+	place_edit_remove_button()
+	_place_add_pet_button()
 
 
 ## Shop, workshop, farm, and ranch put moving behind this button.
@@ -220,15 +229,20 @@ func add_edit_mode_button() -> void:
 
 
 func place_edit_mode_button() -> void:
-	if _edit_button == null or _upgrade_button == null:
+	if _edit_button == null:
 		return
 	_edit_button.size = EDIT_BUTTON_SIZE
-	var up := _upgrade_button.position
-	_edit_button.position = Vector2(
-		up.x - _edit_button.size.x - JOB_BUTTON_GAP,
-		up.y
-	)
+	var row_y := job_button_row_y()
+	if _upgrade_button != null and _upgrade_button.visible:
+		var up := _upgrade_button.position
+		_edit_button.position = Vector2(
+			up.x - _edit_button.size.x - JOB_BUTTON_GAP,
+			up.y
+		)
+	else:
+		_edit_button.position = Vector2(size.x - _edit_button.size.x - 10.0, row_y)
 	place_edit_sell_button()
+	place_edit_remove_button()
 
 
 ## Red Sell button that sits beside Edit Mode while a table or animal is shaking.
@@ -266,6 +280,7 @@ func set_edit_sell_visible(on: bool) -> void:
 	_edit_sell_button.visible = on
 	if on:
 		place_edit_sell_button()
+	place_edit_remove_button()
 
 
 func _on_edit_sell_pressed() -> void:
@@ -300,6 +315,139 @@ func _style_edit_sell() -> void:
 func set_edit_mode_button(active: bool) -> void:
 	if _edit_button != null:
 		_edit_button.set_pressed_no_signal(active)
+
+
+## Add a pet and Remove, used while Edit Mode is on.
+func add_job_pet_controls() -> void:
+	_add_pet_button = make_wood_button("Add a pet", 18)
+	_add_pet_button.name = "AddPetButton"
+	_add_pet_button.custom_minimum_size = Vector2(140.0, 40.0)
+	_add_pet_button.pressed.connect(_on_add_pet_pressed)
+	_add_pet_button.visible = false
+	add_child(_add_pet_button)
+
+	_edit_remove_button = Button.new()
+	_edit_remove_button.name = "EditRemoveButton"
+	_edit_remove_button.text = "Remove"
+	_edit_remove_button.focus_mode = Control.FOCUS_NONE
+	_edit_remove_button.visible = false
+	_edit_remove_button.custom_minimum_size = EDIT_REMOVE_BUTTON_SIZE
+	_edit_remove_button.size = EDIT_REMOVE_BUTTON_SIZE
+	_edit_remove_button.add_theme_font_size_override("font_size", 14)
+	_edit_remove_button.pressed.connect(_on_edit_remove_pressed)
+	add_child(_edit_remove_button)
+	_style_edit_remove()
+
+
+func set_job_edit_mode(on: bool) -> void:
+	_job_edit_mode = on
+	if not on:
+		_edit_pet_uid = ""
+	refresh_job_pet_controls()
+
+
+## Tapping a pet opens its card, or in Edit Mode selects it so Remove can send it home.
+func on_job_pet_tapped(pet: CottagePet) -> void:
+	if pet == null:
+		return
+	if _job_edit_mode:
+		_cancel_edit_move()
+		_edit_pet_uid = pet.pet_uid
+		refresh_job_pet_controls()
+		return
+	show_pet_card(pet)
+
+
+func clear_edit_pet() -> void:
+	if _edit_pet_uid.is_empty():
+		return
+	_edit_pet_uid = ""
+	refresh_job_pet_controls()
+
+
+func refresh_job_pet_controls() -> void:
+	if _choose_button != null:
+		_choose_button.visible = not _job_active() and not _picking
+	if _add_pet_button != null:
+		_add_pet_button.visible = (
+			_job_edit_mode
+			and _job_active()
+			and _job_slots_free() > 0
+			and not _picking
+		)
+		_place_add_pet_button()
+	if _edit_remove_button != null:
+		_edit_remove_button.visible = _job_edit_mode and not _edit_pet_uid.is_empty()
+		if _edit_remove_button.visible:
+			place_edit_remove_button()
+
+
+## Free bought slots on this job. Jobs with one pet return 0.
+func _job_slots_free() -> int:
+	return 0
+
+
+## Pets currently working this job, so the play area can drop one sent home.
+func _refresh_job_pets() -> void:
+	pass
+
+
+## Stop a shaking table, plot, or animal when a pet is selected instead.
+func _cancel_edit_move() -> void:
+	pass
+
+
+func _on_add_pet_pressed() -> void:
+	open_pet_picker()
+
+
+func _on_edit_remove_pressed() -> void:
+	if _edit_pet_uid.is_empty():
+		return
+	var uid := _edit_pet_uid
+	_edit_pet_uid = ""
+	if GameState.send_job_pet_home(uid):
+		_refresh_job_pets()
+	refresh_job_pet_controls()
+
+
+func place_edit_remove_button() -> void:
+	if _edit_remove_button == null or _edit_button == null:
+		return
+	_edit_remove_button.size = EDIT_REMOVE_BUTTON_SIZE
+	var anchor := _edit_button.position.x
+	if _edit_sell_button != null and _edit_sell_button.visible:
+		anchor = _edit_sell_button.position.x
+	_edit_remove_button.position = Vector2(
+		anchor - _edit_remove_button.size.x - JOB_BUTTON_GAP,
+		_edit_button.position.y
+	)
+
+
+func _place_add_pet_button() -> void:
+	if _add_pet_button == null or not _add_pet_button.visible:
+		return
+	_add_pet_button.position = Vector2(
+		(size.x - _add_pet_button.size.x) * 0.5,
+		job_button_row_y() - _add_pet_button.size.y - 8.0
+	)
+
+
+func _style_edit_remove() -> void:
+	if _edit_remove_button == null:
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = EDIT_SELL_RED
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	_edit_remove_button.add_theme_stylebox_override("normal", box)
+	_edit_remove_button.add_theme_stylebox_override("hover", box)
+	_edit_remove_button.add_theme_stylebox_override("pressed", box)
+	_edit_remove_button.add_theme_stylebox_override("focus", box)
+	_edit_remove_button.add_theme_color_override("font_color", Color(1, 0.97, 0.92))
+	_edit_remove_button.add_theme_color_override("font_hover_color", Color(1, 0.97, 0.92))
+	_edit_remove_button.add_theme_color_override("font_pressed_color", Color(1, 0.97, 0.92))
 
 
 ## Sets up a pick-one drop-up list (seeds, shop items, recipes) that hides
@@ -390,6 +538,7 @@ func _on_list_cell_tapped(list_id: StringName, uid: String) -> void:
 		return
 	_choose_button.visible = false
 	_on_job_pet_assigned(uid, previous)
+	refresh_job_pet_controls()
 	_home_menu.close()
 
 
@@ -398,3 +547,4 @@ func _on_home_menu_closed() -> void:
 		return
 	_picking = false
 	_on_picker_closed()
+	refresh_job_pet_controls()

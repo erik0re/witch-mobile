@@ -4,16 +4,18 @@ extends PetJobHubBase
 ## pet sends it in at ForagingField's entrance. Tapping a pet pauses the field
 ## and opens its card; Swap reopens the pet list for that pet. The Levels
 ## drop-up, centered just above the hotbar, picks the level (what the pet
-## finds). Upgrades opens the extra pet slots. MiningHub reuses this screen
-## with its own field, level list, and ground.
+## finds). Upgrades buys an extra pet slot once renown opens it, and only
+## shows while a slot can be bought. Edit Mode adds a pet to a free slot or
+## sends a tapped pet home. MiningHub reuses this screen with its own field,
+## level list, and ground.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
 const FIELD_MARGIN_TOP := 120.0
 
 var _field: ForagingField
 var _level_menu: SeedMenu
-var _add_button: Button
 var _swap_uid := ""
+var _edit_mode := false
 
 
 func _background_color() -> Color:
@@ -56,6 +58,14 @@ func _uses_extra_slots() -> bool:
 
 func _slots_free() -> int:
 	return GameState.forage_slots_free()
+
+
+func _job_slots_free() -> int:
+	return _slots_free()
+
+
+func _slot_job() -> String:
+	return "foraging"
 
 
 func _make_slot_upgrades() -> UpgradesPanel:
@@ -119,20 +129,20 @@ func _build_job_ui() -> void:
 	_field.name = "Field"
 	_field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_field)
-	_field.pet_tapped.connect(show_pet_card)
+	_field.pet_tapped.connect(on_job_pet_tapped)
 
 	_level_menu = _make_level_menu()
 	_level_menu.name = "LevelMenu"
 	add_child(_level_menu)
 	GameState.renown_changed.connect(_on_renown_changed)
+	GameState.job_slots_changed.connect(_on_slots_changed)
 	if _uses_extra_slots():
 		add_upgrades(_make_slot_upgrades())
-		_add_button = make_wood_button("Add a pet", 18)
-		_add_button.name = "AddPetButton"
-		_add_button.custom_minimum_size = Vector2(140.0, 40.0)
-		_add_button.pressed.connect(_on_add_pet_pressed)
-		_add_button.visible = false
-		add_child(_add_button)
+		_upgrades.upgraded.connect(_on_slots_changed)
+		add_edit_mode_button()
+		_edit_button.pressed.connect(_on_edit_mode_pressed)
+		add_job_pet_controls()
+		_refresh_upgrade_button()
 	_layout_field()
 	_layout_field.call_deferred()
 	if _job_active():
@@ -145,23 +155,51 @@ func _on_renown_changed() -> void:
 		_level_menu.refresh()
 	if _field != null and _job_active():
 		_field.sync_pets(_job_entries())
-	_refresh_add_button()
+	_on_slots_changed()
 
 
-func _on_add_pet_pressed() -> void:
-	_swap_uid = ""
-	open_pet_picker()
+func _on_slots_changed() -> void:
+	_refresh_upgrade_button()
+	_refresh_job_pets()
+	refresh_job_pet_controls()
+	_layout_field()
 
 
-func _refresh_add_button() -> void:
-	if _add_button == null:
+func _refresh_upgrade_button() -> void:
+	if _upgrade_button == null:
 		return
-	_add_button.visible = _job_active() and _slots_free() > 0 and not _picking
-	if _add_button.visible:
-		_add_button.position = Vector2(
-			(size.x - _add_button.size.x) * 0.5,
-			job_button_row_y() - _add_button.size.y - 8.0
-		)
+	var show := GameState.job_has_buyable_slot(_slot_job())
+	_upgrade_button.visible = show
+	if not show and _upgrades != null and _upgrades.is_open():
+		_upgrades.close()
+	place_upgrade_button()
+
+
+func _on_edit_mode_pressed() -> void:
+	_set_edit_mode(_edit_button.button_pressed)
+
+
+func _set_edit_mode(on: bool) -> void:
+	_edit_mode = on
+	set_edit_mode_button(on)
+	set_job_edit_mode(on)
+	if _level_menu != null and _level_menu.is_open():
+		_level_menu.set_open(false)
+
+
+func _before_upgrades_open() -> void:
+	if _level_menu != null and _level_menu.is_open():
+		_level_menu.set_open(false)
+	_set_edit_mode(false)
+
+
+func _refresh_job_pets() -> void:
+	if _field == null:
+		return
+	if _job_active():
+		_field.sync_pets(_job_entries())
+	elif _field.has_pet():
+		_field.sync_pets([])
 
 
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
@@ -170,28 +208,29 @@ func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 		_field.start(_job_entry(), Vector2.ZERO)
 	else:
 		_field.sync_pets(_job_entries())
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _on_picker_opened() -> void:
 	_field.set_paused(true)
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _on_picker_closed() -> void:
 	_swap_uid = ""
 	_field.set_paused(false)
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _layout_scene() -> void:
 	super._layout_scene()
 	_layout_field()
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _layout_field() -> void:
 	if _field == null:
 		return
+	place_upgrade_button()
 	_field.play_rect = job_play_rect(PLAY_GAP_ABOVE_HOTBAR, FIELD_MARGIN_TOP)
 	place_drop_up(_level_menu, false)

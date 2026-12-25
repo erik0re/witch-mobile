@@ -165,6 +165,35 @@ func add_buy_row(id: StringName, icon: Texture2D, item_name: String, buy: Callab
 ## Shows `owned_text`, and either "Full"/`blocked_text` or the price. A full
 ## cell's button is disabled; an unaffordable one is greyed but still says why
 ## when pressed.
+## Fills a pet-slot row. The slot stays locked until its renown, then Buy
+## spends RenownUnlocks.PET_SLOT_PRICE. Slot 3 waits until slot 2 is owned.
+func set_pet_slot_row(row: BuyRow, job: String, slot: int, job_level: int) -> void:
+	var need := RenownUnlocks.job_slot_renown(slot, job_level)
+	if GameState.job_slot_owned_count(job) >= slot:
+		row.owned_label.text = "Owned"
+		row.price_label.text = ""
+		row.button.text = "Owned"
+		row.button.disabled = true
+		row.button.self_modulate = Color.WHITE
+		return
+	if GameState.job_slot_unlocked_count(job) < slot:
+		row.owned_label.text = "Locked"
+		row.price_label.text = "Renown %d" % need
+		row.button.text = "Locked"
+		row.button.disabled = true
+		row.button.self_modulate = Color.WHITE
+		return
+	if not GameState.job_slot_can_buy(job, slot):
+		row.owned_label.text = "Locked"
+		row.price_label.text = "Buy the second pet first"
+		row.button.text = "Buy"
+		row.button.disabled = true
+		row.button.self_modulate = Color.WHITE
+		return
+	set_row(row, "Ready", RenownUnlocks.PET_SLOT_PRICE, false)
+	row.button.text = "Buy"
+
+
 func set_row(row: BuyRow, owned_text: String, price: int, full: bool, blocked_text: String = "Full") -> void:
 	row.owned_label.text = owned_text
 	row.price_label.text = blocked_text if full else "%dg" % price

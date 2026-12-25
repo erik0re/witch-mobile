@@ -5,7 +5,8 @@ extends PetJobHubBase
 ## squares. Edit Mode, above the hotbar, is where tables are moved and sold.
 ## Picking a pet makes it a crafter (GameState.start_workshop).
 ## Tapping a crafter opens its card; Swap reopens the pet list for that pet.
-## Upgrades also opens extra pet slots at renown 10 and 20.
+## Upgrades also buys extra pet slots after renown 10 and 20 open them.
+## Edit Mode is also where a pet is added to a free slot or sent home.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 
@@ -16,7 +17,6 @@ var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
 var _edit_mode := false
-var _add_button: Button
 var _swap_uid := ""
 
 
@@ -70,6 +70,10 @@ func _job_active() -> bool:
 	return GameState.is_workshop_active()
 
 
+func _job_slots_free() -> int:
+	return GameState.workshop_slots_free()
+
+
 func _job_pet_uid() -> String:
 	return str(GameState.get_workshop_pet().get("uid", ""))
 
@@ -108,7 +112,7 @@ func _build_job_ui() -> void:
 	_floor.name = "WorkshopFloor"
 	_floor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_floor)
-	_floor.pet_tapped.connect(show_pet_card)
+	_floor.pet_tapped.connect(on_job_pet_tapped)
 	_floor.assignment_requested.connect(_open_assignment)
 	_floor.move_changed.connect(_on_move_changed)
 	_floor.items_changed.connect(_refresh_menu)
@@ -130,13 +134,9 @@ func _build_job_ui() -> void:
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
-	_add_button = make_wood_button("Add a pet", 18)
-	_add_button.name = "AddPetButton"
-	_add_button.custom_minimum_size = Vector2(140.0, 40.0)
-	_add_button.pressed.connect(_on_add_pet_pressed)
-	_add_button.visible = false
-	add_child(_add_button)
+	add_job_pet_controls()
 	GameState.renown_changed.connect(_on_renown_changed)
+	GameState.job_slots_changed.connect(_on_renown_changed)
 
 	if _job_active():
 		_floor.sync_pets(GameState.get_workshop_pets())
@@ -144,40 +144,34 @@ func _build_job_ui() -> void:
 
 
 func _on_renown_changed() -> void:
-	if _floor != null and _job_active():
-		_floor.sync_pets(GameState.get_workshop_pets())
-	_refresh_add_button()
+	_refresh_job_pets()
+	refresh_job_pet_controls()
 
 
-func _on_add_pet_pressed() -> void:
-	_swap_uid = ""
-	open_pet_picker()
-
-
-func _refresh_add_button() -> void:
-	if _add_button == null:
+func _refresh_job_pets() -> void:
+	if _floor == null:
 		return
-	_add_button.visible = _job_active() and GameState.workshop_slots_free() > 0 and not _picking
-	if _add_button.visible:
-		_add_button.position = Vector2(
-			(size.x - _add_button.size.x) * 0.5,
-			job_button_row_y() - _add_button.size.y - 8.0
-		)
+	_floor.sync_pets(GameState.get_workshop_pets() if _job_active() else [])
+
+
+func _cancel_edit_move() -> void:
+	if _floor != null and _floor.is_moving():
+		_floor.cancel_move()
 
 
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
 	_swap_uid = ""
 	_floor.sync_pets(GameState.get_workshop_pets())
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _on_picker_opened() -> void:
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _on_picker_closed() -> void:
 	_swap_uid = ""
-	_refresh_add_button()
+	refresh_job_pet_controls()
 
 
 func _open_assignment(kind: String, slot: int) -> void:
@@ -229,7 +223,7 @@ func _layout_job_ui() -> void:
 	_floor.play_rect = job_play_rect()
 	_floor.layout_station()
 	place_upgrade_button()
-	_refresh_add_button()
+	refresh_job_pet_controls()
 	for menu: SeedMenu in _menus.values():
 		place_drop_up(menu)
 
@@ -243,11 +237,12 @@ func _before_upgrades_open() -> void:
 func _on_move_changed(active: bool) -> void:
 	if active:
 		_close_menus()
+		clear_edit_pet()
 	_refresh_actions()
 
 
 func _refresh_actions() -> void:
-	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving())
+	set_edit_sell_visible(_edit_mode and _floor != null and _floor.is_moving() and _edit_pet_uid.is_empty())
 
 
 func _on_edit_mode_pressed() -> void:
@@ -257,6 +252,7 @@ func _on_edit_mode_pressed() -> void:
 func _set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	set_edit_mode_button(on)
+	set_job_edit_mode(on)
 	_close_menus()
 	if _floor != null:
 		_floor.set_edit_mode(on)

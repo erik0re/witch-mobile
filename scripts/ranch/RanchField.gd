@@ -64,6 +64,9 @@ func set_pet(entry: Dictionary) -> void:
 	var pos := _pet.position if _pet != null else idle_spot()
 	if _pet != null:
 		_pet.queue_free()
+		_pet = null
+	if entry.is_empty():
+		return
 	_pet = ScriptedPet.new()
 	_pet.name = "Pet"
 	_pet_layer.add_child(_pet)

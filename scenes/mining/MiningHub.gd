@@ -2,7 +2,8 @@ class_name MiningHub
 extends ForagingHub
 ## Mining screen. The foraging screen with a dark cracked ground and the mining
 ## level ladder. Pets come in at the entrance and dig the nearest ores, stones,
-## and fossils, one find at a time. Upgrades opens the extra pet slots.
+## and fossils, one find at a time. Upgrades buys an extra pet slot once mining
+## opens, and only shows while a slot can be bought.
 
 const MINE_BG_COLOR := Color(0.22, 0.08, 0.05, 1.0)
 const GROUND_TEX := preload("res://assets/foraging/mining/ground.png")
@@ -57,6 +58,10 @@ func _uses_extra_slots() -> bool:
 
 func _slots_free() -> int:
 	return GameState.mining_slots_free()
+
+
+func _slot_job() -> String:
+	return "mining"
 
 
 func _make_slot_upgrades() -> UpgradesPanel:

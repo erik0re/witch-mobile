@@ -3,6 +3,7 @@ extends PetJobHubBase
 ## Ranch: home-forest grass with the ranch animals on a farm-sized grid.
 ## Upgrades buys more beehives, chickens, and cows. Edit Mode, above the
 ## hotbar, is where animals move or sell. Picking a pet makes it the rancher.
+## Edit Mode can also send that pet home.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
 
@@ -57,7 +58,7 @@ func _build_job_ui() -> void:
 	_field.name = "RanchField"
 	_field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_field)
-	_field.pet_tapped.connect(show_pet_card)
+	_field.pet_tapped.connect(on_job_pet_tapped)
 	_field.move_changed.connect(_on_move_changed)
 
 	add_upgrades(RanchUpgradesPanel.new())
@@ -66,6 +67,7 @@ func _build_job_ui() -> void:
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
+	add_job_pet_controls()
 
 	if _job_active():
 		_field.set_pet(GameState.get_apiary_pet())
@@ -73,19 +75,32 @@ func _build_job_ui() -> void:
 
 
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
-	_field.set_pet(GameState.get_apiary_pet())
+	_refresh_job_pets()
+
+
+func _refresh_job_pets() -> void:
+	if _field == null:
+		return
+	_field.set_pet(GameState.get_apiary_pet() if _job_active() else {})
+
+
+func _cancel_edit_move() -> void:
+	if _field != null and _field.is_moving():
+		_field.cancel_move()
 
 
 func _before_upgrades_open() -> void:
 	_set_edit_mode(false)
 
 
-func _on_move_changed(_active: bool) -> void:
+func _on_move_changed(active: bool) -> void:
+	if active:
+		clear_edit_pet()
 	_refresh_actions()
 
 
 func _refresh_actions() -> void:
-	set_edit_sell_visible(_edit_mode and _field != null and _field.is_moving())
+	set_edit_sell_visible(_edit_mode and _field != null and _field.is_moving() and _edit_pet_uid.is_empty())
 
 
 func _on_edit_mode_pressed() -> void:
@@ -95,6 +110,7 @@ func _on_edit_mode_pressed() -> void:
 func _set_edit_mode(on: bool) -> void:
 	_edit_mode = on
 	set_edit_mode_button(on)
+	set_job_edit_mode(on)
 	if _field != null:
 		_field.set_edit_mode(on)
 	_refresh_actions()

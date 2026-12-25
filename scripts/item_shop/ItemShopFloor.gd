@@ -108,6 +108,9 @@ func set_pet(entry: Dictionary) -> void:
 	var pos := _pet.position if _pet != null else idle_spot()
 	if _pet != null:
 		_pet.queue_free()
+		_pet = null
+	if entry.is_empty():
+		return
 	_pet = ScriptedPet.new()
 	_pet.name = "Pet"
 	_pet_layer.add_child(_pet)
@@ -545,6 +548,11 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _edit_mode:
 		accept_event()
+		if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+			if is_moving():
+				cancel_move()
+			pet_tapped.emit(_pet)
+			return
 		if is_moving():
 			cancel_move()
 			return

@@ -23,6 +23,8 @@ signal forage_level_changed
 signal bag_changed
 ## tutorial_step moved on, started, or ended.
 signal tutorial_changed
+## A job's bought pet-slot count changed.
+signal job_slots_changed
 
 const SAVE_PATH := "user://save.json"
 const SAVES_DIR := "user://saves"
@@ -130,6 +132,12 @@ var forage_level: String = ForageCatalog.DEFAULT_LEVEL
 var mining_active: bool = false
 ## Mining level picked in the mining Levels menu (MineCatalog id).
 var mine_level: String = MineCatalog.DEFAULT_LEVEL
+## Pet slots owned at each multi-pet job. The first slot is free. Extra slots
+## unlock with renown and are bought from Upgrades.
+var forage_slot_count: int = 1
+var mining_slot_count: int = 1
+var farm_slot_count: int = 1
+var workshop_slot_count: int = 1
 
 # Farm
 ## True once a pet has been assigned to the farm (see start_farming).
@@ -1876,7 +1884,7 @@ func get_foraging_pets() -> Array[Dictionary]:
 
 
 func forage_slot_limit() -> int:
-	return RenownUnlocks.forage_slot_limit(get_renown_level())
+	return job_slot_limit_for("foraging")
 
 
 func forage_slots_free() -> int:
@@ -1953,7 +1961,142 @@ func _touch_forage_cursor(uid: String) -> void:
 	forage_sim_cursor = now
 
 
-## Extra workers past the unlocked slot count go home.
+## How many pet slots renown has opened for `job`, bought or not.
+func job_slot_unlocked_count(job: String) -> int:
+	var level := get_renown_level()
+	match job:
+		"foraging":
+			return RenownUnlocks.forage_slot_limit(level)
+		"mining":
+			return RenownUnlocks.job_slot_limit(level, RenownUnlocks.MINING_LEVEL)
+		"farm":
+			return RenownUnlocks.job_slot_limit(level, RenownUnlocks.FARM_LEVEL)
+		"workshop":
+			return RenownUnlocks.job_slot_limit(level, RenownUnlocks.DRYING_LEVEL)
+		_:
+			return 0
+
+
+## Bought pet slots for `job`, including the free first slot.
+func job_slot_owned_count(job: String) -> int:
+	match job:
+		"foraging":
+			return clampi(forage_slot_count, 1, 3)
+		"mining":
+			return clampi(mining_slot_count, 1, 3)
+		"farm":
+			return clampi(farm_slot_count, 1, 3)
+		"workshop":
+			return clampi(workshop_slot_count, 1, 3)
+		_:
+			return 0
+
+
+## Slots a pet can actually fill: bought, and still open at this renown.
+func job_slot_limit_for(job: String) -> int:
+	var unlocked := job_slot_unlocked_count(job)
+	if unlocked <= 0:
+		return 0
+	return mini(job_slot_owned_count(job), unlocked)
+
+
+## True when `slot` is the next extra slot, renown has opened it, and the
+## earlier extra slot is already owned.
+func job_slot_can_buy(job: String, slot: int) -> bool:
+	if slot < 2 or slot > 3:
+		return false
+	if job_slot_unlocked_count(job) < slot:
+		return false
+	return job_slot_owned_count(job) == slot - 1
+
+
+## True when Upgrades has an extra pet slot the player can buy right now.
+func job_has_buyable_slot(job: String) -> bool:
+	return job_slot_can_buy(job, 2) or job_slot_can_buy(job, 3)
+
+
+## Buys extra pet slot `slot` for `job`. False when it is locked, already
+## owned, out of order, or gold is short.
+func try_buy_job_slot(job: String, slot: int) -> bool:
+	if not job_slot_can_buy(job, slot):
+		return false
+	if gold < buy_price(RenownUnlocks.PET_SLOT_PRICE):
+		return false
+	_set_job_slot_count(job, slot)
+	if not try_spend_gold(RenownUnlocks.PET_SLOT_PRICE):
+		_set_job_slot_count(job, slot - 1)
+		return false
+	job_slots_changed.emit()
+	save()
+	return true
+
+
+## Old saves kept every renown-opened slot. A save that already has extra pets
+## on a job keeps those slots; otherwise extra slots start unbought.
+func _migrate_job_slots(data: Dictionary) -> void:
+	forage_slot_count = _migrated_slot_count(data, "forage_slot_count", PET_LOCATION_FORAGING)
+	mining_slot_count = _migrated_slot_count(data, "mining_slot_count", PET_LOCATION_MINING)
+	farm_slot_count = _migrated_slot_count(data, "farm_slot_count", PET_LOCATION_FARMING)
+	workshop_slot_count = _migrated_slot_count(data, "workshop_slot_count", PET_LOCATION_WORKSHOP)
+
+
+func _migrated_slot_count(data: Dictionary, key: String, location: String) -> int:
+	if data.has(key):
+		return clampi(int(data.get(key, 1)), 1, 3)
+	return clampi(maxi(1, get_pets_at(location).size()), 1, 3)
+
+
+func _set_job_slot_count(job: String, count: int) -> void:
+	var owned := clampi(count, 1, 3)
+	match job:
+		"foraging":
+			forage_slot_count = owned
+		"mining":
+			mining_slot_count = owned
+		"farm":
+			farm_slot_count = owned
+		"workshop":
+			workshop_slot_count = owned
+
+
+## Sends the job pet `uid` home. The job stays open for whoever is left.
+func send_job_pet_home(uid: String) -> bool:
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return false
+	var location := get_pet_location(owned_pets[idx])
+	if location == PET_LOCATION_HOME:
+		return false
+	owned_pets[idx]["location"] = PET_LOCATION_HOME
+	if location == PET_LOCATION_FORAGING:
+		forage_sim_cursors.erase(uid)
+	elif location == PET_LOCATION_MINING:
+		mine_sim_cursors.erase(uid)
+	elif location == PET_LOCATION_WORKSHOP:
+		_workshop_ready_stale = true
+	if get_pets_at(location).is_empty():
+		_set_job_active_for_location(location, false)
+	save()
+	return true
+
+
+func _set_job_active_for_location(location: String, active: bool) -> void:
+	match location:
+		PET_LOCATION_FORAGING:
+			foraging_active = active
+		PET_LOCATION_MINING:
+			mining_active = active
+		PET_LOCATION_FARMING:
+			farm_active = active
+		PET_LOCATION_WORKSHOP:
+			workshop_active = active
+		PET_LOCATION_SHOP:
+			shop_active = active
+		PET_LOCATION_APIARY:
+			apiary_active = active
+
+
+## Extra workers past the bought slot count go home.
 func _clamp_job_slots(location: String, limit: int) -> bool:
 	var pets := get_pets_at(location)
 	if pets.size() <= limit:
@@ -2018,7 +2161,7 @@ func get_mining_pets() -> Array[Dictionary]:
 
 
 func mining_slot_limit() -> int:
-	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.MINING_LEVEL)
+	return job_slot_limit_for("mining")
 
 
 func mining_slots_free() -> int:
@@ -2122,7 +2265,7 @@ func get_farm_pets() -> Array[Dictionary]:
 
 
 func farm_slot_limit() -> int:
-	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.FARM_LEVEL)
+	return job_slot_limit_for("farm")
 
 
 func farm_slots_free() -> int:
@@ -2890,7 +3033,7 @@ func get_workshop_pets() -> Array[Dictionary]:
 
 
 func workshop_slot_limit() -> int:
-	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.DRYING_LEVEL)
+	return job_slot_limit_for("workshop")
 
 
 func workshop_slots_free() -> int:
@@ -5079,6 +5222,10 @@ func save() -> void:
 		"forage_level": forage_level,
 		"mining_active": mining_active,
 		"mine_level": mine_level,
+		"forage_slot_count": job_slot_owned_count("foraging"),
+		"mining_slot_count": job_slot_owned_count("mining"),
+		"farm_slot_count": job_slot_owned_count("farm"),
+		"workshop_slot_count": job_slot_owned_count("workshop"),
 		"requests": requests.duplicate(true),
 		"shop_active": shop_active,
 		"shop_tables": shop_tables.duplicate(true),
@@ -5374,6 +5521,7 @@ func _apply_save_data(data: Dictionary) -> void:
 				_enqueue_level_up({"kind": "renown", "at": float(order), "level": level})
 				order += 1
 	_refund_removed_area_decor()
+	_migrate_job_slots(data)
 	_migrate_shop_table_count(data)
 	_migrate_shop_cells(data)
 	_release_locked_work(false)
@@ -5478,6 +5626,10 @@ func _reset_game_data() -> void:
 	forage_level = ForageCatalog.DEFAULT_LEVEL
 	mining_active = false
 	mine_level = MineCatalog.DEFAULT_LEVEL
+	forage_slot_count = 1
+	mining_slot_count = 1
+	farm_slot_count = 1
+	workshop_slot_count = 1
 	requests.clear()
 	shop_active = false
 	shop_tables.clear()
