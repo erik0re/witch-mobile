@@ -154,7 +154,7 @@ func _ready() -> void:
 
 func refresh() -> void:
 	_stop_statue_hold()
-	_tab = 0
+	_tab = _first_unlocked_tab()
 	_refresh_tab()
 
 
@@ -182,18 +182,31 @@ func _process(delta: float) -> void:
 
 
 func _on_tab_pressed(index: int) -> void:
+	if not _boon_unlocked(index):
+		return
 	_stop_statue_hold()
 	_tab = clampi(index, 0, BoonCatalog.GOD_COUNT - 1)
 	_refresh_tab()
 
 
+func _boon_unlocked(god: int) -> bool:
+	return GameState.is_boon_statue_stone_unlocked(god) or GameState.is_boon_statue_complete(god)
+
+
+func _first_unlocked_tab() -> int:
+	for i in BoonCatalog.GOD_COUNT:
+		if _boon_unlocked(i):
+			return i
+	return 0
+
+
 func _refresh_tab() -> void:
+	if not _boon_unlocked(_tab):
+		_tab = _first_unlocked_tab()
 	for i in _tab_buttons.size():
-		var stone_ready := GameState.is_boon_statue_stone_unlocked(i) or GameState.is_boon_statue_complete(i)
-		if i == _tab:
-			_tab_buttons[i].modulate = Color(1.25, 1.2, 1.05) if stone_ready else Color(0.7, 0.7, 0.7)
-		else:
-			_tab_buttons[i].modulate = Color.WHITE if stone_ready else Color(0.55, 0.55, 0.55)
+		var unlocked := _boon_unlocked(i)
+		_tab_buttons[i].visible = unlocked
+		_tab_buttons[i].modulate = Color(1.25, 1.2, 1.05) if i == _tab else Color.WHITE
 	_title.text = BoonCatalog.god_name(_tab)
 	var built := GameState.is_boon_statue_complete(_tab)
 	_build_button.visible = not built

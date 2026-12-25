@@ -562,13 +562,13 @@ textures and styleboxes).
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
-  Same size as the home menu. Six tabs named for the gods (Persephone, Selene,
-  Isis, Diana, Hecate, Aphrodite). Opens on the first god. Each tab starts with
+  Same size as the home menu. A tab appears for a god only after that god's
+  statue stone can be harvested: Persephone, Selene, Isis, Diana, Hecate,
+  Aphrodite. Opens on the first unlocked god. Each tab starts with
   a tall oval statue, dark grey until rocks fill it from the bottom in off-white.
   The line under the statue is rocks given over 10000. Build spends that god's
-  stone; holding it ramps from 1 to 5, then 10, then 100. A statue stays locked
-  until that stone can be harvested, and the tab names the renown and foraging
-  or mining level where the stone starts dropping. Persephone wants rose quartz,
+  stone; holding it ramps from 1 to 5, then 10, then 100. A god's tab stays
+  hidden until that stone can be harvested. Persephone wants rose quartz,
   Selene moonstone, Isis lapis lazuli, Diana jade, Hecate obsidian, and Aphrodite
   amethyst. After the statue is built, the rock count and Build button go away.
   Each favorite item gets its own Offer button that spends a bundle of 100.
