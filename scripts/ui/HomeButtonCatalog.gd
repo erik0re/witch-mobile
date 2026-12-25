@@ -15,7 +15,6 @@ const WORKSHOP := &"workshop"
 const APIARY := &"apiary"
 const CHARACTER := &"character"
 const SETTINGS := &"settings"
-const EMOTES := &"emotes"
 const ADVENTURE := &"adventure"
 const REQUESTS := &"requests"
 const FASHION := &"fashion"
@@ -40,15 +39,12 @@ const BUTTONS: Array[Dictionary] = [
 	## Opens the mini game list.
 	{"id": ADVENTURE, "label": "Adventure"},
 	{"id": REQUESTS, "label": "Requests"},
-	## Second-to-bottom row. Settings, Emotes, and Edit Hotbar stay the last row.
 	{"id": FASHION, "label": "Fashion"},
-	## Sits beside Fashion. Guide fills this row so Settings, Emotes, and Edit Hotbar stay the last row.
 	{"id": MINING, "label": "Mining"},
 	{"id": GUIDE, "label": "Guide"},
-	{"id": BOONS, "label": "Boons"},
 	## Bottom row of the 3-column home menu.
+	{"id": BOONS, "label": "Boons"},
 	{"id": SETTINGS, "label": "Settings"},
-	{"id": EMOTES, "label": "Emotes"},
 	{"id": EDIT_HOTBAR, "label": "Edit Hotbar"},
 ]
 

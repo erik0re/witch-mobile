@@ -149,8 +149,6 @@ func _on_home_button_activated(id: StringName) -> void:
 			_home_menu.close()
 			_profile_menu.open_settings()
 			return
-		HomeButtonCatalog.EMOTES:
-			return
 	var scene := HomeButtonCatalog.scene_for(id)
 	if scene.is_empty() or RenownUnlocks.place_level(id) > GameState.get_renown_level():
 		return

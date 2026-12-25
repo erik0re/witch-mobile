@@ -27,12 +27,20 @@ var _rows: Dictionary = {}
 var _active_color_part := DEFAULT_COLOR_PART
 
 
+func _get_minimum_size() -> Vector2:
+	var box := get_node_or_null("EditorVBox") as Control
+	if box == null:
+		return custom_minimum_size
+	return box.get_combined_minimum_size()
+
+
 func _ready() -> void:
 	_build_style_rows()
 	_color_picker.part_selected.connect(_on_color_part_selected)
 	_color_picker.color_selected.connect(_on_color_selected)
 	_save_button.pressed.connect(_on_save_pressed)
 	load_saved()
+	update_minimum_size()
 
 
 func load_saved() -> void:

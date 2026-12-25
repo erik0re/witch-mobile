@@ -186,40 +186,35 @@ layout_mode = 2
 tooltip_text = "Cancel"
 text = "✕"
 
-[node name="CharacterEditorMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
+[node name="CharacterScroll" type="ScrollContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="CharacterBody" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CharacterEditorMargin" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterScroll/CharacterBody"]
+layout_mode = 2
 theme_override_constants/margin_left = 4
 theme_override_constants/margin_right = 4
 
-[node name="CharacterEditor" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterEditorMargin" instance=ExtResource("3_character_editor")]
+[node name="CharacterEditor" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterScroll/CharacterBody/CharacterEditorMargin" instance=ExtResource("3_character_editor")]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 3
 
-[node name="Emotes" type="MarginContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
-
-[node name="EmotesVBox" type="VBoxContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Emotes"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/separation = 10
-
-[node name="EmotesHint" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Emotes/EmotesVBox"]
+[node name="EmotesHint" type="Label" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterScroll/CharacterBody"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
 text = "Show a face above your witch"
 
-[node name="EmotesGrid" type="GridContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Emotes/EmotesVBox"]
+[node name="EmotesGrid" type="GridContainer" parent="Root/Shell/Center/PanelHost/Panel/VBox/TabContainer/Witch/MeVBox/CharacterScroll/CharacterBody"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

@@ -269,7 +269,8 @@ Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
   same renown sale multiplier the shop uses, so renown 1 keeps the old payout
   and later renown pays more.
 - Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
-  Character / Settings pages. An open menu pauses the game; place buttons
+  Character / Settings pages. The Character page scrolls, with the emote
+  buttons under the appearance controls. An open menu pauses the game; place buttons
   travel via `HomeButtonCatalog.scene_for`.
 - There is no Pause button. Leaving the scene any way calls the level's
   `settle_run()` from the HUD's `_exit_tree`, so a run cut short still pays
@@ -289,7 +290,7 @@ textures and styleboxes).
   `CanvasLayer`; binds to a player, supports a press filter so taps can be
   claimed by stump placement or other taps first.
 - **`scripts/ui/ForestTopHud.gd`**, `PlayerProfileMenu` — top status bar
-  (incl. the broom adventure button), bottom hotbar, profile/emote/inventory.
+  (incl. the broom adventure button), bottom hotbar, profile/inventory.
 - **`scripts/ui/Hotbar.gd`** — bottom hotbar (home + up to 4 chosen buttons);
   tracks which buttons are shown and which are permanent (home can't be
   removed). Chosen buttons persist in `GameState.hotbar_buttons`. Each button

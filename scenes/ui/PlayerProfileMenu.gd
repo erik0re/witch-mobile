@@ -12,7 +12,7 @@ signal home_zoom_changed(index: int)
 signal back_requested
 
 ## Same W×H on every page (content scrolls inside). Nearly full phone width.
-## Single-page views (Character / Emotes / Settings) use MenuPanelLayout's
+## Single-page views (Character / Settings) use MenuPanelLayout's
 ## size and placement, shared with the home menu and Adventure.
 const SIDE_CLEAR_PX := MenuPanelLayout.SIDE_CLEAR_PX
 const TOP_HUD_CLEAR_PX := MenuPanelLayout.TOP_HUD_CLEAR_PX
@@ -20,12 +20,11 @@ const BOTTOM_CLEAR_PX := 14
 const EXTRA_SHORTEN_PX := 40
 ## Character / Settings back arrow: how much the arrow_sign art is enlarged.
 const BACK_ARROW_SCALE := 1.5
-## Each page opens on its own (Witch / Emotes / Settings from the home menu,
+## Each page opens on its own (Witch / Settings from the home menu,
 ## Satchel as the item picker in decorate mode); there is no tab bar.
 const DEFAULT_PAGE := "Witch"
 const SATCHEL_PAGE := "Satchel"
 const SETTINGS_PAGE := "Settings"
-const EMOTES_PAGE := "Emotes"
 const GRIMOIRE_SFX_PATH := "res://assets/audio/sfx/grimoire_paper.wav"
 const RESTART_TEXT := "Restart"
 const RESTART_CONFIRM_TEXT := "Tap again to restart"
@@ -96,7 +95,7 @@ func _ready() -> void:
 
 
 ## Back arrows at the top left of the Character page (in a row with the name
-## card) and the Settings and Emotes pages (first item).
+## card) and the Settings page (first item).
 func _build_back_buttons() -> void:
 	_back_button = _make_back_button()
 	_back_button.visible = false
@@ -116,11 +115,6 @@ func _build_back_buttons() -> void:
 	var settings_box := _everything_free_check.get_parent()
 	settings_box.add_child(settings_back)
 	settings_box.move_child(settings_back, 0)
-	var emotes_back := _make_back_button()
-	emotes_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var emotes_box := _emotes_grid.get_parent()
-	emotes_box.add_child(emotes_back)
-	emotes_box.move_child(emotes_back, 0)
 
 
 func _make_back_button() -> TextureButton:
@@ -267,15 +261,13 @@ func open_menu(filter_tag: String = "") -> void:
 		_play_grimoire_sfx()
 
 
-## Just the Witch page (name + appearance).
+## Just the Witch page (name, appearance, and emotes).
 func open_character() -> void:
 	_open_single_page(DEFAULT_PAGE)
 	_back_button.visible = true
-
-
-## Just the Emotes page.
-func open_emotes() -> void:
-	_open_single_page(EMOTES_PAGE)
+	var scroll := _emotes_grid.get_parent().get_parent() as ScrollContainer
+	if scroll != null:
+		scroll.scroll_vertical = 0
 
 
 ## Just the Settings page.

@@ -6,7 +6,6 @@
 
 [node name="PlayerCharacterEditor" type="Control"]
 layout_mode = 2
-size_flags_vertical = 3
 script = ExtResource("1_script")
 
 [node name="EditorVBox" type="VBoxContainer" parent="."]

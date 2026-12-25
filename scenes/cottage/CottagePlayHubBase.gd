@@ -433,7 +433,7 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 
 ## A home menu / hotbar button that leads somewhere (not home or a list page).
 func _on_home_button_activated(id: StringName) -> void:
-	if id in [HomeButtonCatalog.CHARACTER, HomeButtonCatalog.SETTINGS, HomeButtonCatalog.EMOTES]:
+	if id in [HomeButtonCatalog.CHARACTER, HomeButtonCatalog.SETTINGS]:
 		_home_menu.close()
 		if _profile_menu == null:
 			return
@@ -442,8 +442,6 @@ func _on_home_button_activated(id: StringName) -> void:
 				_profile_menu.open_character()
 			HomeButtonCatalog.SETTINGS:
 				_profile_menu.open_settings()
-			HomeButtonCatalog.EMOTES:
-				_profile_menu.open_emotes()
 		return
 	var scene := HomeButtonCatalog.scene_for(id)
 	if scene.is_empty():
