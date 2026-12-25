@@ -128,6 +128,8 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 	if id == Hotbar.HOME_ID:
 		_home_menu.toggle()
 	elif _home_menu.has_list(id):
+		if RenownUnlocks.place_level(id) > GameState.get_renown_level():
+			return
 		if _home_menu.is_showing_list(id):
 			_home_menu.close()
 		else:

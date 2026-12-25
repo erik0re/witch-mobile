@@ -243,6 +243,8 @@ func _on_inventory_place(item_id: String) -> void:
 
 
 func open_list(id: StringName, back_closes: bool = false) -> void:
+	if RenownUnlocks.place_level(id) > GameState.get_renown_level():
+		return
 	var list := _lists.get(id) as Control
 	if list == null:
 		return
@@ -329,6 +331,8 @@ func _on_menu_button_pressed(id: StringName) -> void:
 		start_choosing()
 		return
 	if not _choosing:
+		if RenownUnlocks.place_level(id) > GameState.get_renown_level():
+			return
 		if has_list(id):
 			open_list(id)
 		else:
@@ -394,7 +398,7 @@ func _refresh_locks() -> void:
 			caption.text = ("Renown %d" % need) if locked else ""
 	if hotbar == null:
 		return
-	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING]:
+	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING, HomeButtonCatalog.BOONS]:
 		var bar_button := hotbar.get_button(id)
 		if bar_button == null:
 			continue

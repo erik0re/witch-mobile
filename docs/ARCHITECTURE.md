@@ -531,8 +531,8 @@ textures and styleboxes).
   holding a ready flower harvests it.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
-- **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page. Five numbered tabs, one
-  god each (Persephone, Selene, Isis, Diana, Hecate). Opens on tab 1. Each tab
+- **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
+  Five numbered tabs, one god each (Persephone, Selene, Isis, Diana, Hecate). Opens on tab 1. Each tab
   starts with a statue: offer that goddess's stone until 10000 are given.
   Persephone wants rose quartz, Selene moonstone, Isis lapis lazuli, Diana jade,
   and Hecate obsidian. Until the statue is complete the XP bar, levels, and
@@ -551,7 +551,7 @@ textures and styleboxes).
   and which items that level can produce. Foraging is open from level 1.
   Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,
   7 candles, 8 chickens and the oven, then incense at 9, bath bombs at 11, oils at 13, poultices and cows at 15,
-  spell jars at 17, rune sets at 19, and the smelting table and jewelry table at 25. Fresh plants, their
+  spell jars at 17, rune sets at 19, the smelting table and jewelry table at 25, and Boons at 50. Fresh plants, their
   seeds, and the minerals on foraging levels 1..N are available as soon as
   they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
   only after the station that makes them is open.

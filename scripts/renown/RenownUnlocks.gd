@@ -6,7 +6,7 @@ extends RefCounted
 ##   9 incense, 11 bath bombs, 13 oils, 15 poultices and cows, 17 spell jars, 19 rune sets.
 ## Renown N also opens foraging levels 1..N (through the last herb). The mining
 ## place, its first level, the smelting table, and the jewelry table open at renown 25. Each renown
-## after that opens the next mining level. Fresh plants, their seeds, minerals,
+## after that opens the next mining level. Boons opens at renown 50. Fresh plants, their seeds, minerals,
 ## ores, and fossils can be requested as soon as they drop.
 ## Dried plants, tinctures, wax, honey, eggs, milk, candles, jars, incense, oils, rune sets, pancakes, breads, cakes, ingots, and jewelry join the list
 ## only once the station that makes them is open, and only from ingredients this
@@ -32,6 +32,8 @@ const RUNE_LEVEL := 19
 const MINING_LEVEL := 25
 ## Smelting and stone setting share the jewelry table at renown 25.
 const SMELT_LEVEL := 25
+## Home-menu Boons page.
+const BOONS_LEVEL := 50
 
 
 static func farm_unlocked(renown_level: int) -> bool:
@@ -107,6 +109,10 @@ static func mining_unlocked(renown_level: int) -> bool:
 	return renown_level >= mining_place_level()
 
 
+static func boons_unlocked(renown_level: int) -> bool:
+	return renown_level >= BOONS_LEVEL
+
+
 ## Renown required to open a home-menu place, or 0 if it is never locked.
 static func place_level(id: StringName) -> int:
 	var key := String(id)
@@ -120,6 +126,8 @@ static func place_level(id: StringName) -> int:
 		return APIARY_LEVEL
 	if key == "mining":
 		return mining_place_level()
+	if key == "boons":
+		return BOONS_LEVEL
 	return 0
 
 static var _cache: Dictionary = {}
@@ -239,6 +247,8 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 		lines.append("Foraging level %d" % level)
 	if level == mining_place_level():
 		lines.append("Mining")
+	if level == BOONS_LEVEL:
+		lines.append("Boons")
 	var mining_number := level - MINING_LEVEL + 1
 	if mining_number >= 1 and mining_number <= MineCatalog.level_count():
 		lines.append("Mining level %d" % mining_number)
