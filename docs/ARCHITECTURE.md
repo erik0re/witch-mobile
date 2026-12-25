@@ -265,7 +265,9 @@ Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
   which ends the run. A darking pops up at a random spot on the lower rope and
   can wait there before a wish appears. A wish on the rope makes one more
   likely. A stolen wish is carried back down. Gold is
-  `gold_for_score` (score / 10).
+  `gold_for_score` (score / 10). Minigame gold is then multiplied by the
+  same renown sale multiplier the shop uses, so renown 1 keeps the old payout
+  and later renown pays more.
 - Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
   Character / Settings pages. An open menu pauses the game; place buttons
   travel via `HomeButtonCatalog.scene_for`.
@@ -541,6 +543,8 @@ textures and styleboxes).
   Six numbered tabs, one god each (Persephone, Selene, Isis, Diana, Hecate,
   Aphrodite). Opens on tab 1. Each tab
   starts with a statue: offer that goddess's stone until 10000 are given.
+  A statue stays locked until that stone can be harvested, and the tab names
+  the renown and foraging or mining level where the stone starts dropping.
   Persephone wants rose quartz, Selene moonstone, Isis lapis lazuli, Diana jade,
   Hecate obsidian, and Aphrodite amethyst. Until the statue is complete the XP bar, levels, and
   bundle buttons stay hidden. The statue tab has a progress bar and one Offer 1

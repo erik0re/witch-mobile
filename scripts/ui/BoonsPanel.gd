@@ -228,7 +228,11 @@ func _on_tab_pressed(index: int) -> void:
 
 func _refresh_tab() -> void:
 	for i in _tab_buttons.size():
-		_tab_buttons[i].modulate = Color(1.25, 1.2, 1.05) if i == _tab else Color.WHITE
+		var stone_ready := GameState.is_boon_statue_stone_unlocked(i) or GameState.is_boon_statue_complete(i)
+		if i == _tab:
+			_tab_buttons[i].modulate = Color(1.25, 1.2, 1.05) if stone_ready else Color(0.7, 0.7, 0.7)
+		else:
+			_tab_buttons[i].modulate = Color.WHITE if stone_ready else Color(0.55, 0.55, 0.55)
 	_title.text = BoonCatalog.god_name(_tab)
 	_blurb.text = BoonCatalog.god_blurb(_tab)
 	var unlocked := GameState.is_boon_statue_complete(_tab)
@@ -266,6 +270,14 @@ func _refresh_statue() -> void:
 	var need := BoonCatalog.STATUE_STONE_NEED
 	var remain := maxi(0, need - offered)
 	var have := GameState.count_item(stone)
+	var stone_ready := GameState.is_boon_statue_stone_unlocked(_tab)
+	if not stone_ready:
+		_statue_label.text = BoonCatalog.statue_stone_drop_text(_tab)
+		_statue_bar.ratio = 0.0
+		_statue_progress.text = "Statue locked"
+		_statue_have.text = ""
+		_statue_button.disabled = true
+		return
 	_statue_label.text = "Build the statue with %s" % ItemCatalog.get_display_name(stone)
 	_statue_bar.ratio = 0.0 if need <= 0 else float(offered) / float(need)
 	_statue_progress.text = "%d offered · %d remaining" % [offered, remain]
@@ -321,6 +333,8 @@ func _on_offer_pressed(item_id: String) -> void:
 
 
 func _on_statue_down() -> void:
+	if not GameState.is_boon_statue_stone_unlocked(_tab):
+		return
 	_statue_holding = true
 	_statue_held = 0.0
 	_statue_tick = 0.0

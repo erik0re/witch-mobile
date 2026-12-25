@@ -712,10 +712,17 @@ func is_boon_statue_complete(god: int) -> bool:
 	return get_boon_statue(god) >= BoonCatalog.STATUE_STONE_NEED
 
 
+## True once this goddess's statue stone can be harvested.
+func is_boon_statue_stone_unlocked(god: int) -> bool:
+	return get_renown_level() >= BoonCatalog.statue_stone_renown(god)
+
+
 ## Offers up to `amount` of this goddess's statue stone. Returns how many were spent.
 func try_offer_statue(god: int, amount: int) -> int:
 	_ensure_boons()
 	if god < 0 or god >= BoonCatalog.GOD_COUNT or amount <= 0:
+		return 0
+	if not is_boon_statue_stone_unlocked(god):
 		return 0
 	if is_boon_statue_complete(god):
 		return 0
@@ -1344,7 +1351,8 @@ func record_wolf_chase_endless_run(distance_m: int) -> bool:
 
 func gold_for_score(run_score: int) -> int:
 	## 1 gold per 10 score points. Pipes, spells, and jelly pay this every run.
-	return maxi(0, int(float(run_score) / 10.0))
+	## The renown sale multiplier raises the payout after renown 1.
+	return _minigame_gold(maxi(0, int(float(run_score) / 10.0)))
 
 
 func gold_for_magic_pop_score(run_score: int) -> int:
@@ -1354,17 +1362,24 @@ func gold_for_magic_pop_score(run_score: int) -> int:
 
 func gold_for_distance_m(distance_m: int) -> int:
 	## 1 gold per 100 meters traveled (broom).
-	return maxi(0, int(float(distance_m) / 100.0))
+	return _minigame_gold(maxi(0, int(float(distance_m) / 100.0)))
 
 
 func gold_for_witchy_wings_distance_m(distance_m: int) -> int:
 	## 1 gold per 200 meters traveled.
-	return maxi(0, int(float(distance_m) / 200.0))
+	return _minigame_gold(maxi(0, int(float(distance_m) / 200.0)))
 
 
 func gold_for_wolf_chase_distance_m(distance_m: int) -> int:
 	## 1 gold per 10 meters.
-	return maxi(0, int(float(distance_m) / 10.0))
+	return _minigame_gold(maxi(0, int(float(distance_m) / 10.0)))
+
+
+## Applies the shop's renown sale multiplier. Renown 1 leaves `base` unchanged.
+func _minigame_gold(base: int) -> int:
+	if base <= 0:
+		return 0
+	return maxi(0, roundi(float(base) * get_sale_multiplier()))
 
 
 func get_spell_seeker_best_score(level_id: String) -> int:

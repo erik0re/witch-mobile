@@ -1,6 +1,7 @@
 class_name BoonCatalog
 extends RefCounted
 ## Six gods the player can level with offerings. Each god has 100 levels.
+## A statue can be built only after that goddess's stone can be harvested.
 ## Level N gives that god's chance of N percent (level 0 is 0%, level 100 is 100%).
 ## An offering is a bundle of OFFERING_QTY of one favorite item.
 
@@ -63,6 +64,34 @@ static func statue_stone(god: int) -> String:
 			return "amethyst"
 		_:
 			return ""
+
+
+## Renown at which this goddess's statue stone first drops.
+static func statue_stone_renown(god: int) -> int:
+	var stone := statue_stone(god)
+	if stone.is_empty():
+		return RenownLevels.MAX_LEVEL
+	var forage_level := ForageCatalog.mineral_debut_level(stone)
+	if forage_level >= 1:
+		return forage_level
+	var mine_level := MineCatalog.first_level_for(stone)
+	if mine_level >= 1:
+		return RenownUnlocks.MINING_LEVEL + mine_level - 1
+	return RenownLevels.MAX_LEVEL
+
+
+## Where that stone starts dropping, for a statue that is still locked.
+static func statue_stone_drop_text(god: int) -> String:
+	var stone := statue_stone(god)
+	var stone_name := ItemCatalog.get_display_name(stone)
+	var forage_level := ForageCatalog.mineral_debut_level(stone)
+	if forage_level >= 1:
+		return "%s starts dropping at renown %d, foraging level %d" % [stone_name, forage_level, forage_level]
+	var mine_level := MineCatalog.first_level_for(stone)
+	if mine_level >= 1:
+		var renown := RenownUnlocks.MINING_LEVEL + mine_level - 1
+		return "%s starts dropping at renown %d, mining level %d" % [stone_name, renown, mine_level]
+	return "%s is not available yet" % stone_name
 
 
 static func statue_hold_amount(held_sec: float) -> int:
