@@ -486,7 +486,10 @@ textures and styleboxes).
   Add a pet fills a free slot, and where tapping a pet and pressing Remove
   sends it home.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
-  right, and scattered forage items. Each pet walks to the nearest free item,
+  right, and scattered forage items. The entrance and exit are not drawn.
+  Plants and pets share one Y-sorted layer: a pet whose feet are above a
+  plant's base draws behind that plant, and a pet in front draws over it.
+  Each pet walks to the nearest free item,
   harvests that one, then the next nearest (the item shakes while gathered).
   When the field is empty the pets leave at the exit and a new scatter
   appears. Mining uses the same loop with the entrance at the top and the

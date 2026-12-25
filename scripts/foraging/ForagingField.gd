@@ -21,7 +21,6 @@ signal hint_item_held
 
 enum State { NONE, ENTERING, SEEKING, GATHERING, LEAVING, WAITING }
 
-const ART_SCALE := 4
 const PET_SCALE := 3.0
 const WALK_SPEED := 80.0
 ## Gathered item shake: horizontal jiggle of this many px, one swing per SHAKE_SWING_SEC.
@@ -37,15 +36,12 @@ const ITEMS_PER_FIELD := 5
 ## Blank gap kept between item art, and around the entrance and exit spots.
 const ITEM_GAP_PX := 10.0
 const SPOT_RADIUS := 16.0
-const SPOT_FILL := Color(0.36, 0.28, 0.18, 0.55)
-const SPOT_EDGE := Color(0.93, 0.86, 0.62, 0.85)
 ## Region items are scattered in, in field-local px.
 var play_rect := Rect2()
 
 var _rng := RandomNumberGenerator.new()
-var _spot_layer: Control
-var _item_layer: Control
-var _pet_layer: Node2D
+## Plants and pets share this layer. Y-sort uses each plant's base and each pet's feet.
+var _world_layer: Node2D
 ## Each runner: { pet, uid, state, target }
 var _runners: Array[Dictionary] = []
 var _paused := false
@@ -70,12 +66,10 @@ const PATH_ART_SCALE := 2
 func _ready() -> void:
 	_rng.randomize()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_spot_layer = _make_layer("SpotLayer")
-	_spot_layer.draw.connect(_draw_spots)
-	_item_layer = _make_layer("ItemLayer")
-	_pet_layer = Node2D.new()
-	_pet_layer.name = "PetLayer"
-	add_child(_pet_layer)
+	_world_layer = Node2D.new()
+	_world_layer.name = "WorldLayer"
+	_world_layer.y_sort_enabled = true
+	add_child(_world_layer)
 	_radius_layer = Control.new()
 	_radius_layer.name = "GatherRadius"
 	_radius_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,15 +84,6 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	GameState.set_job_live(IdleSim.JOB_FORAGING, false)
-
-
-func _make_layer(layer_name: String) -> Control:
-	var layer := Control.new()
-	layer.name = layer_name
-	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	return layer
 
 
 func has_pet() -> bool:
@@ -211,9 +196,8 @@ func set_paused(paused: bool) -> void:
 
 func _begin_field() -> void:
 	_scatter_items()
-	_item_layer.visible = true
+	_world_layer.visible = true
 	_field_live = true
-	_spot_layer.queue_redraw()
 
 
 func _add_runner(entry: Dictionary, pos: Vector2) -> void:
@@ -229,7 +213,7 @@ func _add_runner(entry: Dictionary, pos: Vector2) -> void:
 func _spawn_pet(entry: Dictionary, pos: Vector2) -> ScriptedPet:
 	var pet := ScriptedPet.new()
 	pet.name = "Pet"
-	_pet_layer.add_child(pet)
+	_world_layer.add_child(pet)
 	pet.scale = Vector2(PET_SCALE, PET_SCALE)
 	pet.setup(
 		str(entry.get("type", "")),
@@ -238,6 +222,9 @@ func _spawn_pet(entry: Dictionary, pos: Vector2) -> ScriptedPet:
 		str(entry.get("uid", ""))
 	)
 	pet.set_hat(str(entry.get("hat", "")))
+	## Stay on the shared Y-sort band so a plant in front covers the pet.
+	pet.z_as_relative = true
+	pet.z_index = 0
 	return pet
 
 
@@ -373,7 +360,7 @@ func _maybe_refresh_field() -> void:
 		if state == State.LEAVING:
 			return
 	_scatter_items()
-	_item_layer.visible = true
+	_world_layer.visible = true
 	for runner in _runners:
 		var pet := runner["pet"] as ScriptedPet
 		pet.position = entrance_point()
@@ -402,7 +389,7 @@ func show_gather_radius(on: bool) -> void:
 ## Pauses the field and makes one item glow until the player presses it.
 ## Returns false if there's no item to hint.
 func show_hold_hint() -> bool:
-	if _items.is_empty() or not _item_layer.visible:
+	if _items.is_empty() or not _world_layer.visible:
 		return false
 	set_paused(true)
 	var mid := play_rect.get_center() if play_rect.has_area() else size * 0.5
@@ -497,7 +484,7 @@ func _update_shake(item: Dictionary) -> void:
 	elif tween != null:
 		tween.kill()
 		item.erase("shake")
-		(item["node"] as Control).position = (item["rect"] as Rect2).position
+		(item["node"] as Control).position = item["art_pos"] as Vector2
 
 
 func _start_item_shake(item: Dictionary) -> void:
@@ -522,7 +509,7 @@ func _finish_gather(item: Dictionary) -> void:
 			if int(runner["state"]) == State.GATHERING:
 				runner["state"] = State.SEEKING
 	_items.erase(item)
-	(item["node"] as Node).queue_free()
+	(item["anchor"] as Node).queue_free()
 	var item_id := str(item["item_id"])
 	var center: Vector2 = item["center"]
 	var amount := 1
@@ -553,20 +540,8 @@ func _draw_gather_radius() -> void:
 	_radius_layer.draw_arc(center, radius, 0.0, TAU, 72, RADIUS_EDGE, 2.5, true)
 
 
-func _draw_spots() -> void:
-	if _spot_layer == null or not _field_live:
-		return
-	_draw_spot(entrance_point())
-	_draw_spot(exit_point())
-
-
-func _draw_spot(at: Vector2) -> void:
-	_spot_layer.draw_circle(at, SPOT_RADIUS, SPOT_FILL)
-	_spot_layer.draw_arc(at, SPOT_RADIUS, 0.0, TAU, 32, SPOT_EDGE, 2.0, true)
-
-
 func _item_at(local_point: Vector2) -> Dictionary:
-	if not _item_layer.visible:
+	if not _world_layer.visible:
 		return {}
 	for i in range(_items.size() - 1, -1, -1):
 		if (_items[i]["rect"] as Rect2).has_point(local_point):
@@ -641,7 +616,7 @@ func _roll_find() -> Dictionary:
 ## covering the entrance or the exit. The pet walks to the nearest free one.
 func _scatter_items() -> void:
 	_end_hold_hint()
-	_clear_layer(_item_layer)
+	_clear_items()
 	_items.clear()
 	_held_item = {}
 	for runner in _runners:
@@ -667,8 +642,11 @@ func _scatter_items() -> void:
 				continue
 			keep_out.append(rect)
 			var center := rect.get_center()
+			var placed := _add_item(tex, rect)
 			_items.append({
-				"node": _add_tile(_item_layer, tex, center, ForageCatalog.ITEM_ART_SCALE),
+				"anchor": placed["anchor"],
+				"node": placed["node"],
+				"art_pos": placed["art_pos"],
 				"item_id": str(forage["item_id"]),
 				"harvest_seconds": PlantCatalog.harvest_seconds(str(forage["item_id"])),
 				"seed_item_id": str(forage.get("seed_item_id", "")),
@@ -678,7 +656,6 @@ func _scatter_items() -> void:
 				"claimed": "",
 			})
 			break
-	_spot_layer.queue_redraw()
 
 
 func _rect_hits(rect: Rect2, others: Array[Rect2]) -> bool:
@@ -688,20 +665,29 @@ func _rect_hits(rect: Rect2, others: Array[Rect2]) -> bool:
 	return false
 
 
-func _add_tile(layer: Control, tex: Texture2D, center: Vector2, art_scale: int = ART_SCALE) -> TextureRect:
-	var rect := TextureRect.new()
-	rect.texture = tex
-	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_SCALE
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.size = tex.get_size() * art_scale
-	rect.position = center - rect.size * 0.5
-	layer.add_child(rect)
-	return rect
+## Places plant art on a Y-sort anchor at the plant's base, so a pet whose
+## feet are above that base draws behind the plant.
+func _add_item(tex: Texture2D, rect: Rect2) -> Dictionary:
+	var anchor := Node2D.new()
+	anchor.name = "Item"
+	anchor.position = Vector2(rect.get_center().x, rect.end.y)
+	anchor.y_sort_enabled = false
+	_world_layer.add_child(anchor)
+	var art := TextureRect.new()
+	art.texture = tex
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.size = rect.size
+	var art_pos := Vector2(-rect.size.x * 0.5, -rect.size.y)
+	art.position = art_pos
+	anchor.add_child(art)
+	return {"anchor": anchor, "node": art, "art_pos": art_pos}
 
 
-func _clear_layer(layer: Control) -> void:
-	for child in layer.get_children():
-		layer.remove_child(child)
-		child.queue_free()
+func _clear_items() -> void:
+	for item in _items:
+		var anchor := item.get("anchor") as Node
+		if anchor != null:
+			anchor.queue_free()
