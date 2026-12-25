@@ -23,7 +23,19 @@ const XP_PER_GOLD := 10
 
 
 static func god_name(god: int) -> String:
-	return "god %d" % (god + 1)
+	match god:
+		GOD_PLANTS:
+			return "Persephone"
+		GOD_ROCKS:
+			return "Selene"
+		GOD_SHOP:
+			return "Isis"
+		GOD_RANCH:
+			return "Diana"
+		GOD_WORKSHOP:
+			return "Hecate"
+		_:
+			return ""
 
 
 static func god_blurb(god: int) -> String:

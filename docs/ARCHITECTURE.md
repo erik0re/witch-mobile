@@ -532,7 +532,7 @@ textures and styleboxes).
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page. Five numbered tabs, one
-  god each (`god 1` … `god 5`). Opens on tab 1. An XP bar sits at the top of the
+  god each (Persephone, Selene, Isis, Diana, Hecate). Opens on tab 1. An XP bar sits at the top of the
   tab. Each favorite item has an Offer 100 button that spends a bundle of 100
   when the bag has that many. Levels, leftover XP, favorite lists, and the XP
   curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
