@@ -154,8 +154,7 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 	for entry in gs.get_foraging_pets():
 		var uid := str(entry.get("uid", ""))
 		var from := maxf(float(gs.forage_sim_cursor_for(uid)), oldest)
-		var harvest_mult := PetLevels.harvest_time_mult(uid)
-		var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.gather_radius_mult(uid))
+		var walk := FORAGE_WALK_SECONDS_PER_ITEM / PetLevels.walk_speed_mult(uid)
 		var t := from
 		while true:
 			if _late(deadline_usec):
@@ -163,11 +162,17 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 				gs.set_forage_sim_cursor(uid, t)
 				return false
 			var find := ForageCatalog.pick(_rng, gs.forage_level)
-			var per := (PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.FORAGE, t)
+			var forage_id := str(find["item_id"])
+			var harvest_mult := PetLevels.gather_time_mult(uid, forage_id)
+			var pace := _circle_pace(gs, CircleBuffs.FORAGE, t)
+			var harvest_sec := PlantCatalog.harvest_seconds(forage_id) * harvest_mult / pace
+			var walk_sec := walk / pace
+			var per := harvest_sec + walk_sec
 			if t + per > to:
 				break
 			t += per
-			var forage_id := str(find["item_id"])
+			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, t)
+			gs.award_pet_skill_xp(uid, PetLevels.gather_skill_for(forage_id), harvest_sec, t)
 			_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id))
 			var seed_id := str(find.get("seed_item_id", ""))
 			if not seed_id.is_empty() and _rng.randf() < float(find.get("seed_chance", 0.0)):
@@ -182,8 +187,8 @@ static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadl
 	for entry in gs.get_mining_pets():
 		var uid := str(entry.get("uid", ""))
 		var from := maxf(float(gs.mine_sim_cursor_for(uid)), oldest)
-		var harvest_mult := PetLevels.harvest_time_mult(uid)
-		var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.mining_gather_radius_mult(uid))
+		var harvest_mult := PetLevels.mining_time_mult(uid)
+		var walk := FORAGE_WALK_SECONDS_PER_ITEM / PetLevels.walk_speed_mult(uid)
 		var t := from
 		while true:
 			if _late(deadline_usec):
@@ -191,10 +196,15 @@ static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadl
 				gs.set_mine_sim_cursor(uid, t)
 				return false
 			var find := MineCatalog.pick(_rng, gs.mine_level)
-			var per := (PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.MINE, t)
+			var pace := _circle_pace(gs, CircleBuffs.MINE, t)
+			var harvest_sec := PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult / pace
+			var walk_sec := walk / pace
+			var per := harvest_sec + walk_sec
 			if t + per > to:
 				break
 			t += per
+			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, t)
+			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MINING, harvest_sec, t)
 			_credit(gs, report, str(find["item_id"]))
 		gs.set_mine_sim_cursor(uid, t)
 	return true
@@ -229,9 +239,14 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 		if ready >= 0:
 			var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
 			var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * harvest_mult / float(hands)
-			var done := t + (walk + harvest) / _circle_pace(gs, CircleBuffs.FARM, t)
+			var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+			var done := t + (walk + harvest) / pace
 			if done > to:
 				return t
+			for farmer in farmers:
+				var farmer_uid := str(farmer.get("uid", ""))
+				gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_MOVE, walk / pace, done)
+				gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_HARVEST, harvest / pace, done)
 			gs.set_farm_plot(ready, {})
 			_credit(gs, report, FarmCatalog.crop_for(seed_id), gs.farm_harvest_count())
 			if _rng.randf() < FarmCatalog.seed_chance(seed_id):
@@ -240,9 +255,12 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 			continue
 		var dry := _find_plot(gs, FarmCatalog.Stage.DRY, t)
 		if dry >= 0:
-			var done := t + (walk + FARM_STEP_SECONDS / float(hands)) / _circle_pace(gs, CircleBuffs.FARM, t)
+			var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+			var done := t + (walk + FARM_STEP_SECONDS / float(hands)) / pace
 			if done > to:
 				return t
+			for farmer in farmers:
+				gs.award_pet_skill_xp(str(farmer.get("uid", "")), PetLevels.SKILL_MOVE, walk / pace, done)
 			var plot: Dictionary = gs.get_farm_plot(dry).duplicate()
 			plot["watered_at"] = done
 			gs.set_farm_plot(dry, plot)
@@ -250,9 +268,12 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 			continue
 		var plant_at := _assigned_empty_plot(gs, t)
 		if plant_at >= 0:
-			var done := t + (walk + FARM_STEP_SECONDS * 2.0 / float(hands)) / _circle_pace(gs, CircleBuffs.FARM, t)
+			var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+			var done := t + (walk + FARM_STEP_SECONDS * 2.0 / float(hands)) / pace
 			if done > to:
 				return t
+			for farmer in farmers:
+				gs.award_pet_skill_xp(str(farmer.get("uid", "")), PetLevels.SKILL_MOVE, walk / pace, done)
 			var seed_id := str(gs.get_farm_assignment(plant_at))
 			if gs.remove_item(seed_id, 1) == 1:
 				gs.set_farm_plot(plant_at, {"seed": seed_id, "watered_at": done})
@@ -348,6 +369,7 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 				if gs.remove_item(item_id, 1) != 1:
 					break
 				cur += restock_seconds
+				gs.award_pet_skill_xp(str(gs.get_shop_pet().get("uid", "")), PetLevels.SKILL_MOVE, restock_seconds, cur)
 				gs.set_shop_table(empty, {"item_id": item_id, "placed_at": cur, "rolls": 0})
 				sale_at[empty] = _next_sale_at(gs, gs.get_shop_table(empty))
 			if paused:
@@ -467,9 +489,19 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, dea
 				return to
 			t = maxf(t, next)
 			continue
-		var done := t + _workshop_task_seconds(gs, task, speed) / _circle_pace(gs, CircleBuffs.WORKSHOP, t)
+		var pace := _circle_pace(gs, CircleBuffs.WORKSHOP, t)
+		var task_seconds := _workshop_task_seconds(gs, task, speed) / pace
+		var done := t + task_seconds
 		if done > to:
 			return t
+		## Task time is tend time divided by walk speed. Split that back out.
+		var walk_speed := maxf(speed, 0.001)
+		var tend_seconds := task_seconds * minf(walk_speed, 1.0)
+		var walk_seconds := maxf(0.0, task_seconds - tend_seconds)
+		for crafter in crafters:
+			var crafter_uid := str(crafter.get("uid", ""))
+			gs.award_pet_skill_xp(crafter_uid, PetLevels.SKILL_WORKSHOP, tend_seconds, done)
+			gs.award_pet_skill_xp(crafter_uid, PetLevels.SKILL_MOVE, walk_seconds, done)
 		var produced := _workshop_task_product(gs, task)
 		var before: int = 0 if produced.is_empty() else int(gs.count_item(produced))
 		if not _perform_workshop_task(gs, task, t, done):
@@ -489,21 +521,29 @@ static func _next_workshop_task(gs: Node, at: float) -> Dictionary:
 
 
 static func _workshop_task_seconds(gs: Node, task: Dictionary, speed: float) -> float:
-	if str(task.get("action", "")) == "collect":
-		return WORKSHOP_ACTION_SECONDS / speed
-	var kind := str(task.get("kind", ""))
-	var slot := int(task.get("slot", -1))
-	var recipe := str(gs.get_craft_assignment(kind, slot))
-	if kind == "dry":
-		return WorkshopCatalog.HANG_WORK_SECONDS / speed
-	if kind == "tincture":
-		return WorkshopCatalog.BREW_SETUP_SECONDS / speed
-	if kind == "candle":
-		return WorkshopCatalog.craft_setup_seconds(recipe) / speed
-	var station: RecipeStation = WorkshopStations.station(kind)
-	if station == null:
-		return WORKSHOP_ACTION_SECONDS / speed
-	return station.setup_seconds(recipe) / speed
+	var tend := 1.0
+	var crafters: Array = gs.get_workshop_pets()
+	if not crafters.is_empty():
+		tend = 0.0
+		for crafter in crafters:
+			tend += PetLevels.workshop_time_mult(str(crafter.get("uid", "")))
+		tend /= float(crafters.size())
+	var base := WORKSHOP_ACTION_SECONDS
+	if str(task.get("action", "")) != "collect":
+		var kind := str(task.get("kind", ""))
+		var slot := int(task.get("slot", -1))
+		var recipe := str(gs.get_craft_assignment(kind, slot))
+		if kind == "dry":
+			base = WorkshopCatalog.HANG_WORK_SECONDS
+		elif kind == "tincture":
+			base = WorkshopCatalog.BREW_SETUP_SECONDS
+		elif kind == "candle":
+			base = WorkshopCatalog.craft_setup_seconds(recipe)
+		else:
+			var station: RecipeStation = WorkshopStations.station(kind)
+			if station != null:
+				base = station.setup_seconds(recipe)
+	return base * tend / speed
 
 
 static func _workshop_task_product(gs: Node, task: Dictionary) -> String:
@@ -574,6 +614,10 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadl
 			var done := t + step
 			if done > to:
 				return t
+			var pace := _circle_pace(gs, CircleBuffs.APIARY, t)
+			if harvest >= 0 or index != stay_hive:
+				gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk / pace, done)
+			gs.award_pet_skill_xp(uid, PetLevels.SKILL_RANCH, cycle / pace, done)
 			if harvest >= 0:
 				var product := str(gs.get_ranch_animal(index).get("product", ""))
 				var before: int = int(gs.count_item(product))

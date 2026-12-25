@@ -32,14 +32,14 @@ func _inward() -> Vector2:
 
 
 func _reach_mult(uid: String) -> float:
-	return PetLevels.mining_gather_radius_mult(uid)
+	return PetLevels.mining_gather_radius_mult()
 
 
 func _gather_radius() -> float:
 	var pet := _radius_pet if _radius_pet != null else get_pet()
 	if pet == null:
 		return 0.0
-	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.mining_gather_radius_mult(pet.pet_uid)
+	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.mining_gather_radius_mult()
 
 
 func _roll_find() -> Dictionary:

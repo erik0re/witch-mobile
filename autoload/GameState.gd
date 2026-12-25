@@ -457,7 +457,6 @@ func _begin_idle_tick() -> void:
 	_catchup_report = report
 	begin_save_batch()
 	advance_summoning_circle(idle_sim_at, now)
-	_award_job_xp(clampf(gap, 0.0, IdleSim.OFFLINE_CAP_SECONDS), now)
 	if gap >= AWAY_REPORT_MIN_SECONDS:
 		SceneManager.set_catchup_overlay(true)
 
@@ -1498,40 +1497,37 @@ func get_pet_job_level(uid: String, job: String) -> int:
 	return PetLevels.level_for(get_pet_job_xp(uid, job))
 
 
-## Gives each pet stationed on an active job `seconds` worth of that job's XP.
-func _award_job_xp(seconds: float, ended_at := -1.0) -> void:
-	if seconds <= 0.0:
+## Gives `uid` `seconds` of XP in `skill`. Live work and IdleSim both call this.
+func award_pet_skill_xp(uid: String, skill: String, seconds: float, at := -1.0) -> void:
+	if uid.is_empty() or seconds <= 0.0 or skill not in PetLevels.JOBS:
 		return
+	var idx := _find_pet_index(uid)
+	if idx < 0:
+		return
+	var entry: Dictionary = owned_pets[idx]
 	var gained := seconds / 60.0 * PetLevels.XP_PER_MINUTE
 	var cap := float(PetLevels.max_xp())
-	var end := ended_at if ended_at >= 0.0 else Time.get_unix_time_from_system()
-	var start := end - seconds
-	var rate := PetLevels.XP_PER_MINUTE / 60.0
-	for entry in owned_pets:
-		var job := PetLevels.job_at(get_pet_location(entry))
-		if job.is_empty() or not _is_job_active(job):
-			continue
-		var xp: Dictionary = entry.get("xp", {})
-		var before_xp := float(xp.get(job, 0.0))
-		var after_xp := minf(cap, before_xp + gained)
-		xp[job] = after_xp
-		entry["xp"] = xp
-		var before_level := PetLevels.level_for(before_xp)
-		var after_level := PetLevels.level_for(after_xp)
-		if job == IdleSim.JOB_CRAFTING and after_level != before_level:
-			_workshop_ready_stale = true
-		for level in range(before_level + 1, after_level + 1):
-			var need := float(PetLevels.total_xp_for(level))
-			var offset := 0.0 if rate <= 0.0 else (need - before_xp) / rate
-			_enqueue_level_up({
-				"kind": "pet",
-				"at": start + clampf(offset, 0.0, seconds),
-				"level": level,
-				"uid": str(entry.get("uid", "")),
-				"job": job,
-				"name": str(entry.get("name", "")),
-				"pet_type": str(entry.get("type", "")),
-			})
+	var xp: Dictionary = entry.get("xp", {})
+	var before_xp := float(xp.get(skill, 0.0))
+	var after_xp := minf(cap, before_xp + gained)
+	if is_equal_approx(after_xp, before_xp):
+		return
+	xp[skill] = after_xp
+	entry["xp"] = xp
+	owned_pets[idx] = entry
+	var before_level := PetLevels.level_for(before_xp)
+	var after_level := PetLevels.level_for(after_xp)
+	var when := at if at >= 0.0 else Time.get_unix_time_from_system()
+	for level in range(before_level + 1, after_level + 1):
+		_enqueue_level_up({
+			"kind": "pet",
+			"at": when,
+			"level": level,
+			"uid": uid,
+			"job": skill,
+			"name": str(entry.get("name", "")),
+			"pet_type": str(entry.get("type", "")),
+		})
 
 
 func _send_pets_home(location: String) -> bool:
@@ -1659,10 +1655,7 @@ func _load_owned_pets(data: Dictionary) -> void:
 			var xp := {}
 			var raw_xp: Variant = entry.get("xp", {})
 			if typeof(raw_xp) == TYPE_DICTIONARY:
-				for job in PetLevels.JOBS:
-					var amount := clampf(float(raw_xp.get(job, 0.0)), 0.0, float(PetLevels.max_xp()))
-					if amount > 0.0:
-						xp[job] = amount
+				xp = PetLevels.migrated_xp(raw_xp)
 			owned_pets.append({
 				"uid": uid, "type": pet_type, "name": pet_name, "hat": hat_id, "location": location,
 				"xp": xp,
@@ -3537,8 +3530,7 @@ func drying_ready_at(index: int, at: float) -> bool:
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
 		return false
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid))
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant))
 	return _workshop_span_done(float(slot.get("hung_at", 0.0)), at, seconds)
 
 
@@ -3551,8 +3543,7 @@ func drying_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant) * PetLevels.drying_time_mult(uid))
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant))
 	return _workshop_span_left(float(slot.get("hung_at", 0.0)), at, total)
 
 
@@ -4077,18 +4068,16 @@ func _workshop_slot_occupied(kind: String, slot: int) -> bool:
 
 
 func _workshop_collect_ready_at(kind: String, slot: int) -> float:
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
 	match kind:
 		"dry":
 			var plant := str(get_drying_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), _workshop_boon_seconds(get_drying_slot(slot), WorkshopCatalog.drying_seconds(plant) * mult))
+			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), _workshop_boon_seconds(get_drying_slot(slot), WorkshopCatalog.drying_seconds(plant)))
 		"tincture":
 			var brew := str(get_tincture_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_tincture_slot(slot), WorkshopCatalog.brew_seconds(brew) * mult))
+			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_tincture_slot(slot), WorkshopCatalog.brew_seconds(brew)))
 		"candle":
 			var recipe := get_candle_recipe(slot)
-			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_candle_slot(slot), WorkshopCatalog.craft_set_seconds(recipe) * mult))
+			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_candle_slot(slot), WorkshopCatalog.craft_set_seconds(recipe)))
 		_:
 			var made := get_table_recipe(kind, slot)
 			var started := float(get_recipe_slot(kind, slot).get("started_at", 0.0))
@@ -4253,8 +4242,7 @@ func tincture_ready_at(index: int, at: float) -> bool:
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
 		return false
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid))
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant))
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -4267,8 +4255,7 @@ func tincture_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant) * PetLevels.drying_time_mult(uid))
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant))
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -4402,8 +4389,7 @@ func candle_ready_at(index: int, at: float) -> bool:
 	var recipe := _candle_recipe_of(slot)
 	if recipe.is_empty():
 		return false
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid))
+	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe))
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -4416,8 +4402,7 @@ func candle_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var uid := str(get_workshop_pet().get("uid", ""))
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe) * PetLevels.drying_time_mult(uid))
+	var total := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe))
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -4591,8 +4576,7 @@ func get_table_recipe(kind: String, index: int) -> String:
 
 
 func _table_recipe_seconds(kind: String, recipe: String, slot: Dictionary = {}) -> float:
-	var uid := str(get_workshop_pet().get("uid", ""))
-	return _workshop_boon_seconds(slot, WorkshopStations.station(kind).craft_seconds(recipe) * PetLevels.drying_time_mult(uid))
+	return _workshop_boon_seconds(slot, WorkshopStations.station(kind).craft_seconds(recipe))
 
 
 func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:

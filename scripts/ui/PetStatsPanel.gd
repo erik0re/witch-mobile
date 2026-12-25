@@ -81,26 +81,17 @@ func update() -> void:
 		_fills[i].visible = ratio > 0.0
 
 
-## The bonus `job`'s level gives pet `uid`, e.g. "Gather radius -15%". Farming
-## shows harvest speed (1 / harvest time multiplier), the rate pets harvest at.
+## The bonus `job`'s level gives pet `uid`, e.g. "+4%".
 static func bonus_text(uid: String, job: String) -> String:
 	return bonus_text_for_level(job, GameState.get_pet_job_level(uid, job))
 
 
-## The bonus a pet has at `level` of `job`, e.g. "Gather radius +7%".
+## The bonus a pet has at `level` of `job`, e.g. "+4%".
 ## Counted from level 1, so level 1 shows +0%.
 static func bonus_text_for_level(job: String, level: int) -> String:
-	var names := {
-		IdleSim.JOB_FORAGING: "Gather radius",
-		IdleSim.JOB_MINING: "Gather radius",
-		IdleSim.JOB_FARM: "Harvest speed",
-		IdleSim.JOB_SHOP: "Walk speed",
-		IdleSim.JOB_CRAFTING: "Craft speed",
-		IdleSim.JOB_BEEKEEPING: "Tend speed",
-	}
-	if not names.has(job):
+	if job not in PetLevels.JOBS:
 		return ""
-	return "%s +%d%%" % [names[job], PetLevels.bonus_percent_at(job, level)]
+	return "+%d%%" % PetLevels.bonus_percent_at(job, level)
 
 
 static func _bar_rect(row: int) -> Rect2i:

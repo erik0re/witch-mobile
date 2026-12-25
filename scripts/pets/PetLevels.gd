@@ -1,24 +1,20 @@
 class_name PetLevels
 extends RefCounted
-## Per-job pet levels. A pet earns XP_PER_MINUTE of a job's XP for every minute
-## it spends stationed on that job (live or idle-simulated). Pets start at
-## level 1; level L takes xp_to_next(L) XP to finish, up to MAX_LEVEL.
-## A pet's XP is stored as running totals per job (see GameState.owned_pets).
+## Pet skill levels: mining speed, harvesting speed, move speed, ranching speed,
+## and workshop speed. A pet earns XP_PER_MINUTE of a skill for every minute
+## spent doing that skill's work. Pets start at level 1; level L takes
+## xp_to_next(L) XP to finish, up to MAX_LEVEL.
+## A pet's XP is stored as running totals per skill (see GameState.owned_pets).
 ##
-## Level 1 is an untrained pet: short gather reach, slow harvest and crafting,
-## and a slow walk. That's the +0% the stats panel starts from; each level past
-## 1 adds 4% of it (level 60: +236%), so level 60 has about 2.5-3x the world's
-## base reach and walk speed and well under half its work time.
-##
-## Each job's level gives the pet a bonus that helps on every job:
-##   foraging -> larger gather radius, farming -> shorter harvest time,
-##   shop -> faster walking, crafting -> shorter drying time,
-##   beekeeping (ranching) -> shorter ranch tend cycle.
+## Level 1 is an untrained pet: slow harvest, mining, ranching, workshop tending,
+## and walking. That's the +0% the stats panel starts from; each level past
+## 1 adds 4% of it (level 60: +236%). Gather and mining radius stay one standard
+## size and do not change with level.
 ##
 ## Level L costs XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND. Each level
 ## costs 5% more than the last. At 1 XP a minute, the first level takes
-## 10 hours; reaching level 10 takes about 110 hours, level 20 about 305 hours,
-## and level 60 about 3,360 hours.
+## 10 hours of that skill's work; reaching level 10 takes about 110 hours,
+## level 20 about 305 hours, and level 60 about 3,360 hours.
 
 const MAX_LEVEL := 60
 const XP_PER_MINUTE := 1.0
@@ -27,28 +23,41 @@ const XP_BASE := 600.0
 const XP_RATIO := 1.05
 const XP_ROUND := 10.0
 
-## Level 1 reach is 85% of a tile-and-a-half, just past the plants nearest the
-## path. Each level adds 4% of that (level 60: +236%, x2.86 of a tile-and-a-half).
-const GATHER_RADIUS_BASE := 0.85
-const GATHER_RADIUS_BONUS_PER_LEVEL := 0.04
-## Level 1 takes 45% longer to harvest, dry, brew, and tend a hive. Each level
-## adds 4% to that speed (level 60: +236%, x0.432 of the world's base time).
+## Gather and mining radius, as a multiple of the tile-and-a-half base.
+const GATHER_RADIUS := 1.0
+## Level 1 takes 45% longer to harvest, mine, tend, and work a workshop table.
+## Each level adds 4% to that speed (level 60: +236%, x0.432 of the base time).
 const WORK_TIME_BASE := 1.45
 const WORK_SPEED_BONUS_PER_LEVEL := 0.04
 ## Level 1 walks at 75% speed. Each level adds 4% of that (level 60: +236%, x2.52).
 const WALK_SPEED_BASE := 0.75
 const WALK_SPEED_BONUS_PER_LEVEL := 0.04
 
+const SKILL_MINING := "mining_speed"
+const SKILL_HARVEST := "harvest_speed"
+const SKILL_MOVE := "move_speed"
+const SKILL_RANCH := "ranch_speed"
+const SKILL_WORKSHOP := "workshop_speed"
+
 const JOBS: Array[String] = [
-	IdleSim.JOB_FORAGING, IdleSim.JOB_FARM, IdleSim.JOB_SHOP, IdleSim.JOB_CRAFTING, IdleSim.JOB_BEEKEEPING, IdleSim.JOB_MINING,
+	SKILL_MINING, SKILL_HARVEST, SKILL_MOVE, SKILL_RANCH, SKILL_WORKSHOP,
 ]
 const JOB_NAMES := {
-	IdleSim.JOB_FORAGING: "Foraging",
-	IdleSim.JOB_FARM: "Farming",
-	IdleSim.JOB_SHOP: "Shop",
-	IdleSim.JOB_CRAFTING: "Crafting",
-	IdleSim.JOB_BEEKEEPING: "Ranching",
-	IdleSim.JOB_MINING: "Mining",
+	SKILL_MINING: "Mining speed",
+	SKILL_HARVEST: "Harvesting speed",
+	SKILL_MOVE: "Move speed",
+	SKILL_RANCH: "Ranching speed",
+	SKILL_WORKSHOP: "Workshop speed",
+}
+
+## Old job XP keys, folded into the skill that replaced them.
+const LEGACY_XP := {
+	IdleSim.JOB_MINING: SKILL_MINING,
+	IdleSim.JOB_FARM: SKILL_HARVEST,
+	IdleSim.JOB_FORAGING: SKILL_HARVEST,
+	IdleSim.JOB_SHOP: SKILL_MOVE,
+	IdleSim.JOB_BEEKEEPING: SKILL_RANCH,
+	IdleSim.JOB_CRAFTING: SKILL_WORKSHOP,
 }
 
 
@@ -88,64 +97,105 @@ static func xp_into_level(xp: float) -> int:
 	return int(xp) - total_xp_for(level)
 
 
-## Gather radius multiplier at a foraging or mining `level`.
-static func gather_radius_at(level: int) -> float:
-	return GATHER_RADIUS_BASE * (1.0 + GATHER_RADIUS_BONUS_PER_LEVEL * _steps(level))
+## Gather radius multiplier. The same for every pet.
+static func gather_radius_at(_level: int = 1) -> float:
+	return GATHER_RADIUS
 
 
-## Harvest, crafting, or hive time multiplier at a farming, crafting, or
-## beekeeping `level`.
+## Harvest, mining, ranching, or workshop tend time multiplier at `level`.
 static func work_time_at(level: int) -> float:
 	return WORK_TIME_BASE / (1.0 + WORK_SPEED_BONUS_PER_LEVEL * _steps(level))
 
 
-## Walk speed multiplier at a shop `level`.
+## Walk speed multiplier at a move-speed `level`.
 static func walk_speed_at(level: int) -> float:
 	return WALK_SPEED_BASE * (1.0 + WALK_SPEED_BONUS_PER_LEVEL * _steps(level))
 
 
 ## Whole percent `job`'s bonus has grown since level 1 (0 at level 1).
 static func bonus_percent_at(job: String, level: int) -> int:
-	var per_level := WORK_SPEED_BONUS_PER_LEVEL
-	if job == IdleSim.JOB_FORAGING or job == IdleSim.JOB_MINING:
-		per_level = GATHER_RADIUS_BONUS_PER_LEVEL
-	elif job == IdleSim.JOB_SHOP:
-		per_level = WALK_SPEED_BONUS_PER_LEVEL
+	var per_level := WALK_SPEED_BONUS_PER_LEVEL if job == SKILL_MOVE else WORK_SPEED_BONUS_PER_LEVEL
 	return roundi(per_level * 100.0 * _steps(level))
 
 
-## Gather radius multiplier from the pet's foraging level (1 with no pet).
-static func gather_radius_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else gather_radius_at(_level(uid, IdleSim.JOB_FORAGING))
+## Gather radius multiplier. Radius does not change with level.
+static func gather_radius_mult(_uid: String = "") -> float:
+	return GATHER_RADIUS
 
 
-## Gather radius multiplier from the pet's mining level.
-static func mining_gather_radius_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else gather_radius_at(_level(uid, IdleSim.JOB_MINING))
+## Mining radius multiplier. Same standard radius as foraging.
+static func mining_gather_radius_mult(_uid: String = "") -> float:
+	return GATHER_RADIUS
 
 
-## Harvest time multiplier from the pet's farming level.
+## Harvest time multiplier from the pet's harvesting speed.
 static func harvest_time_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else work_time_at(_level(uid, IdleSim.JOB_FARM))
+	return 1.0 if uid.is_empty() else work_time_at(_level(uid, SKILL_HARVEST))
 
 
-## Walk speed multiplier from the pet's shop level.
+## Mining time multiplier from the pet's mining speed.
+static func mining_time_mult(uid: String) -> float:
+	return 1.0 if uid.is_empty() else work_time_at(_level(uid, SKILL_MINING))
+
+
+## Walk speed multiplier from the pet's move speed.
 static func walk_speed_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else walk_speed_at(_level(uid, IdleSim.JOB_SHOP))
+	return 1.0 if uid.is_empty() else walk_speed_at(_level(uid, SKILL_MOVE))
 
 
-## Drying, brewing, and candle time multiplier from the pet's crafting level.
+## Workshop tend time multiplier from the pet's workshop speed.
 static func drying_time_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else work_time_at(_level(uid, IdleSim.JOB_CRAFTING))
+	return workshop_time_mult(uid)
 
 
-## Tend, wait, and harvest time multiplier from the pet's beekeeping level.
+static func workshop_time_mult(uid: String) -> float:
+	return 1.0 if uid.is_empty() else work_time_at(_level(uid, SKILL_WORKSHOP))
+
+
+## Tend, wait, and harvest time multiplier from the pet's ranching speed.
 static func beekeeping_time_mult(uid: String) -> float:
-	return 1.0 if uid.is_empty() else work_time_at(_level(uid, IdleSim.JOB_BEEKEEPING))
+	return ranch_time_mult(uid)
 
 
-static func _level(uid: String, job: String) -> int:
-	return GameState.get_pet_job_level(uid, job)
+static func ranch_time_mult(uid: String) -> float:
+	return 1.0 if uid.is_empty() else work_time_at(_level(uid, SKILL_RANCH))
+
+
+## Skill used when gathering `item_id` on the foraging or mining field.
+static func gather_skill_for(item_id: String) -> String:
+	if ForageCatalog.is_mineral(item_id) or MineCatalog.rocks().has(item_id):
+		return SKILL_MINING
+	return SKILL_HARVEST
+
+
+static func gather_time_mult(uid: String, item_id: String) -> float:
+	if gather_skill_for(item_id) == SKILL_MINING:
+		return mining_time_mult(uid)
+	return harvest_time_mult(uid)
+
+
+## Reads saved XP, including the old per-job keys.
+static func migrated_xp(raw_xp: Dictionary) -> Dictionary:
+	var xp := {}
+	for skill in JOBS:
+		var amount := float(raw_xp.get(skill, 0.0))
+		if amount > 0.0:
+			xp[skill] = amount
+	for old_job in LEGACY_XP:
+		var skill := str(LEGACY_XP[old_job])
+		var amount := float(raw_xp.get(old_job, 0.0))
+		if amount <= 0.0:
+			continue
+		xp[skill] = float(xp.get(skill, 0.0)) + amount
+	for skill in xp.keys():
+		xp[skill] = clampf(float(xp[skill]), 0.0, float(max_xp()))
+		if float(xp[skill]) <= 0.0:
+			xp.erase(skill)
+	return xp
+
+
+static func _level(uid: String, skill: String) -> int:
+	return GameState.get_pet_job_level(uid, skill)
 
 
 static func _steps(level: int) -> float:

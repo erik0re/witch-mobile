@@ -605,34 +605,43 @@ func _tick_crafter(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
+			var idle_from := _pet.position
 			if _walk_toward_cell(_idle_cell(), delta):
 				_pet.stand()
+			elif _pet.position.distance_squared_to(idle_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WALKING:
 			var stand := _locked_stand_cell()
 			if stand.x < 0:
 				_drop_task()
 				return
+			var walk_from := _pet.position
 			if _walk_toward_cell(stand, delta):
 				_pet.face(_facing_toward_table())
 				_pet.stand()
 				_phase = Phase.WORKING
 				_timer = _work_seconds()
+			elif _pet.position.distance_squared_to(walk_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WORKING:
+			GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_WORKSHOP, delta)
 			_timer -= delta
 			if _timer <= 0.0:
 				_finish_work()
 
 
 func _work_seconds() -> float:
+	var seconds := WORK_SECONDS
 	if _task == Task.HANG:
-		return WorkshopCatalog.HANG_WORK_SECONDS
-	if _task == Task.BREW:
-		return WorkshopCatalog.BREW_SETUP_SECONDS
-	if _task == Task.POUR:
-		return WorkshopCatalog.craft_setup_seconds(_task_plant)
-	if _task == Task.SEAL:
-		return WorkshopStations.station(_task_kind).setup_seconds(_task_plant)
-	return WORK_SECONDS
+		seconds = WorkshopCatalog.HANG_WORK_SECONDS
+	elif _task == Task.BREW:
+		seconds = WorkshopCatalog.BREW_SETUP_SECONDS
+	elif _task == Task.POUR:
+		seconds = WorkshopCatalog.craft_setup_seconds(_task_plant)
+	elif _task == Task.SEAL:
+		seconds = WorkshopStations.station(_task_kind).setup_seconds(_task_plant)
+	var uid := _pet.pet_uid if _pet != null else ""
+	return seconds * PetLevels.workshop_time_mult(uid)
 
 
 func _walk_speed() -> float:
@@ -1779,25 +1788,23 @@ func _update_wait_timer() -> void:
 		return
 	var left := -1.0
 	var total := 0.0
-	var uid := str(GameState.get_workshop_pet().get("uid", ""))
-	var mult := PetLevels.drying_time_mult(uid)
 	var plant := ""
 	if _wait_kind == "dry":
 		left = GameState.drying_seconds_left(_wait_index)
 		plant = str(GameState.get_drying_slot(_wait_index).get("plant_id", ""))
-		total = WorkshopCatalog.drying_seconds(plant) * mult
+		total = WorkshopCatalog.drying_seconds(plant)
 	elif _wait_kind == "candle":
 		left = GameState.candle_seconds_left(_wait_index)
 		var recipe := GameState.get_candle_recipe(_wait_index)
-		total = WorkshopCatalog.craft_set_seconds(recipe) * mult
+		total = WorkshopCatalog.craft_set_seconds(recipe)
 	elif _recipe_tables.has(_wait_kind):
 		left = GameState.table_recipe_seconds_left(_wait_kind, _wait_index)
 		var made := GameState.get_table_recipe(_wait_kind, _wait_index)
-		total = WorkshopStations.station(_wait_kind).craft_seconds(made) * mult
+		total = WorkshopStations.station(_wait_kind).craft_seconds(made)
 	else:
 		left = GameState.tincture_seconds_left(_wait_index)
 		plant = str(GameState.get_tincture_slot(_wait_index).get("plant_id", ""))
-		total = WorkshopCatalog.brew_seconds(plant) * mult
+		total = WorkshopCatalog.brew_seconds(plant)
 	if left <= 0.0 or total <= 0.0:
 		_hide_wait_timer()
 		return

@@ -327,21 +327,21 @@ textures and styleboxes).
   cells (picture, name, price, owned count, and a Buy button that pops on a
   buy and wobbles when you can't pay; `add_buy_row` / `set_row`). Subclasses fill in `_title`, `_build_rows`, and
   `_refresh`.
-- **`scripts/pets/PetLevels.gd`** — per-job pet levels (foraging, farming,
-  shop, crafting, ranching, mining; max 60). Pets earn 1 XP per minute stationed on an active job,
-  awarded from `GameState._tick_idle` (so offline time counts, up to the idle
-  cap); totals live in each `owned_pets` entry's `"xp"`. Level L costs
-  600×1.05^(L-1) XP rounded to 10, so the first level is 10 hours on that job,
-  reaching level 10 is about 110 hours, level 20 about 305 hours, and level 60
-  about 3,360 hours. A level 1 pet has a short gather radius, harvests and
-  crafts slowly, and walks slowly (the stats panel's +0%); each level adds
-  4%, so level 60 is +236%: about 2.5-3x the base reach and walk speed and
-  well under half the work time. The pet card
-  (`PetInfoCard`, which shares `FloatingPetCard` with the pet shop's
-  `PetAdoptCard`) shows each job's level and XP bar. Each level gives a bonus
-  that applies on every job and in `IdleSim`: foraging widens the gather
-  radius, farming cuts harvest time, shop speeds up walking, crafting shortens
-  drying time, and ranching shortens the ranch tend cycle.
+- **`scripts/pets/PetLevels.gd`** — pet skill levels (mining speed, harvesting
+  speed, move speed, ranching speed, workshop speed; max 60). Pets earn 1 XP
+  per minute of that skill's work: mining a rock in foraging or mining,
+  harvesting a plant in foraging or on the farm, walking while working in any
+  scene except home, tending a ranch animal, or tending a workshop table.
+  Live screens award that time, and `IdleSim` awards the same work while the
+  pet is away, up to the idle cap. Totals live in each `owned_pets` entry's
+  `"xp"`. Old job XP is folded into the matching skill on load. Level L costs
+  600×1.05^(L-1) XP rounded to 10, so the first level is 10 hours of that
+  work, reaching level 10 is about 110 hours, level 20 about 305 hours, and
+  level 60 about 3,360 hours. A level 1 pet works and walks slowly (the stats
+  panel's +0%); each level adds 4%, so level 60 is +236%. Gather and mining
+  radius stay one standard size. The pet card (`PetInfoCard`, which shares
+  `FloatingPetCard` with the pet shop's `PetAdoptCard`) shows each skill's
+  level and XP bar.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
   wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold

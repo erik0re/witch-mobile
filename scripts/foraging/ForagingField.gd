@@ -282,11 +282,18 @@ func _tick_runner(runner: Dictionary, delta: float) -> void:
 			runner["state"] = State.SEEKING
 		else:
 			pet.stand()
+			GameState.award_pet_skill_xp(
+				str(runner["uid"]),
+				PetLevels.gather_skill_for(str(target.get("item_id", ""))),
+				delta
+			)
 			return
 	if state == State.LEAVING:
 		if pet.walk_toward(exit_point(), _walk_speed(runner), delta):
 			runner["state"] = State.WAITING
 			pet.stand()
+		else:
+			GameState.award_pet_skill_xp(str(runner["uid"]), PetLevels.SKILL_MOVE, delta)
 		return
 	if state == State.WAITING:
 		_seek(runner, delta)
@@ -295,8 +302,13 @@ func _tick_runner(runner: Dictionary, delta: float) -> void:
 		var inside := entrance_point() + _inward()
 		if pet.walk_toward(inside, _walk_speed(runner), delta):
 			runner["state"] = State.SEEKING
+		else:
+			GameState.award_pet_skill_xp(str(runner["uid"]), PetLevels.SKILL_MOVE, delta)
 		return
+	var before := pet.position
 	_seek(runner, delta)
+	if pet.position.distance_squared_to(before) > 0.01:
+		GameState.award_pet_skill_xp(str(runner["uid"]), PetLevels.SKILL_MOVE, delta)
 
 
 func _inward() -> Vector2:
@@ -452,7 +464,7 @@ func _gather_radius() -> float:
 	var pet := _radius_pet if _radius_pet != null else get_pet()
 	if pet == null:
 		return 0.0
-	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult(pet.pet_uid)
+	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult()
 
 
 func _gather_center() -> Vector2:
@@ -470,12 +482,12 @@ func _circle_job() -> String:
 
 
 func _reach_mult(uid: String) -> float:
-	return PetLevels.gather_radius_mult(uid)
+	return PetLevels.gather_radius_mult()
 
 
 func _walk_speed(runner: Dictionary) -> float:
 	var uid := str(runner["uid"])
-	return WALK_SPEED * PetLevels.walk_speed_mult(uid) * _reach_mult(uid) * GameState.circle_delta_pace(_circle_job())
+	return WALK_SPEED * PetLevels.walk_speed_mult(uid) * GameState.circle_delta_pace(_circle_job())
 
 
 ## "left" counts down from the plant's harvest time, set by whoever starts first.
@@ -491,7 +503,7 @@ func _gather_rate(item: Dictionary) -> float:
 	var rate := 0.0
 	for runner in _runners:
 		if int(runner["state"]) == State.GATHERING and is_same(item, runner["target"]):
-			rate += 1.0 / PetLevels.harvest_time_mult(str(runner["uid"]))
+			rate += 1.0 / PetLevels.gather_time_mult(str(runner["uid"]), str(item.get("item_id", "")))
 	if is_same(item, _held_item):
 		rate += GameState.get_harvest_speed()
 	return rate * GameState.circle_delta_pace(_circle_job())

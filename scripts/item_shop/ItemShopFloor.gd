@@ -281,17 +281,23 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
+			var idle_from := _pet.position
 			if _walk_toward_cell(_idle_cell(), delta):
 				_pet.stand()
+			elif _pet.position.distance_squared_to(idle_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WALKING:
 			var stand := _locked_stand_cell()
 			if stand.x < 0:
 				_finish_task()
 				return
+			var walk_from := _pet.position
 			if _walk_toward_cell(stand, delta):
 				_pet.face(_facing_toward_table())
 				_pet.stand()
 				_begin_work()
+			elif _pet.position.distance_squared_to(walk_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WORKING:
 			_timer -= delta
 			if _timer <= 0.0:

@@ -180,15 +180,21 @@ func _process(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
+			var idle_from := _pet.position
 			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
 				_pet.stand()
+			elif _pet.position.distance_squared_to(idle_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WALKING:
 			if _pet.walk_toward(_stand_point(_task_pen), _walk_speed(), delta):
 				_pet.face(_pens[_task_pen].get_rect().get_center().x - _pet.position.x)
 				_pet.stand()
 				_phase = Phase.WORKING
 				_timer = GameState.apiary_tend_seconds()
+			else:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WORKING:
+			GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_RANCH, delta)
 			_timer -= delta * GameState.circle_delta_pace(CircleBuffs.APIARY)
 			if _timer <= 0.0:
 				_finish_work()

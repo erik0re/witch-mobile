@@ -421,16 +421,22 @@ func _tick_farmer(delta: float) -> void:
 				_think_left = THINK_SECONDS
 				if _pick_task():
 					return
+			var idle_from := _pet.position
 			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
 				_pet.stand()
+			elif _pet.position.distance_squared_to(idle_from) > 0.01:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WALKING:
 			if _pet.walk_toward(_stand_point(_task_plot), _walk_speed(), delta):
 				_pet.face(1.0)
 				_pet.stand()
 				_begin_work()
+			else:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_MOVE, delta)
 		Phase.WORKING:
 			## Harvests finish in _tick_harvests.
 			if _task == Task.HARVEST:
+				GameState.award_pet_skill_xp(_pet.pet_uid, PetLevels.SKILL_HARVEST, delta)
 				return
 			_timer -= delta * GameState.circle_delta_pace(CircleBuffs.FARM)
 			if _timer <= 0.0:
