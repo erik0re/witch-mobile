@@ -537,9 +537,10 @@ textures and styleboxes).
   when the bag has that many. Levels, leftover XP, favorite lists, and the XP
   curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
   God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
-  doubles a shop sale's gold, god 4 doubles ranch goods, and god 5 doubles
-  workshop output. Level N is an N% chance. Live screens and `IdleSim`
-  catch-up both roll those chances.
+  doubles a shop sale's gold, god 4 doubles ranch goods from hives, chickens,
+  and cows, and god 5 doubles output from every workshop table that makes
+  items. Level N is an N% chance. Live screens and `IdleSim` catch-up both
+  roll those chances.
 - **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
   and which items that level can produce. Foraging is open from level 1.
   Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,

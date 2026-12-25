@@ -2408,7 +2408,7 @@ func try_sell_ranch_animal(index: int) -> bool:
 	var animal: Dictionary = apiary_hives[index]
 	var product := str(animal.get("product", ""))
 	if str(animal.get("phase", "")) == RanchCatalog.PHASE_HARVEST and not product.is_empty():
-		add_item(product, 1)
+		add_item(product, ranch_harvest_count())
 	apiary_hives.remove_at(index)
 	add_gold(RanchCatalog.ANIMAL_SELL_PRICE)
 	save()
@@ -2525,7 +2525,8 @@ func finish_apiary_tend(index: int, at: float) -> void:
 	save()
 
 
-## Puts the animal's honey, wax, or egg in the bag and leaves it ready to tend.
+## Puts the animal's honey, wax, egg, or milk in the bag and leaves it ready to tend.
+## Every ranch kind uses this collect, including hives, chickens, and cows.
 func finish_apiary_harvest(index: int) -> bool:
 	_ensure_ranch()
 	if index < 0 or index >= apiary_hives.size():

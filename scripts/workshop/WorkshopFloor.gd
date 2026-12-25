@@ -851,6 +851,7 @@ func _walk_toward_cell(cell: Vector2i, delta: float) -> bool:
 
 func _finish_work() -> void:
 	var produced := _produced_item_id()
+	var before := GameState.count_item(produced) if not produced.is_empty() else 0
 	var center := _product_center()
 	var changed := false
 	var now := Time.get_unix_time_from_system()
@@ -887,7 +888,7 @@ func _finish_work() -> void:
 	if changed:
 		items_changed.emit()
 		if not produced.is_empty():
-			PickupPopup.spawn(self, produced, center)
+			PickupPopup.spawn(self, produced, center, maxi(1, GameState.count_item(produced) - before))
 
 
 ## The item this collect puts in the bag, read before the slot is cleared.
