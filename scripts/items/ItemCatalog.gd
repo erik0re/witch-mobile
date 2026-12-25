@@ -26,8 +26,9 @@ static func ensure_loaded() -> void:
 	dir.list_dir_end()
 
 
-## Jewelry, bath bombs, incense, oils, poultices, rune sets, breads, and cakes
-## have no file in ITEMS_DIR; each is built (and kept) the first time it's asked for.
+## Jewelry, bath bombs, incense, oils, poultices, rune sets, breads, cakes,
+## and prestige decor placeholders have no file in ITEMS_DIR; each is built
+## (and kept) the first time it's asked for.
 static func get_item(item_id: String) -> ItemDefinition:
 	ensure_loaded()
 	if not _items_by_id.has(item_id):
@@ -46,6 +47,8 @@ static func get_item(item_id: String) -> ItemDefinition:
 			built = OvenCatalog.make_item(item_id)
 		if built == null:
 			built = IngotCatalog.make_item(item_id)
+		if built == null:
+			built = DecorCatalog.make_item(item_id)
 		if built == null:
 			return null
 		_items_by_id[item_id] = built

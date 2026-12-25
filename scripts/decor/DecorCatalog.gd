@@ -8,6 +8,12 @@ const TAG_PLACEABLE := "placeable"
 const TAG_TREE := "tree"
 const TAG_FURNITURE := "furniture"
 const SHOP_PRICE := 10
+## The game has no separate prestige track. Decor placeholders unlock with
+## renown, which runs from 1 through RenownLevels.MAX_LEVEL.
+const ITEMS_PER_PRESTIGE := 10
+const PLACEHOLDER_PREFIX := "decor_prestige_"
+## Placeholder buy price is PRESTIGE_PRICE_STEP * prestige + slot.
+const PRESTIGE_PRICE_STEP := 100
 
 ## Tree ids are "decor_tree_<color>_<size>". Colors follow ForestTreeArt's
 ## TOP_TEXTURES order; sizes are the scale the tree is drawn at.
@@ -106,7 +112,79 @@ const SLOT_STEM := "stem"
 static func shop_item_ids() -> PackedStringArray:
 	var ids := _base_shop_ids()
 	ids.append_array(tree_ids())
+	ids.append_array(placeholder_ids())
 	return ids
+
+
+## How many prestige levels the decor shop uses. This is the renown cap.
+static func prestige_count() -> int:
+	return RenownLevels.MAX_LEVEL
+
+
+static func placeholder_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for prestige in range(1, prestige_count() + 1):
+		for slot in ITEMS_PER_PRESTIGE:
+			ids.append(placeholder_id(prestige, slot))
+	return ids
+
+
+static func placeholder_id(prestige: int, slot: int) -> String:
+	return "%s%d_%d" % [PLACEHOLDER_PREFIX, prestige, slot]
+
+
+static func is_placeholder(item_id: String) -> bool:
+	return parse_placeholder(item_id).get("prestige", 0) > 0
+
+
+static func parse_placeholder(item_id: String) -> Dictionary:
+	if not item_id.begins_with(PLACEHOLDER_PREFIX):
+		return {}
+	var rest := item_id.trim_prefix(PLACEHOLDER_PREFIX)
+	var parts := rest.split("_")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return {}
+	var prestige := int(parts[0])
+	var slot := int(parts[1])
+	if prestige < 1 or prestige > prestige_count() or slot < 0 or slot >= ITEMS_PER_PRESTIGE:
+		return {}
+	return {"prestige": prestige, "slot": slot, "source": placeholder_source(prestige, slot)}
+
+
+static func placeholder_source(prestige: int, slot: int) -> String:
+	var sources := placeholder_sources()
+	if sources.is_empty():
+		return ITEM_CHAIR
+	var index := ((prestige - 1) * ITEMS_PER_PRESTIGE + slot) % sources.size()
+	return sources[index]
+
+
+## Existing furniture and trees. Placeholders reuse this art.
+static func placeholder_sources() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for furniture_id in FURNITURE.keys():
+		ids.append(str(furniture_id))
+	ids.append_array(tree_ids())
+	return ids
+
+
+static func source_item_id(item_id: String) -> String:
+	var parsed := parse_placeholder(item_id)
+	if parsed.is_empty():
+		return item_id
+	return str(parsed.get("source", item_id))
+
+
+static func prestige_required(item_id: String) -> int:
+	return int(parse_placeholder(item_id).get("prestige", 0))
+
+
+static func is_unlocked(item_id: String, prestige: int) -> bool:
+	return prestige >= prestige_required(item_id)
+
+
+static func placeholder_price(prestige: int, slot: int) -> int:
+	return PRESTIGE_PRICE_STEP * prestige + slot
 
 
 static func _base_shop_ids() -> PackedStringArray:
@@ -144,10 +222,29 @@ static func is_sold(item_id: String) -> bool:
 
 
 ## What the fashion store charges. Twice the item's sale value.
+## Placeholder prices rise with the prestige that unlocks them.
 static func buy_price(item_id: String) -> int:
+	var parsed := parse_placeholder(item_id)
+	if not parsed.is_empty():
+		return placeholder_price(int(parsed["prestige"]), int(parsed["slot"]))
 	var item := ItemCatalog.get_item(item_id)
 	var sale := item.sale_cost if item != null else 100
 	return maxi(1, sale * 2)
+
+
+static func make_item(item_id: String) -> ItemDefinition:
+	var parsed := parse_placeholder(item_id)
+	if parsed.is_empty():
+		return null
+	var source := ItemCatalog.get_item(str(parsed["source"]))
+	var item := ItemDefinition.new()
+	item.id = item_id
+	var source_name := source.display_name if source != null else "Decor"
+	item.display_name = "%s P%d" % [source_name, int(parsed["prestige"])]
+	item.icon = source.icon if source != null else null
+	item.tags = source.tags.duplicate() if source != null else PackedStringArray([TAG_PLACEABLE])
+	item.sale_cost = maxi(1, placeholder_price(int(parsed["prestige"]), int(parsed["slot"])) / 2)
+	return item
 
 
 static func is_placeable(item_id: String) -> bool:
@@ -169,28 +266,28 @@ static func is_outdoor_placeable(item_id: String) -> bool:
 
 
 static func is_furniture(item_id: String) -> bool:
-	return FURNITURE.has(item_id)
+	return FURNITURE.has(source_item_id(item_id))
 
 
 static func is_floor_furniture(item_id: String) -> bool:
-	return bool((FURNITURE.get(item_id, {}) as Dictionary).get("floor", false))
+	return bool((FURNITURE.get(source_item_id(item_id), {}) as Dictionary).get("floor", false))
 
 
 ## The drawn piece's size (px), or zero for non-furniture.
 static func furniture_size(item_id: String) -> Vector2:
-	return (FURNITURE.get(item_id, {}) as Dictionary).get("size", Vector2.ZERO)
+	return (FURNITURE.get(source_item_id(item_id), {}) as Dictionary).get("size", Vector2.ZERO)
 
 
 ## Where a pet sits on this furniture, from its feet, or Vector2.INF if pets don't.
 static func furniture_seat_offset(item_id: String) -> Vector2:
-	var spec := FURNITURE.get(item_id, {}) as Dictionary
+	var spec := FURNITURE.get(source_item_id(item_id), {}) as Dictionary
 	if not spec.has("seat"):
 		return Vector2.INF
 	return Vector2(0.0, -float(spec["seat"]))
 
 
 static func furniture_texture_path(item_id: String) -> String:
-	return str((FURNITURE.get(item_id, {}) as Dictionary).get("tex", ""))
+	return str((FURNITURE.get(source_item_id(item_id), {}) as Dictionary).get("tex", ""))
 
 
 static func tree_id(color: String, size: String) -> String:
@@ -207,17 +304,18 @@ static func tree_ids() -> PackedStringArray:
 
 
 static func is_tree(item_id: String) -> bool:
-	return item_id.begins_with(TREE_PREFIX) and ItemCatalog.has_tag(item_id, TAG_TREE)
+	var source := source_item_id(item_id)
+	return source.begins_with(TREE_PREFIX) and ItemCatalog.has_tag(source, TAG_TREE)
 
 
 ## Index into ForestTreeArt.TOP_TEXTURES, or -1.
 static func tree_color_index(item_id: String) -> int:
-	var parts := item_id.trim_prefix(TREE_PREFIX).split("_")
+	var parts := source_item_id(item_id).trim_prefix(TREE_PREFIX).split("_")
 	return TREE_COLORS.find(parts[0]) if parts.size() == 2 else -1
 
 
 static func tree_scale(item_id: String) -> float:
-	var parts := item_id.trim_prefix(TREE_PREFIX).split("_")
+	var parts := source_item_id(item_id).trim_prefix(TREE_PREFIX).split("_")
 	var size_i := TREE_SIZES.find(parts[1]) if parts.size() == 2 else -1
 	return TREE_SCALES[size_i] if size_i >= 0 else TREE_SCALES[0]
 

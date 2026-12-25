@@ -69,7 +69,7 @@ Boot ──► CharacterCreation (first run)
              │  home menu / hotbar
              ▼
          Job hubs (Foraging, Mining, Farm, Ranch, Item shop, Workshop),
-         Pet shop, Fashion store
+         Pet shop, Fashion store (decor; placeholder pieces unlock by renown)
          Adventure popup (home menu) ──► minigames (MiniGameLauncher)
 ```
 
@@ -140,6 +140,10 @@ Inventory list picks to the stump décor manager and pet cards.
   (`decor_tree_<color>_<size>`, drawn with `ForestTreeArt.build_tree`).
   The first home load plants `DecorCatalog.STARTER_TREES` random trees and
   sets `GameState.starter_trees_placed`.
+  The fashion store also sells ten placeholder pieces per renown level
+  (`decor_prestige_<level>_<slot>`, art reused from furniture and trees).
+  A piece unlocks at that renown, copies are not unique, and later levels
+  cost more. The original shop stock stays available from the start.
 - **Tutorial** (`scripts/tutorial/`) — `Tutorial` lists the steps in tracks
   (popup text, and the home-menu place each one happens in): the new-player
   track, set only for new characters, and one track per renown unlock (farm,

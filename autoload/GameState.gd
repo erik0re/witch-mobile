@@ -878,9 +878,13 @@ func try_spend_gold(amount: int) -> bool:
 	return true
 
 
-## Buys one fashion-store decor piece into the bag.
+## Buys one fashion-store decor piece into the bag. Copies are not unique.
 func try_buy_decor(item_id: String) -> bool:
-	if not DecorCatalog.is_sold(item_id) or not try_spend_gold(DecorCatalog.buy_price(item_id)):
+	if not DecorCatalog.is_sold(item_id):
+		return false
+	if not DecorCatalog.is_unlocked(item_id, get_renown_level()):
+		return false
+	if not try_spend_gold(DecorCatalog.buy_price(item_id)):
 		return false
 	add_item(item_id, 1)
 	return true

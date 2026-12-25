@@ -193,7 +193,11 @@ func _make_row(item_id: String) -> Control:
 	var owned := Label.new()
 	## The circle never sells out. Extra copies are decoration; one placed
 	## circle in the home forest is what runs the buffs.
-	if item_id == DecorCatalog.ITEM_CIRCLE:
+	var prestige := GameState.get_renown_level()
+	var unlocked := DecorCatalog.is_unlocked(item_id, prestige)
+	if not unlocked:
+		owned.text = "Prestige %d" % DecorCatalog.prestige_required(item_id)
+	elif item_id == DecorCatalog.ITEM_CIRCLE:
 		owned.text = "Unlimited"
 	else:
 		owned.text = "Owned %d" % GameState.count_item(item_id)
@@ -213,6 +217,10 @@ func _make_row(item_id: String) -> Control:
 	if _is_free_stump(item_id):
 		buy.text = "Free"
 		buy.modulate = Color.WHITE
+	if not unlocked:
+		buy.disabled = true
+		buy.modulate = Color(0.55, 0.55, 0.55)
+		row.modulate = Color(0.7, 0.7, 0.7)
 	buy.pressed.connect(_on_buy.bind(item_id))
 	row.add_child(buy)
 	_buy_buttons[item_id] = buy
@@ -220,6 +228,8 @@ func _make_row(item_id: String) -> Control:
 
 
 func _on_buy(item_id: String) -> void:
+	if not DecorCatalog.is_unlocked(item_id, GameState.get_renown_level()):
+		return
 	if _is_free_stump(item_id):
 		GameState.add_item(item_id, 1)
 		Tutorial.finish(Tutorial.FASHION_BUY)
