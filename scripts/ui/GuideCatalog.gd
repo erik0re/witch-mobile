@@ -45,7 +45,8 @@ static func topic_body(id: String) -> String:
 				"Mining opens at renown 25. Each renown level after that opens the next mine. "
 				+ "Your pet comes in at the top of the mine, digs the nearest find, then the next, one at a time, and leaves at the bottom. "
 				+ "Common ores show up first; rarer metals wait in the deeper levels. "
-				+ "A fossil can also turn up, and which fossil it is changes every five levels."
+				+ "A fossil can also turn up, and which fossil it is changes every five levels. "
+				+ "The second and third pet slots open with mining, at renown 25."
 			)
 		"farming":
 			return (

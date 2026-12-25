@@ -1,8 +1,8 @@
 class_name MiningHub
 extends ForagingHub
 ## Mining screen. The foraging screen with a dark cracked ground and the mining
-## level ladder. One chosen pet comes in at the entrance and digs the nearest
-## ores, stones, and fossils, one find at a time.
+## level ladder. Pets come in at the entrance and dig the nearest ores, stones,
+## and fossils, one find at a time. Upgrades opens the extra pet slots.
 
 const MINE_BG_COLOR := Color(0.22, 0.08, 0.05, 1.0)
 const GROUND_TEX := preload("res://assets/foraging/mining/ground.png")
@@ -42,21 +42,29 @@ func _job_entry() -> Dictionary:
 
 
 func _job_entries() -> Array[Dictionary]:
-	var pet := GameState.get_mining_pet()
-	var out: Array[Dictionary] = []
-	if not pet.is_empty():
-		out.append(pet)
-	return out
+	return GameState.get_mining_pets()
 
 
 func _assign_job_pet(uid: String) -> bool:
-	if not _swap_uid.is_empty() or GameState.get_mining_pet().is_empty():
-		return GameState.start_mining(uid)
+	if not _swap_uid.is_empty():
+		return GameState.replace_mining_pet(_swap_uid, uid)
 	return GameState.start_mining(uid)
 
 
-func _uses_forage_slots() -> bool:
-	return false
+func _uses_extra_slots() -> bool:
+	return true
+
+
+func _slots_free() -> int:
+	return GameState.mining_slots_free()
+
+
+func _make_slot_upgrades() -> UpgradesPanel:
+	return MiningUpgradesPanel.new()
+
+
+func _replace_job_pet(old_uid: String, uid: String) -> bool:
+	return GameState.replace_mining_pet(old_uid, uid)
 
 
 func _make_field() -> ForagingField:
@@ -78,5 +86,3 @@ func _build_job_ui() -> void:
 	add_child(ground)
 	move_child(ground, 0)
 	super._build_job_ui()
-	## Mining keeps its single pet, and swap still replaces that one miner.
-	_swap_uid = ""

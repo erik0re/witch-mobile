@@ -343,7 +343,8 @@ textures and styleboxes).
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
   wood floor as the pet shop and item shop. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
-  until the grid is full. The list scrolls when it is taller than the panel.
+  until the grid is full, and shows the second and third pet slots, locked
+  until renown 10 and 20. The list scrolls when it is taller than the panel.
   Tapping a table opens a square menu in the middle of the screen and tints
   the workshop darker. The menu shows the station name, a smaller square with
   a plus to choose the recipe, and the status: Finished, In progress, Waiting,
@@ -485,7 +486,8 @@ textures and styleboxes).
   harvests that one, then the next nearest (the item shakes while gathered).
   When the field is empty the pets leave at the exit and a new scatter
   appears. Mining uses the same loop with the entrance at the top and the
-  exit at the bottom, and still one pet. `ForageCatalog.HERBS` is the rarity order (common to rare). Each
+  exit at the bottom. Mining opens at renown 25 with one pet; the second and
+  third mining slots open then too, since renown 10 and 20 are already past. `ForageCatalog.HERBS` is the rarity order (common to rare). Each
   foraging level is three herbs in a row at 58/28/8, plus one mineral at 6%
   (`ForageCatalog.MINERALS`, salt on level 1 through diamond on the last level).
   The next level drops the 58% herb and adds the next rarest at 8%. 57 herbs
@@ -497,7 +499,7 @@ textures and styleboxes).
 - **`scenes/farm/FarmHub`** — Farm screen: forest grass, `FarmField` plot grid
   (6×7, left to right then down). The farm starts with 4 plots. Upgrades,
   a small rectangle above the hotbar, opens Farm Upgrades, where each new plot costs 1000 gold
-  up to 42. Tapping a plot pops a square above it (a plus until a seed is chosen,
+  up to 42, and the second and third pet slots stay locked until renown 10 and 20. Tapping a plot pops a square above it (a plus until a seed is chosen,
   then that plant's picture and name). Tapping the square opens the seed list
   (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
   (`GameState.farm_assignments`). Edit Mode, beside Upgrades, is where

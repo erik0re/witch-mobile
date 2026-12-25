@@ -283,6 +283,8 @@ var forage_sim_cursor: float = 0.0
 ## before extra forage slots uses forage_sim_cursor for every forager.
 var forage_sim_cursors: Dictionary = {}
 var mine_sim_cursor: float = 0.0
+## Per mining pet cursor, keyed by pet uid. Older saves use mine_sim_cursor.
+var mine_sim_cursors: Dictionary = {}
 var farm_sim_cursor: float = 0.0
 var shop_sim_cursor: float = 0.0
 var workshop_sim_cursor: float = 0.0
@@ -430,6 +432,7 @@ func _begin_idle_tick() -> void:
 		forage_sim_cursor = now
 		forage_sim_cursors.clear()
 		mine_sim_cursor = now
+		mine_sim_cursors.clear()
 		farm_sim_cursor = now
 		shop_sim_cursor = now
 		workshop_sim_cursor = now
@@ -1712,7 +1715,10 @@ func _craft_kind_unlocked(kind: String) -> bool:
 func _release_locked_work(save_now: bool) -> void:
 	var level := get_renown_level()
 	var changed := false
-	changed = _clamp_forage_slots() or changed
+	changed = _clamp_job_slots(PET_LOCATION_FORAGING, forage_slot_limit()) or changed
+	changed = _clamp_job_slots(PET_LOCATION_MINING, mining_slot_limit()) or changed
+	changed = _clamp_job_slots(PET_LOCATION_FARMING, farm_slot_limit()) or changed
+	changed = _clamp_job_slots(PET_LOCATION_WORKSHOP, workshop_slot_limit()) or changed
 	if not RenownUnlocks.farm_unlocked(level):
 		changed = _send_pets_home(PET_LOCATION_FARMING) or changed
 		if farm_active:
@@ -1947,26 +1953,76 @@ func _touch_forage_cursor(uid: String) -> void:
 	forage_sim_cursor = now
 
 
-## Extra foragers past the unlocked slot count go home.
-func _clamp_forage_slots() -> bool:
-	var pets := get_pets_at(PET_LOCATION_FORAGING)
-	var limit := forage_slot_limit()
+## Extra workers past the unlocked slot count go home.
+func _clamp_job_slots(location: String, limit: int) -> bool:
+	var pets := get_pets_at(location)
 	if pets.size() <= limit:
 		return false
 	var changed := false
-	for i in range(limit, pets.size()):
+	for i in range(maxi(limit, 0), pets.size()):
 		var uid := str(pets[i].get("uid", ""))
 		var idx := _find_pet_index(uid)
 		if idx < 0:
 			continue
 		owned_pets[idx]["location"] = PET_LOCATION_HOME
-		forage_sim_cursors.erase(uid)
+		if location == PET_LOCATION_FORAGING:
+			forage_sim_cursors.erase(uid)
+		elif location == PET_LOCATION_MINING:
+			mine_sim_cursors.erase(uid)
 		changed = true
 	return changed
 
 
+## Adds `uid` to `location` when a slot is free. A pet already there stays.
+func _add_job_pet(uid: String, location: String, limit: int) -> bool:
+	var idx := _find_pet_index(uid)
+	if idx < 0 or limit <= 0:
+		return false
+	if get_pet_location(owned_pets[idx]) == location:
+		return true
+	if get_pets_at(location).size() >= limit:
+		return false
+	var previous := get_pet_location(owned_pets[idx])
+	owned_pets[idx]["location"] = location
+	if location == PET_LOCATION_WORKSHOP or previous == PET_LOCATION_WORKSHOP:
+		_workshop_ready_stale = true
+	return true
+
+
+## Swaps the worker `old_uid` at `location` for `new_uid`.
+func _replace_job_pet(old_uid: String, new_uid: String, location: String) -> bool:
+	if old_uid == new_uid:
+		return _find_pet_index(new_uid) >= 0 and get_pet_location(owned_pets[_find_pet_index(new_uid)]) == location
+	var new_idx := _find_pet_index(new_uid)
+	var old_idx := _find_pet_index(old_uid)
+	if new_idx < 0 or old_idx < 0:
+		return false
+	if get_pet_location(owned_pets[old_idx]) != location:
+		return false
+	if get_pet_location(owned_pets[new_idx]) == location:
+		return true
+	var previous := get_pet_location(owned_pets[new_idx])
+	owned_pets[old_idx]["location"] = PET_LOCATION_HOME
+	owned_pets[new_idx]["location"] = location
+	if location == PET_LOCATION_WORKSHOP or previous == PET_LOCATION_WORKSHOP:
+		_workshop_ready_stale = true
+	return true
+
+
 func get_mining_pet() -> Dictionary:
 	return get_pet_at(PET_LOCATION_MINING)
+
+
+func get_mining_pets() -> Array[Dictionary]:
+	return get_pets_at(PET_LOCATION_MINING)
+
+
+func mining_slot_limit() -> int:
+	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.MINING_LEVEL)
+
+
+func mining_slots_free() -> int:
+	return maxi(0, mining_slot_limit() - get_mining_pets().size())
 
 
 func is_mining_active() -> bool:
@@ -1976,11 +2032,49 @@ func is_mining_active() -> bool:
 func start_mining(uid: String) -> bool:
 	if not RenownUnlocks.mining_unlocked(get_renown_level()):
 		return false
-	if not _assign_pet(uid, PET_LOCATION_MINING):
+	if not _add_job_pet(uid, PET_LOCATION_MINING, mining_slot_limit()):
 		return false
+	mining_active = true
+	_touch_mine_cursor(uid)
+	save()
+	return true
+
+
+func replace_mining_pet(old_uid: String, new_uid: String) -> bool:
+	if not RenownUnlocks.mining_unlocked(get_renown_level()):
+		return false
+	if not _replace_job_pet(old_uid, new_uid, PET_LOCATION_MINING):
+		return false
+	mine_sim_cursors.erase(old_uid)
+	_touch_mine_cursor(new_uid)
 	mining_active = true
 	save()
 	return true
+
+
+func mine_sim_cursor_for(uid: String) -> float:
+	if mine_sim_cursors.has(uid):
+		return float(mine_sim_cursors[uid])
+	return mine_sim_cursor
+
+
+func set_mine_sim_cursor(uid: String, at: float) -> void:
+	mine_sim_cursors[uid] = at
+	mine_sim_cursor = at
+
+
+func sync_mine_sim_cursors(now: float) -> void:
+	mine_sim_cursor = now
+	var keep: Dictionary = {}
+	for entry in get_mining_pets():
+		keep[str(entry.get("uid", ""))] = now
+	mine_sim_cursors = keep
+
+
+func _touch_mine_cursor(uid: String) -> void:
+	var now := Time.get_unix_time_from_system()
+	mine_sim_cursors[uid] = now
+	mine_sim_cursor = now
 
 
 func set_mine_level(level_id: String) -> void:
@@ -2023,15 +2117,37 @@ func get_farm_pet() -> Dictionary:
 	return get_pet_at(PET_LOCATION_FARMING)
 
 
+func get_farm_pets() -> Array[Dictionary]:
+	return get_pets_at(PET_LOCATION_FARMING)
+
+
+func farm_slot_limit() -> int:
+	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.FARM_LEVEL)
+
+
+func farm_slots_free() -> int:
+	return maxi(0, farm_slot_limit() - get_farm_pets().size())
+
+
 func is_farm_active() -> bool:
 	return farm_active and not get_farm_pet().is_empty() and RenownUnlocks.farm_unlocked(get_renown_level())
 
 
-## Assigns `uid` to the farm (any previous farmer goes home) and activates it.
+## Sends `uid` farming if a slot is free. Activates the farm.
 func start_farming(uid: String) -> bool:
 	if not RenownUnlocks.farm_unlocked(get_renown_level()):
 		return false
-	if not _assign_pet(uid, PET_LOCATION_FARMING):
+	if not _add_job_pet(uid, PET_LOCATION_FARMING, farm_slot_limit()):
+		return false
+	farm_active = true
+	save()
+	return true
+
+
+func replace_farm_pet(old_uid: String, new_uid: String) -> bool:
+	if not RenownUnlocks.farm_unlocked(get_renown_level()):
+		return false
+	if not _replace_job_pet(old_uid, new_uid, PET_LOCATION_FARMING):
 		return false
 	farm_active = true
 	save()
@@ -2769,6 +2885,18 @@ func get_workshop_pet() -> Dictionary:
 	return get_pet_at(PET_LOCATION_WORKSHOP)
 
 
+func get_workshop_pets() -> Array[Dictionary]:
+	return get_pets_at(PET_LOCATION_WORKSHOP)
+
+
+func workshop_slot_limit() -> int:
+	return RenownUnlocks.job_slot_limit(get_renown_level(), RenownUnlocks.DRYING_LEVEL)
+
+
+func workshop_slots_free() -> int:
+	return maxi(0, workshop_slot_limit() - get_workshop_pets().size())
+
+
 func is_workshop_active() -> bool:
 	return (
 		workshop_active
@@ -2777,11 +2905,21 @@ func is_workshop_active() -> bool:
 	)
 
 
-## Assigns `uid` to the workshop (any previous crafter goes home).
+## Sends `uid` to the workshop if a slot is free.
 func start_workshop(uid: String) -> bool:
 	if not RenownUnlocks.drying_unlocked(get_renown_level()):
 		return false
-	if not _assign_pet(uid, PET_LOCATION_WORKSHOP):
+	if not _add_job_pet(uid, PET_LOCATION_WORKSHOP, workshop_slot_limit()):
+		return false
+	workshop_active = true
+	save()
+	return true
+
+
+func replace_workshop_pet(old_uid: String, new_uid: String) -> bool:
+	if not RenownUnlocks.drying_unlocked(get_renown_level()):
+		return false
+	if not _replace_job_pet(old_uid, new_uid, PET_LOCATION_WORKSHOP):
 		return false
 	workshop_active = true
 	save()
@@ -4985,6 +5123,7 @@ func save() -> void:
 		"forage_sim_cursor": forage_sim_cursor,
 		"forage_sim_cursors": forage_sim_cursors.duplicate(),
 		"mine_sim_cursor": mine_sim_cursor,
+		"mine_sim_cursors": mine_sim_cursors.duplicate(),
 		"farm_sim_cursor": farm_sim_cursor,
 		"shop_sim_cursor": shop_sim_cursor,
 		"workshop_sim_cursor": workshop_sim_cursor,
@@ -5130,6 +5269,11 @@ func _apply_save_data(data: Dictionary) -> void:
 		for uid in forage_cursors_raw:
 			forage_sim_cursors[str(uid)] = float(forage_cursors_raw[uid])
 	mine_sim_cursor = float(data.get("mine_sim_cursor", idle_sim_at))
+	mine_sim_cursors.clear()
+	var mine_cursors_raw: Variant = data.get("mine_sim_cursors", {})
+	if mine_cursors_raw is Dictionary:
+		for uid in mine_cursors_raw:
+			mine_sim_cursors[str(uid)] = float(mine_cursors_raw[uid])
 	farm_sim_cursor = float(data.get("farm_sim_cursor", idle_sim_at))
 	shop_sim_cursor = float(data.get("shop_sim_cursor", idle_sim_at))
 	workshop_active = bool(data.get("workshop_active", false))
@@ -5400,6 +5544,7 @@ func _reset_game_data() -> void:
 	forage_sim_cursor = 0.0
 	forage_sim_cursors.clear()
 	mine_sim_cursor = 0.0
+	mine_sim_cursors.clear()
 	farm_sim_cursor = 0.0
 	shop_sim_cursor = 0.0
 	workshop_sim_cursor = 0.0

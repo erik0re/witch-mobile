@@ -68,6 +68,9 @@ var _task_seed := ""
 var _step := 0
 var _timer := 0.0
 var _think_left := 0.0
+## Each farmer: pet, uid, phase, task, task_plot, task_seed, step, timer, think_left.
+var _runners: Array[Dictionary] = []
+var _runner_index := -1
 var _refresh_left := 0.0
 ## Plot index -> harvest seconds left (once anyone has started harvesting it).
 var _harvest_left: Dictionary = {}
@@ -118,30 +121,112 @@ func _exit_tree() -> void:
 
 
 func has_pet() -> bool:
-	return _pet != null
+	return not _runners.is_empty()
 
 
 func get_pet() -> ScriptedPet:
-	return _pet
+	if _runners.is_empty():
+		return null
+	return _runners[0]["pet"] as ScriptedPet
+
+
+func get_pets() -> Array[ScriptedPet]:
+	var out: Array[ScriptedPet] = []
+	for runner in _runners:
+		out.append(runner["pet"] as ScriptedPet)
+	return out
 
 
 func set_pet(entry: Dictionary) -> void:
-	var pos := _pet.position if _pet != null else idle_spot()
-	if _pet != null:
-		_pet.queue_free()
-	_pet = ScriptedPet.new()
-	_pet.name = "Pet"
-	_pet_layer.add_child(_pet)
-	_pet.scale = Vector2(PET_SCALE, PET_SCALE)
-	_pet.setup(
+	sync_pets([entry] if not entry.is_empty() else [])
+
+
+## Match the field's farmers to the pets currently assigned to the farm.
+func sync_pets(entries: Array) -> void:
+	var want: Dictionary = {}
+	for entry in entries:
+		if entry is Dictionary:
+			want[str((entry as Dictionary).get("uid", ""))] = entry
+	for i in range(_runners.size() - 1, -1, -1):
+		if want.has(str(_runners[i]["uid"])):
+			continue
+		_load_runner(i)
+		_finish_task()
+		var pet := _runners[i]["pet"] as ScriptedPet
+		if pet != null:
+			pet.queue_free()
+		_runners.remove_at(i)
+	for uid in want:
+		if _runner_index_of(str(uid)) >= 0:
+			continue
+		_runners.append(_make_runner(want[uid], idle_spot() + Vector2(float(_runners.size()) * 28.0, 0.0)))
+	_clear_active()
+
+
+func _make_runner(entry: Dictionary, pos: Vector2) -> Dictionary:
+	var pet := ScriptedPet.new()
+	pet.name = "Pet"
+	_pet_layer.add_child(pet)
+	pet.scale = Vector2(PET_SCALE, PET_SCALE)
+	pet.setup(
 		str(entry.get("type", "")),
 		pos,
 		str(entry.get("name", "")),
 		str(entry.get("uid", ""))
 	)
-	_pet.set_hat(str(entry.get("hat", "")))
-	if _phase == Phase.WORKING:
-		_pet.stand()
+	pet.set_hat(str(entry.get("hat", "")))
+	return {
+		"pet": pet,
+		"uid": str(entry.get("uid", "")),
+		"phase": Phase.IDLE,
+		"task": Task.NONE,
+		"task_plot": -1,
+		"task_seed": "",
+		"step": 0,
+		"timer": 0.0,
+		"think_left": 0.0,
+	}
+
+
+func _runner_index_of(uid: String) -> int:
+	for i in _runners.size():
+		if str(_runners[i]["uid"]) == uid:
+			return i
+	return -1
+
+
+func _load_runner(index: int) -> void:
+	_runner_index = index
+	var runner := _runners[index]
+	_pet = runner["pet"] as ScriptedPet
+	_phase = int(runner["phase"])
+	_task = int(runner["task"])
+	_task_plot = int(runner["task_plot"])
+	_task_seed = str(runner["task_seed"])
+	_step = int(runner["step"])
+	_timer = float(runner["timer"])
+	_think_left = float(runner["think_left"])
+
+
+func _store_runner() -> void:
+	if _runner_index < 0 or _runner_index >= _runners.size():
+		return
+	var runner := _runners[_runner_index]
+	runner["phase"] = _phase
+	runner["task"] = _task
+	runner["task_plot"] = _task_plot
+	runner["task_seed"] = _task_seed
+	runner["step"] = _step
+	runner["timer"] = _timer
+	runner["think_left"] = _think_left
+
+
+func _clear_active() -> void:
+	_runner_index = -1
+	_pet = get_pet()
+	_phase = Phase.IDLE
+	_task = Task.NONE
+	_task_plot = -1
 
 
 func plot_rect(index: int) -> Rect2:
@@ -175,8 +260,12 @@ func layout_plots() -> void:
 	var grid := _grid_rect()
 	var step := _plot_px() + PLOT_GAP_PX
 	var owned := GameState.get_farm_plot_count()
-	if _task_plot >= owned:
-		_finish_task()
+	for i in _runners.size():
+		_load_runner(i)
+		if _task_plot >= owned:
+			_finish_task()
+		_store_runner()
+	_clear_active()
 	if _focus >= owned:
 		_hide_chip()
 	for i in _plots.size():
@@ -258,6 +347,14 @@ func _process(delta: float) -> void:
 				_begin_harvest(_press_plot)
 				_hide_chip()
 	_tick_harvests(delta)
+	for i in _runners.size():
+		_load_runner(i)
+		_tick_farmer(delta)
+		_store_runner()
+	_clear_active()
+
+
+func _tick_farmer(delta: float) -> void:
 	if _pet == null:
 		return
 	match _phase:
@@ -309,6 +406,8 @@ func _nearest_assigned_empty() -> int:
 		var seed_id := GameState.get_farm_assignment(i)
 		if seed_id.is_empty() or GameState.count_item(seed_id) <= 0:
 			continue
+		if _plot_claimed(i):
+			continue
 		var dist := _pet.position.distance_squared_to(_stand_point(i)) if _pet != null else float(i)
 		if dist < best_dist:
 			best_dist = dist
@@ -325,11 +424,22 @@ func _nearest_plot(stage: FarmCatalog.Stage) -> int:
 			continue
 		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) != stage:
 			continue
+		if _plot_claimed(i):
+			continue
 		var dist := _pet.position.distance_squared_to(_stand_point(i))
 		if dist < best_dist:
 			best_dist = dist
 			best = i
 	return best
+
+
+func _plot_claimed(index: int) -> bool:
+	for i in _runners.size():
+		if i == _runner_index:
+			continue
+		if int(_runners[i]["task_plot"]) == index:
+			return true
+	return false
 
 
 func _start_task(task: Task, plot_index: int) -> bool:
@@ -421,8 +531,9 @@ func _begin_harvest(index: int) -> void:
 ## the pet's as its farming level cuts its harvest time; 0 when nobody's on it.
 func _harvest_rate(index: int) -> float:
 	var rate := 0.0
-	if _pet != null and _phase == Phase.WORKING and _task == Task.HARVEST and _task_plot == index:
-		rate += 1.0 / PetLevels.harvest_time_mult(_pet.pet_uid)
+	for runner in _runners:
+		if int(runner["phase"]) == Phase.WORKING and int(runner["task"]) == Task.HARVEST and int(runner["task_plot"]) == index:
+			rate += 1.0 / PetLevels.harvest_time_mult(str(runner["uid"]))
 	if _held_plot == index:
 		rate += GameState.get_harvest_speed()
 	return rate * GameState.circle_delta_pace(CircleBuffs.FARM)
@@ -439,8 +550,12 @@ func _tick_harvests(delta: float) -> void:
 		if _held_plot == index:
 			_held_plot = -1
 		_harvest(index)
-		if _task == Task.HARVEST and _task_plot == index:
-			_finish_task()
+		for i in _runners.size():
+			if int(_runners[i]["task"]) == Task.HARVEST and int(_runners[i]["task_plot"]) == index:
+				_load_runner(i)
+				_finish_task()
+				_store_runner()
+		_clear_active()
 
 
 func _harvest(index: int) -> void:
@@ -611,8 +726,13 @@ func _on_dot_pressed(index: int) -> void:
 func _swap_moving_plot(index: int) -> void:
 	if index < 0 or index >= GameState.get_farm_plot_count() or index == _move_index:
 		return
-	if _task_plot == _move_index or _task_plot == index:
-		_finish_task()
+	for i in _runners.size():
+		var plot := int(_runners[i]["task_plot"])
+		if plot == _move_index or plot == index:
+			_load_runner(i)
+			_finish_task()
+			_store_runner()
+	_clear_active()
 	_swap_harvest_state(_move_index, index)
 	GameState.swap_farm_plots(_move_index, index)
 	cancel_move()
@@ -672,11 +792,12 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 		return
 	var point := get_global_transform_with_canvas() * button.position
-	if _pet != null and _pet.contains_screen_point(point):
+	var tapped := _pet_at(point)
+	if tapped != null:
 		_pressing = false
 		_press_plot = -1
 		accept_event()
-		pet_tapped.emit(_pet)
+		pet_tapped.emit(tapped)
 		return
 	var plot := _plot_at(button.position)
 	if plot < 0:
@@ -695,14 +816,29 @@ func _edit_tap(local_point: Vector2) -> void:
 		cancel_move()
 		return
 	var point := get_global_transform_with_canvas() * local_point
-	if _pet != null and _pet.contains_screen_point(point):
-		pet_tapped.emit(_pet)
+	var tapped := _pet_at(point)
+	if tapped != null:
+		pet_tapped.emit(tapped)
 		return
 	var plot := _plot_at(local_point)
 	if plot >= 0:
 		begin_move(plot)
 	else:
 		_hide_chip()
+
+
+func _pet_at(screen_point: Vector2) -> ScriptedPet:
+	var best: ScriptedPet = null
+	var best_d := INF
+	for runner in _runners:
+		var pet := runner["pet"] as ScriptedPet
+		if pet == null or not pet.contains_screen_point(screen_point):
+			continue
+		var d := pet.position.distance_squared_to(screen_point)
+		if d < best_d:
+			best_d = d
+			best = pet
+	return best
 
 
 ## Plot under a field-local point, preferring a flower that sticks up over the
@@ -798,8 +934,12 @@ func refresh_assignment_chip() -> void:
 func clear_plot(index: int) -> bool:
 	if index < 0 or index >= GameState.get_farm_plot_count():
 		return false
-	if _task_plot == index:
-		_finish_task()
+	for i in _runners.size():
+		if int(_runners[i]["task_plot"]) == index:
+			_load_runner(i)
+			_finish_task()
+			_store_runner()
+	_clear_active()
 	if _harvest_left.has(index):
 		_harvest_left.erase(index)
 		_stop_plant_shake(index)

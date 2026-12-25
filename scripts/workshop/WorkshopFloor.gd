@@ -107,6 +107,9 @@ var _cell_step := Vector2.ZERO
 var _table_size := Vector2.ZERO
 ## Path cell the pet is walking to for the current task. (-1, -1) when none.
 var _stand_cell := Vector2i(-1, -1)
+## Each crafter's saved work state.
+var _runners: Array[Dictionary] = []
+var _runner_index := -1
 const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const REACH_DIRS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
@@ -154,26 +157,104 @@ func _exit_tree() -> void:
 
 
 func get_pet() -> ScriptedPet:
-	return _pet
+	if _runners.is_empty():
+		return null
+	return _runners[0]["pet"] as ScriptedPet
+
+
+func get_pets() -> Array[ScriptedPet]:
+	var out: Array[ScriptedPet] = []
+	for runner in _runners:
+		out.append(runner["pet"] as ScriptedPet)
+	return out
 
 
 func set_pet(entry: Dictionary) -> void:
-	var pos := _pet.position if _pet != null else idle_spot()
-	if _pet != null:
-		_pet.queue_free()
-	_pet = ScriptedPet.new()
-	_pet.name = "Pet"
-	_pet_layer.add_child(_pet)
-	_pet.scale = Vector2(PET_SCALE, PET_SCALE)
-	_pet.setup(
+	sync_pets([entry] if not entry.is_empty() else [])
+
+
+func sync_pets(entries: Array) -> void:
+	var want: Dictionary = {}
+	for entry in entries:
+		if entry is Dictionary:
+			want[str((entry as Dictionary).get("uid", ""))] = entry
+	for i in range(_runners.size() - 1, -1, -1):
+		if want.has(str(_runners[i]["uid"])):
+			continue
+		var pet := _runners[i]["pet"] as ScriptedPet
+		if pet != null:
+			pet.queue_free()
+		_runners.remove_at(i)
+	for uid in want:
+		if _has_runner(str(uid)):
+			continue
+		_runners.append(_make_runner(want[uid]))
+	_pet = get_pet()
+
+
+func _has_runner(uid: String) -> bool:
+	for runner in _runners:
+		if str(runner["uid"]) == uid:
+			return true
+	return false
+
+
+func _make_runner(entry: Dictionary) -> Dictionary:
+	var pet := ScriptedPet.new()
+	pet.name = "Pet"
+	_pet_layer.add_child(pet)
+	pet.scale = Vector2(PET_SCALE, PET_SCALE)
+	var spot := idle_spot() + Vector2(float(_runners.size()) * 18.0, 0.0)
+	pet.setup(
 		str(entry.get("type", "")),
-		pos,
+		spot,
 		str(entry.get("name", "")),
 		str(entry.get("uid", ""))
 	)
-	_pet.set_hat(str(entry.get("hat", "")))
-	if _phase == Phase.WORKING:
-		_pet.stand()
+	pet.set_hat(str(entry.get("hat", "")))
+	return {
+		"pet": pet,
+		"uid": str(entry.get("uid", "")),
+		"phase": Phase.IDLE,
+		"task": Task.NONE,
+		"task_slot": -1,
+		"task_plant": "",
+		"task_kind": "",
+		"queued_task": {},
+		"timer": 0.0,
+		"think_left": 0.0,
+		"stand_cell": Vector2i(-1, -1),
+	}
+
+
+func _load_runner(index: int) -> void:
+	_runner_index = index
+	var runner := _runners[index]
+	_pet = runner["pet"] as ScriptedPet
+	_phase = int(runner["phase"])
+	_task = int(runner["task"])
+	_task_slot = int(runner["task_slot"])
+	_task_plant = str(runner["task_plant"])
+	_task_kind = str(runner["task_kind"])
+	_queued_task = runner["queued_task"]
+	_timer = float(runner["timer"])
+	_think_left = float(runner["think_left"])
+	_stand_cell = runner["stand_cell"]
+
+
+func _store_runner() -> void:
+	if _runner_index < 0 or _runner_index >= _runners.size():
+		return
+	var runner := _runners[_runner_index]
+	runner["phase"] = _phase
+	runner["task"] = _task
+	runner["task_slot"] = _task_slot
+	runner["task_plant"] = _task_plant
+	runner["task_kind"] = _task_kind
+	runner["queued_task"] = _queued_task
+	runner["timer"] = _timer
+	runner["think_left"] = _think_left
+	runner["stand_cell"] = _stand_cell
 
 
 func idle_spot() -> Vector2:
@@ -505,6 +586,15 @@ func _process(delta: float) -> void:
 		_fill_chips()
 	_pulse_working_stations()
 	_update_wait_timer()
+	for i in _runners.size():
+		_load_runner(i)
+		_tick_crafter(delta)
+		_store_runner()
+	_runner_index = -1
+	_pet = get_pet()
+
+
+func _tick_crafter(delta: float) -> void:
 	if _pet == null:
 		return
 	_pull_onto_grid()
@@ -555,6 +645,8 @@ func _pick_task() -> bool:
 	for task in GameState.workshop_tasks:
 		if not GameState.workshop_task_is_ready(task, now):
 			continue
+		if _task_claimed(task):
+			continue
 		var kind := str(task.get("kind", ""))
 		var slot := int(task.get("slot", -1))
 		var table := slot
@@ -571,6 +663,19 @@ func _pick_task() -> bool:
 		var station_kind := kind if WorkshopStations.is_recipe_kind(kind) else ""
 		if _begin_task(mapped, slot, recipe, station_kind):
 			_queued_task = task.duplicate()
+			return true
+	return false
+
+
+func _task_claimed(task: Dictionary) -> bool:
+	var kind := str(task.get("kind", ""))
+	var slot := int(task.get("slot", -1))
+	var action := str(task.get("action", ""))
+	for i in _runners.size():
+		if i == _runner_index:
+			continue
+		var queued: Dictionary = _runners[i].get("queued_task", {})
+		if str(queued.get("kind", "")) == kind and int(queued.get("slot", -1)) == slot and str(queued.get("action", "")) == action:
 			return true
 	return false
 
@@ -1332,7 +1437,7 @@ func _fill_chips() -> void:
 	if _menu_title != null:
 		_menu_title.text = WorkshopStations.table_name(_focus_kind) if open else ""
 	if _menu_alert != null:
-		_menu_alert.visible = open and _pet != null and not _table_reachable(_focus_kind, _focus_table)
+		_menu_alert.visible = open and get_pet() != null and not _table_reachable(_focus_kind, _focus_table)
 	var count := 2 if _focus_kind == "dry" else 1
 	for i in _chip_panels.size():
 		var panel := _chip_panels[i]
@@ -1464,6 +1569,20 @@ func _on_chip_input(event: InputEvent, panel: Panel) -> void:
 	assignment_requested.emit(_focus_kind, int(panel.get_meta("slot", -1)))
 
 
+func _pet_at(screen_point: Vector2) -> ScriptedPet:
+	var best: ScriptedPet = null
+	var best_d := INF
+	for runner in _runners:
+		var pet := runner["pet"] as ScriptedPet
+		if pet == null or not pet.contains_screen_point(screen_point):
+			continue
+		var d := pet.position.distance_squared_to(screen_point)
+		if d < best_d:
+			best_d = d
+			best = pet
+	return best
+
+
 func _gui_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
@@ -1475,10 +1594,11 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			_begin_edit_move(button.position)
 		return
-	if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
+	var tapped := _pet_at(get_global_transform_with_canvas() * button.position)
+	if tapped != null:
 		_hide_wait_timer()
 		accept_event()
-		pet_tapped.emit(_pet)
+		pet_tapped.emit(tapped)
 		return
 	var poured := _waiting_candle_at(button.position)
 	if poured >= 0:

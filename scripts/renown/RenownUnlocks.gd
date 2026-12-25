@@ -41,14 +41,30 @@ const SMELT_LEVEL := 25
 const BOONS_LEVEL := 50
 
 
+## How many pets can work one job at once. One once the job is open, then a
+## second at renown 10 and a third at renown 20. A job that opens later keeps
+## those extra slots locked until the job itself is open.
+static func job_slot_limit(renown_level: int, job_level: int) -> int:
+	if renown_level < job_level:
+		return 0
+	if renown_level >= maxi(FORAGE_SLOT3_LEVEL, job_level) and renown_level >= FORAGE_SLOT3_LEVEL:
+		return 3
+	if renown_level >= FORAGE_SLOT2_LEVEL and job_level <= FORAGE_SLOT2_LEVEL:
+		return 2
+	return 1
+
+
+## Renown shown on a slot row. The slot's own unlock, or the job's unlock if
+## that comes later.
+static func job_slot_renown(slot: int, job_level: int) -> int:
+	var need := FORAGE_SLOT2_LEVEL if slot <= 2 else FORAGE_SLOT3_LEVEL
+	return maxi(need, job_level)
+
+
 ## How many pets can forage at once. One at the start, then one more at each
 ## slot unlock.
 static func forage_slot_limit(renown_level: int) -> int:
-	if renown_level >= FORAGE_SLOT3_LEVEL:
-		return 3
-	if renown_level >= FORAGE_SLOT2_LEVEL:
-		return 2
-	return 1
+	return job_slot_limit(renown_level, 1)
 
 
 static func farm_unlocked(renown_level: int) -> bool:

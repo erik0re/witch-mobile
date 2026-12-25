@@ -72,10 +72,9 @@ static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 
 
 	if _job_step <= 1:
 		if gs.is_job_live(JOB_MINING) or not gs.is_mining_active():
-			gs.mine_sim_cursor = now
+			gs.sync_mine_sim_cursors(now)
 		else:
-			gs.mine_sim_cursor = _sim_mine(gs, maxf(gs.mine_sim_cursor, oldest), now, report, deadline_usec)
-			if _paused:
+			if not _sim_mine(gs, oldest, now, report, deadline_usec):
 				return false
 		_job_step = 2
 
@@ -177,23 +176,28 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 	return true
 
 
-static func _sim_mine(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
-	var uid := str(gs.get_mining_pet().get("uid", ""))
-	var harvest_mult := PetLevels.harvest_time_mult(uid)
-	var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.mining_gather_radius_mult(uid))
-	var t := from
+## Each miner walks to one nearest find, harvests it, then the next.
+static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadline_usec: int = 0) -> bool:
 	_paused = false
-	while true:
-		if _late(deadline_usec):
-			_paused = true
-			return t
-		var entry := MineCatalog.pick(_rng, gs.mine_level)
-		var per := (PlantCatalog.harvest_seconds(str(entry["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.MINE, t)
-		if t + per > to:
-			return t
-		t += per
-		_credit(gs, report, str(entry["item_id"]))
-	return t
+	for entry in gs.get_mining_pets():
+		var uid := str(entry.get("uid", ""))
+		var from := maxf(float(gs.mine_sim_cursor_for(uid)), oldest)
+		var harvest_mult := PetLevels.harvest_time_mult(uid)
+		var walk := FORAGE_WALK_SECONDS_PER_ITEM / (PetLevels.walk_speed_mult(uid) * PetLevels.mining_gather_radius_mult(uid))
+		var t := from
+		while true:
+			if _late(deadline_usec):
+				_paused = true
+				gs.set_mine_sim_cursor(uid, t)
+				return false
+			var find := MineCatalog.pick(_rng, gs.mine_level)
+			var per := (PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult + walk) / _circle_pace(gs, CircleBuffs.MINE, t)
+			if t + per > to:
+				break
+			t += per
+			_credit(gs, report, str(find["item_id"]))
+		gs.set_mine_sim_cursor(uid, t)
+	return true
 
 
 ## --- Farm -----------------------------------------------------------------------
@@ -201,9 +205,18 @@ static func _sim_mine(gs: Node, from: float, to: float, report: Variant, deadlin
 
 ## Same priorities as FarmField: harvest, then water, then plant a plot's chosen seed.
 static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
+	var farmers: Array = gs.get_farm_pets()
+	var hands := maxi(1, farmers.size())
 	var uid := str(gs.get_farm_pet().get("uid", ""))
-	var harvest_mult := PetLevels.harvest_time_mult(uid)
-	var walk := FARM_WALK_SECONDS / PetLevels.walk_speed_mult(uid)
+	var harvest_mult := 0.0
+	var walk_speed := 0.0
+	for farmer in farmers:
+		var farmer_uid := str(farmer.get("uid", ""))
+		harvest_mult += PetLevels.harvest_time_mult(farmer_uid)
+		walk_speed += PetLevels.walk_speed_mult(farmer_uid)
+	harvest_mult = harvest_mult / float(hands) if not farmers.is_empty() else PetLevels.harvest_time_mult(uid)
+	walk_speed = walk_speed / float(hands) if not farmers.is_empty() else PetLevels.walk_speed_mult(uid)
+	var walk := (FARM_WALK_SECONDS / walk_speed) / float(hands)
 	var t := from
 	_paused = false
 	for _guard in 200000:
@@ -215,7 +228,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 		var ready := _find_plot(gs, FarmCatalog.Stage.READY, t)
 		if ready >= 0:
 			var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
-			var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * harvest_mult
+			var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * harvest_mult / float(hands)
 			var done := t + (walk + harvest) / _circle_pace(gs, CircleBuffs.FARM, t)
 			if done > to:
 				return t
@@ -227,7 +240,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 			continue
 		var dry := _find_plot(gs, FarmCatalog.Stage.DRY, t)
 		if dry >= 0:
-			var done := t + (walk + FARM_STEP_SECONDS) / _circle_pace(gs, CircleBuffs.FARM, t)
+			var done := t + (walk + FARM_STEP_SECONDS / float(hands)) / _circle_pace(gs, CircleBuffs.FARM, t)
 			if done > to:
 				return t
 			var plot: Dictionary = gs.get_farm_plot(dry).duplicate()
@@ -237,7 +250,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 			continue
 		var plant_at := _assigned_empty_plot(gs, t)
 		if plant_at >= 0:
-			var done := t + (walk + FARM_STEP_SECONDS * 2.0) / _circle_pace(gs, CircleBuffs.FARM, t)
+			var done := t + (walk + FARM_STEP_SECONDS * 2.0 / float(hands)) / _circle_pace(gs, CircleBuffs.FARM, t)
 			if done > to:
 				return t
 			var seed_id := str(gs.get_farm_assignment(plant_at))
@@ -430,7 +443,14 @@ static func _stockable_table(gs: Node) -> int:
 static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var t := from
 	_paused = false
-	var speed := PetLevels.walk_speed_mult(str(gs.get_workshop_pet().get("uid", "")))
+	var speed := 0.0
+	var crafters: Array = gs.get_workshop_pets()
+	for crafter in crafters:
+		speed += PetLevels.walk_speed_mult(str(crafter.get("uid", "")))
+	if crafters.is_empty():
+		speed = 1.0
+	else:
+		speed = (speed / float(crafters.size())) * float(crafters.size())
 	for _guard in 200000:
 		if t >= to:
 			return to

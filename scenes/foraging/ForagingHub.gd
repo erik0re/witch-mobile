@@ -38,7 +38,7 @@ func _job_entries() -> Array[Dictionary]:
 
 func _assign_job_pet(uid: String) -> bool:
 	if not _swap_uid.is_empty():
-		return GameState.replace_foraging_pet(_swap_uid, uid)
+		return _replace_job_pet(_swap_uid, uid)
 	return GameState.start_foraging(uid)
 
 
@@ -50,8 +50,20 @@ func _make_level_menu() -> SeedMenu:
 	return ForageLevelMenu.new()
 
 
-func _uses_forage_slots() -> bool:
+func _uses_extra_slots() -> bool:
 	return true
+
+
+func _slots_free() -> int:
+	return GameState.forage_slots_free()
+
+
+func _make_slot_upgrades() -> UpgradesPanel:
+	return ForagingUpgradesPanel.new()
+
+
+func _replace_job_pet(old_uid: String, uid: String) -> bool:
+	return GameState.replace_foraging_pet(old_uid, uid)
 
 
 func _tutorial_place() -> StringName:
@@ -113,8 +125,8 @@ func _build_job_ui() -> void:
 	_level_menu.name = "LevelMenu"
 	add_child(_level_menu)
 	GameState.renown_changed.connect(_on_renown_changed)
-	if _uses_forage_slots():
-		add_upgrades(ForagingUpgradesPanel.new())
+	if _uses_extra_slots():
+		add_upgrades(_make_slot_upgrades())
 		_add_button = make_wood_button("Add a pet", 18)
 		_add_button.name = "AddPetButton"
 		_add_button.custom_minimum_size = Vector2(140.0, 40.0)
@@ -144,7 +156,7 @@ func _on_add_pet_pressed() -> void:
 func _refresh_add_button() -> void:
 	if _add_button == null:
 		return
-	_add_button.visible = _job_active() and GameState.forage_slots_free() > 0 and not _picking
+	_add_button.visible = _job_active() and _slots_free() > 0 and not _picking
 	if _add_button.visible:
 		_add_button.position = Vector2(
 			(size.x - _add_button.size.x) * 0.5,

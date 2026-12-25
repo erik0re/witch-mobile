@@ -3,13 +3,16 @@ extends PetJobHubBase
 ## Farm screen: a screen of the home forest behind FarmField's plot grid.
 ## Tapping a plot pops a square; tapping that square opens the seed list for
 ## that plot. Edit Mode, above the hotbar, is where plots trade places.
-## Picking a pet makes it the farmer (GameState.start_farming);
-## tapping the farmer reopens the pet list to swap.
+## Picking a pet makes it a farmer (GameState.start_farming).
+## Tapping a farmer opens its card; Swap reopens the pet list for that pet.
+## Upgrades opens extra pet slots at renown 10 and 20.
 
 var _field: FarmField
 var _seed_menu: SeedMenu
 var _assign_plot := -1
 var _edit_mode := false
+var _add_button: Button
+var _swap_uid := ""
 
 
 func _tutorial_place() -> StringName:
@@ -52,7 +55,25 @@ func _job_pet_node() -> CottagePet:
 
 
 func _assign_job_pet(uid: String) -> bool:
+	if not _swap_uid.is_empty():
+		return GameState.replace_farm_pet(_swap_uid, uid)
 	return GameState.start_farming(uid)
+
+
+func _owned_pet_nodes() -> Array[CottagePet]:
+	var out: Array[CottagePet] = []
+	if _field == null:
+		return out
+	for pet in _field.get_pets():
+		if _is_owned_pet(pet):
+			out.append(pet)
+	return out
+
+
+func _on_pet_swap_requested(pet: CottagePet) -> void:
+	_swap_uid = pet.pet_uid if pet != null else ""
+	_pet_card.close()
+	open_pet_picker()
 
 
 func _backdrop_focus_tile() -> Vector2:
@@ -77,14 +98,54 @@ func _build_job_ui() -> void:
 	add_upgrades(FarmUpgradesPanel.new())
 	add_edit_mode_button()
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
+	_add_button = make_wood_button("Add a pet", 18)
+	_add_button.name = "AddPetButton"
+	_add_button.custom_minimum_size = Vector2(140.0, 40.0)
+	_add_button.pressed.connect(_on_add_pet_pressed)
+	_add_button.visible = false
+	add_child(_add_button)
+	GameState.renown_changed.connect(_on_renown_changed)
 
 	if _job_active():
-		_field.set_pet(GameState.get_farm_pet())
+		_field.sync_pets(GameState.get_farm_pets())
 	_layout_job_ui.call_deferred()
 
 
+func _on_renown_changed() -> void:
+	if _field != null and _job_active():
+		_field.sync_pets(GameState.get_farm_pets())
+	_refresh_add_button()
+
+
+func _on_add_pet_pressed() -> void:
+	_swap_uid = ""
+	open_pet_picker()
+
+
+func _refresh_add_button() -> void:
+	if _add_button == null:
+		return
+	_add_button.visible = _job_active() and GameState.farm_slots_free() > 0 and not _picking
+	if _add_button.visible:
+		_add_button.position = Vector2(
+			(size.x - _add_button.size.x) * 0.5,
+			job_button_row_y() - _add_button.size.y - 8.0
+		)
+
+
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
-	_field.set_pet(GameState.get_farm_pet())
+	_swap_uid = ""
+	_field.sync_pets(GameState.get_farm_pets())
+	_refresh_add_button()
+
+
+func _on_picker_opened() -> void:
+	_refresh_add_button()
+
+
+func _on_picker_closed() -> void:
+	_swap_uid = ""
+	_refresh_add_button()
 
 
 func _on_plot_focus(index: int) -> void:
@@ -156,3 +217,4 @@ func _layout_job_ui() -> void:
 	_field.layout_plots()
 	place_upgrade_button()
 	place_drop_up(_seed_menu)
+	_refresh_add_button()

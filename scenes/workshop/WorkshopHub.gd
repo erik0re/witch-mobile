@@ -3,7 +3,9 @@ extends PetJobHubBase
 ## Workshop screen. Stations share one grid. Each station starts with one table
 ## when it unlocks; Upgrades buys more. Tapping a table shows its recipe
 ## squares. Edit Mode, above the hotbar, is where tables are moved and sold.
-## Picking a pet makes it the crafter (GameState.start_workshop).
+## Picking a pet makes it a crafter (GameState.start_workshop).
+## Tapping a crafter opens its card; Swap reopens the pet list for that pet.
+## Upgrades also opens extra pet slots at renown 10 and 20.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 
@@ -14,6 +16,8 @@ var _menus: Dictionary = {}
 var _assign_kind := ""
 var _assign_slot := -1
 var _edit_mode := false
+var _add_button: Button
+var _swap_uid := ""
 
 
 func _background_color() -> Color:
@@ -75,7 +79,25 @@ func _job_pet_node() -> CottagePet:
 
 
 func _assign_job_pet(uid: String) -> bool:
+	if not _swap_uid.is_empty():
+		return GameState.replace_workshop_pet(_swap_uid, uid)
 	return GameState.start_workshop(uid)
+
+
+func _owned_pet_nodes() -> Array[CottagePet]:
+	var out: Array[CottagePet] = []
+	if _floor == null:
+		return out
+	for pet in _floor.get_pets():
+		if _is_owned_pet(pet):
+			out.append(pet)
+	return out
+
+
+func _on_pet_swap_requested(pet: CottagePet) -> void:
+	_swap_uid = pet.pet_uid if pet != null else ""
+	_pet_card.close()
+	open_pet_picker()
 
 
 func _build_job_ui() -> void:
@@ -108,14 +130,54 @@ func _build_job_ui() -> void:
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
+	_add_button = make_wood_button("Add a pet", 18)
+	_add_button.name = "AddPetButton"
+	_add_button.custom_minimum_size = Vector2(140.0, 40.0)
+	_add_button.pressed.connect(_on_add_pet_pressed)
+	_add_button.visible = false
+	add_child(_add_button)
+	GameState.renown_changed.connect(_on_renown_changed)
 
 	if _job_active():
-		_floor.set_pet(GameState.get_workshop_pet())
+		_floor.sync_pets(GameState.get_workshop_pets())
 	_layout_job_ui.call_deferred()
 
 
+func _on_renown_changed() -> void:
+	if _floor != null and _job_active():
+		_floor.sync_pets(GameState.get_workshop_pets())
+	_refresh_add_button()
+
+
+func _on_add_pet_pressed() -> void:
+	_swap_uid = ""
+	open_pet_picker()
+
+
+func _refresh_add_button() -> void:
+	if _add_button == null:
+		return
+	_add_button.visible = _job_active() and GameState.workshop_slots_free() > 0 and not _picking
+	if _add_button.visible:
+		_add_button.position = Vector2(
+			(size.x - _add_button.size.x) * 0.5,
+			job_button_row_y() - _add_button.size.y - 8.0
+		)
+
+
 func _on_job_pet_assigned(_uid: String, _previous_uid: String) -> void:
-	_floor.set_pet(GameState.get_workshop_pet())
+	_swap_uid = ""
+	_floor.sync_pets(GameState.get_workshop_pets())
+	_refresh_add_button()
+
+
+func _on_picker_opened() -> void:
+	_refresh_add_button()
+
+
+func _on_picker_closed() -> void:
+	_swap_uid = ""
+	_refresh_add_button()
 
 
 func _open_assignment(kind: String, slot: int) -> void:
@@ -167,6 +229,7 @@ func _layout_job_ui() -> void:
 	_floor.play_rect = job_play_rect()
 	_floor.layout_station()
 	place_upgrade_button()
+	_refresh_add_button()
 	for menu: SeedMenu in _menus.values():
 		place_drop_up(menu)
 
