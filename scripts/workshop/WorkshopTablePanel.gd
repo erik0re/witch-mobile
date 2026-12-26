@@ -521,10 +521,7 @@ func _on_square_input(event: InputEvent, index: int) -> void:
 		return
 	accept_event()
 	var board := GameState.get_craft_board(kind, slot)
-	var slots := WorkshopRecipes.slots_for_board(kind, board, GameState.get_renown_level())
-	var matched := WorkshopRecipes.match_board(kind, board)
-	if not matched.is_empty():
-		slots = WorkshopRecipes.slots_for(kind, matched)
+	var slots := WorkshopRecipes.slots_shown(kind, board, GameState.get_renown_level())
 	if index < 0 or index >= slots.size():
 		return
 	ingredient_requested.emit(kind, slot, index, str(slots[index].get("type", "")))
@@ -953,10 +950,7 @@ func _on_dry_square_input(event: InputEvent, hook: int) -> void:
 	accept_event()
 	var hook_slot := _dry_slot(hook)
 	var board := GameState.get_craft_board("dry", hook_slot)
-	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
-	var matched := WorkshopRecipes.match_board("dry", board)
-	if not matched.is_empty():
-		slots = WorkshopRecipes.slots_for("dry", matched)
+	var slots := WorkshopRecipes.slots_shown("dry", board, GameState.get_renown_level())
 	if slots.is_empty():
 		return
 	ingredient_requested.emit("dry", hook_slot, 0, str(slots[0].get("type", "plant")))

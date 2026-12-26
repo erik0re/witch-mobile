@@ -142,6 +142,25 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 	return out
 
 
+## Squares the table menu is showing. A matched recipe names its items.
+static func slots_shown(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
+	var slots := slots_for_board(kind, board, level)
+	var matched := match_board(kind, board)
+	if not matched.is_empty():
+		slots = slots_for(kind, matched)
+	return slots
+
+
+## True when this bag item can go in the square. A named square takes only that item.
+static func item_fits_slot(item_id: String, slot: Dictionary) -> bool:
+	if item_id.is_empty():
+		return false
+	var want := str(slot.get("want", ""))
+	if not want.is_empty() and not want_accepts_type(want):
+		return item_id == want
+	return item_fits_type(item_id, str(slot.get("type", "")))
+
+
 ## Squares for the current board. A known product names its items. Otherwise the item type does.
 static func slots_for_board(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
 	var product := str(board.get("product", ""))

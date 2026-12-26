@@ -226,10 +226,20 @@ func _open_ingredient(kind: String, slot: int, index: int, slot_type: String) ->
 	_ingredient_slot = slot
 	_ingredient_index = index
 	_ingredient_list.slot_type = slot_type
+	_ingredient_list.slot_want = _ingredient_want(kind, slot, index)
 	_ingredient_list.visible = true
 	_ingredient_list.refresh()
 	_layout_overlays()
 	_floor.dismiss_chip()
+
+
+## The item this square names, or "" when any item of its type fits.
+func _ingredient_want(kind: String, slot: int, index: int) -> String:
+	var board := GameState.get_craft_board(kind, slot)
+	var slots := WorkshopRecipes.slots_shown(kind, board, GameState.get_renown_level())
+	if index < 0 or index >= slots.size():
+		return ""
+	return str(slots[index].get("want", ""))
 
 
 func _on_ingredient_picked(item_id: String) -> void:

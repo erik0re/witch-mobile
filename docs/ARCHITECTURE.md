@@ -378,7 +378,8 @@ textures and styleboxes).
   product needs. The square shows the item picture. Under it, a square that
   wants one item names that item and its type, such as Hemp (plant). A square
   that takes any item of a type keeps the type name. Tapping it opens the bag
-  items of that type, with Sort by and no filter. Recipes opens the discovered
+  items that fit that square, with Sort by and no filter. A square that names
+  one item lists only that item. Recipes opens the discovered
   recipes for that table. Start begins the craft when the filled squares match
   the recipe. A mismatch shows "Try different ingredients" above the menu for
   about a second and leaves the squares filled. If the squares still match the

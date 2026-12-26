@@ -3717,7 +3717,7 @@ func _valid_dried_product(product: String) -> String:
 func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> void:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = board.get("fills", [])
-	var slots := WorkshopRecipes.slots_for_board(kind, board, get_renown_level())
+	var slots := WorkshopRecipes.slots_shown(kind, board, get_renown_level())
 	## A new board starts with no fill slots. Grow it so the first pick can land.
 	while fills.size() < slots.size():
 		fills.append("")
@@ -3726,7 +3726,7 @@ func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> voi
 		return
 	if index >= slots.size():
 		return
-	if not item_id.is_empty() and not WorkshopRecipes.item_fits_type(item_id, str(slots[index].get("type", ""))):
+	if not item_id.is_empty() and not WorkshopRecipes.item_fits_slot(item_id, slots[index]):
 		return
 	fills[index] = item_id
 	board["fills"] = fills
