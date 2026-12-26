@@ -19,6 +19,7 @@ var slot := -1
 
 var _title: Label
 var _alert: Label
+var _product_name: RichTextLabel
 var _product_pick: Button
 var _product_list: VBoxContainer
 var _squares: Array[Panel] = []
@@ -68,10 +69,24 @@ func refresh() -> void:
 		slot = table * WorkshopCatalog.SLOTS_PER_TABLE + _selected_hook()
 	var board := GameState.get_craft_board(kind, slot)
 	var product := str(board.get("product", ""))
-	var products := WorkshopRecipes.products(kind, GameState.get_renown_level())
-	_product_pick.visible = products.size() > 1
-	_product_pick.text = "Choose product" if product.is_empty() else ItemCatalog.get_display_name(product)
-	_rebuild_squares(kind, product, board.get("fills", []))
+	var fills: Array = board.get("fills", [])
+	var level := GameState.get_renown_level()
+	var types := WorkshopRecipes.item_types(kind, level)
+	var chosen_type := str(board.get("item_type", ""))
+	if chosen_type.is_empty() and not product.is_empty():
+		chosen_type = WorkshopRecipes.type_id(kind, product)
+	if chosen_type.is_empty() and types.size() == 1:
+		chosen_type = str(types[0].get("id", ""))
+	_product_pick.visible = types.size() > 1
+	_product_pick.text = "Choose item type"
+	for item_type in types:
+		if str(item_type.get("id", "")) == chosen_type:
+			_product_pick.text = str(item_type.get("label", ""))
+			break
+	var matched := WorkshopRecipes.match_product(kind, fills, product, chosen_type)
+	var named := matched if not matched.is_empty() else product
+	_set_product_name("???" if named.is_empty() else ItemCatalog.get_display_name(named))
+	_rebuild_squares(kind, board, fills)
 	_refresh_product_square(board)
 	var repeat := bool(board.get("repeat", false))
 	_mark_toggle(_once, not repeat)
@@ -138,6 +153,20 @@ func _build() -> void:
 		_hooks.add_child(hook)
 		_hook_buttons.append(hook)
 
+	_product_name = RichTextLabel.new()
+	_product_name.name = "ProductName"
+	_product_name.bbcode_enabled = true
+	_product_name.fit_content = true
+	_product_name.scroll_active = false
+	_product_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_product_name.add_theme_color_override("default_color", INK)
+	var bold := FontVariation.new()
+	bold.base_font = UiFontSettings.get_font()
+	bold.variation_embolden = 0.7
+	_product_name.add_theme_font_override("normal_font", bold)
+	_product_name.add_theme_font_size_override("normal_font_size", 18)
+	add_child(_product_name)
+
 	_product_pick = Button.new()
 	_product_pick.name = "ProductPick"
 	_product_pick.focus_mode = Control.FOCUS_NONE
@@ -192,6 +221,9 @@ func layout_panel(area: Vector2) -> void:
 	_hooks.size = Vector2(width - 24, 32)
 	if _hooks.visible:
 		y += 36.0
+	_product_name.position = Vector2(12, y)
+	_product_name.size = Vector2(width - 24, 26)
+	y += 32.0
 	_product_pick.position = Vector2(12, y)
 	_product_pick.size = Vector2(width - 24, 32)
 	if _product_pick.visible:
@@ -260,8 +292,11 @@ func layout_panel(area: Vector2) -> void:
 	_status.size = Vector2(width - 24, 24)
 
 
-func _rebuild_squares(for_kind: String, product: String, fills: Array) -> void:
-	var slots := WorkshopRecipes.slots_for(for_kind, product)
+func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void:
+	var slots := WorkshopRecipes.slots_for_board(for_kind, board, GameState.get_renown_level())
+	var matched := WorkshopRecipes.match_product(for_kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	if not matched.is_empty():
+		slots = WorkshopRecipes.slots_for(for_kind, matched)
 	while _squares.size() < slots.size():
 		var square := _square_panel("Ingredient%d" % _squares.size())
 		var index := _squares.size()
@@ -298,7 +333,7 @@ func _rebuild_squares(for_kind: String, product: String, fills: Array) -> void:
 
 func _refresh_product_square(board: Dictionary) -> void:
 	var fills: Array = board.get("fills", [])
-	var matched := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")))
+	var matched := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
 	var chosen := str(board.get("product", ""))
 	_shown_product = ""
 	if not matched.is_empty():
@@ -364,20 +399,24 @@ func _toggle_product_list() -> void:
 	for child in _product_list.get_children():
 		_product_list.remove_child(child)
 		child.queue_free()
-	for product in WorkshopRecipes.products(kind, GameState.get_renown_level()):
+	for item_type in WorkshopRecipes.item_types(kind, GameState.get_renown_level()):
 		var row := Button.new()
-		row.text = ItemCatalog.get_display_name(product)
+		row.text = str(item_type.get("label", ""))
 		row.focus_mode = Control.FOCUS_NONE
 		row.clip_text = true
 		MiniGameTheme.style_wood_button(row, ProfileMenuTheme.palette())
-		row.pressed.connect(_choose_product.bind(product))
+		row.pressed.connect(_choose_item_type.bind(str(item_type.get("id", ""))))
 		_product_list.add_child(row)
 
 
-func _choose_product(product: String) -> void:
+func _choose_item_type(item_type: String) -> void:
 	_product_list.visible = false
-	GameState.set_craft_product(kind, slot, product)
+	GameState.set_craft_item_type(kind, slot, item_type)
 	refresh()
+
+
+func _set_product_name(text: String) -> void:
+	_product_name.text = "[center][u]%s[/u][/center]" % text
 
 
 func _on_square_input(event: InputEvent, index: int) -> void:
@@ -386,7 +425,10 @@ func _on_square_input(event: InputEvent, index: int) -> void:
 		return
 	accept_event()
 	var board := GameState.get_craft_board(kind, slot)
-	var slots := WorkshopRecipes.slots_for(kind, str(board.get("product", "")))
+	var slots := WorkshopRecipes.slots_for_board(kind, board, GameState.get_renown_level())
+	var matched := WorkshopRecipes.match_product(kind, board.get("fills", []), str(board.get("product", "")), str(board.get("item_type", "")))
+	if not matched.is_empty():
+		slots = WorkshopRecipes.slots_for(kind, matched)
 	if index < 0 or index >= slots.size():
 		return
 	ingredient_requested.emit(kind, slot, index, str(slots[index].get("type", "")))

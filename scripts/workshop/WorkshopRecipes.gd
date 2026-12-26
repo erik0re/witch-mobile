@@ -46,6 +46,115 @@ static func slots_for(kind: String, product: String) -> Array[Dictionary]:
 	return out
 
 
+## Slot-type signature. Recipes with the same signature are one item type.
+static func type_id(kind: String, product: String) -> String:
+	var parts: Array[String] = []
+	for want in ingredient_wants(kind, product):
+		parts.append(type_of_want(want))
+	return ",".join(parts)
+
+
+## Item types this table can make, in recipe order. Each entry is {id, label}.
+static func item_types(kind: String, level: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	for product in products(kind, level):
+		var id := type_id(kind, product)
+		if id.is_empty() or seen.has(id):
+			continue
+		seen[id] = true
+		out.append({"id": id, "label": type_name(kind, product)})
+	return out
+
+
+static func type_name(kind: String, product: String) -> String:
+	match kind:
+		"dry":
+			return "Dried plant"
+		"tincture":
+			return "Tea"
+		"candle":
+			var color := WorkshopCatalog.color_from_candle(product)
+			if color.is_empty():
+				color = product
+			return "%s candle" % WorkshopCatalog.color_name(color)
+		"smudge":
+			return "Incense"
+		"jar":
+			return "Spell jar"
+		"bath":
+			return "Bath bomb"
+		"poultice":
+			return "Tea poultice" if not PoulticeCatalog.tincture_plant(product).is_empty() else "Poultice"
+		"oil":
+			return "Plain oil" if product == OilCatalog.PLAIN_ID else "Infused oil"
+		"oven":
+			var baked := "Oven"
+			if OvenCatalog.is_bread(product):
+				baked = "Bread"
+			elif OvenCatalog.is_pancake(product):
+				baked = "Pancakes"
+			elif OvenCatalog.is_cake(product):
+				baked = "Cake"
+			var extras := OvenCatalog.extras_of(product).size()
+			if extras <= 0:
+				return baked
+			return "%s, %d extras" % [baked, extras]
+		"rune":
+			return "Rune set"
+		"smelter":
+			return "Ingot"
+		"smelt":
+			var info := JewelryCatalog.parse(product)
+			var piece := str(info.get("piece", ""))
+			var piece_name := str(JewelryCatalog.PIECE_NAMES.get(piece, "Jewelry"))
+			if JewelryCatalog.is_set(product):
+				return "%s with stone" % piece_name
+			return piece_name
+		_:
+			return "Item"
+
+
+## Squares for a chosen item type before one recipe is known.
+## A square that is the same item in every recipe of that type keeps the item name.
+static func slots_for_type(kind: String, chosen_type: String, level: int) -> Array[Dictionary]:
+	var recipes: Array[String] = []
+	for product in products(kind, level):
+		if type_id(kind, product) == chosen_type:
+			recipes.append(product)
+	if recipes.is_empty():
+		return []
+	var first := ingredient_wants(kind, recipes[0])
+	var out: Array[Dictionary] = []
+	for i in first.size():
+		var want := first[i]
+		var same := true
+		for recipe in recipes:
+			var wants := ingredient_wants(kind, recipe)
+			if i >= wants.size() or wants[i] != want:
+				same = false
+				break
+		var slot_type := type_of_want(want)
+		var label := slot_label(want) if same else type_label(slot_type)
+		out.append({"type": slot_type, "label": label, "want": want if same else ""})
+	return out
+
+
+## Squares for the current board. A known product names its items. Otherwise the item type does.
+static func slots_for_board(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
+	var product := str(board.get("product", ""))
+	if not product.is_empty():
+		return slots_for(kind, product)
+	var chosen := str(board.get("item_type", ""))
+	if chosen.is_empty():
+		var types := item_types(kind, level)
+		if types.size() == 1:
+			chosen = str(types[0].get("id", ""))
+	if chosen.is_empty():
+		return []
+	return slots_for_type(kind, chosen, level)
+
+
 ## A specific item shows its name and type, such as "Hemp (plant)".
 ## A square that takes any item of a type keeps the type label.
 static func slot_label(want: String) -> String:
@@ -216,13 +325,15 @@ static func item_fits_want(item_id: String, want: String) -> bool:
 
 ## Product made by these fills on `kind`, or "" when they match no recipe.
 ## `product` limits the match to the chosen product when it is set.
-static func match_product(kind: String, fills: Array, product: String = "") -> String:
+static func match_product(kind: String, fills: Array, product: String = "", item_type: String = "") -> String:
 	var level := GameState.get_renown_level()
 	var choices: Array[String] = []
 	if not product.is_empty():
 		choices.append(product)
 	else:
-		choices.append_array(products(kind, level))
+		for recipe in products(kind, level):
+			if item_type.is_empty() or type_id(kind, recipe) == item_type:
+				choices.append(recipe)
 	for recipe in choices:
 		if fills_match(kind, recipe, fills):
 			return recipe

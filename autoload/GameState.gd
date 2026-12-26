@@ -3646,7 +3646,7 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 	if not bool(board.get("armed", false)):
 		return false
 	var fills: Array = board.get("fills", [])
-	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")))
+	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
 	if not _craft_slot_empty(kind, slot):
@@ -3677,6 +3677,21 @@ func get_craft_board(kind: String, slot: int) -> Dictionary:
 	return craft_boards[key]
 
 
+func set_craft_item_type(kind: String, slot: int, item_type: String) -> void:
+	var board := get_craft_board(kind, slot)
+	if str(board.get("item_type", "")) == item_type and str(board.get("product", "")).is_empty():
+		return
+	board["item_type"] = item_type
+	board["product"] = ""
+	var fills: Array = []
+	for _slot in WorkshopRecipes.slots_for_board(kind, board, get_renown_level()):
+		fills.append("")
+	board["fills"] = fills
+	board["armed"] = false
+	_workshop_full_scan = true
+	save()
+
+
 func set_craft_product(kind: String, slot: int, product: String) -> void:
 	var board := get_craft_board(kind, slot)
 	product = _valid_assignment(kind, product) if kind != "dry" else _valid_dried_product(product)
@@ -3705,7 +3720,7 @@ func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> voi
 	var fills: Array = board.get("fills", [])
 	if index < 0 or index >= fills.size():
 		return
-	var slots := WorkshopRecipes.slots_for(kind, str(board.get("product", "")))
+	var slots := WorkshopRecipes.slots_for_board(kind, board, get_renown_level())
 	if index >= slots.size():
 		return
 	if not item_id.is_empty() and not WorkshopRecipes.item_fits_type(item_id, str(slots[index].get("type", ""))):
@@ -3728,7 +3743,7 @@ func set_craft_repeat(kind: String, slot: int, repeat: bool) -> void:
 func request_craft_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = board.get("fills", [])
-	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")))
+	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
 	var assigned := str(recipe)
