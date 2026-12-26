@@ -201,6 +201,7 @@ func _layout_job_ui() -> void:
 	if _floor == null or size.x <= 0.0:
 		return
 	_floor.play_rect = job_play_rect(FLOOR_GAP_ABOVE_HOTBAR)
+	_floor_art.set_wall_bottom(_floor.play_rect.position.y)
 	_floor.layout_tables()
 	place_upgrade_button()
 	_place_action_buttons()
