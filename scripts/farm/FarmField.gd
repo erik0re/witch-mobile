@@ -80,10 +80,12 @@ var _harvest_left: Dictionary = {}
 var _shakes: Dictionary = {}
 ## Plot the player is holding down on, or -1.
 var _held_plot := -1
+var _help_star: HarvestHelpStar
 ## Plot under the current press, before a hold becomes a harvest.
 var _pressing := false
 var _press_plot := -1
 var _press_time := 0.0
+var _press_pos := Vector2.ZERO
 ## Plot whose seed square is showing, or -1.
 var _focus := -1
 ## While true, tapping a plot starts a swap instead of its seed square.
@@ -110,6 +112,9 @@ func _ready() -> void:
 		_plant_anchors.append(_make_plant_anchor(i))
 	_build_chip()
 	_build_dots()
+	_help_star = HarvestHelpStar.new()
+	_help_star.name = "HarvestHelpStar"
+	add_child(_help_star)
 	resized.connect(layout_plots)
 	if not GameState.farm_plots_changed.is_connected(layout_plots):
 		GameState.farm_plots_changed.connect(layout_plots)
@@ -402,6 +407,7 @@ func _process(delta: float) -> void:
 			if FarmCatalog.stage_of(GameState.get_farm_plot(_press_plot), now) == FarmCatalog.Stage.READY:
 				_held_plot = _press_plot
 				_begin_harvest(_press_plot)
+				_show_help_star(_press_pos)
 				_hide_chip()
 	_tick_harvests(delta)
 	for i in _runners.size():
@@ -612,6 +618,7 @@ func _tick_harvests(delta: float) -> void:
 			continue
 		if _held_plot == index:
 			_held_plot = -1
+			_hide_help_star()
 		_harvest(index)
 		for i in _runners.size():
 			if int(_runners[i]["task"]) == Task.HARVEST and int(_runners[i]["task_plot"]) == index:
@@ -693,6 +700,7 @@ func set_edit_mode(on: bool) -> void:
 	if _held_plot >= 0:
 		var released := _held_plot
 		_held_plot = -1
+		_hide_help_star()
 		_update_shake(released)
 	_hide_chip()
 	if is_moving():
@@ -833,6 +841,11 @@ func _shake_moving_plot() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion != null and _held_plot >= 0 and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_show_help_star(motion.position)
+		accept_event()
+		return
 	var button := event as InputEventMouseButton
 	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -845,6 +858,7 @@ func _gui_input(event: InputEvent) -> void:
 		if _held_plot >= 0:
 			var released := _held_plot
 			_held_plot = -1
+			_hide_help_star()
 			_update_shake(released)
 			accept_event()
 		elif _pressing:
@@ -872,7 +886,20 @@ func _gui_input(event: InputEvent) -> void:
 	_pressing = true
 	_press_plot = plot
 	_press_time = 0.0
+	_press_pos = button.position
 	accept_event()
+
+
+func _show_help_star(local_pos: Vector2) -> void:
+	if _help_star == null:
+		return
+	_help_star.show_at(local_pos)
+	move_child(_help_star, get_child_count() - 1)
+
+
+func _hide_help_star() -> void:
+	if _help_star != null:
+		_help_star.hide_star()
 
 
 func _edit_tap(local_point: Vector2) -> void:
@@ -1009,6 +1036,7 @@ func clear_plot(index: int) -> bool:
 		_stop_plant_shake(index)
 		if _held_plot == index:
 			_held_plot = -1
+			_hide_help_star()
 	var seed_id := str(GameState.get_farm_plot(index).get("seed", ""))
 	if not seed_id.is_empty():
 		GameState.add_item(seed_id, 1)

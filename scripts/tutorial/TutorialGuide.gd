@@ -185,13 +185,11 @@ func _on_path_shown() -> void:
 		_show_hold_hint()
 
 
-## Paused with the pet on screen (before it can pick anything) and its radius drawn.
+## Paused with the pet on screen, before it can pick anything.
 func _show_radius_popup() -> void:
 	field.set_paused(true)
 	field.bring_pet_in()
-	field.show_gather_radius(true)
 	var after := func() -> void:
-		field.show_gather_radius(false)
 		_show_hold_hint()
 	_show(Tutorial.FIRST_PATH, after, field.get_pet().get_global_transform_with_canvas().origin)
 

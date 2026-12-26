@@ -54,12 +54,7 @@ var _held_item: Dictionary = {}
 ## Item lit up by show_hold_hint() ({} when none).
 var _hint_item: Dictionary = {}
 var _field_live := false
-var _radius_layer: Control
-var _show_radius := false
-var _radius_pet: ScriptedPet
-const RADIUS_FILL := Color(0.62, 0.84, 0.48, 0.28)
-const RADIUS_EDGE := Color(0.93, 0.98, 0.78, 0.72)
-const GATHER_RADIUS_TILES := 1.5
+var _help_star: HarvestHelpStar
 const PATH_PART_PX := 16
 const PATH_ART_SCALE := 2
 
@@ -71,12 +66,9 @@ func _ready() -> void:
 	_world_layer.name = "WorldLayer"
 	_world_layer.y_sort_enabled = true
 	add_child(_world_layer)
-	_radius_layer = Control.new()
-	_radius_layer.name = "GatherRadius"
-	_radius_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_radius_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_radius_layer.draw.connect(_draw_gather_radius)
-	add_child(_radius_layer)
+	_help_star = HarvestHelpStar.new()
+	_help_star.name = "HarvestHelpStar"
+	add_child(_help_star)
 
 
 func _enter_tree() -> void:
@@ -260,8 +252,6 @@ func _area() -> Rect2:
 
 
 func _process(delta: float) -> void:
-	if _show_radius and _radius_layer != null:
-		_radius_layer.queue_redraw()
 	if _paused:
 		return
 	_tick_gathers(delta)
@@ -424,13 +414,6 @@ func bring_pet_in() -> void:
 		runner["state"] = State.SEEKING
 
 
-func show_gather_radius(on: bool) -> void:
-	_show_radius = on
-	_radius_pet = get_pet()
-	if _radius_layer != null:
-		_radius_layer.queue_redraw()
-
-
 ## Pauses the field and makes one item glow until the player presses it.
 ## Returns false if there's no item to hint.
 func show_hold_hint() -> bool:
@@ -458,20 +441,6 @@ func _end_hold_hint() -> void:
 	if is_instance_valid(node):
 		TutorialGlow.stop(node)
 	_hint_item = {}
-
-
-func _gather_radius() -> float:
-	var pet := _radius_pet if _radius_pet != null else get_pet()
-	if pet == null:
-		return 0.0
-	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.gather_radius_mult()
-
-
-func _gather_center() -> Vector2:
-	var pet := _radius_pet if _radius_pet != null else get_pet()
-	if pet == null:
-		return Vector2.ZERO
-	return pet.position - Vector2(0.0, FEET_OFFSET_PX)
 
 
 ## --- Gathering (pet and player) ---------------------------------------------------
@@ -573,18 +542,6 @@ func _finish_gather(item: Dictionary) -> void:
 			runner["state"] = State.SEEKING
 
 
-func _draw_gather_radius() -> void:
-	if not _show_radius or _radius_layer == null:
-		return
-	var pet := _radius_pet if _radius_pet != null else get_pet()
-	if pet == null:
-		return
-	var center := _gather_center()
-	var radius := _gather_radius()
-	_radius_layer.draw_circle(center, radius, RADIUS_FILL)
-	_radius_layer.draw_arc(center, radius, 0.0, TAU, 72, RADIUS_EDGE, 2.5, true)
-
-
 func _item_at(local_point: Vector2) -> Dictionary:
 	if not _world_layer.visible:
 		return {}
@@ -610,6 +567,11 @@ func _pet_at(local_point: Vector2) -> ScriptedPet:
 
 
 func _gui_input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion != null and not _held_item.is_empty() and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_show_help_star(motion.position)
+		accept_event()
+		return
 	var button := event as InputEventMouseButton
 	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -617,22 +579,15 @@ func _gui_input(event: InputEvent) -> void:
 		if not _held_item.is_empty():
 			var released := _held_item
 			_held_item = {}
+			_hide_help_star()
 			_update_shake(released)
 			accept_event()
 		return
 	var tapped := _pet_at(button.position)
 	if tapped != null:
 		accept_event()
-		_show_radius = true
-		_radius_pet = tapped
-		if _radius_layer != null:
-			_radius_layer.queue_redraw()
 		pet_tapped.emit(tapped)
 		return
-	_show_radius = false
-	_radius_pet = null
-	if _radius_layer != null:
-		_radius_layer.queue_redraw()
 	var item := _item_at(button.position)
 	if _paused:
 		if item.is_empty() or not is_same(item, _hint_item):
@@ -644,9 +599,22 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		_held_item = item
 		_begin_gather(item)
+		_show_help_star(button.position)
 
 
 ## --- Item generation ---------------------------------------------------
+
+
+func _show_help_star(local_pos: Vector2) -> void:
+	if _help_star == null:
+		return
+	_help_star.show_at(local_pos)
+	move_child(_help_star, get_child_count() - 1)
+
+
+func _hide_help_star() -> void:
+	if _help_star != null:
+		_help_star.hide_star()
 
 
 func _tile_px() -> float:
@@ -664,6 +632,7 @@ func _scatter_items() -> void:
 	_clear_items()
 	_items.clear()
 	_held_item = {}
+	_hide_help_star()
 	for runner in _runners:
 		runner["target"] = {}
 		if int(runner["state"]) == State.GATHERING:

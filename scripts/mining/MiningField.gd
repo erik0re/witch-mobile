@@ -35,12 +35,5 @@ func _reach_mult(uid: String) -> float:
 	return PetLevels.mining_gather_radius_mult()
 
 
-func _gather_radius() -> float:
-	var pet := _radius_pet if _radius_pet != null else get_pet()
-	if pet == null:
-		return 0.0
-	return GATHER_RADIUS_TILES * _tile_px() * PetLevels.mining_gather_radius_mult()
-
-
 func _roll_find() -> Dictionary:
 	return MineCatalog.pick(_rng, GameState.mine_level)

@@ -526,6 +526,7 @@ textures and styleboxes).
   plant's base draws behind that plant, and a pet in front draws over it.
   Each pet walks to the nearest free item,
   harvests that one, then the next nearest (the item shakes while gathered).
+  Holding an item helps harvest it, and a gold star stays under that tap.
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
   When the field is empty the pets leave at the exit and wait there. A pet
@@ -592,7 +593,7 @@ textures and styleboxes).
   `GameState.farm_plots` (`{seed, watered_at}`); `FarmCatalog` derives the
   growth stage from time since watering (10 s per stage), so crops keep
   growing while the player is away. A short tap opens the plot's square;
-  holding a ready flower harvests it.
+  holding a ready flower harvests it, with a gold star under that tap.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
