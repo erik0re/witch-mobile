@@ -142,13 +142,21 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 	return out
 
 
-## Squares the table menu is showing. A matched recipe names its items.
+## Squares a fill may go into. The chosen item type decides this, so a filled
+## square still accepts the same items until that item type changes.
 static func slots_shown(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
-	var slots := slots_for_board(kind, board, level)
-	var matched := match_board(kind, board)
-	if not matched.is_empty():
-		slots = slots_for(kind, matched)
-	return slots
+	var chosen := str(board.get("item_type", ""))
+	if chosen.is_empty():
+		var product := str(board.get("product", ""))
+		if not product.is_empty():
+			chosen = type_id(kind, product)
+	if chosen.is_empty():
+		var types := item_types(kind, level)
+		if types.size() == 1:
+			chosen = str(types[0].get("id", ""))
+	if chosen.is_empty():
+		return slots_for_board(kind, board, level)
+	return slots_for_type(kind, chosen, level)
 
 
 ## True when this bag item can go in the square. A named square takes only that item.
