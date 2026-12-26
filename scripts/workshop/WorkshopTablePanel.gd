@@ -1,7 +1,7 @@
 class_name WorkshopTablePanel
 extends Panel
-## Table menu: product choice, one square per ingredient, Recipes, Start/Stop,
-## and a 1 / infinity toggle. The product square sits at the top right.
+## Table menu: product choice, one square per ingredient, Recipes, a 1 / infinity
+## toggle, and Start/Stop on its own line. The product square sits at the top right.
 
 signal ingredient_requested(kind: String, slot: int, index: int, slot_type: String)
 signal recipes_requested(kind: String)
@@ -189,30 +189,38 @@ func layout_panel(area: Vector2) -> void:
 	_product_pick.position = Vector2(12, y)
 	_product_pick.size = Vector2(width - 24, 32)
 	if _product_pick.visible:
-		y += 36.0
+		y += 52.0
+	else:
+		y += 16.0
 	_product_list.position = Vector2(12, y)
 	_product_list.size = Vector2(width - 24, 120)
 	var cols := 5
 	var gap := 6.0
-	for i in _squares.size():
-		var square := _squares[i]
-		if not square.visible:
-			continue
+	var shown: Array[Panel] = []
+	for square in _squares:
+		if square.visible:
+			shown.append(square)
+	for i in shown.size():
+		var square := shown[i]
 		var col := i % cols
 		var row := int(i / cols)
-		square.position = Vector2(12 + col * (SQUARE + gap), y + row * (SQUARE + gap))
+		var in_row := mini(cols, shown.size() - row * cols)
+		var row_width := float(in_row) * SQUARE + float(in_row - 1) * gap
+		var start_x := roundf((width - row_width) * 0.5)
+		square.position = Vector2(start_x + float(col) * (SQUARE + gap), y + float(row) * (SQUARE + gap))
 		square.size = Vector2(SQUARE, SQUARE)
-	var rows := int(ceil(float(maxi(_squares.size(), 1)) / float(cols)))
+	var rows := int(ceil(float(maxi(shown.size(), 1)) / float(cols)))
 	y += rows * (SQUARE + gap) + 8.0
 	_recipes.position = Vector2(12, y)
 	_recipes.size = Vector2(width - 24, 32)
-	y += 38.0
+	y += 52.0
 	_once.position = Vector2(12, y)
 	_once.size = Vector2(64, 32)
 	_forever.position = Vector2(82, y)
 	_forever.size = Vector2(64, 32)
-	_start.position = Vector2(width - 112, y)
-	_start.size = Vector2(100, 32)
+	y += 44.0
+	_start.position = Vector2(12, y)
+	_start.size = Vector2(width - 24, 32)
 	y += 36.0
 	_status.position = Vector2(12, y)
 	_status.size = Vector2(width - 24, 24)
