@@ -545,7 +545,7 @@ textures and styleboxes).
   plant's base draws behind that plant, and a pet in front draws over it.
   Each pet walks to the nearest free item,
   harvests that one, then the next nearest (the item shakes while gathered).
-  Holding an item helps harvest it, and a gold star stays under that tap.
+  Holding an item helps harvest it, and a gold star stays under that tap until the item is harvested or the hold ends.
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
   When the field is empty the pets leave at the exit and wait there. A pet

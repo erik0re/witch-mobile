@@ -517,6 +517,7 @@ func _finish_gather(item: Dictionary) -> void:
 		tween.kill()
 	if is_same(item, _held_item):
 		_held_item = {}
+		_hide_help_star()
 	for runner in _runners:
 		if is_same(item, runner.get("target", {})):
 			runner["target"] = {}
