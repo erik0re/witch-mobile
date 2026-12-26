@@ -353,23 +353,26 @@ textures and styleboxes).
   until the grid is full, and sells the second and third pet slots for
   1000 gold each after renown 10 and 20 open them. Edit Mode adds a pet
   to a free bought slot, and Remove sends a tapped pet home. The list scrolls when it is taller than the panel.
-  Tapping a table opens a square menu in the middle of the screen and tints
-  the workshop darker. The menu shows the station name, a smaller square with
-  a plus to choose the recipe, and the status: Finished, In progress, Waiting,
-  No recipe, or Missing ingredients. In progress means the craft is running,
-  which is also when that station pulses. Waiting means the recipe is chosen
-  and the bag can start it, but it is not on the table yet. A drying table
-  shows one square for each hook.
+  Tapping a table opens a menu in the middle of the screen and tints
+  the workshop darker. The menu shows the station name, a product choice when
+  the table makes more than one item, and one square for each ingredient that
+  product needs. A square names the ingredient type. Tapping it opens the bag
+  items of that type, with Sort by and no filter. Recipes opens the discovered
+  recipes for that table. Start begins the craft when the filled squares match
+  the recipe. A mismatch shows "Try different ingredients" above the menu for
+  about a second and leaves the squares filled. While a craft is running,
+  Start becomes Stop, which clears the progress and returns the ingredients.
+  A toggle chooses one craft or keeps crafting until Stop. The product square
+  at the top right shows the matched product, and tapping it opens that recipe
+  in the guide. Recipes start unknown and are discovered by making them once.
+  A drying table still has two hooks.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
   places. While a table is shaking, a red Sell button sits beside Edit Mode.
-  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. Tapping the
-  recipe square opens that station's drop-up so the player picks one recipe, even at a count
-  of 0. The pet only makes that recipe on that hook or table, and keeps the
-  choice after it finishes. Tincture tables brew dried herbs.
+  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. The pet only starts a table after Start, and only for the recipe those ingredient squares match. Tincture tables brew dried herbs.
   Each tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its
   bottle. Candle tables pour
   (black, white, blue, green, pink, red, purple, gold, orange, yellow, brown,
@@ -392,12 +395,13 @@ textures and styleboxes).
   hemp plus one dried herb (dandelion, lavender, ginger, bay leaf, sage,
   rosemary, eucalyptus, rose, juniper, mugwort, sweet grass, frankincense). A
   bundle takes 3 seconds to tie and 20 to set, sells for twice the hemp and the
-  dried herb, and joins the menu once that herb can be dried. Oil tables blend five
-  oils from fresh hemp and three dried herbs: air (lavender, peppermint,
+  dried herb, and joins the menu once that herb can be dried.   Oil tables press plain oil from ten fresh hemp plants, then blend five
+  infused oils from one plain oil and three herbs: air (lavender, peppermint,
   lemongrass), water (jasmine, chamomile, rose), earth (sage, patchouli,
   rosemary), fire (cinnamon, clove, cayenne), and spirit (frankincense, myrrh,
-  lotus). An oil takes 4 seconds to mix and 30 to set, sells for twice those,
-  and joins the menu once every herb in it can be dried. Poultice tables press ten herb poultices, which take
+  lotus). An oil takes 4 seconds to mix and 30 to set, and sells for twice
+  those ingredients. Plain oil joins once hemp can be gathered. An infused oil
+  joins once its three herbs can be gathered. Poultice tables press ten herb poultices, which take
   4 seconds to mix and 30 to set, and sell for twice their ingredients. The
   original is dried lavender, chamomile, and yarrow plus honey. The other nine
   are two dried herbs, one tea, and honey, named for that tea: peppermint,

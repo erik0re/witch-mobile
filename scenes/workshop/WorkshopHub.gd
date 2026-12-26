@@ -18,6 +18,12 @@ var _assign_kind := ""
 var _assign_slot := -1
 var _edit_mode := false
 var _swap_uid := ""
+var _ingredient_list: CraftIngredientList
+var _ingredient_kind := ""
+var _ingredient_slot := -1
+var _ingredient_index := -1
+var _guide: GuidePanel
+var _guide_dim: ColorRect
 
 
 func _background_color() -> Color:
@@ -61,6 +67,9 @@ func _tutorial_poll(step: String) -> void:
 		return
 	var slots := tables.size() * (2 if kind == "dry" else 1)
 	for slot in slots:
+		if not str(GameState.get_craft_board(kind, slot).get("product", "")).is_empty():
+			Tutorial.finish(step)
+			return
 		if not GameState.get_craft_assignment(kind, slot).is_empty():
 			Tutorial.finish(step)
 			return
@@ -113,7 +122,9 @@ func _build_job_ui() -> void:
 	_floor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_floor)
 	_floor.pet_tapped.connect(on_job_pet_tapped)
-	_floor.assignment_requested.connect(_open_assignment)
+	_floor.ingredient_requested.connect(_open_ingredient)
+	_floor.recipes_requested.connect(_open_table_recipes)
+	_floor.guide_recipe_requested.connect(_open_guide_recipe)
 	_floor.move_changed.connect(_on_move_changed)
 	_floor.items_changed.connect(_refresh_menu)
 
@@ -128,6 +139,28 @@ func _build_job_ui() -> void:
 		var menu: SeedMenu = _menus[kind]
 		menu.name = "%sMenu" % str(kind).capitalize()
 		add_drop_up(menu, _on_assignment_picked, _on_assignment_cleared)
+	_ingredient_list = CraftIngredientList.new()
+	_ingredient_list.name = "IngredientList"
+	_ingredient_list.visible = false
+	_ingredient_list.show_back_button = true
+	_ingredient_list.show_filter = false
+	_ingredient_list.back_requested.connect(_close_ingredient)
+	_ingredient_list.cell_tapped.connect(_on_ingredient_picked)
+	add_child(_ingredient_list)
+
+	_guide_dim = ColorRect.new()
+	_guide_dim.name = "GuideDim"
+	_guide_dim.color = Color(0, 0, 0, 0.55)
+	_guide_dim.visible = false
+	_guide_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_guide_dim.gui_input.connect(_on_guide_dim)
+	add_child(_guide_dim)
+	_guide = GuidePanel.new()
+	_guide.name = "TableGuide"
+	_guide.visible = false
+	_guide.back_requested.connect(_close_guide)
+	add_child(_guide)
+
 	add_upgrades(WorkshopUpgradesPanel.new())
 	_upgrades.upgraded.connect(_floor.layout_station)
 	add_edit_mode_button()
@@ -172,6 +205,71 @@ func _on_picker_opened() -> void:
 func _on_picker_closed() -> void:
 	_swap_uid = ""
 	refresh_job_pet_controls()
+
+
+func _open_ingredient(kind: String, slot: int, index: int, slot_type: String) -> void:
+	_ingredient_kind = kind
+	_ingredient_slot = slot
+	_ingredient_index = index
+	_ingredient_list.slot_type = slot_type
+	_ingredient_list.visible = true
+	_ingredient_list.refresh()
+	_layout_overlays()
+	_floor.dismiss_chip()
+
+
+func _on_ingredient_picked(item_id: String) -> void:
+	if _ingredient_slot < 0:
+		return
+	var chosen := "" if item_id == "__clear__" else item_id
+	GameState.set_craft_fill(_ingredient_kind, _ingredient_slot, _ingredient_index, chosen)
+	_close_ingredient()
+
+
+func _close_ingredient() -> void:
+	_ingredient_list.visible = false
+	_ingredient_slot = -1
+	_ingredient_index = -1
+
+
+func _open_table_recipes(kind: String) -> void:
+	_show_guide()
+	_guide.open_table_recipes(kind)
+
+
+func _open_guide_recipe(recipe_id: String) -> void:
+	_show_guide()
+	_guide.open_recipe(recipe_id)
+
+
+func _show_guide() -> void:
+	_guide_dim.visible = true
+	_guide.visible = true
+	_layout_overlays()
+	_floor.dismiss_chip()
+
+
+func _close_guide() -> void:
+	_guide.visible = false
+	_guide_dim.visible = false
+
+
+func _on_guide_dim(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	_close_guide()
+
+
+func _layout_overlays() -> void:
+	if _ingredient_list != null and _ingredient_list.visible:
+		var area := job_play_rect()
+		_ingredient_list.position = area.position
+		_ingredient_list.size = area.size
+	if _guide != null and _guide.visible:
+		MenuPanelLayout.place(_guide, get_viewport_rect().size)
+		_guide_dim.position = Vector2.ZERO
+		_guide_dim.size = size
 
 
 func _open_assignment(kind: String, slot: int) -> void:
@@ -226,10 +324,13 @@ func _layout_job_ui() -> void:
 	refresh_job_pet_controls()
 	for menu: SeedMenu in _menus.values():
 		place_drop_up(menu)
+	_layout_overlays()
 
 
 func _before_upgrades_open() -> void:
 	_close_menus()
+	_close_ingredient()
+	_close_guide()
 	_floor.dismiss_chip()
 	_set_edit_mode(false)
 

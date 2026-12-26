@@ -88,6 +88,8 @@ var bag_slots: Array[Dictionary] = []
 var discovered_plants: Array[String] = []
 var discovered_stones: Array[String] = []
 var discovered_recipes: Array[String] = []
+## "kind|slot" -> {product, fills, repeat, armed}. Fills are the items in the ingredient squares.
+var craft_boards: Dictionary = {}
 var _discovered_plants: Dictionary = {}
 var _discovered_stones: Dictionary = {}
 var _discovered_recipes: Dictionary = {}
@@ -3559,13 +3561,15 @@ func try_hang_plant(index: int, plant_id: String, hung_at: float = -1.0) -> bool
 	_ensure_drying_slots()
 	if index < 0 or index >= drying_slots.size() or not drying_slots[index].is_empty():
 		return false
-	if not WorkshopCatalog.is_plant(plant_id) or count_item(plant_id) <= 0:
+	if not craft_slot_can_start("dry", index):
 		return false
-	if remove_item(plant_id, 1) != 1:
+	var spent := _spend_craft_fills("dry", index)
+	if spent.is_empty():
 		return false
+	plant_id = spent[0]
 	if hung_at < 0.0:
 		hung_at = Time.get_unix_time_from_system()
-	drying_slots[index] = _workshop_slot_start({"plant_id": plant_id, "hung_at": hung_at})
+	drying_slots[index] = _workshop_slot_start({"plant_id": plant_id, "hung_at": hung_at, "spent": spent})
 	_workshop_mark_slot("dry", index)
 	save()
 	return true
@@ -3576,8 +3580,10 @@ func try_collect_dried(index: int, at: float) -> bool:
 	if not drying_ready_at(index, at):
 		return false
 	var plant := str(get_drying_slot(index).get("plant_id", ""))
-	add_item(WorkshopCatalog.dried_id(plant), workshop_harvest_count())
+	var dried := WorkshopCatalog.dried_id(plant)
+	add_item(dried, workshop_harvest_count())
 	drying_slots[index] = {}
+	_after_craft_collect("dry", index, dried)
 	_workshop_mark_slot("dry", index)
 	save()
 	return true
@@ -3634,34 +3640,197 @@ func _cached_slot_can_start(kind: String, slot: int) -> bool:
 	return ok
 
 
-## True when that hook or table is empty, has a chosen recipe, and the bag can start it.
+## True when Start has been pressed, the squares match a recipe, and the bag still has those items.
 func craft_slot_can_start(kind: String, slot: int) -> bool:
-	var recipe := get_craft_assignment(kind, slot)
-	if recipe.is_empty():
+	var board := get_craft_board(kind, slot)
+	if not bool(board.get("armed", false)):
 		return false
-	var level := get_renown_level()
-	if WorkshopStations.is_recipe_kind(kind):
-		return get_recipe_slot(kind, slot).is_empty() and recipes_makeable(kind, recipe) > 0
+	var fills: Array = board.get("fills", [])
+	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")))
+	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
+		return false
+	if not _craft_slot_empty(kind, slot):
+		return false
+	return _craft_kind_unlocked(kind)
+
+
+func _craft_slot_empty(kind: String, slot: int) -> bool:
 	match kind:
 		"dry":
-			return (
-				RenownUnlocks.drying_unlocked(level)
-				and get_drying_slot(slot).is_empty()
-				and count_item(recipe) > 0
-			)
+			return get_drying_slot(slot).is_empty()
 		"tincture":
-			return (
-				RenownUnlocks.tincture_unlocked(level)
-				and get_tincture_slot(slot).is_empty()
-				and count_item(WorkshopCatalog.dried_id(recipe)) > 0
-			)
+			return get_tincture_slot(slot).is_empty()
 		"candle":
-			return (
-				RenownUnlocks.candle_unlocked(level)
-				and get_candle_slot(slot).is_empty()
-				and candles_makeable(recipe) > 0
-			)
-	return false
+			return get_candle_slot(slot).is_empty()
+		_:
+			return get_recipe_slot(kind, slot).is_empty()
+
+
+func _craft_board_key(kind: String, slot: int) -> String:
+	return "%s|%d" % [kind, slot]
+
+
+func get_craft_board(kind: String, slot: int) -> Dictionary:
+	var key := _craft_board_key(kind, slot)
+	if not craft_boards.has(key):
+		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false}
+	return craft_boards[key]
+
+
+func set_craft_product(kind: String, slot: int, product: String) -> void:
+	var board := get_craft_board(kind, slot)
+	product = _valid_assignment(kind, product) if kind != "dry" else _valid_dried_product(product)
+	if str(board.get("product", "")) == product:
+		return
+	board["product"] = product
+	var fills: Array = []
+	for _slot in WorkshopRecipes.slots_for(kind, product):
+		fills.append("")
+	board["fills"] = fills
+	board["armed"] = false
+	_workshop_full_scan = true
+	save()
+
+
+func _valid_dried_product(product: String) -> String:
+	if product.is_empty():
+		return ""
+	if WorkshopCatalog.is_dried(product) and RenownUnlocks.has_item(get_renown_level(), product):
+		return product
+	return ""
+
+
+func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> void:
+	var board := get_craft_board(kind, slot)
+	var fills: Array = board.get("fills", [])
+	if index < 0 or index >= fills.size():
+		return
+	var slots := WorkshopRecipes.slots_for(kind, str(board.get("product", "")))
+	if index >= slots.size():
+		return
+	if not item_id.is_empty() and not WorkshopRecipes.item_fits_type(item_id, str(slots[index].get("type", ""))):
+		return
+	fills[index] = item_id
+	board["fills"] = fills
+	board["armed"] = false
+	save()
+
+
+func set_craft_repeat(kind: String, slot: int, repeat: bool) -> void:
+	var board := get_craft_board(kind, slot)
+	if bool(board.get("repeat", false)) == repeat:
+		return
+	board["repeat"] = repeat
+	save()
+
+
+## Arms the table when the filled squares match the chosen recipe and the bag has them.
+func request_craft_start(kind: String, slot: int) -> bool:
+	var board := get_craft_board(kind, slot)
+	var fills: Array = board.get("fills", [])
+	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")))
+	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
+		return false
+	var assigned := str(recipe)
+	if kind == "dry":
+		assigned = WorkshopCatalog.plant_id_from_dried(assigned)
+	elif kind == "tincture":
+		assigned = WorkshopCatalog.plant_id_from_tincture(assigned)
+	set_craft_assignment(kind, slot, assigned)
+	board["armed"] = true
+	_workshop_full_scan = true
+	save()
+	return true
+
+
+## Halts the craft, puts progress back to 0, and returns the ingredients.
+func stop_craft(kind: String, slot: int) -> void:
+	var board := get_craft_board(kind, slot)
+	board["armed"] = false
+	var spent := _craft_spent(kind, slot)
+	_clear_craft_slot(kind, slot)
+	for item_id in spent:
+		add_item(str(item_id), 1)
+	_workshop_mark_slot(kind, slot)
+	_workshop_full_scan = true
+	save()
+
+
+func craft_is_running(kind: String, slot: int) -> bool:
+	var board := get_craft_board(kind, slot)
+	if bool(board.get("armed", false)):
+		return true
+	return not _craft_slot_empty(kind, slot)
+
+
+func _craft_spent(kind: String, slot: int) -> Array[String]:
+	var raw: Variant = []
+	match kind:
+		"dry":
+			raw = get_drying_slot(slot).get("spent", [])
+		"tincture":
+			raw = get_tincture_slot(slot).get("spent", [])
+		"candle":
+			raw = get_candle_slot(slot).get("spent", [])
+		_:
+			raw = get_recipe_slot(kind, slot).get("spent", [])
+	var out: Array[String] = []
+	if raw is Array:
+		for item_id in raw:
+			out.append(str(item_id))
+	return out
+
+
+func _clear_craft_slot(kind: String, slot: int) -> void:
+	match kind:
+		"dry":
+			_ensure_drying_slots()
+			if slot >= 0 and slot < drying_slots.size():
+				drying_slots[slot] = {}
+		"tincture":
+			_ensure_tincture_slots()
+			if slot >= 0 and slot < tincture_slots.size():
+				tincture_slots[slot] = {}
+		"candle":
+			_ensure_candle_slots()
+			if slot >= 0 and slot < candle_slots.size():
+				candle_slots[slot] = {}
+		_:
+			var table := _recipe_table(kind)
+			if slot >= 0 and slot < table.slots.size():
+				table.slots[slot] = {}
+
+
+func _spend_craft_fills(kind: String, slot: int) -> Array[String]:
+	var fills: Array = get_craft_board(kind, slot).get("fills", [])
+	var spent: Array[String] = []
+	for item_id in fills:
+		var id := str(item_id)
+		if remove_item(id, 1) != 1:
+			for back in spent:
+				add_item(back, 1)
+			return []
+		spent.append(id)
+	return spent
+
+
+func discover_recipe(recipe_id: String) -> void:
+	if recipe_id.is_empty() or FieldGuide.kind_of(recipe_id) != "recipe":
+		return
+	if _discovered_recipes.has(recipe_id):
+		return
+	_discovered_recipes[recipe_id] = true
+	discovered_recipes.append(recipe_id)
+
+
+func _after_craft_collect(kind: String, slot: int, recipe_id: String) -> void:
+	discover_recipe(recipe_id)
+	var board := get_craft_board(kind, slot)
+	if bool(board.get("repeat", false)) and WorkshopRecipes.bag_has_fills(board.get("fills", [])):
+		board["armed"] = true
+	else:
+		board["armed"] = false
+	_workshop_full_scan = true
 
 
 ## Puts newly ready workshop jobs on the end of the queue.
@@ -3916,7 +4085,17 @@ func _rebuild_workshop_waiters() -> void:
 			var slot_key := "%s|%d" % [kind, slot]
 			if kind == "candle":
 				_add_workshop_waiter("candle:*", slot_key, 1)
-			var needs := _craft_ingredient_needs(kind, get_craft_assignment(kind, slot))
+			var board := get_craft_board(kind, slot)
+			var fills: Array = board.get("fills", [])
+			var needs := {}
+			if not fills.is_empty():
+				for item_id in fills:
+					var filled := str(item_id)
+					if filled.is_empty():
+						continue
+					needs[filled] = int(needs.get(filled, 0)) + 1
+			else:
+				needs = _craft_ingredient_needs(kind, get_craft_assignment(kind, slot))
 			for item_id in needs:
 				_add_workshop_waiter(str(item_id), slot_key, int(needs[item_id]))
 
@@ -3945,6 +4124,8 @@ func _craft_ingredient_ids(kind: String, recipe: String) -> Array[String]:
 	var ids: Array[String] = []
 	if recipe.is_empty():
 		return ids
+	## The squares name the exact items, including the tea chosen for a candle dye.
+	## Callers that only know the recipe still get the catalog list below.
 	if kind == "dry":
 		ids.append(recipe)
 	elif kind == "tincture":
@@ -4270,14 +4451,19 @@ func try_start_tincture(index: int, plant_id: String, started_at: float = -1.0) 
 	_ensure_tincture_slots()
 	if index < 0 or index >= tincture_slots.size() or not tincture_slots[index].is_empty():
 		return false
-	if not WorkshopCatalog.is_plant(plant_id):
+	if not craft_slot_can_start("tincture", index):
 		return false
-	var dried := WorkshopCatalog.dried_id(plant_id)
-	if count_item(dried) <= 0 or remove_item(dried, 1) != 1:
+	var spent := _spend_craft_fills("tincture", index)
+	if spent.is_empty():
+		return false
+	plant_id = WorkshopCatalog.plant_id_from_dried(spent[0])
+	if plant_id.is_empty():
+		for back in spent:
+			add_item(back, 1)
 		return false
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	tincture_slots[index] = _workshop_slot_start({"plant_id": plant_id, "started_at": started_at})
+	tincture_slots[index] = _workshop_slot_start({"plant_id": plant_id, "started_at": started_at, "spent": spent})
 	_workshop_mark_slot("tincture", index)
 	save()
 	return true
@@ -4288,8 +4474,10 @@ func try_collect_tincture(index: int, at: float) -> bool:
 	if not tincture_ready_at(index, at):
 		return false
 	var plant := str(get_tincture_slot(index).get("plant_id", ""))
-	add_item(WorkshopCatalog.tincture_id(plant), workshop_harvest_count())
+	var tea := WorkshopCatalog.tincture_id(plant)
+	add_item(tea, workshop_harvest_count())
 	tincture_slots[index] = {}
+	_after_craft_collect("tincture", index, tea)
 	_workshop_mark_slot("tincture", index)
 	save()
 	return true
@@ -4504,23 +4692,14 @@ func try_start_candle(index: int, recipe: String, started_at: float = -1.0) -> b
 	recipe = _normalize_candle_id(recipe)
 	if index < 0 or index >= candle_slots.size() or not candle_slots[index].is_empty():
 		return false
-	if recipe.is_empty() or candles_makeable(recipe) <= 0:
+	if recipe.is_empty() or not craft_slot_can_start("candle", index):
 		return false
-	var spent: Array[String] = []
-	var color := WorkshopCatalog.color_from_candle(recipe)
-	if remove_item(WorkshopCatalog.WAX_ID, 1) != 1:
+	var spent := _spend_craft_fills("candle", index)
+	if spent.is_empty():
 		return false
-	spent.append(WorkshopCatalog.WAX_ID)
-	for dye in WorkshopCatalog.dyes_for(color):
-		var dye_id := cheapest_tincture_of_color(dye)
-		if dye_id.is_empty() or remove_item(dye_id, 1) != 1:
-			for back in spent:
-				add_item(back, 1)
-			return false
-		spent.append(dye_id)
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	candle_slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at})
+	candle_slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at, "spent": spent})
 	_workshop_mark_slot("candle", index)
 	save()
 	return true
@@ -4535,6 +4714,7 @@ func try_collect_candle(index: int, at: float) -> bool:
 		return false
 	add_item(recipe, workshop_harvest_count())
 	candle_slots[index] = {}
+	_after_craft_collect("candle", index, recipe)
 	_workshop_mark_slot("candle", index)
 	save()
 	return true
@@ -4647,18 +4827,14 @@ func try_start_table_recipe(kind: String, index: int, recipe: String, started_at
 	if station == null or not get_recipe_slot(kind, index).is_empty():
 		return false
 	var table := _recipe_table(kind)
-	if index < 0 or index >= table.slots.size() or recipes_makeable(kind, recipe) <= 0:
+	if index < 0 or index >= table.slots.size() or not craft_slot_can_start(kind, index):
 		return false
-	var spent: Array[String] = []
-	for item_id in station.ingredients(recipe):
-		if remove_item(item_id, 1) != 1:
-			for back in spent:
-				add_item(back, 1)
-			return false
-		spent.append(item_id)
+	var spent := _spend_craft_fills(kind, index)
+	if spent.is_empty():
+		return false
 	if started_at < 0.0:
 		started_at = Time.get_unix_time_from_system()
-	table.slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at})
+	table.slots[index] = _workshop_slot_start({"recipe": recipe, "started_at": started_at, "spent": spent})
 	_workshop_mark_slot(kind, index)
 	save()
 	return true
@@ -4668,8 +4844,10 @@ func try_start_table_recipe(kind: String, index: int, recipe: String, started_at
 func try_collect_table_recipe(kind: String, index: int, at: float) -> bool:
 	if not table_recipe_ready_at(kind, index, at):
 		return false
-	add_item(get_table_recipe(kind, index), workshop_harvest_count())
+	var made := get_table_recipe(kind, index)
+	add_item(made, workshop_harvest_count())
 	_recipe_table(kind).slots[index] = {}
+	_after_craft_collect(kind, index, made)
 	_workshop_mark_slot(kind, index)
 	save()
 	return true
@@ -5235,6 +5413,8 @@ func save() -> void:
 		"candle_priority_random": candle_priority_random,
 		"candle_order": candle_order.duplicate(),
 		"candle_slots": candle_slots.duplicate(true),
+		"craft_boards": craft_boards.duplicate(true),
+		"craft_recipe_discovery": true,
 		"recipe_tables": _serialize_recipe_tables(),
 		"drying_table_count": drying_table_count,
 		"drying_cells": drying_cells.duplicate(),
@@ -5509,13 +5689,48 @@ func _apply_save_data(data: Dictionary) -> void:
 	_migrate_shop_table_count(data)
 	_migrate_shop_cells(data)
 	_release_locked_work(false)
+	_load_craft_boards(data)
 	_load_discoveries(data)
+
+
+func _load_craft_boards(data: Dictionary) -> void:
+	craft_boards.clear()
+	var raw: Variant = data.get("craft_boards", {})
+	if raw is Dictionary:
+		for key in raw:
+			var entry: Variant = raw[key]
+			if entry is Dictionary:
+				craft_boards[str(key)] = (entry as Dictionary).duplicate(true)
+	## Older saves only stored the chosen recipe. Put those ingredients in the squares.
+	for kind in WorkshopStations.all_kinds():
+		var count := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in count:
+			var board := get_craft_board(kind, slot)
+			if not str(board.get("product", "")).is_empty():
+				continue
+			var assigned := get_craft_assignment(kind, slot)
+			if assigned.is_empty():
+				continue
+			var product := assigned
+			if kind == "dry":
+				product = WorkshopCatalog.dried_id(assigned)
+			elif kind == "tincture":
+				product = WorkshopCatalog.tincture_id(assigned)
+			board["product"] = product
+			var fills: Array = []
+			for want in WorkshopRecipes.ingredient_wants(kind, product):
+				fills.append("" if str(want).begins_with("dye:") else str(want))
+			board["fills"] = fills
+			board["armed"] = false
 
 
 func _load_discoveries(data: Dictionary) -> void:
 	_read_discovered(data, "discovered_plants", discovered_plants, "plant")
 	_read_discovered(data, "discovered_stones", discovered_stones, "stone")
 	_read_discovered(data, "discovered_recipes", discovered_recipes, "recipe")
+	## Recipes are learned by making them. Older saves listed a recipe once the item was held.
+	if not bool(data.get("craft_recipe_discovery", false)):
+		discovered_recipes.clear()
 	_rebuild_discovery_sets()
 	for slot in bag_slots:
 		_remember_discovery(str(slot.get("item_id", "")))
@@ -5555,9 +5770,7 @@ func _remember_discovery(item_id: String) -> void:
 				_discovered_stones[item_id] = true
 				discovered_stones.append(item_id)
 		"recipe":
-			if not _discovered_recipes.has(item_id):
-				_discovered_recipes[item_id] = true
-				discovered_recipes.append(item_id)
+			pass
 
 
 func _rebuild_discovery_sets() -> void:
@@ -5637,6 +5850,7 @@ func _reset_game_data() -> void:
 	tincture_slots.clear()
 	candle_checks.clear()
 	candle_assignments.clear()
+	craft_boards.clear()
 	candle_priority_random = false
 	candle_order.clear()
 	candle_slots.clear()

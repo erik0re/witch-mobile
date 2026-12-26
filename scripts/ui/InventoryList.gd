@@ -19,6 +19,8 @@ const SORT_BUTTON_TEXT := "Sort by"
 ## Place buttons on decor rows. Home turns this on; other screens leave it off.
 signal place_requested(item_id: String)
 
+## Filter by stays on the bag. A type picker turns it off and keeps Sort by.
+var show_filter := true
 var place_enabled := false:
 	set(value):
 		place_enabled = value
@@ -289,9 +291,10 @@ func _pin_header() -> void:
 		host.add_child(top_row)
 	else:
 		top_row.free()
-	_filter_button = _make_header_button("FilterButton", FILTER_BUTTON_TEXT)
-	_filter_button.pressed.connect(_on_filter_pressed)
-	host.add_child(_filter_button)
+	if show_filter:
+		_filter_button = _make_header_button("FilterButton", FILTER_BUTTON_TEXT)
+		_filter_button.pressed.connect(_on_filter_pressed)
+		host.add_child(_filter_button)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)

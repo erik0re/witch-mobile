@@ -425,7 +425,10 @@ static func _build(level: int) -> Dictionary:
 
 	var oil_list: Array[String] = []
 	if oil_unlocked(level) and plant_set.has(OilCatalog.HEMP_ID):
+		oil_list.append(OilCatalog.PLAIN_ID)
 		for oil_id in OilCatalog.IDS:
+			if oil_id == OilCatalog.PLAIN_ID:
+				continue
 			var oil_ready := true
 			for plant_id in OilCatalog.herbs_of(oil_id):
 				if not plant_set.has(plant_id):

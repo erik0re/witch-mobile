@@ -16,6 +16,9 @@ extends Control
 
 signal pet_tapped(pet: ScriptedPet)
 signal assignment_requested(kind: String, slot: int)
+signal ingredient_requested(kind: String, slot: int, index: int, slot_type: String)
+signal recipes_requested(kind: String)
+signal guide_recipe_requested(recipe_id: String)
 signal focus_changed(kind: String, index: int)
 signal move_changed(active: bool)
 signal items_changed
@@ -96,6 +99,9 @@ var _menu_title: Label
 var _menu_alert: Label
 var _chip_panels: Array[Panel] = []
 var _status_labels: Array[Label] = []
+var _table_panel: WorkshopTablePanel
+var _mismatch: Label
+var _mismatch_tween: Tween
 var _move_kind := ""
 var _move_index := -1
 ## While true, tapping a table starts a move instead of its recipe squares.
@@ -1059,9 +1065,8 @@ func tables_of(kind: String) -> Array[TextureRect]:
 func shown_chip(kind: String) -> Control:
 	if _focus_kind != kind:
 		return null
-	for panel in _chip_panels:
-		if panel.visible:
-			return panel
+	if _table_panel != null and _table_panel.visible:
+		return _table_panel.first_square()
 	return null
 
 
@@ -1072,6 +1077,33 @@ func refresh_assignment_chips() -> void:
 
 
 func _build_chips() -> void:
+	_mismatch = Label.new()
+	_mismatch.name = "TryDifferent"
+	_mismatch.text = "Try different ingredients"
+	_mismatch.visible = false
+	_mismatch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mismatch.add_theme_font_size_override("font_size", 18)
+	_mismatch.add_theme_color_override("font_color", Color(0.86, 0.12, 0.1))
+	_mismatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mismatch.z_index = 12
+	add_child(_mismatch)
+
+	_table_panel = WorkshopTablePanel.new()
+	_table_panel.name = "TableMenu"
+	_table_panel.visible = false
+	_table_panel.z_index = 11
+	_table_panel.ingredient_requested.connect(func(kind: String, slot: int, index: int, slot_type: String) -> void:
+		ingredient_requested.emit(kind, slot, index, slot_type)
+	)
+	_table_panel.recipes_requested.connect(func(kind: String) -> void:
+		recipes_requested.emit(kind)
+	)
+	_table_panel.guide_recipe_requested.connect(func(recipe_id: String) -> void:
+		guide_recipe_requested.emit(recipe_id)
+	)
+	_table_panel.mismatch.connect(_show_mismatch)
+	add_child(_table_panel)
+
 	_menu_dim = ColorRect.new()
 	_menu_dim.name = "TableMenuDim"
 	_menu_dim.color = MENU_DIM
@@ -1199,6 +1231,10 @@ func _hide_focus() -> void:
 		_menu_dim.visible = false
 	if _menu_panel != null:
 		_menu_panel.visible = false
+	if _table_panel != null:
+		_table_panel.visible = false
+	if _mismatch != null:
+		_mismatch.visible = false
 	if _menu_alert != null:
 		_menu_alert.visible = false
 	for panel in _chip_panels:
@@ -1441,6 +1477,13 @@ func _fill_chips() -> void:
 	var open := not _focus_kind.is_empty() and _focus_table >= 0
 	if _menu_dim != null:
 		_menu_dim.visible = open
+	if _table_panel != null:
+		_table_panel.visible = open
+		if open:
+			_table_panel.show_table(_focus_kind, _focus_table)
+			_table_panel.set_unreachable(get_pet() != null and not _table_reachable(_focus_kind, _focus_table))
+			_place_chips()
+		return
 	if _menu_panel != null:
 		_menu_panel.visible = open
 	if _menu_title != null:
@@ -1534,6 +1577,12 @@ func _place_chips() -> void:
 	if _menu_dim != null:
 		_menu_dim.position = Vector2.ZERO
 		_menu_dim.size = size
+	if _table_panel != null and _table_panel.visible:
+		_table_panel.layout_panel(size)
+		if _mismatch != null:
+			_mismatch.position = Vector2(16, maxf(8.0, _table_panel.position.y - 28.0))
+			_mismatch.size = Vector2(size.x - 32.0, 24)
+		return
 	if _focus_kind.is_empty() or _focus_table < 0 or _menu_panel == null:
 		return
 	var side := minf(MENU_SIZE, minf(size.x, size.y) - 32.0)
@@ -1558,6 +1607,23 @@ func _place_chips() -> void:
 		panel.size = CHIP_SIZE
 		status.position = Vector2(x - 4.0, chip_y + CHIP_SIZE.y + 10.0)
 		status.size = Vector2(CHIP_SIZE.x + 8.0, 48.0)
+
+
+func _show_mismatch() -> void:
+	if _mismatch == null:
+		return
+	_mismatch.visible = true
+	_mismatch.modulate = Color.WHITE
+	_place_chips()
+	if _mismatch_tween != null:
+		_mismatch_tween.kill()
+	_mismatch_tween = create_tween()
+	_mismatch_tween.tween_interval(0.7)
+	_mismatch_tween.tween_property(_mismatch, "modulate:a", 0.0, 0.4)
+	_mismatch_tween.tween_callback(func() -> void:
+		_mismatch.visible = false
+		_mismatch.modulate = Color.WHITE
+	)
 
 
 func _on_menu_dim_input(event: InputEvent) -> void:

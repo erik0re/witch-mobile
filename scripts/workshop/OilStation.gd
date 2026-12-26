@@ -1,6 +1,6 @@
 class_name OilStation
 extends RecipeStation
-## Elemental oils: fresh hemp and three dried herbs.
+## Plain oil from fresh hemp, and infused oils from plain oil and three herbs.
 
 
 func _init() -> void:

@@ -85,6 +85,15 @@ static func workshop_tables() -> Array[String]:
 
 ## Recipes that table can make at the current renown, A to Z.
 static func recipes_for_table(kind: String) -> Array[String]:
+	return _recipes_for_table(kind, false)
+
+
+## Recipes on that table the player has already made, A to Z.
+static func discovered_recipes_for_table(kind: String) -> Array[String]:
+	return _recipes_for_table(kind, true)
+
+
+static func _recipes_for_table(kind: String, discovered_only: bool) -> Array[String]:
 	var level := GameState.get_renown_level()
 	var ids: Array[String] = []
 	match kind:
@@ -113,6 +122,12 @@ static func recipes_for_table(kind: String) -> Array[String]:
 			var station := WorkshopStations.station(kind)
 			if station != null:
 				ids.append_array(station.menu_recipes(level))
+	if discovered_only:
+		var kept: Array[String] = []
+		for recipe_id in ids:
+			if recipe_made(recipe_id):
+				kept.append(recipe_id)
+		ids = kept
 	return _by_name(ids)
 
 
@@ -178,8 +193,10 @@ static func source_of(item_id: String) -> String:
 		return "Bath table. Press one dried herb and salt."
 	if SmudgeCatalog.is_smudge(item_id):
 		return "Incense table. Tie fresh hemp and one dried herb."
+	if item_id == OilCatalog.PLAIN_ID:
+		return "Oil table. Press ten fresh hemp plants."
 	if OilCatalog.is_oil(item_id):
-		return "Oil table. Blend fresh hemp and three dried herbs."
+		return "Oil table. Blend one plain oil and three herbs."
 	if PoulticeCatalog.is_poultice(item_id):
 		return "Poultice table. Mix dried herbs, sometimes a tea, and honey."
 	if RuneCatalog.is_rune(item_id):

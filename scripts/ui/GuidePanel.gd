@@ -17,6 +17,7 @@ var _game := ""
 var _table := ""
 var _focus_recipe := ""
 var _recipes_from_table := false
+var _from_table_menu := false
 var _title: Label
 var _scroll: ScrollContainer
 var _list: VBoxContainer
@@ -120,6 +121,23 @@ func _ready() -> void:
 
 
 ## Opens on the table of contents. Called when the menu button is pressed.
+## Opens the recipes this table has discovered.
+func open_table_recipes(kind: String) -> void:
+	_from_table_menu = true
+	_page = "workshop_table"
+	_topic = "workshop"
+	_table = kind
+	_focus_recipe = ""
+	_recipes_from_table = false
+	_fill()
+
+
+## Opens one recipe, including one the product square just matched.
+func open_recipe(recipe_id: String) -> void:
+	_from_table_menu = true
+	_open_recipe_from_table(recipe_id)
+
+
 func refresh() -> void:
 	_page = "toc"
 	_topic = ""
@@ -127,6 +145,7 @@ func refresh() -> void:
 	_table = ""
 	_focus_recipe = ""
 	_recipes_from_table = false
+	_from_table_menu = false
 	_fill()
 
 
@@ -145,6 +164,10 @@ func _on_back() -> void:
 		_fill()
 		return
 	if _page == "workshop_table":
+		if _from_table_menu:
+			_from_table_menu = false
+			back_requested.emit()
+			return
 		_page = "topic"
 		_topic = "workshop"
 		_table = ""
@@ -284,9 +307,9 @@ func _open_workshop_table(kind: String) -> void:
 
 
 func _fill_table_recipes() -> void:
-	var ids := FieldGuide.recipes_for_table(_table)
+	var ids := FieldGuide.discovered_recipes_for_table(_table)
 	if ids.is_empty():
-		_add_body("No recipes are available on this table yet.")
+		_add_body("No recipes discovered on this table yet.")
 		return
 	for recipe_id in ids:
 		_add_link(ItemCatalog.get_display_name(recipe_id), _open_recipe_from_table.bind(recipe_id))
@@ -412,7 +435,9 @@ func _begin_recipe_cache() -> void:
 	for child in _recipe_list.get_children():
 		_recipe_list.remove_child(child)
 		child.queue_free()
-	var ids := FieldGuide.available_recipes()
+	var ids := FieldGuide.found_recipes()
+	if not _focus_recipe.is_empty() and _focus_recipe not in ids:
+		ids.append(_focus_recipe)
 	_recipe_cache_level = GameState.get_renown_level()
 	_recipe_cache_found = GameState.discovered_recipes.size()
 	if ids.is_empty():
@@ -425,7 +450,7 @@ func _begin_recipe_cache() -> void:
 		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_theme_font_size_override("normal_font_size", BODY_FONT_SIZE)
 		body.add_theme_color_override("default_color", ProfileMenuTheme.palette().text)
-		body.text = "No recipes yet. The workshop opens at renown 3."
+		body.text = "No recipes discovered yet. Make one at a workshop table."
 		_recipe_list.add_child(body)
 		return
 	var made := 0
