@@ -561,6 +561,16 @@ func _build_dry_columns() -> void:
 		icon.position = Vector2(6, 6)
 		icon.size = Vector2(SQUARE - 12, SQUARE - 12)
 		square.add_child(icon)
+		var plus := Label.new()
+		plus.name = "Plus"
+		plus.text = "+"
+		plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		plus.add_theme_font_size_override("font_size", 28)
+		plus.add_theme_color_override("font_color", INK)
+		square.add_child(plus)
 		column["square"] = square
 
 		var label := _label("DryType%d" % hook, 10)
@@ -677,6 +687,8 @@ func _refresh_dry_column(hook: int) -> void:
 	var filled := str(fills[0]) if not fills.is_empty() else ""
 	icon.texture = ItemCatalog.get_icon(filled) if not filled.is_empty() else null
 	icon.visible = not filled.is_empty()
+	var plus := (column.get("square") as Panel).get_node("Plus") as Label
+	plus.visible = filled.is_empty()
 	var shown := ""
 	if not matched.is_empty():
 		shown = matched

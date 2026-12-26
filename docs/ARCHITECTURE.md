@@ -397,6 +397,7 @@ textures and styleboxes).
   station name scrolls so Start and Status stay reachable. A drying table still
   has two hooks. Its menu shows both hooks side
   by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
+  An empty drying square shows a + so it is clear the square opens the ingredient list.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
