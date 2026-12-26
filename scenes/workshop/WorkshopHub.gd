@@ -312,21 +312,22 @@ func _on_guide_dim(event: InputEvent) -> void:
 	_close_guide()
 
 
-## Same place and cell size as the inventory list.
+## Same size, shape, and place as the table menu.
 func _place_ingredient_list() -> void:
 	if _ingredient_list == null:
 		return
 	var host := _ingredient_list.get_parent() as Control
 	var target := host if host != null and host != self else _ingredient_list
-	var half_w := _ingredient_list.cell_size().x * 0.5
-	target.anchor_left = 0.5
-	target.anchor_right = 0.5
-	target.anchor_top = 0.0
-	target.anchor_bottom = 1.0
-	target.offset_left = -half_w
-	target.offset_right = half_w
-	target.offset_top = HomeMenuOverlay.LIST_MARGIN_TOP
-	target.offset_bottom = -(MenuPanelLayout.hotbar_reserve() + HomeMenuOverlay.LIST_GAP_ABOVE_HOTBAR)
+	if target.get_parent() != null and target.get_parent().name == "IngredientMenu":
+		target = target.get_parent() as Control
+	var area := size
+	var width := minf(340.0, area.x - 24.0)
+	var height := minf(520.0, area.y - 24.0)
+	target.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	target.anchor_right = 0.0
+	target.anchor_bottom = 0.0
+	target.size = Vector2(width, height)
+	target.position = ((area - target.size) * 0.5).round()
 	target.z_index = 22
 
 
