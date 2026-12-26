@@ -3,8 +3,9 @@ extends CottagePlayHubBase
 ## Shared screen for jobs a pet is assigned to (foraging, mining, farm, ranch,
 ## workshop, shop): the HUD and hotbar and, while no pet has the job, a
 ## centered "Choose a pet" button that opens the My Pets list. Tapping a
-## working pet shows the heart-eyes emote. A Pets button lists the pets here.
-## Edit Mode is where a pet is added to a free bought slot or sent home.
+## working pet shows the heart-eyes emote. A Pets button lists one cell per
+## unlocked job slot: Send home on a filled cell, and + on an empty cell to
+## choose another pet. Edit Mode can still add a pet to a free bought slot.
 ## Subclasses build the play area and may add an upgrades arrow and drop-up
 ## lists with the helpers below.
 
@@ -39,6 +40,8 @@ var _job_edit_mode := false
 var _edit_pet_uid := ""
 var _upgrades: UpgradesPanel
 var _pets_button: Button
+## True while the pet picker was opened from an empty job slot's +.
+var _filling_slot := false
 const PETS_BUTTON_SIZE := Vector2(72.0, JOB_BUTTON_H)
 
 
@@ -76,6 +79,11 @@ func _job_pet_node() -> CottagePet:
 ## Location string for pets working this scene. Empty hides the Pets filter.
 func _job_location() -> String:
 	return ""
+
+
+## Unlocked pet positions this scene's Pets list shows. Shop and ranch have one.
+func _job_slot_count() -> int:
+	return 1
 
 
 ## Build the play area (before the buttons, so they draw on top).
@@ -159,6 +167,10 @@ func _hub_ready() -> void:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
 		_home_menu.closed.connect(_on_home_menu_closed)
 		_home_menu.returned_to_menu.connect(_on_home_menu_closed)
+		var pets := _home_menu.get_list(HomeButtonCatalog.MY_PETS) as PetList
+		if pets != null:
+			pets.send_home_requested.connect(_on_send_home_pressed)
+			pets.empty_slot_requested.connect(_on_empty_slot_pressed)
 
 
 ## Adds the Upgrades button and `panel` on its own layer.
@@ -360,15 +372,11 @@ func set_job_edit_mode(on: bool) -> void:
 	refresh_job_pet_controls()
 
 
-## Tapping a pet shows the heart-eyes emote. In Edit Mode it also selects the pet so Remove can send it home.
+## Tapping a pet shows the heart-eyes emote. Edit Mode does not select a pet to remove.
 func on_job_pet_tapped(pet: CottagePet) -> void:
 	if pet == null:
 		return
 	pet.show_emote(EmoteCatalog.EMOTE_HEART)
-	if _job_edit_mode:
-		_cancel_edit_move()
-		_edit_pet_uid = pet.pet_uid
-		refresh_job_pet_controls()
 
 
 func clear_edit_pet() -> void:
@@ -448,8 +456,33 @@ func _on_pets_pressed() -> void:
 		_home_menu.close()
 		return
 	_picking = false
+	_filling_slot = false
+	_open_scene_pets()
+
+
+func _open_scene_pets() -> void:
+	if _home_menu == null:
+		return
 	_home_menu.set_pet_location_filter(_job_location())
+	_home_menu.set_pet_job_slots(_job_slot_count())
 	_home_menu.open_list(HomeButtonCatalog.MY_PETS, true)
+
+
+func _on_send_home_pressed(uid: String) -> void:
+	if uid.is_empty():
+		return
+	if GameState.send_job_pet_home(uid):
+		_refresh_job_pets()
+	if _home_menu != null:
+		var pets := _home_menu.get_list(HomeButtonCatalog.MY_PETS) as PetList
+		if pets != null and pets.is_visible_in_tree():
+			pets.refresh()
+	refresh_job_pet_controls()
+
+
+func _on_empty_slot_pressed() -> void:
+	_filling_slot = true
+	open_pet_picker()
 
 
 func _on_edit_remove_pressed() -> void:
@@ -588,7 +621,7 @@ func open_pet_picker() -> void:
 	_picking = true
 	_home_menu.set_pet_location_filter("")
 	_on_picker_opened()
-	_home_menu.open_list(HomeButtonCatalog.MY_PETS)
+	_home_menu.open_list(HomeButtonCatalog.MY_PETS, _filling_slot)
 
 
 func _on_list_cell_tapped(list_id: StringName, uid: String) -> void:
@@ -600,14 +633,23 @@ func _on_list_cell_tapped(list_id: StringName, uid: String) -> void:
 	_choose_button.visible = false
 	_on_job_pet_assigned(uid, previous)
 	refresh_job_pet_controls()
+	if _filling_slot:
+		_filling_slot = false
+		_picking = false
+		_on_picker_closed()
+		_open_scene_pets()
+		return
 	_home_menu.close()
 
 
 func _on_home_menu_closed() -> void:
+	var refill := _filling_slot
+	_filling_slot = false
 	if _home_menu != null:
 		_home_menu.set_pet_location_filter("")
-	if not _picking:
-		return
-	_picking = false
-	_on_picker_closed()
-	refresh_job_pet_controls()
+	if _picking:
+		_picking = false
+		_on_picker_closed()
+		refresh_job_pet_controls()
+	if refill:
+		_open_scene_pets()

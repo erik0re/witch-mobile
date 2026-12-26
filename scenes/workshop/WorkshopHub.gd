@@ -6,7 +6,7 @@ extends PetJobHubBase
 ## Picking a pet makes it a crafter (GameState.start_workshop).
 ## Tapping a crafter shows the heart-eyes emote.
 ## Upgrades also buys extra pet slots after renown 10 and 20 open them.
-## Edit Mode is also where a pet is added to a free slot or sent home.
+## The Pets list sends a pet home or fills an empty slot.
 
 const FLOOR_TEX := preload("res://assets/cottage/pet_shop/floor.png")
 
@@ -81,6 +81,10 @@ func _job_active() -> bool:
 
 func _job_slots_free() -> int:
 	return GameState.workshop_slots_free()
+
+
+func _job_slot_count() -> int:
+	return GameState.workshop_slot_limit()
 
 
 func _job_location() -> String:

@@ -64,6 +64,10 @@ func _slots_free() -> int:
 	return GameState.mining_slots_free()
 
 
+func _job_slot_count() -> int:
+	return GameState.mining_slot_limit()
+
+
 func _slot_job() -> String:
 	return "mining"
 

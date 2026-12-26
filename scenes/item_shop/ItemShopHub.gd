@@ -8,7 +8,8 @@ extends PetJobHubBase
 ## doesn't have yet.
 ## Upgrades, above the hotbar, opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
-## shopkeeper shows the heart-eyes emote. Edit Mode can send that pet home.
+## shopkeeper shows the heart-eyes emote. The Pets list sends that pet home
+## or fills the empty slot.
 
 const ACTION_BUTTON_H := 52.0
 ## Taller than the other jobs' gap: Sell sits above the job buttons.

@@ -302,6 +302,14 @@ func get_list(id: StringName) -> Control:
 func set_pet_location_filter(location: String) -> void:
 	if _pet_list != null:
 		_pet_list.location_filter = location
+		if location.is_empty():
+			_pet_list.job_slot_count = 0
+
+
+## Work-scene Pets list: one cell per unlocked job slot at the filtered location.
+func set_pet_job_slots(count: int) -> void:
+	if _pet_list != null:
+		_pet_list.job_slot_count = count
 
 
 ## Back arrow of the list page that's showing, or null.

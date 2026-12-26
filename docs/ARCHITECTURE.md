@@ -317,8 +317,10 @@ textures and styleboxes).
   hotbar (`job_play_rect`), drop-up menus centered over the hotbar
   (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
   hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). A Pets button
-  on that same bottom row opens the My Pets list filtered to the pets in that
-  scene. `MiningHub` extends `ForagingHub`
+  on that same bottom row opens one cell per unlocked pet job slot in that
+  scene. A filled cell shows the pet and Send home. After Send home the cell
+  stays and shows +. Tapping + opens My Pets so another pet can take that
+  job. `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground. The Levels control is a
   small paper rectangle on the same row as Edit Mode and Upgrades. The mining
   Levels list shows each floor's rocks and fossil, the same way the foraging
@@ -355,7 +357,7 @@ textures and styleboxes).
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full, and sells the second and third pet slots for
   1000 gold each after renown 10 and 20 open them. Edit Mode adds a pet
-  to a free bought slot, and Remove sends a tapped pet home. The list scrolls when it is taller than the panel.
+  to a free bought slot. The Pets list sends a pet home. The list scrolls when it is taller than the panel.
   Tapping a table opens a menu in the middle of the screen and tints
   the workshop darker. Pickup labels, such as Lavender Tea +1, draw behind
   that menu. A line sits under the station name. An item-type choice
@@ -510,9 +512,10 @@ textures and styleboxes).
   Tapping a pet pauses the field and opens its card to swap that forager.
   Upgrades buys the second pet slot (renown 10) and the third (renown 20)
   for 1000 gold each, and the Upgrades button shows only while a slot can
-  be bought. One pet forages until a slot is bought; Edit Mode is where
-  Add a pet fills a free slot, and where tapping a pet and pressing Remove
-  sends it home. Add a pet is the same small paper rectangle as Edit Mode,
+  be bought. One pet forages until a slot is bought. Edit Mode is where
+  Add a pet fills a free slot. The Pets list has one cell per bought slot:
+  Send home on a filled cell, and + on an empty cell to choose another pet.
+  Add a pet is the same small paper rectangle as Edit Mode,
   sitting just left of it. Levels is the same small paper rectangle, on that same row.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
   right, and scattered forage items. The entrance and exit are not drawn.
@@ -541,7 +544,7 @@ textures and styleboxes).
   a small rectangle above the hotbar, opens Farm Upgrades, where each new plot costs 1000 gold
   up to 42, and the second and third pet slots are bought for 1000 gold
   each after renown 10 and 20 open them. Edit Mode adds a pet to a free
-  bought slot, and Remove sends a tapped pet home. Tapping a plot pops a square above it (a plus until a seed is chosen,
+  bought slot. The Pets list sends a pet home. Tapping a plot pops a square above it (a plus until a seed is chosen,
   then that plant's picture and name). Tapping the square opens the seed list
   (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
   (`GameState.farm_assignments`). Edit Mode, beside Upgrades, is where

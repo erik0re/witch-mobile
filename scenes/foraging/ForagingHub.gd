@@ -5,8 +5,8 @@ extends PetJobHubBase
 ## heart-eyes emote. The Levels
 ## paper button on the job row picks the level (what the pet finds). Upgrades
 ## buys an extra pet slot once renown opens it, and only shows while a slot
-## can be bought. Edit Mode adds a pet to a free slot or
-## sends a tapped pet home. MiningHub reuses this screen with its own field,
+## can be bought. The Pets list sends a pet home or fills an empty slot.
+## MiningHub reuses this screen with its own field,
 ## level list, and ground.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
@@ -62,6 +62,10 @@ func _slots_free() -> int:
 
 func _job_slots_free() -> int:
 	return _slots_free()
+
+
+func _job_slot_count() -> int:
+	return GameState.forage_slot_limit()
 
 
 func _slot_job() -> String:

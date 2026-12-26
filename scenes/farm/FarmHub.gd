@@ -6,7 +6,7 @@ extends PetJobHubBase
 ## Picking a pet makes it a farmer (GameState.start_farming).
 ## Tapping a farmer shows the heart-eyes emote.
 ## Upgrades buys extra pet slots after renown 10 and 20 open them.
-## Edit Mode is also where a pet is added to a free slot or sent home.
+## The Pets list sends a pet home or fills an empty slot.
 
 var _field: FarmField
 var _seed_menu: SeedMenu
@@ -48,6 +48,10 @@ func _job_active() -> bool:
 
 func _job_slots_free() -> int:
 	return GameState.farm_slots_free()
+
+
+func _job_slot_count() -> int:
+	return GameState.farm_slot_limit()
 
 
 func _job_location() -> String:

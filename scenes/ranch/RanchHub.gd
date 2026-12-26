@@ -3,7 +3,7 @@ extends PetJobHubBase
 ## Ranch: home-forest grass with the ranch animals on a farm-sized grid.
 ## Upgrades buys more beehives, chickens, and cows. Edit Mode, above the
 ## hotbar, is where animals move or sell. Picking a pet makes it the rancher.
-## Edit Mode can also send that pet home.
+## The Pets list sends that pet home or fills the empty slot.
 
 const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
 
