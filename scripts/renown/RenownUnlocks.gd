@@ -317,6 +317,19 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 	return lines
 
 
+## A jar ingredient is ready when this renown can already make or find it.
+static func _jar_ingredient_ready(item_id: String, plant_set: Dictionary, mineral_set: Dictionary, candle_set: Dictionary, level: int) -> bool:
+	if mineral_set.has(item_id) or candle_set.has(item_id):
+		return true
+	var dried_plant := WorkshopCatalog.plant_id_from_dried(item_id)
+	if not dried_plant.is_empty():
+		return drying_unlocked(level) and plant_set.has(dried_plant)
+	var incense_plant := SmudgeCatalog.plant_of(item_id)
+	if not incense_plant.is_empty():
+		return smudge_unlocked(level) and plant_set.has(SmudgeCatalog.HEMP_ID) and plant_set.has(incense_plant)
+	return plant_set.has(item_id)
+
+
 static func _plants_ready(item_id: String, plant_set: Dictionary) -> bool:
 	for plant_id in OvenCatalog.plants_of(item_id):
 		if not plant_set.has(plant_id):
@@ -404,7 +417,7 @@ static func _build(level: int) -> Dictionary:
 		for jar_id in WorkshopCatalog.JAR_IDS:
 			var ready := true
 			for ingredient in WorkshopCatalog.jar_ingredients(jar_id):
-				if plant_set.has(ingredient) or mineral_set.has(ingredient) or candle_set.has(ingredient):
+				if _jar_ingredient_ready(ingredient, plant_set, mineral_set, candle_set, level):
 					continue
 				ready = false
 				break

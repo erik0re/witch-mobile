@@ -9,4 +9,4 @@ id = "jar_catharsis"
 display_name = "Catharsis Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 4988
+sale_cost = 26142

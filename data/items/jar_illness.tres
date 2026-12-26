@@ -9,4 +9,4 @@ id = "jar_illness"
 display_name = "Illness Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 1734
+sale_cost = 4726

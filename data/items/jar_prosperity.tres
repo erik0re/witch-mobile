@@ -9,4 +9,4 @@ id = "jar_prosperity"
 display_name = "Prosperity Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 638
+sale_cost = 1438

@@ -214,7 +214,7 @@ static func source_of(item_id: String) -> String:
 			return "Oven. Bake it from dried sugar cane, milk, and eggs."
 		return "Oven. Bake it from dried sugar cane, milk, eggs, and dried herbs."
 	if WorkshopCatalog.is_jar(item_id):
-		return "Jar table. Seal one fresh herb, one stone, and one candle."
+		return "Jar table. Seal two stones, two dried plants, one candle, and one incense."
 	return "Workshop."
 
 

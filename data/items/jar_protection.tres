@@ -9,4 +9,4 @@ id = "jar_protection"
 display_name = "Protection Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 1280
+sale_cost = 5582

@@ -9,4 +9,4 @@ id = "jar_growth"
 display_name = "Growth Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 906
+sale_cost = 4978

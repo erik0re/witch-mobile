@@ -9,4 +9,4 @@ id = "jar_happiness"
 display_name = "Happiness Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 346
+sale_cost = 2312

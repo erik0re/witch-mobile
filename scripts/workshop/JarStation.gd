@@ -1,6 +1,6 @@
 class_name JarStation
 extends RecipeStation
-## Spell jars. Bath bombs, incense, oils, and poultices have their own tables.
+## Spell jars: two stones, two dried plants, one candle, and one incense.
 
 
 func _init() -> void:

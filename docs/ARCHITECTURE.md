@@ -380,8 +380,8 @@ textures and styleboxes).
   (prosperity, love, healing, happiness, insight, success, protection,
   banishing, dreams, clarity, then strength, calm, creativity, catharsis,
   chaos, misfortune, illness, courage, fear, grounding, harmony, confidence,
-  growth, renewal, boundaries, abundance, scarcity, focus, and trickery). A jar takes one of each listed fresh herb,
-  mineral, and candle. Love's pink wax is the pink candle. The pet spends 4
+  growth, renewal, boundaries, abundance, scarcity, focus, and trickery). A jar takes two stones,
+  two dried plants, one candle, and one incense. Love's pink wax is the pink candle. The pet spends 4
   seconds assembling a jar, then it seals for 40 seconds, and it sells for
   twice its ingredients. Incense opens at renown 9, bath bombs at 11, oils at 13,
   poultices at 15, and spell jars at 17. Rune tables open at renown 19 and carve

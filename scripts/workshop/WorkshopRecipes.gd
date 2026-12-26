@@ -106,6 +106,8 @@ static func type_of_want(want: String) -> String:
 		return "egg"
 	if want == RanchCatalog.MILK_ID:
 		return "milk"
+	if SmudgeCatalog.is_smudge(want):
+		return "incense"
 	if OilCatalog.is_oil(want):
 		return "oil"
 	if JewelryCatalog.is_piece(want):
@@ -139,6 +141,8 @@ static func type_label(slot_type: String) -> String:
 			return "Egg"
 		"milk":
 			return "Milk"
+		"incense":
+			return "Incense"
 		"oil":
 			return "Oil"
 		"ring":
@@ -179,6 +183,8 @@ static func item_fits_type(item_id: String, slot_type: String) -> bool:
 			return item_id == RanchCatalog.EGG_ID
 		"milk":
 			return item_id == RanchCatalog.MILK_ID
+		"incense":
+			return SmudgeCatalog.is_smudge(item_id)
 		"oil":
 			return OilCatalog.is_oil(item_id)
 		"ring", "chain", "crown":

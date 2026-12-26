@@ -4,8 +4,8 @@ extends RefCounted
 ## station). Tinctures are a second row of tables: one dried herb becomes that
 ## plant's tincture. Candles are a third row: one wax, plus a tincture of the
 ## candle's color (white uses wax only; rainbow uses one tincture each of red,
-## orange, yellow, green, blue, and purple). Spell jars are one of each listed
-## fresh herb, mineral, and candle. Jars, baths, incense, oils, poultices,
+## orange, yellow, green, blue, and purple). Spell jars take two stones, two
+## dried plants, one candle, and one incense. Jars, baths, incense, oils, poultices,
 ## and jewelry are each their own table (WorkshopStations).
 ##
 ## Sale prices (in data/items) follow the fresh plant's exponential price.
@@ -129,8 +129,8 @@ const TINCTURE_COLOR := {
 	"rue": "blue",
 }
 
-## Spell jars, in menu order. Each takes one of every listed item.
-## Love's pink wax is the pink candle poured at this station.
+## Spell jars, in menu order. Each takes two stones, two dried plants,
+## one candle, and one incense. Love's pink wax is the pink candle.
 const JAR_IDS: Array[String] = [
 	"jar_prosperity", "jar_love", "jar_healing", "jar_happiness",
 	"jar_insight", "jar_success", "jar_protection", "jar_banishing",
@@ -142,35 +142,35 @@ const JAR_IDS: Array[String] = [
 	"jar_focus", "jar_trickery",
 ]
 const JAR_INGREDIENTS := {
-	"jar_prosperity": ["clove", "cinnamon", "chamomile", "citrine", "candle_green"],
-	"jar_love": ["rose", "jasmine", "lavender", "basil", "salt", "rose_quartz", "garnet", "candle_pink"],
-	"jar_healing": ["lavender", "eucalyptus", "turmeric", "amethyst", "quartz", "salt", "candle_blue"],
-	"jar_happiness": ["honeysuckle", "lemon_balm", "marjoram", "st_johns_wort", "carnelian", "candle_yellow"],
-	"jar_insight": ["mugwort", "bay_leaf", "sweet_grass", "moonstone", "lapis_lazuli", "candle_purple"],
-	"jar_success": ["lemongrass", "bergamot", "cinnamon", "ginger", "tigers_eye", "pyrite", "citrine", "candle_gold"],
-	"jar_protection": ["angelica", "nettle", "lavender", "bay_leaf", "obsidian", "smoky_quartz", "salt", "candle_black"],
-	"jar_banishing": ["cayenne", "black_pepper", "garlic", "rosemary", "rue", "black_tourmaline", "candle_black"],
-	"jar_dreams": ["lavender", "chamomile", "poppy", "moonstone", "lotus", "candle_blue"],
-	"jar_clarity": ["sage", "peppermint", "cinnamon", "selenite", "quartz", "candle_silver"],
-	"jar_strength": ["cayenne", "red_jasper", "ruby", "candle_gold"],
-	"jar_calm": ["aloe", "yarrow", "fluorite", "blue_lace_agate", "candle_blue"],
-	"jar_creativity": ["marigold", "lantana", "sunstone", "amber", "aventurine", "candle_red"],
-	"jar_catharsis": ["mugwort", "foxglove", "iolite", "candle_brown"],
-	"jar_chaos": ["fly_agaric", "sugilite", "opal", "candle_rainbow"],
-	"jar_misfortune": ["mandrake", "belladonna", "sapphire", "candle_brown"],
-	"jar_illness": ["hemlock", "nightshade", "hematite", "onyx", "candle_black"],
-	"jar_courage": ["wolfsbane", "myrrh", "kunzite", "candle_pink"],
-	"jar_fear": ["oleander", "cats_eye", "labradorite", "candle_purple"],
-	"jar_grounding": ["patchouli", "juniper", "orange_calcite", "bloodstone", "candle_green"],
-	"jar_harmony": ["hibiscus", "echinacea", "pink_jasper", "rhodonite", "jade", "candle_red"],
-	"jar_confidence": ["poinsettia", "topaz", "aquamarine", "tourmaline", "candle_orange"],
-	"jar_growth": ["willow", "malachite", "amazonite", "candle_green"],
-	"jar_renewal": ["elderflower", "lily_of_the_valley", "chrysocolla", "turquoise", "candle_pink"],
-	"jar_boundaries": ["star_anise", "vervain", "peridot", "azurite", "candle_silver"],
-	"jar_abundance": ["frankincense", "diamond", "candle_gold"],
-	"jar_scarcity": ["dandelion", "thyme", "catnip", "agate", "jasper", "howlite", "candle_white"],
-	"jar_focus": ["sage", "sodalite", "ametrine", "candle_yellow"],
-	"jar_trickery": ["lotus", "emerald", "candle_purple"],
+	"jar_prosperity": ["dried_clove", "dried_cinnamon", "citrine", "quartz", "candle_green", "smudge_sage"],
+	"jar_love": ["dried_rose", "dried_jasmine", "rose_quartz", "garnet", "candle_pink", "smudge_rose"],
+	"jar_healing": ["dried_lavender", "dried_eucalyptus", "amethyst", "quartz", "candle_blue", "smudge_lavender"],
+	"jar_happiness": ["dried_honeysuckle", "dried_lemon_balm", "carnelian", "citrine", "candle_yellow", "smudge_sweet_grass"],
+	"jar_insight": ["dried_mugwort", "dried_bay_leaf", "moonstone", "lapis_lazuli", "candle_purple", "smudge_mugwort"],
+	"jar_success": ["dried_lemongrass", "dried_bergamot", "tigers_eye", "pyrite", "candle_gold", "smudge_ginger"],
+	"jar_protection": ["dried_angelica", "dried_nettle", "obsidian", "smoky_quartz", "candle_black", "smudge_bay_leaf"],
+	"jar_banishing": ["dried_cayenne", "dried_black_pepper", "black_tourmaline", "obsidian", "candle_black", "smudge_rosemary"],
+	"jar_dreams": ["dried_lavender", "dried_chamomile", "moonstone", "amethyst", "candle_blue", "smudge_lavender"],
+	"jar_clarity": ["dried_sage", "dried_peppermint", "selenite", "quartz", "candle_silver", "smudge_sage"],
+	"jar_strength": ["dried_cayenne", "dried_ginger", "red_jasper", "ruby", "candle_gold", "smudge_ginger"],
+	"jar_calm": ["dried_aloe", "dried_yarrow", "fluorite", "blue_lace_agate", "candle_blue", "smudge_lavender"],
+	"jar_creativity": ["dried_marigold", "dried_lantana", "sunstone", "amber", "candle_red", "smudge_rose"],
+	"jar_catharsis": ["dried_mugwort", "dried_foxglove", "iolite", "moonstone", "candle_brown", "smudge_mugwort"],
+	"jar_chaos": ["dried_fly_agaric", "dried_nightshade", "sugilite", "opal", "candle_rainbow", "smudge_mugwort"],
+	"jar_misfortune": ["dried_mandrake", "dried_belladonna", "sapphire", "onyx", "candle_brown", "smudge_mugwort"],
+	"jar_illness": ["dried_hemlock", "dried_nightshade", "hematite", "onyx", "candle_black", "smudge_sage"],
+	"jar_courage": ["dried_wolfsbane", "dried_myrrh", "kunzite", "ruby", "candle_pink", "smudge_frankincense"],
+	"jar_fear": ["dried_oleander", "dried_mugwort", "cats_eye", "labradorite", "candle_purple", "smudge_juniper"],
+	"jar_grounding": ["dried_patchouli", "dried_juniper", "orange_calcite", "bloodstone", "candle_green", "smudge_juniper"],
+	"jar_harmony": ["dried_hibiscus", "dried_echinacea", "pink_jasper", "rhodonite", "candle_red", "smudge_rose"],
+	"jar_confidence": ["dried_poinsettia", "dried_ginger", "topaz", "aquamarine", "candle_orange", "smudge_frankincense"],
+	"jar_growth": ["dried_willow", "dried_sweet_grass", "malachite", "amazonite", "candle_green", "smudge_sweet_grass"],
+	"jar_renewal": ["dried_elderflower", "dried_lily_of_the_valley", "chrysocolla", "turquoise", "candle_pink", "smudge_lavender"],
+	"jar_boundaries": ["dried_star_anise", "dried_vervain", "peridot", "azurite", "candle_silver", "smudge_sage"],
+	"jar_abundance": ["dried_frankincense", "dried_cinnamon", "diamond", "citrine", "candle_gold", "smudge_frankincense"],
+	"jar_scarcity": ["dried_dandelion", "dried_thyme", "agate", "jasper", "candle_white", "smudge_dandelion"],
+	"jar_focus": ["dried_sage", "dried_rosemary", "sodalite", "ametrine", "candle_yellow", "smudge_sage"],
+	"jar_trickery": ["dried_lotus", "dried_mugwort", "emerald", "opal", "candle_purple", "smudge_mugwort"],
 }
 
 
@@ -347,11 +347,15 @@ static func craft_set_seconds(recipe: String) -> float:
 static func ingredient_sale(item_id: String) -> int:
 	if item_id in ForageCatalog.HERBS:
 		return ForageCatalog.plant_sale(item_id)
+	if is_dried(item_id):
+		return dried_sale(plant_id_from_dried(item_id))
 	if ForageCatalog.is_mineral(item_id):
 		return ForageCatalog.mineral_sale(item_id)
 	var color := color_from_candle(item_id)
 	if not color.is_empty():
 		return candle_sale(color)
+	if SmudgeCatalog.is_smudge(item_id):
+		return SmudgeCatalog.sale(item_id)
 	return 0
 
 

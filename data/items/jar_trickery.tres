@@ -9,4 +9,4 @@ id = "jar_trickery"
 display_name = "Trickery Jar"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("jar")
-sale_cost = 4666
+sale_cost = 53722
