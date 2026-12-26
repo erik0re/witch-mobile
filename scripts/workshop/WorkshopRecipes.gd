@@ -37,12 +37,33 @@ static func products(kind: String, level: int) -> Array[String]:
 	return ids
 
 
-## Squares for `product` on `kind`. Each entry is {type, label, want}.
+## Squares for `product` on `kind`. Each entry is {type, label, want, count}.
+## The same ingredient more than once is one square, and count is how many it needs.
 static func slots_for(kind: String, product: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for want in ingredient_wants(kind, product):
+	for group in grouped_wants(kind, product):
+		var want := str(group.get("want", ""))
 		var slot_type := type_of_want(want)
-		out.append({"type": slot_type, "label": slot_label(want), "want": want})
+		out.append({
+			"type": slot_type,
+			"label": slot_label(want),
+			"want": want,
+			"count": int(group.get("count", 1)),
+		})
+	return out
+
+
+## Repeated wants of the same ingredient, in the order that ingredient first appears.
+static func grouped_wants(kind: String, product: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var index := {}
+	for want in ingredient_wants(kind, product):
+		if index.has(want):
+			var at := int(index[want])
+			out[at]["count"] = int(out[at].get("count", 1)) + 1
+			continue
+		index[want] = out.size()
+		out.append({"want": want, "count": 1})
 	return out
 
 
@@ -126,6 +147,46 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 			recipes.append(product)
 	if recipes.is_empty():
 		return []
+	var first := grouped_wants(kind, recipes[0])
+	var grouped := true
+	for recipe in recipes:
+		var groups := grouped_wants(kind, recipe)
+		if groups.size() != first.size():
+			grouped = false
+			break
+		for i in first.size():
+			if type_of_want(str(groups[i].get("want", ""))) != type_of_want(str(first[i].get("want", ""))):
+				grouped = false
+				break
+			if int(groups[i].get("count", 1)) != int(first[i].get("count", 1)):
+				grouped = false
+				break
+		if not grouped:
+			break
+	if not grouped:
+		return _expanded_slots_for_type(kind, recipes)
+	var out: Array[Dictionary] = []
+	for i in first.size():
+		var want := str(first[i].get("want", ""))
+		var same := true
+		for recipe in recipes:
+			var groups := grouped_wants(kind, recipe)
+			if str(groups[i].get("want", "")) != want:
+				same = false
+				break
+		var slot_type := type_of_want(want)
+		var label := slot_label(want) if same else type_label(slot_type)
+		out.append({
+			"type": slot_type,
+			"label": label,
+			"want": want if same else "",
+			"count": int(first[i].get("count", 1)),
+		})
+	return out
+
+
+## One square per repeated want, used only when a type's recipes do not group the same way.
+static func _expanded_slots_for_type(kind: String, recipes: Array[String]) -> Array[Dictionary]:
 	var first := ingredient_wants(kind, recipes[0])
 	var out: Array[Dictionary] = []
 	for i in first.size():
@@ -138,7 +199,7 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 				break
 		var slot_type := type_of_want(want)
 		var label := slot_label(want) if same else type_label(slot_type)
-		out.append({"type": slot_type, "label": label, "want": want if same else ""})
+		out.append({"type": slot_type, "label": label, "want": want if same else "", "count": 1})
 	return out
 
 
@@ -385,6 +446,20 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 
 static func fills_match(kind: String, product: String, fills: Array) -> bool:
 	var wants := ingredient_wants(kind, product)
+	var groups := grouped_wants(kind, product)
+	## Older boards stored one fill per repeated ingredient.
+	if fills.size() == wants.size() and fills.size() != groups.size():
+		return _expanded_fills_match(wants, fills)
+	if wants.is_empty() or fills.size() != groups.size():
+		return false
+	for i in groups.size():
+		var filled := str(fills[i])
+		if filled.is_empty() or not item_fits_want(filled, str(groups[i].get("want", ""))):
+			return false
+	return true
+
+
+static func _expanded_fills_match(wants: Array[String], fills: Array) -> bool:
 	if wants.is_empty() or fills.size() != wants.size():
 		return false
 	var used: Array[bool] = []
@@ -405,6 +480,48 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		if not found:
 			return false
 	return true
+
+
+## One bag entry per item the filled squares spend, repeating a square by its count.
+static func expanded_fills(kind: String, board: Dictionary, level: int) -> Array:
+	var fills: Array = board.get("fills", [])
+	var slots := slots_shown(kind, board, level)
+	if fills.size() != slots.size():
+		return fills
+	var out: Array = []
+	for i in fills.size():
+		var filled := str(fills[i])
+		var count := maxi(1, int(slots[i].get("count", 1)))
+		for _n in count:
+			out.append(filled)
+	return out
+
+
+## Turns an older board with one fill per repeated ingredient into one fill per square.
+static func collapse_fills(kind: String, board: Dictionary, level: int) -> void:
+	var slots := slots_shown(kind, board, level)
+	if slots.is_empty():
+		return
+	var fills: Array = board.get("fills", [])
+	if fills.size() == slots.size():
+		return
+	var expanded := 0
+	for slot in slots:
+		expanded += maxi(1, int(slot.get("count", 1)))
+	if fills.size() != expanded:
+		return
+	var collapsed: Array = []
+	var at := 0
+	for slot in slots:
+		var count := maxi(1, int(slot.get("count", 1)))
+		var chosen := ""
+		for _n in count:
+			var filled := str(fills[at])
+			at += 1
+			if chosen.is_empty() and not filled.is_empty():
+				chosen = filled
+		collapsed.append(chosen)
+	board["fills"] = collapsed
 
 
 static func bag_has_fills(fills: Array) -> bool:

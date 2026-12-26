@@ -25,6 +25,7 @@ var _product_pick: Button
 var _product_list: VBoxContainer
 var _squares: Array[Panel] = []
 var _square_labels: Array[Label] = []
+var _square_qtys: Array[Label] = []
 var _product_square: Panel
 var _product_icon: TextureRect
 var _product_unknown: Label
@@ -295,35 +296,57 @@ func layout_panel(area: Vector2) -> void:
 		y += 16.0
 	_product_list.position = Vector2(12, y)
 	_product_list.size = Vector2(body_w - 24, 120)
-	var cols := 3 if kind == "jar" else 5
 	var gap := 6.0
-	var cell_w := 62.0
 	var row_h := SQUARE + 2.0 + LABEL_H
 	var shown: Array[int] = []
 	for i in _squares.size():
 		if _squares[i].visible:
 			shown.append(i)
-	for n in shown.size():
-		var index := shown[n]
-		var square := _squares[index]
-		var label := _square_labels[index]
-		var col := n % cols
-		var row := int(n / cols)
-		var in_row := mini(cols, shown.size() - row * cols)
-		var row_width := float(in_row) * cell_w + float(in_row - 1) * gap
-		var start_x := roundf((body_w - row_width) * 0.5)
-		var cell_x := start_x + float(col) * (cell_w + gap)
-		var cell_y := y + float(row) * (row_h + gap)
-		square.position = Vector2(cell_x + roundf((cell_w - SQUARE) * 0.5), cell_y)
-		square.size = Vector2(SQUARE, SQUARE)
-		label.position = Vector2(cell_x, cell_y + SQUARE + 2.0)
-		label.size = Vector2(cell_w, LABEL_H)
-		label.visible = true
+	var rows: Array = []
+	var row: Array[int] = []
+	var row_width := 0.0
+	var max_row := body_w - 16.0
+	for index in shown:
+		var cell_w := _square_cell_width(index)
+		var next_width := cell_w if row.is_empty() else row_width + gap + cell_w
+		if not row.is_empty() and next_width > max_row:
+			rows.append(row)
+			row = []
+			row_width = 0.0
+			next_width = cell_w
+		row.append(index)
+		row_width = next_width
+	if not row.is_empty() or rows.is_empty():
+		rows.append(row)
+	for row_i in rows.size():
+		var indexes: Array = rows[row_i]
+		var packed_width := 0.0
+		for n in indexes.size():
+			packed_width += _square_cell_width(int(indexes[n]))
+			if n > 0:
+				packed_width += gap
+		var cell_x := roundf((body_w - packed_width) * 0.5)
+		var cell_y := y + float(row_i) * (row_h + gap)
+		for index_variant in indexes:
+			var index := int(index_variant)
+			var cell_w := _square_cell_width(index)
+			var square := _squares[index]
+			var label := _square_labels[index]
+			var qty := _square_qtys[index]
+			square.position = Vector2(cell_x, cell_y)
+			square.size = Vector2(SQUARE, SQUARE)
+			qty.position = Vector2(cell_x + SQUARE + 4.0, cell_y)
+			qty.size = Vector2(maxi(0.0, cell_w - SQUARE - 4.0), SQUARE)
+			qty.visible = square.visible and not qty.text.is_empty()
+			label.position = Vector2(cell_x, cell_y + SQUARE + 2.0)
+			label.size = Vector2(cell_w, LABEL_H)
+			label.visible = true
+			cell_x += cell_w + gap
 	for i in _squares.size():
 		if not _squares[i].visible:
 			_square_labels[i].visible = false
-	var rows := int(ceil(float(maxi(shown.size(), 1)) / float(cols)))
-	y += rows * (row_h + gap) + 8.0
+			_square_qtys[i].visible = false
+	y += float(rows.size()) * (row_h + gap) + 8.0
 	var arrow_w := 28.0
 	var output_gap := 8.0
 	var output_w := arrow_w + output_gap + SQUARE
@@ -378,6 +401,10 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 		type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_body.add_child(type_label)
 		_square_labels.append(type_label)
+		var qty := _label("Qty%d" % _squares.size(), 26)
+		qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_body.add_child(qty)
+		_square_qtys.append(qty)
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -393,9 +420,13 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 		var show := i < slots.size()
 		square.visible = show
 		_square_labels[i].visible = show
+		_square_qtys[i].visible = show
 		if not show:
 			continue
 		_square_labels[i].text = str(slots[i].get("label", ""))
+		var count := int(slots[i].get("count", 1))
+		_square_qtys[i].text = "x %d" % count if count > 1 else ""
+		square.set_meta("count", count)
 		var icon := square.get_node("Icon") as TextureRect
 		var filled := str(fills[i]) if i < fills.size() else ""
 		icon.texture = ItemCatalog.get_icon(filled) if not filled.is_empty() else null
@@ -440,7 +471,7 @@ func _start_problem(for_kind: String = "", for_slot: int = -1) -> String:
 	var use_kind := kind if for_kind.is_empty() else for_kind
 	var use_slot := slot if for_slot < 0 else for_slot
 	var board := GameState.get_craft_board(use_kind, use_slot)
-	var fills: Array = board.get("fills", [])
+	var fills: Array = WorkshopRecipes.expanded_fills(use_kind, board, GameState.get_renown_level())
 	var recipe := WorkshopRecipes.match_board(use_kind, board)
 	if not recipe.is_empty():
 		var missing := WorkshopRecipes.missing_fills_text(fills)
@@ -797,6 +828,8 @@ func _refresh_dry() -> void:
 		square.visible = false
 	for label in _square_labels:
 		label.visible = false
+	for qty in _square_qtys:
+		qty.visible = false
 	_set_dry_visible(true)
 	for hook in _dry_columns.size():
 		_refresh_dry_column(hook)
@@ -851,6 +884,8 @@ func _layout_dry(width: float, y: float) -> void:
 		square.visible = false
 	for label in _square_labels:
 		label.visible = false
+	for qty in _square_qtys:
+		qty.visible = false
 	_set_dry_visible(true)
 	var gap := 8.0
 	var column_w := (width - 24.0 - gap) * 0.5
@@ -984,6 +1019,12 @@ func _unknown_mark(node_name: String) -> Label:
 	mark.text = "?"
 	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return mark
+
+
+func _square_cell_width(index: int) -> float:
+	if index < 0 or index >= _square_qtys.size() or _square_qtys[index].text.is_empty():
+		return 62.0
+	return SQUARE + 4.0 + 56.0
 
 
 func _label(node_name: String, font_size: int) -> Label:

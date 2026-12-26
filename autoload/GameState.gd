@@ -3642,7 +3642,7 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
 	if not bool(board.get("armed", false)):
 		return false
-	var fills: Array = board.get("fills", [])
+	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
@@ -3673,7 +3673,9 @@ func get_craft_board(kind: String, slot: int) -> Dictionary:
 	var key := _craft_board_key(kind, slot)
 	if not craft_boards.has(key):
 		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false, "count": 1}
-	return craft_boards[key]
+	var board: Dictionary = craft_boards[key]
+	WorkshopRecipes.collapse_fills(kind, board, get_renown_level())
+	return board
 
 
 func set_craft_item_type(kind: String, slot: int, item_type: String) -> void:
@@ -3778,7 +3780,7 @@ func set_craft_count(kind: String, slot: int, count: int) -> void:
 ## Arms the table when the filled squares match the chosen recipe and the bag has them.
 func request_craft_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
-	var fills: Array = board.get("fills", [])
+	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
@@ -3855,7 +3857,8 @@ func _clear_craft_slot(kind: String, slot: int) -> void:
 
 
 func _spend_craft_fills(kind: String, slot: int) -> Array[String]:
-	var fills: Array = get_craft_board(kind, slot).get("fills", [])
+	var board := get_craft_board(kind, slot)
+	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var spent: Array[String] = []
 	for item_id in fills:
 		var id := str(item_id)
@@ -3879,7 +3882,7 @@ func discover_recipe(recipe_id: String) -> void:
 func _after_craft_collect(kind: String, slot: int, recipe_id: String) -> void:
 	discover_recipe(recipe_id)
 	var board := get_craft_board(kind, slot)
-	var fills: Array = board.get("fills", [])
+	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var can_again := WorkshopRecipes.bag_has_fills(fills)
 	if bool(board.get("repeat", false)) and can_again:
 		board["armed"] = true
@@ -4145,7 +4148,7 @@ func _rebuild_workshop_waiters() -> void:
 			if kind == "candle":
 				_add_workshop_waiter("candle:*", slot_key, 1)
 			var board := get_craft_board(kind, slot)
-			var fills: Array = board.get("fills", [])
+			var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 			var needs := {}
 			if not fills.is_empty():
 				for item_id in fills:
@@ -5785,8 +5788,9 @@ func _load_craft_boards(data: Dictionary) -> void:
 				product = WorkshopCatalog.tincture_id(assigned)
 			board["product"] = product
 			fills = []
-			for want in WorkshopRecipes.ingredient_wants(kind, product):
-				fills.append("" if str(want).begins_with("dye:") else str(want))
+			for slot_want in WorkshopRecipes.slots_for(kind, product):
+				var want := str(slot_want.get("want", ""))
+				fills.append("" if want.begins_with("dye:") else want)
 			board["fills"] = fills
 			board["armed"] = false
 

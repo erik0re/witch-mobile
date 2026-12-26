@@ -375,7 +375,8 @@ textures and styleboxes).
   The list that opens from that choice draws above the rest of the table menu.
   The product name is underlined and a little larger, or ??? when no recipe is
   known, and one square for each ingredient that
-  product needs. The square shows the item picture. Under it, a square that
+  product needs. The same ingredient more than once is still one square, with
+  the quantity beside it in large letters, such as x 10. The square shows the item picture. Under it, a square that
   wants one item names that item and its type, such as Hemp (plant). A square
   that takes any item of a type keeps the type name. Tapping it opens a menu
   the same size, shape, and color as the table menu. The top cell stays put and
