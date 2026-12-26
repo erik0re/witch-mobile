@@ -151,12 +151,13 @@ func _build_job_ui() -> void:
 	_ingredient_list = CraftIngredientList.new()
 	_ingredient_list.name = "IngredientList"
 	_ingredient_list.visible = false
-	_ingredient_list.z_index = 22
+	_ingredient_list.pixel_scale = ForestTopHud.HOTBAR_SCALE
 	_ingredient_list.show_back_button = true
 	_ingredient_list.show_filter = false
 	_ingredient_list.back_requested.connect(_close_ingredient)
 	_ingredient_list.cell_tapped.connect(_on_ingredient_picked)
 	add_child(_ingredient_list)
+	_place_ingredient_list()
 
 	_guide_dim = ColorRect.new()
 	_guide_dim.name = "GuideDim"
@@ -301,11 +302,27 @@ func _on_guide_dim(event: InputEvent) -> void:
 	_close_guide()
 
 
+## Same place and cell size as the inventory list.
+func _place_ingredient_list() -> void:
+	if _ingredient_list == null:
+		return
+	var host := _ingredient_list.get_parent() as Control
+	var target := host if host != null and host != self else _ingredient_list
+	var half_w := _ingredient_list.cell_size().x * 0.5
+	target.anchor_left = 0.5
+	target.anchor_right = 0.5
+	target.anchor_top = 0.0
+	target.anchor_bottom = 1.0
+	target.offset_left = -half_w
+	target.offset_right = half_w
+	target.offset_top = HomeMenuOverlay.LIST_MARGIN_TOP
+	target.offset_bottom = -(MenuPanelLayout.hotbar_reserve() + HomeMenuOverlay.LIST_GAP_ABOVE_HOTBAR)
+	target.z_index = 22
+
+
 func _layout_overlays() -> void:
 	if _ingredient_list != null and _ingredient_list.visible:
-		var area := job_play_rect()
-		_ingredient_list.position = area.position
-		_ingredient_list.size = area.size
+		_place_ingredient_list()
 	if _guide != null and _guide.visible:
 		MenuPanelLayout.place(_guide, get_viewport_rect().size)
 		_guide_dim.position = Vector2.ZERO
