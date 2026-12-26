@@ -5,7 +5,7 @@ extends CottagePlayHubBase
 ## centered "Choose a pet" button that opens the My Pets list. Tapping a
 ## working pet shows the heart-eyes emote. A Pets button lists one cell per
 ## unlocked job slot: Send home on a filled cell, and + on an empty cell to
-## choose another pet. Edit Mode can still add a pet to a free bought slot.
+## choose another pet.
 ## Subclasses build the play area and may add an upgrades arrow and drop-up
 ## lists with the helpers below.
 
@@ -336,22 +336,8 @@ func set_edit_mode_button(active: bool) -> void:
 		_edit_button.set_pressed_no_signal(active)
 
 
-## Add a pet and Remove, used while Edit Mode is on.
+## Remove stays unused: pets leave from the Pets list, not from Edit Mode.
 func add_job_pet_controls() -> void:
-	_add_pet_button = Button.new()
-	_add_pet_button.name = "AddPetButton"
-	_add_pet_button.text = "Add a pet"
-	_add_pet_button.focus_mode = Control.FOCUS_NONE
-	_add_pet_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_add_pet_button.custom_minimum_size = EDIT_BUTTON_SIZE
-	_add_pet_button.size = EDIT_BUTTON_SIZE
-	_add_pet_button.clip_text = true
-	_add_pet_button.add_theme_font_size_override("font_size", 14)
-	MiniGameTheme.style_paper_button(_add_pet_button, ProfileMenuTheme.palette())
-	_add_pet_button.pressed.connect(_on_add_pet_pressed)
-	_add_pet_button.visible = false
-	add_child(_add_pet_button)
-
 	_edit_remove_button = Button.new()
 	_edit_remove_button.name = "EditRemoveButton"
 	_edit_remove_button.text = "Remove"
@@ -389,15 +375,6 @@ func clear_edit_pet() -> void:
 func refresh_job_pet_controls() -> void:
 	if _choose_button != null:
 		_choose_button.visible = not _job_active() and not _picking
-	if _add_pet_button != null:
-		_add_pet_button.visible = (
-			_job_edit_mode
-			and _job_active()
-			and _job_slots_free() > 0
-			and not _picking
-		)
-		_place_add_pet_button()
-		place_edit_sell_button()
 	if _edit_remove_button != null:
 		_edit_remove_button.visible = _job_edit_mode and not _edit_pet_uid.is_empty()
 		if _edit_remove_button.visible:
