@@ -363,7 +363,8 @@ textures and styleboxes).
   about a second and leaves the squares filled. While a craft is running,
   Start becomes Stop, which clears the progress and returns the ingredients.
   A toggle chooses one craft or keeps crafting until Stop, and Start sits on
-  its own line under that toggle. The product square
+  its own line under that toggle. Recipes, the toggle, and Start are centered,
+  and Recipes and Start are narrower than the product choice. The product square
   at the top right shows the matched product, and tapping it opens that recipe
   in the guide. Recipes start unknown and are discovered by making them once.
   A drying table still has two hooks.
