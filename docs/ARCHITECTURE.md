@@ -44,7 +44,8 @@ Declared in `project.godot`, available by name from any script:
   the summoning circle. The file is split into labeled sections (lifecycle,
   player, gold and renown, bag, pets, one per job, circle, saving, save
   migrations). `save()` / `_apply_save_data()` serialize to JSON in
-  `user://saves/`. Away time is applied by `IdleSim` in short frame slices.
+  `user://saves/`. Away time is applied by `IdleSim` in short frame slices
+  after the save has loaded, without holding the loading screen.
   `idle_sim_at` and the save file stay unchanged until that catch-up finishes,
   so quitting mid-catch-up replays the same gap instead of paying twice.
   Bag counts are kept in a map. The workshop queue schedules a collect when
@@ -52,9 +53,11 @@ Declared in `project.godot`, available by name from any script:
   the pet takes jobs from the front of the list.
 - **`SceneManager`** (`autoload/SceneManager.gd`) — all scene changes go
   through `SceneManager.go_to(path)`. Threaded load behind a fade-to-black
-  overlay, so destination `_ready()` work is hidden. The overlay stays up
-  until away catch-up has finished. Catch-up leaves a scene fade that is
-  already running alone, so stopping that fade cannot strand the loading screen.
+  overlay, so destination `_ready()` work is hidden. The overlay covers
+  loading the save and the destination. Away catch-up then runs in the
+  background. When that catch-up finishes and is applied, the While you were
+  away popup opens. If a mini game is on screen, the popup waits until the
+  mini game is left.
 - **`LevelRegistry`** — loads `data/levels/` and `data/locations/` `.tres`
   resources for the Adventure mini game list.
 - **`ItemRegistry`** — thin facade over `ItemCatalog` (id → definition, name,

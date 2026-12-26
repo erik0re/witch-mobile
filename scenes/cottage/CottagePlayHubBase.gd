@@ -367,6 +367,9 @@ func _on_gold_changed() -> void:
 func _maybe_show_away_report() -> void:
 	if _away_popup != null or not GameState.has_away_report():
 		return
+	## A mini game keeps playing; the popup waits until that scene is left.
+	if get_tree().root.find_child("MiniGamePlayHud", true, false) != null:
+		return
 	_away_popup = AwayReportPopup.new()
 	_away_popup.setup(GameState.away_report)
 	_away_popup.closed.connect(_on_away_report_closed)

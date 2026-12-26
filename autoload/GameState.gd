@@ -459,8 +459,6 @@ func _begin_idle_tick() -> void:
 	_catchup_report = report
 	begin_save_batch()
 	advance_summoning_circle(idle_sim_at, now)
-	if gap >= AWAY_REPORT_MIN_SECONDS:
-		SceneManager.set_catchup_overlay(true)
 
 
 ## Advance catch-up by at most `budget_usec`. 0 means finish it.
@@ -480,7 +478,6 @@ func _continue_catchup(budget_usec: int) -> void:
 	if report != null and (int(report["gold"]) > 0 or not (report["items"] as Dictionary).is_empty()):
 		_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
 	end_save_batch()
-	SceneManager.set_catchup_overlay(false)
 	save()
 
 
