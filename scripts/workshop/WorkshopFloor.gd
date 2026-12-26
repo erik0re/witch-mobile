@@ -1008,7 +1008,7 @@ func _finish_work() -> void:
 	if changed:
 		items_changed.emit()
 		if not produced.is_empty():
-			PickupPopup.spawn(self, produced, center, maxi(1, GameState.count_item(produced) - before))
+			PickupPopup.spawn(self, produced, center, maxi(1, GameState.count_item(produced) - before), 0, 9)
 
 
 ## The item this collect puts in the bag, read before the slot is cleared.

@@ -354,7 +354,8 @@ textures and styleboxes).
   1000 gold each after renown 10 and 20 open them. Edit Mode adds a pet
   to a free bought slot, and Remove sends a tapped pet home. The list scrolls when it is taller than the panel.
   Tapping a table opens a menu in the middle of the screen and tints
-  the workshop darker. A line sits under the station name. An item-type choice
+  the workshop darker. Pickup labels, such as Lavender Tea +1, draw behind
+  that menu. A line sits under the station name. An item-type choice
   sits above the product name when the table makes more than one item type.
   The product name is underlined and a little larger, or ??? when no recipe is
   known, and one square for each ingredient that

@@ -15,12 +15,12 @@ const STACK_PX := 22.0
 
 ## Shows "<item name> +<amount>" centered on `center` (in `parent`'s local px).
 ## `stack` lifts it above earlier popups for the same pickup.
-static func spawn(parent: Control, item_id: String, center: Vector2, amount: int = 1, stack: int = 0) -> void:
-	spawn_text(parent, "%s +%d" % [ItemCatalog.get_display_name(item_id), amount], center, stack)
+static func spawn(parent: Control, item_id: String, center: Vector2, amount: int = 1, stack: int = 0, z: int = 40) -> void:
+	spawn_text(parent, "%s +%d" % [ItemCatalog.get_display_name(item_id), amount], center, stack, z)
 
 
 ## Same rise-and-fade popup with arbitrary text (e.g. "Sold! +100g").
-static func spawn_text(parent: Control, text: String, center: Vector2, stack: int = 0) -> void:
+static func spawn_text(parent: Control, text: String, center: Vector2, stack: int = 0, z: int = 40) -> void:
 	var label := Label.new()
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -30,7 +30,7 @@ static func spawn_text(parent: Control, text: String, center: Vector2, stack: in
 	label.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
 	label.add_theme_constant_override("outline_size", OUTLINE_SIZE)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.z_index = 40
+	label.z_index = z
 	parent.add_child(label)
 	label.size = label.get_combined_minimum_size()
 	label.position = center - label.size * 0.5 - Vector2(0.0, STACK_PX * stack)
