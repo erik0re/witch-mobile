@@ -1232,8 +1232,14 @@ func _show_focus(kind: String, table: int) -> void:
 	_place_chips()
 	if _menu_dim != null:
 		move_child(_menu_dim, get_child_count() - 1)
+	## The dim is moved last so it covers the floor. The menu has to sit after
+	## it, or a click on a menu button lands on the dim and closes the menu.
+	if _table_panel != null:
+		move_child(_table_panel, get_child_count() - 1)
 	if _menu_panel != null:
 		move_child(_menu_panel, get_child_count() - 1)
+	if _mismatch != null:
+		move_child(_mismatch, get_child_count() - 1)
 	if changed:
 		focus_changed.emit(kind, table)
 
