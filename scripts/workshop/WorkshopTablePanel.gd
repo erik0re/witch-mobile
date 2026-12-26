@@ -6,7 +6,7 @@ extends Panel
 signal ingredient_requested(kind: String, slot: int, index: int, slot_type: String)
 signal recipes_requested(kind: String)
 signal guide_recipe_requested(recipe_id: String)
-signal mismatch
+signal mismatch(message: String)
 
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
@@ -412,13 +412,28 @@ func _status_word(for_kind: String, for_slot: int, running: bool) -> String:
 	return "Idle"
 
 
+## A matched recipe whose bag count ran short names that item. Anything else
+## is the old mismatch line.
+func _start_problem(for_kind: String = "", for_slot: int = -1) -> String:
+	var use_kind := kind if for_kind.is_empty() else for_kind
+	var use_slot := slot if for_slot < 0 else for_slot
+	var board := GameState.get_craft_board(use_kind, use_slot)
+	var fills: Array = board.get("fills", [])
+	var recipe := WorkshopRecipes.match_product(use_kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	if not recipe.is_empty():
+		var missing := WorkshopRecipes.missing_fills_text(fills)
+		if not missing.is_empty():
+			return missing
+	return "Try different ingredients"
+
+
 func _on_start() -> void:
 	if GameState.craft_is_running(kind, slot):
 		GameState.stop_craft(kind, slot)
 		refresh()
 		return
 	if not GameState.request_craft_start(kind, slot):
-		mismatch.emit()
+		mismatch.emit(_start_problem())
 	refresh()
 
 
@@ -767,7 +782,7 @@ func _on_dry_start(hook: int) -> void:
 		refresh()
 		return
 	if not GameState.request_craft_start("dry", hook_slot):
-		mismatch.emit()
+		mismatch.emit(_start_problem("dry", hook_slot))
 	refresh()
 
 

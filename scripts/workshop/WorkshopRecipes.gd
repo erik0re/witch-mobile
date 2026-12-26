@@ -367,13 +367,32 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 
 
 static func bag_has_fills(fills: Array) -> bool:
+	return missing_fills_text(fills).is_empty() and _fills_complete(fills)
+
+
+static func _fills_complete(fills: Array) -> bool:
+	if fills.is_empty():
+		return false
+	for item_id in fills:
+		if str(item_id).is_empty():
+			return false
+	return true
+
+
+## Empty when every filled square is still in the bag. Otherwise the short items,
+## with the quantity the bag has now.
+static func missing_fills_text(fills: Array) -> String:
 	var need := {}
 	for item_id in fills:
 		var id := str(item_id)
 		if id.is_empty():
-			return false
+			return ""
 		need[id] = int(need.get(id, 0)) + 1
+	var parts: PackedStringArray = []
 	for id in need:
-		if GameState.count_item(str(id)) < int(need[id]):
-			return false
-	return true
+		var have := GameState.count_item(str(id))
+		if have < int(need[id]):
+			parts.append("%s quantity is %d" % [ItemCatalog.get_display_name(str(id)), have])
+	if parts.is_empty():
+		return ""
+	return "missing ingredients: " + ", ".join(parts)

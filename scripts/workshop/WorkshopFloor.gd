@@ -1097,6 +1097,7 @@ func _build_chips() -> void:
 	_mismatch.text = "Try different ingredients"
 	_mismatch.visible = false
 	_mismatch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mismatch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mismatch.add_theme_font_size_override("font_size", 18)
 	_mismatch.add_theme_color_override("font_color", Color(0.86, 0.12, 0.1))
 	_mismatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1602,7 +1603,7 @@ func _place_chips() -> void:
 		_table_panel.layout_panel(size)
 		if _mismatch != null:
 			_mismatch.position = Vector2(16, maxf(8.0, _table_panel.position.y - 28.0))
-			_mismatch.size = Vector2(size.x - 32.0, 24)
+			_mismatch.size = Vector2(size.x - 32.0, 48)
 		return
 	if _focus_kind.is_empty() or _focus_table < 0 or _menu_panel == null:
 		return
@@ -1630,9 +1631,10 @@ func _place_chips() -> void:
 		status.size = Vector2(CHIP_SIZE.x + 8.0, 48.0)
 
 
-func _show_mismatch() -> void:
+func _show_mismatch(message: String = "Try different ingredients") -> void:
 	if _mismatch == null:
 		return
+	_mismatch.text = message
 	_mismatch.visible = true
 	_mismatch.modulate = Color.WHITE
 	_place_chips()

@@ -377,7 +377,9 @@ textures and styleboxes).
   items of that type, with Sort by and no filter. Recipes opens the discovered
   recipes for that table. Start begins the craft when the filled squares match
   the recipe. A mismatch shows "Try different ingredients" above the menu for
-  about a second and leaves the squares filled. While a craft is running,
+  about a second and leaves the squares filled. If the squares still match the
+  recipe but the bag no longer has an ingredient, Start instead shows
+  "missing ingredients:" and that item's name and quantity. While a craft is running,
   Start becomes Stop, which clears the progress and returns the ingredients.
   A toggle chooses one craft or keeps crafting until Stop, and Start sits on
   its own line under that toggle. Recipes, the toggle, and Start are centered,
