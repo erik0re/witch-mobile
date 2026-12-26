@@ -241,14 +241,14 @@ func layout_panel(area: Vector2) -> void:
 	_forever.visible = true
 	_start.visible = true
 	_status.visible = true
-	_product_name.position = Vector2(12, y)
-	_product_name.size = Vector2(width - 24, 30)
-	y += 36.0
 	_product_pick.position = Vector2(12, y)
 	_product_pick.size = Vector2(width - 24, 32)
 	if _product_pick.visible:
-		y += 52.0
-	else:
+		y += 44.0
+	_product_name.position = Vector2(12, y)
+	_product_name.size = Vector2(width - 24, 30)
+	y += 36.0
+	if not _product_pick.visible:
 		y += 16.0
 	_product_list.position = Vector2(12, y)
 	_product_list.size = Vector2(width - 24, 120)
