@@ -99,6 +99,18 @@ func _layout_card() -> void:
 	_place_label(_price_label, text_x, top + line_h * 2.0, price_w, line_h)
 
 
+## Keep a long adoption price inside the card, including 1000000g.
+func _fit_price_font() -> void:
+	var size := FONT_SIZE
+	_price_label.add_theme_font_size_override("font_size", size)
+	var font := _price_label.get_theme_font("font")
+	if font == null:
+		return
+	while size > 9 and font.get_string_size(_price_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > _price_label.size.x:
+		size -= 1
+		_price_label.add_theme_font_size_override("font_size", size)
+
+
 func _place_label(label: Label, x: float, y: float, w: float, h: float) -> void:
 	label.position = Vector2(x, y)
 	label.size = Vector2(w, h)
@@ -130,6 +142,7 @@ func _refresh_copy() -> void:
 	else:
 		_price_label.text = "Free" if price == 0 else "%dg" % price
 		_can_buy = GameState.can_adopt_more() and GameState.gold >= price
+	_fit_price_font()
 	if not _can_buy:
 		_confirming = false
 	_adopt.text = "Confirm" if _confirming else "Adopt"

@@ -17,11 +17,15 @@ const ALL_PETS: Array[String] = [
 const DARKING_PETS: Array[String] = [
 	PET_DARKING_1, PET_DARKING_2, PET_DARKING_3, PET_DARKING_4, PET_DARKING_5,
 ]
-const MAX_OWNED_PETS := 10
-## Cost to adopt each pet, 1st through 10th (one entry per owned count).
+const MAX_OWNED_PETS := 20
+## Cost to adopt each pet, 1st through 20th (one entry per owned count).
 ## The first is free. Later pets rise past the 1000 gold upgrade price,
-## since each pet can work any job.
-const ADOPT_PRICES: Array[int] = [0, 200, 500, 1000, 2000, 3500, 5500, 8000, 12000, 18000]
+## since each pet can work any job. From the 8th pet on, each price is
+## about 1.5 times the one before.
+const ADOPT_PRICES: Array[int] = [
+	0, 200, 500, 1000, 2000, 3500, 5500, 8000, 12000, 18000,
+	27000, 40000, 60000, 90000, 135000, 200000, 300000, 450000, 675000, 1000000,
+]
 const RANDOM_NAMES: Array[String] = [
 	"Willow", "Nettle", "Moth", "Bramble", "Pebble", "Soot", "Fig", "Twig",
 	"Cinder", "Moss", "Pip", "Rue", "Hazel", "Thistle", "Ink", "Bean",

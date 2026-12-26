@@ -48,7 +48,7 @@ static func spawn_owned_home_pets(map: Node2D, home: Vector2, radius_px: float) 
 		var pet: CottagePet = _COTTAGE_PET_SCRIPT.new() as CottagePet
 		pet.name = "CottagePet_%d" % i
 		pet_root.add_child(pet)
-		var offset := Vector2(float((i % 3) - 1), floorf(float(i) / 3.0)) * float(TileMath.TILE_PX) * 1.5
+		var offset := Vector2(float((i % 5) - 2), floorf(float(i) / 5.0)) * float(TileMath.TILE_PX) * 1.2
 		pet.setup(
 			str(entry.get("type", "")),
 			home + offset,
