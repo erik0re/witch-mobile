@@ -347,14 +347,14 @@ func layout_panel(area: Vector2) -> void:
 	_once.size = Vector2(toggle_w, 32)
 	_forever.position = Vector2(pair_x + toggle_w + toggle_gap, y)
 	_forever.size = Vector2(toggle_w, 32)
-	y += 36.0
+	y += 44.0
 	var step_gap := 4.0
 	var step_w := (toggle_w - step_gap) * 0.5
 	_minus.position = Vector2(pair_x, y)
-	_minus.size = Vector2(step_w, 24)
+	_minus.size = Vector2(step_w, 12)
 	_plus.position = Vector2(pair_x + step_w + step_gap, y)
-	_plus.size = Vector2(step_w, 24)
-	y += 36.0
+	_plus.size = Vector2(step_w, 12)
+	y += 28.0
 	_start.position = Vector2(action_x, y)
 	_start.size = Vector2(action_w, 32)
 	y += 52.0
@@ -543,10 +543,32 @@ func _on_product_square_input(event: InputEvent) -> void:
 func _step_button(node_name: String, text: String) -> Button:
 	var button := Button.new()
 	button.name = node_name
-	button.text = text
+	button.text = ""
 	button.focus_mode = Control.FOCUS_NONE
+	button.clip_contents = false
 	MiniGameTheme.style_wood_button(button, ProfileMenuTheme.palette())
-	button.add_theme_font_size_override("font_size", 16)
+	button.custom_minimum_size = Vector2.ZERO
+	## The short button has no room for the wood box padding, so the glyph can sit larger.
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state) as StyleBoxTexture
+		if style == null:
+			continue
+		style.content_margin_left = 0
+		style.content_margin_top = 0
+		style.content_margin_right = 0
+		style.content_margin_bottom = 0
+	var glyph := Label.new()
+	glyph.name = "Glyph"
+	glyph.text = text
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.add_theme_font_size_override("font_size", 28)
+	glyph.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glyph.offset_top = -8
+	glyph.offset_bottom = 8
+	button.add_child(glyph)
 	return button
 
 
@@ -885,16 +907,16 @@ func _layout_dry(width: float, y: float) -> void:
 		once.size = Vector2(toggle_w, 32)
 		forever.position = Vector2(pair_x + toggle_w + toggle_gap, column_y)
 		forever.size = Vector2(toggle_w, 32)
-		column_y += 36.0
+		column_y += 44.0
 		var step_gap := 4.0
 		var step_w := (toggle_w - step_gap) * 0.5
 		var minus := column.get("minus") as Button
 		var plus := column.get("plus") as Button
 		minus.position = Vector2(pair_x, column_y)
-		minus.size = Vector2(step_w, 22)
+		minus.size = Vector2(step_w, 11)
 		plus.position = Vector2(pair_x + step_w + step_gap, column_y)
-		plus.size = Vector2(step_w, 22)
-		column_y += 32.0
+		plus.size = Vector2(step_w, 11)
+		column_y += 27.0
 		var start := column.get("start") as Button
 		start.position = Vector2(action_x, column_y)
 		start.size = Vector2(action_w, 32)
