@@ -8,7 +8,7 @@ extends PetJobHubBase
 ## Upgrades also buys extra pet slots after renown 10 and 20 open them.
 ## The Pets list sends a pet home or fills an empty slot.
 
-var _floor_art: ShopFloorArt
+var _floor_art: WorkshopFloorArt
 var _floor: WorkshopFloor
 ## One recipe list per station kind (WorkshopStations.all_kinds()).
 var _menus: Dictionary = {}
@@ -123,7 +123,7 @@ func _on_pet_swap_requested(pet: CottagePet) -> void:
 
 
 func _build_job_ui() -> void:
-	_floor_art = ShopFloorArt.new()
+	_floor_art = WorkshopFloorArt.new()
 	add_child(_floor_art)
 
 	_floor = WorkshopFloor.new()
@@ -376,6 +376,7 @@ func _layout_job_ui() -> void:
 	if _floor == null or size.x <= 0.0:
 		return
 	_floor.play_rect = job_play_rect()
+	_floor_art.set_wall_bottom(_floor.play_rect.position.y)
 	_floor.layout_station()
 	place_upgrade_button()
 	refresh_job_pet_controls()

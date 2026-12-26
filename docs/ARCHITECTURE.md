@@ -360,7 +360,10 @@ textures and styleboxes).
   `FloatingPetCard` with the pet shop's `PetAdoptCard`) shows each skill's
   level and XP bar.
 - **`scenes/workshop/WorkshopHub`** — Workshop (the crafting job): the same
-  wood floorboard floor as the item shop, drawn by `ShopFloorArt` at 2x. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
+  wood floorboard floor as the item shop, drawn by `ShopFloorArt` at 2x.
+  Above the walkable floor, `WorkshopFloorArt` replaces those floorboards with
+  the off-white tall wall from `interior_tiles_b.png`, and the blue paneling
+  from that sheet is drawn on top of the wall. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full, and sells the second and third pet slots for
   1000 gold each after renown 10 and 20 open them. The Pets list sends a pet
