@@ -3643,7 +3643,7 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 	if not bool(board.get("armed", false)):
 		return false
 	var fills: Array = board.get("fills", [])
-	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
 	if not _craft_slot_empty(kind, slot):
@@ -3729,7 +3729,25 @@ func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> voi
 	fills[index] = item_id
 	board["fills"] = fills
 	board["armed"] = false
+	## The old recipe stays only while these squares still make it.
+	var matched := WorkshopRecipes.match_board(kind, board)
+	var product := str(board.get("product", ""))
+	if not product.is_empty() and matched != product:
+		board["product"] = ""
+	begin_save_batch()
+	_sync_assignment_from_match(kind, slot, matched)
+	end_save_batch()
 	save()
+
+
+## Keeps the remembered recipe in step with the squares, so a reload does not put the old item back.
+func _sync_assignment_from_match(kind: String, slot: int, recipe: String) -> void:
+	var assigned := recipe
+	if kind == "dry" and not recipe.is_empty():
+		assigned = WorkshopCatalog.plant_id_from_dried(recipe)
+	elif kind == "tincture" and not recipe.is_empty():
+		assigned = WorkshopCatalog.plant_id_from_tincture(recipe)
+	set_craft_assignment(kind, slot, assigned)
 
 
 func set_craft_repeat(kind: String, slot: int, repeat: bool) -> void:
@@ -3744,7 +3762,7 @@ func set_craft_repeat(kind: String, slot: int, repeat: bool) -> void:
 func request_craft_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = board.get("fills", [])
-	var recipe := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
 	var assigned := str(recipe)
@@ -5718,22 +5736,30 @@ func _load_craft_boards(data: Dictionary) -> void:
 			if entry is Dictionary:
 				craft_boards[str(key)] = (entry as Dictionary).duplicate(true)
 	## Older saves only stored the chosen recipe. Put those ingredients in the squares.
+	## A board that already has squares keeps them, even when the recipe no longer matches.
 	for kind in WorkshopStations.all_kinds():
 		var count := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
 		for slot in count:
 			var board := get_craft_board(kind, slot)
-			if not str(board.get("product", "")).is_empty():
+			var fills: Array = board.get("fills", [])
+			var product := str(board.get("product", ""))
+			if not product.is_empty() and not WorkshopRecipes.fills_match(kind, product, fills):
+				board["product"] = ""
+				product = ""
+			if not product.is_empty():
+				continue
+			if not fills.is_empty():
 				continue
 			var assigned := get_craft_assignment(kind, slot)
 			if assigned.is_empty():
 				continue
-			var product := assigned
+			product = assigned
 			if kind == "dry":
 				product = WorkshopCatalog.dried_id(assigned)
 			elif kind == "tincture":
 				product = WorkshopCatalog.tincture_id(assigned)
 			board["product"] = product
-			var fills: Array = []
+			fills = []
 			for want in WorkshopRecipes.ingredient_wants(kind, product):
 				fills.append("" if str(want).begins_with("dye:") else str(want))
 			board["fills"] = fills

@@ -145,7 +145,9 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 ## Squares for the current board. A known product names its items. Otherwise the item type does.
 static func slots_for_board(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
 	var product := str(board.get("product", ""))
-	if not product.is_empty():
+	var fills: Array = board.get("fills", [])
+	## A finished set of squares that no longer makes the stored recipe uses the item type instead.
+	if not product.is_empty() and (not _fills_complete(fills) or fills_match(kind, product, fills)):
 		return slots_for(kind, product)
 	var chosen := str(board.get("item_type", ""))
 	if chosen.is_empty():
@@ -323,6 +325,18 @@ static func item_fits_want(item_id: String, want: String) -> bool:
 	if want.begins_with("dye:"):
 		return item_fits_type(item_id, "tea:%s" % want.substr(4))
 	return item_id == want
+
+
+## Recipe these squares make. A stored product counts only while the squares still match it.
+## After a square changes or is cleared, the old product no longer holds the match.
+static func match_board(kind: String, board: Dictionary) -> String:
+	var fills: Array = board.get("fills", [])
+	var product := str(board.get("product", ""))
+	var item_type := str(board.get("item_type", ""))
+	var matched := match_product(kind, fills, product, item_type)
+	if matched.is_empty() and not product.is_empty():
+		matched = match_product(kind, fills, "", item_type)
+	return matched
 
 
 ## Product made by these fills on `kind`, or "" when they match no recipe.

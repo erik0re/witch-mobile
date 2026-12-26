@@ -92,9 +92,8 @@ func refresh() -> void:
 		if str(item_type.get("id", "")) == chosen_type:
 			_product_pick.text = str(item_type.get("label", ""))
 			break
-	var matched := WorkshopRecipes.match_product(kind, fills, product, chosen_type)
-	var named := matched if not matched.is_empty() else product
-	_set_product_name("???" if named.is_empty() else ItemCatalog.get_display_name(named))
+	var matched := WorkshopRecipes.match_board(kind, board)
+	_set_product_name("???" if matched.is_empty() else ItemCatalog.get_display_name(matched))
 	_rebuild_squares(kind, board, fills)
 	_refresh_product_square(board)
 	var repeat := bool(board.get("repeat", false))
@@ -337,7 +336,7 @@ func layout_panel(area: Vector2) -> void:
 
 func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void:
 	var slots := WorkshopRecipes.slots_for_board(for_kind, board, GameState.get_renown_level())
-	var matched := WorkshopRecipes.match_product(for_kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	var matched := WorkshopRecipes.match_board(for_kind, board)
 	if not matched.is_empty():
 		slots = WorkshopRecipes.slots_for(for_kind, matched)
 	while _squares.size() < slots.size():
@@ -375,14 +374,8 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 
 
 func _refresh_product_square(board: Dictionary) -> void:
-	var fills: Array = board.get("fills", [])
-	var matched := WorkshopRecipes.match_product(kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
-	var chosen := str(board.get("product", ""))
-	_shown_product = ""
-	if not matched.is_empty():
-		_shown_product = matched
-	elif not chosen.is_empty() and FieldGuide.recipe_made(chosen):
-		_shown_product = chosen
+	var matched := WorkshopRecipes.match_board(kind, board)
+	_shown_product = matched
 	_product_icon.texture = ItemCatalog.get_icon(_shown_product) if not _shown_product.is_empty() else null
 	_product_icon.visible = _product_icon.texture != null
 	_product_unknown.visible = not _product_icon.visible
@@ -419,7 +412,7 @@ func _start_problem(for_kind: String = "", for_slot: int = -1) -> String:
 	var use_slot := slot if for_slot < 0 else for_slot
 	var board := GameState.get_craft_board(use_kind, use_slot)
 	var fills: Array = board.get("fills", [])
-	var recipe := WorkshopRecipes.match_product(use_kind, fills, str(board.get("product", "")), str(board.get("item_type", "")))
+	var recipe := WorkshopRecipes.match_board(use_kind, board)
 	if not recipe.is_empty():
 		var missing := WorkshopRecipes.missing_fills_text(fills)
 		if not missing.is_empty():
@@ -489,7 +482,7 @@ func _on_square_input(event: InputEvent, index: int) -> void:
 	accept_event()
 	var board := GameState.get_craft_board(kind, slot)
 	var slots := WorkshopRecipes.slots_for_board(kind, board, GameState.get_renown_level())
-	var matched := WorkshopRecipes.match_product(kind, board.get("fills", []), str(board.get("product", "")), str(board.get("item_type", "")))
+	var matched := WorkshopRecipes.match_board(kind, board)
 	if not matched.is_empty():
 		slots = WorkshopRecipes.slots_for(kind, matched)
 	if index < 0 or index >= slots.size():
@@ -672,12 +665,10 @@ func _refresh_dry_column(hook: int) -> void:
 	var column := _dry_columns[hook]
 	var hook_slot := _dry_slot(hook)
 	var board := GameState.get_craft_board("dry", hook_slot)
-	var product := str(board.get("product", ""))
 	var fills: Array = board.get("fills", [])
-	var matched := WorkshopRecipes.match_product("dry", fills, product, str(board.get("item_type", "")))
-	var named := matched if not matched.is_empty() else product
+	var matched := WorkshopRecipes.match_board("dry", board)
 	var name := column.get("name") as RichTextLabel
-	name.text = "[center][u]%s[/u][/center]" % ("???" if named.is_empty() else ItemCatalog.get_display_name(named))
+	name.text = "[center][u]%s[/u][/center]" % ("???" if matched.is_empty() else ItemCatalog.get_display_name(matched))
 	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
 	if not matched.is_empty():
 		slots = WorkshopRecipes.slots_for("dry", matched)
@@ -689,14 +680,9 @@ func _refresh_dry_column(hook: int) -> void:
 	icon.visible = not filled.is_empty()
 	var plus := (column.get("square") as Panel).get_node("Plus") as Label
 	plus.visible = filled.is_empty()
-	var shown := ""
-	if not matched.is_empty():
-		shown = matched
-	elif not product.is_empty() and FieldGuide.recipe_made(product):
-		shown = product
-	column["shown_product"] = shown
+	column["shown_product"] = matched
 	var product_icon := column.get("product_icon") as TextureRect
-	product_icon.texture = ItemCatalog.get_icon(shown) if not shown.is_empty() else null
+	product_icon.texture = ItemCatalog.get_icon(matched) if not matched.is_empty() else null
 	product_icon.visible = product_icon.texture != null
 	(column.get("unknown") as Label).visible = not product_icon.visible
 	var repeat := bool(board.get("repeat", false))
@@ -811,7 +797,7 @@ func _on_dry_square_input(event: InputEvent, hook: int) -> void:
 	var hook_slot := _dry_slot(hook)
 	var board := GameState.get_craft_board("dry", hook_slot)
 	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
-	var matched := WorkshopRecipes.match_product("dry", board.get("fills", []), str(board.get("product", "")), str(board.get("item_type", "")))
+	var matched := WorkshopRecipes.match_board("dry", board)
 	if not matched.is_empty():
 		slots = WorkshopRecipes.slots_for("dry", matched)
 	if slots.is_empty():

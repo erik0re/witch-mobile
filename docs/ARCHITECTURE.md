@@ -398,6 +398,8 @@ textures and styleboxes).
   has two hooks. Its menu shows both hooks side
   by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
   An empty drying square shows a + so it is clear the square opens the ingredient list.
+  Changing a square, or clearing it, drops the old recipe until the squares match one again.
+  The output picture and the recipe name follow that match, so a cleared square leaves the output blank.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
