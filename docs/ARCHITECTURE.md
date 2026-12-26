@@ -356,7 +356,9 @@ textures and styleboxes).
   Tapping a table opens a menu in the middle of the screen and tints
   the workshop darker. The menu shows the station name, a product choice when
   the table makes more than one item, and one square for each ingredient that
-  product needs. A square names the ingredient type. Tapping it opens the bag
+  product needs. The square shows the item picture. Under it, a square that
+  wants one item names that item and its type, such as Hemp (plant). A square
+  that takes any item of a type keeps the type name. Tapping it opens the bag
   items of that type, with Sort by and no filter. Recipes opens the discovered
   recipes for that table. Start begins the craft when the filled squares match
   the recipe. A mismatch shows "Try different ingredients" above the menu for

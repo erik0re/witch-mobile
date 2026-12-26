@@ -11,6 +11,7 @@ signal mismatch
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
 const SQUARE := 52.0
+const LABEL_H := 30.0
 
 var kind := ""
 var table := -1
@@ -21,6 +22,7 @@ var _alert: Label
 var _product_pick: Button
 var _product_list: VBoxContainer
 var _squares: Array[Panel] = []
+var _square_labels: Array[Label] = []
 var _product_square: Panel
 var _product_icon: TextureRect
 var _output_arrow: Control
@@ -200,21 +202,33 @@ func layout_panel(area: Vector2) -> void:
 	_product_list.size = Vector2(width - 24, 120)
 	var cols := 5
 	var gap := 6.0
-	var shown: Array[Panel] = []
-	for square in _squares:
-		if square.visible:
-			shown.append(square)
-	for i in shown.size():
-		var square := shown[i]
-		var col := i % cols
-		var row := int(i / cols)
+	var cell_w := 62.0
+	var row_h := SQUARE + 2.0 + LABEL_H
+	var shown: Array[int] = []
+	for i in _squares.size():
+		if _squares[i].visible:
+			shown.append(i)
+	for n in shown.size():
+		var index := shown[n]
+		var square := _squares[index]
+		var label := _square_labels[index]
+		var col := n % cols
+		var row := int(n / cols)
 		var in_row := mini(cols, shown.size() - row * cols)
-		var row_width := float(in_row) * SQUARE + float(in_row - 1) * gap
+		var row_width := float(in_row) * cell_w + float(in_row - 1) * gap
 		var start_x := roundf((width - row_width) * 0.5)
-		square.position = Vector2(start_x + float(col) * (SQUARE + gap), y + float(row) * (SQUARE + gap))
+		var cell_x := start_x + float(col) * (cell_w + gap)
+		var cell_y := y + float(row) * (row_h + gap)
+		square.position = Vector2(cell_x + roundf((cell_w - SQUARE) * 0.5), cell_y)
 		square.size = Vector2(SQUARE, SQUARE)
+		label.position = Vector2(cell_x, cell_y + SQUARE + 2.0)
+		label.size = Vector2(cell_w, LABEL_H)
+		label.visible = true
+	for i in _squares.size():
+		if not _squares[i].visible:
+			_square_labels[i].visible = false
 	var rows := int(ceil(float(maxi(shown.size(), 1)) / float(cols)))
-	y += rows * (SQUARE + gap) + 8.0
+	y += rows * (row_h + gap) + 8.0
 	var arrow_w := 28.0
 	var output_gap := 8.0
 	var output_w := arrow_w + output_gap + SQUARE
@@ -253,29 +267,29 @@ func _rebuild_squares(for_kind: String, product: String, fills: Array) -> void:
 		var index := _squares.size()
 		square.gui_input.connect(_on_square_input.bind(index))
 		add_child(square)
-		var type_label := _label("Type", 11)
-		type_label.name = "Type"
-		type_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		type_label.offset_top = -16
-		square.add_child(type_label)
+		var type_label := _label("Type%d" % _squares.size(), 10)
+		type_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(type_label)
+		_square_labels.append(type_label)
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.position = Vector2(6, 4)
-		icon.size = Vector2(SQUARE - 12, SQUARE - 22)
+		icon.position = Vector2(6, 6)
+		icon.size = Vector2(SQUARE - 12, SQUARE - 12)
 		square.add_child(icon)
 		_squares.append(square)
 	for i in _squares.size():
 		var square := _squares[i]
 		var show := i < slots.size()
 		square.visible = show
+		_square_labels[i].visible = show
 		if not show:
 			continue
-		var type_label := square.get_node("Type") as Label
-		type_label.text = str(slots[i].get("label", ""))
+		_square_labels[i].text = str(slots[i].get("label", ""))
 		var icon := square.get_node("Icon") as TextureRect
 		var filled := str(fills[i]) if i < fills.size() else ""
 		icon.texture = ItemCatalog.get_icon(filled) if not filled.is_empty() else null

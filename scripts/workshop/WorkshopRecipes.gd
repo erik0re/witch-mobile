@@ -1,7 +1,8 @@
 class_name WorkshopRecipes
 extends RefCounted
 ## Ingredient squares, product matching, and the items one workshop table can make.
-## A square names a type. The player fills it with one bag item of that type.
+## A square names a specific item and its type, or the type when any item of
+## that type fits. The player fills it with one bag item of that type.
 ## Start succeeds only when the filled items match one recipe on that table.
 
 
@@ -41,8 +42,22 @@ static func slots_for(kind: String, product: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for want in ingredient_wants(kind, product):
 		var slot_type := type_of_want(want)
-		out.append({"type": slot_type, "label": type_label(slot_type), "want": want})
+		out.append({"type": slot_type, "label": slot_label(want), "want": want})
 	return out
+
+
+## A specific item shows its name and type, such as "Hemp (plant)".
+## A square that takes any item of a type keeps the type label.
+static func slot_label(want: String) -> String:
+	var slot_type := type_of_want(want)
+	if want_accepts_type(want):
+		return type_label(slot_type)
+	return "%s (%s)" % [ItemCatalog.get_display_name(want), type_label(slot_type).to_lower()]
+
+
+## Candle dye squares take any tea of that color. Every other square wants one item.
+static func want_accepts_type(want: String) -> bool:
+	return want.begins_with("dye:")
 
 
 ## What the recipe asks for, one entry per square. A candle dye is "dye:<color>".
