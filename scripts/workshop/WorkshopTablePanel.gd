@@ -36,6 +36,7 @@ var _status: Label
 var _hooks: HBoxContainer
 var _hook_buttons: Array[Button] = []
 var _shown_product := ""
+var _dry_columns: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -65,9 +66,10 @@ func refresh() -> void:
 		return
 	_title.text = WorkshopStations.table_name(kind)
 	_alert.visible = false
-	_hooks.visible = kind == "dry"
+	_hooks.visible = false
 	if kind == "dry":
-		slot = table * WorkshopCatalog.SLOTS_PER_TABLE + _selected_hook()
+		_refresh_dry()
+		return
 	var board := GameState.get_craft_board(kind, slot)
 	var product := str(board.get("product", ""))
 	var fills: Array = board.get("fills", [])
@@ -102,6 +104,8 @@ func set_unreachable(on: bool) -> void:
 
 
 func first_square() -> Control:
+	if kind == "dry" and not _dry_columns.is_empty():
+		return _dry_columns[0].get("square") as Control
 	for square in _squares:
 		if square.visible:
 			return square
@@ -207,6 +211,7 @@ func _build() -> void:
 
 	_status = _label("Status", 14)
 	add_child(_status)
+	_build_dry_columns()
 
 
 func layout_panel(area: Vector2) -> void:
@@ -223,10 +228,19 @@ func layout_panel(area: Vector2) -> void:
 	var y := 62.0
 	if _alert.visible:
 		y = 82.0
-	_hooks.position = Vector2(12, y)
-	_hooks.size = Vector2(width - 24, 32)
-	if _hooks.visible:
-		y += 36.0
+	_hooks.visible = false
+	if kind == "dry":
+		_layout_dry(width, y)
+		return
+	_set_dry_visible(false)
+	_product_name.visible = true
+	_product_square.visible = true
+	_output_arrow.visible = true
+	_recipes.visible = true
+	_once.visible = true
+	_forever.visible = true
+	_start.visible = true
+	_status.visible = true
 	_product_name.position = Vector2(12, y)
 	_product_name.size = Vector2(width - 24, 30)
 	y += 36.0
@@ -476,6 +490,285 @@ func _square_panel(node_name: String) -> Panel:
 	style.set_corner_radius_all(4)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
+
+
+func _build_dry_columns() -> void:
+	for hook in 2:
+		var column := {}
+		var name := RichTextLabel.new()
+		name.name = "DryName%d" % hook
+		name.bbcode_enabled = true
+		name.fit_content = true
+		name.scroll_active = false
+		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name.add_theme_color_override("default_color", INK)
+		name.add_theme_font_size_override("normal_font_size", 18)
+		add_child(name)
+		column["name"] = name
+
+		var square := _square_panel("DryIngredient%d" % hook)
+		square.gui_input.connect(_on_dry_square_input.bind(hook))
+		add_child(square)
+		var icon := TextureRect.new()
+		icon.name = "Icon"
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.position = Vector2(6, 6)
+		icon.size = Vector2(SQUARE - 12, SQUARE - 12)
+		square.add_child(icon)
+		column["square"] = square
+
+		var label := _label("DryType%d" % hook, 10)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add_child(label)
+		column["label"] = label
+
+		var arrow := OutputArrow.new()
+		arrow.name = "DryArrow%d" % hook
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(arrow)
+		column["arrow"] = arrow
+
+		var product_square := _square_panel("DryProduct%d" % hook)
+		product_square.gui_input.connect(_on_dry_product_input.bind(hook))
+		add_child(product_square)
+		var product_icon := TextureRect.new()
+		product_icon.name = "Icon"
+		product_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		product_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		product_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		product_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		product_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		product_square.add_child(product_icon)
+		column["product_square"] = product_square
+		column["product_icon"] = product_icon
+		column["shown_product"] = ""
+
+		var recipes := Button.new()
+		recipes.name = "DryRecipes%d" % hook
+		recipes.text = "Recipes"
+		recipes.focus_mode = Control.FOCUS_NONE
+		MiniGameTheme.style_wood_button(recipes, ProfileMenuTheme.palette())
+		recipes.pressed.connect(func() -> void: recipes_requested.emit(kind))
+		add_child(recipes)
+		column["recipes"] = recipes
+
+		var once := _toggle_button("DryOnce%d" % hook, "1")
+		var forever := _toggle_button("DryForever%d" % hook, "∞")
+		once.pressed.connect(_choose_dry_repeat.bind(hook, false))
+		forever.pressed.connect(_choose_dry_repeat.bind(hook, true))
+		add_child(once)
+		add_child(forever)
+		column["once"] = once
+		column["forever"] = forever
+
+		var start := Button.new()
+		start.name = "DryStart%d" % hook
+		start.text = "Start"
+		start.focus_mode = Control.FOCUS_NONE
+		MiniGameTheme.style_wood_button(start, ProfileMenuTheme.palette())
+		start.pressed.connect(_on_dry_start.bind(hook))
+		add_child(start)
+		column["start"] = start
+
+		var status := _label("DryStatus%d" % hook, 13)
+		add_child(status)
+		column["status"] = status
+		_dry_columns.append(column)
+	_set_dry_visible(false)
+
+
+func _set_dry_visible(on: bool) -> void:
+	for column in _dry_columns:
+		for key in ["name", "square", "label", "arrow", "product_square", "recipes", "once", "forever", "start", "status"]:
+			var node := column.get(key) as CanvasItem
+			if node != null:
+				node.visible = on
+
+
+func _dry_slot(hook: int) -> int:
+	return table * WorkshopCatalog.SLOTS_PER_TABLE + hook
+
+
+func _refresh_dry() -> void:
+	_product_name.visible = false
+	_product_pick.visible = false
+	_product_list.visible = false
+	_product_square.visible = false
+	_output_arrow.visible = false
+	_recipes.visible = false
+	_once.visible = false
+	_forever.visible = false
+	_start.visible = false
+	_status.visible = false
+	for square in _squares:
+		square.visible = false
+	for label in _square_labels:
+		label.visible = false
+	_set_dry_visible(true)
+	for hook in _dry_columns.size():
+		_refresh_dry_column(hook)
+
+
+func _refresh_dry_column(hook: int) -> void:
+	var column := _dry_columns[hook]
+	var hook_slot := _dry_slot(hook)
+	var board := GameState.get_craft_board("dry", hook_slot)
+	var product := str(board.get("product", ""))
+	var fills: Array = board.get("fills", [])
+	var matched := WorkshopRecipes.match_product("dry", fills, product, str(board.get("item_type", "")))
+	var named := matched if not matched.is_empty() else product
+	var name := column.get("name") as RichTextLabel
+	name.text = "[center][u]%s[/u][/center]" % ("???" if named.is_empty() else ItemCatalog.get_display_name(named))
+	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
+	if not matched.is_empty():
+		slots = WorkshopRecipes.slots_for("dry", matched)
+	var label := column.get("label") as Label
+	label.text = str(slots[0].get("label", "Plant")) if not slots.is_empty() else "Plant"
+	var icon := (column.get("square") as Panel).get_node("Icon") as TextureRect
+	var filled := str(fills[0]) if not fills.is_empty() else ""
+	icon.texture = ItemCatalog.get_icon(filled) if not filled.is_empty() else null
+	icon.visible = not filled.is_empty()
+	var shown := ""
+	if not matched.is_empty():
+		shown = matched
+	elif not product.is_empty() and FieldGuide.recipe_made(product):
+		shown = product
+	column["shown_product"] = shown
+	var product_icon := column.get("product_icon") as TextureRect
+	product_icon.texture = ItemCatalog.get_icon(shown) if not shown.is_empty() else null
+	product_icon.visible = product_icon.texture != null
+	var repeat := bool(board.get("repeat", false))
+	_mark_toggle(column.get("once") as Button, not repeat)
+	_mark_toggle(column.get("forever") as Button, repeat)
+	var running := GameState.craft_is_running("dry", hook_slot)
+	(column.get("start") as Button).text = "Stop" if running else "Start"
+	(column.get("status") as Label).text = _dry_status_text(hook_slot, running)
+
+
+func _layout_dry(width: float, y: float) -> void:
+	_product_name.visible = false
+	_product_pick.visible = false
+	_product_square.visible = false
+	_output_arrow.visible = false
+	_recipes.visible = false
+	_once.visible = false
+	_forever.visible = false
+	_start.visible = false
+	_status.visible = false
+	for square in _squares:
+		square.visible = false
+	for label in _square_labels:
+		label.visible = false
+	_set_dry_visible(true)
+	var gap := 8.0
+	var column_w := (width - 24.0 - gap) * 0.5
+	for hook in _dry_columns.size():
+		var column := _dry_columns[hook]
+		var x := 12.0 + float(hook) * (column_w + gap)
+		var column_y := y
+		var name := column.get("name") as RichTextLabel
+		name.position = Vector2(x, column_y)
+		name.size = Vector2(column_w, 26)
+		column_y += 30.0
+		var square := column.get("square") as Panel
+		square.position = Vector2(x + roundf((column_w - SQUARE) * 0.5), column_y)
+		square.size = Vector2(SQUARE, SQUARE)
+		var label := column.get("label") as Label
+		label.position = Vector2(x, column_y + SQUARE + 2.0)
+		label.size = Vector2(column_w, LABEL_H)
+		column_y += SQUARE + LABEL_H + 8.0
+		var arrow_w := 24.0
+		var output_gap := 6.0
+		var output_w := arrow_w + output_gap + SQUARE
+		var output_x := x + roundf((column_w - output_w) * 0.5)
+		var arrow := column.get("arrow") as Control
+		arrow.position = Vector2(output_x, column_y)
+		arrow.size = Vector2(arrow_w, SQUARE)
+		arrow.queue_redraw()
+		var product_square := column.get("product_square") as Panel
+		product_square.position = Vector2(output_x + arrow_w + output_gap, column_y)
+		product_square.size = Vector2(SQUARE, SQUARE)
+		column_y += SQUARE + 12.0
+		var action_w := minf(132.0, column_w)
+		var action_x := x + roundf((column_w - action_w) * 0.5)
+		var recipes := column.get("recipes") as Button
+		recipes.position = Vector2(action_x, column_y)
+		recipes.size = Vector2(action_w, 32)
+		column_y += 44.0
+		var toggle_w := 48.0
+		var toggle_gap := 6.0
+		var pair_w := toggle_w * 2.0 + toggle_gap
+		var pair_x := x + roundf((column_w - pair_w) * 0.5)
+		var once := column.get("once") as Button
+		var forever := column.get("forever") as Button
+		once.position = Vector2(pair_x, column_y)
+		once.size = Vector2(toggle_w, 32)
+		forever.position = Vector2(pair_x + toggle_w + toggle_gap, column_y)
+		forever.size = Vector2(toggle_w, 32)
+		column_y += 48.0
+		var start := column.get("start") as Button
+		start.position = Vector2(action_x, column_y)
+		start.size = Vector2(action_w, 32)
+		column_y += 34.0
+		var status := column.get("status") as Label
+		status.position = Vector2(x, column_y)
+		status.size = Vector2(column_w, 20)
+
+
+func _dry_status_text(hook_slot: int, running: bool) -> String:
+	if running and not GameState._craft_slot_empty("dry", hook_slot):
+		if GameState.drying_seconds_left(hook_slot) > 0.0:
+			return "In progress"
+		return "Finished"
+	if running:
+		return "Waiting"
+	return ""
+
+
+func _on_dry_start(hook: int) -> void:
+	var hook_slot := _dry_slot(hook)
+	if GameState.craft_is_running("dry", hook_slot):
+		GameState.stop_craft("dry", hook_slot)
+		refresh()
+		return
+	if not GameState.request_craft_start("dry", hook_slot):
+		mismatch.emit()
+	refresh()
+
+
+func _choose_dry_repeat(hook: int, repeat: bool) -> void:
+	GameState.set_craft_repeat("dry", _dry_slot(hook), repeat)
+	refresh()
+
+
+func _on_dry_square_input(event: InputEvent, hook: int) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	accept_event()
+	var hook_slot := _dry_slot(hook)
+	var board := GameState.get_craft_board("dry", hook_slot)
+	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
+	var matched := WorkshopRecipes.match_product("dry", board.get("fills", []), str(board.get("product", "")), str(board.get("item_type", "")))
+	if not matched.is_empty():
+		slots = WorkshopRecipes.slots_for("dry", matched)
+	if slots.is_empty():
+		return
+	ingredient_requested.emit("dry", hook_slot, 0, str(slots[0].get("type", "plant")))
+
+
+func _on_dry_product_input(event: InputEvent, hook: int) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var shown := str(_dry_columns[hook].get("shown_product", ""))
+	if shown.is_empty():
+		return
+	accept_event()
+	guide_recipe_requested.emit(shown)
 
 
 class OutputArrow extends Control:
