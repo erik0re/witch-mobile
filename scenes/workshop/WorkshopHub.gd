@@ -4,7 +4,7 @@ extends PetJobHubBase
 ## when it unlocks; Upgrades buys more. Tapping a table shows its recipe
 ## squares. Edit Mode, above the hotbar, is where tables are moved and sold.
 ## Picking a pet makes it a crafter (GameState.start_workshop).
-## Tapping a crafter opens its card; Swap reopens the pet list for that pet.
+## Tapping a crafter shows the heart-eyes emote.
 ## Upgrades also buys extra pet slots after renown 10 and 20 open them.
 ## Edit Mode is also where a pet is added to a free slot or sent home.
 
@@ -81,6 +81,10 @@ func _job_active() -> bool:
 
 func _job_slots_free() -> int:
 	return GameState.workshop_slots_free()
+
+
+func _job_location() -> String:
+	return GameState.PET_LOCATION_WORKSHOP
 
 
 func _job_pet_uid() -> String:

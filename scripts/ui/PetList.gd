@@ -15,6 +15,8 @@ const STATS_REFRESH_SECONDS := 0.5
 ## Pet uid -> true while its stats are unfolded.
 var _expanded: Dictionary = {}
 var _stats_refresh_left := 0.0
+## When set, only pets whose location matches are listed.
+var location_filter := ""
 
 
 func _ready() -> void:
@@ -29,9 +31,12 @@ func _ready() -> void:
 
 func refresh() -> void:
 	_clear()
-	var pets := GameState.get_owned_pets()
+	var pets: Array[Dictionary] = []
+	for pet in GameState.get_owned_pets():
+		if location_filter.is_empty() or GameState.get_pet_location(pet) == location_filter:
+			pets.append(pet)
 	if pets.is_empty():
-		_add_empty_message("You don't have any pets yet")
+		_add_empty_message("No pets are here" if not location_filter.is_empty() else "You don't have any pets yet")
 	for pet in pets:
 		var pet_type := str(pet.get("type", ""))
 		var uid := str(pet.get("uid", pet_type))

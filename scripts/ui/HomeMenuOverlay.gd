@@ -298,6 +298,12 @@ func get_list(id: StringName) -> Control:
 	return _lists.get(id) as Control
 
 
+## Empty shows every owned pet. A job location shows only the pets working there.
+func set_pet_location_filter(location: String) -> void:
+	if _pet_list != null:
+		_pet_list.location_filter = location
+
+
 ## Back arrow of the list page that's showing, or null.
 func get_page_back_button() -> Control:
 	if not is_open():
@@ -429,7 +435,8 @@ func _return_to_pet_list() -> void:
 	var uid := _dress_up_uid
 	_dress_up_uid = ""
 	_apply_inventory_place()
-	open_list(HomeButtonCatalog.MY_PETS)
+	var keep_back := _back_closes
+	open_list(HomeButtonCatalog.MY_PETS, keep_back)
 	_pet_list.expand(uid)
 
 

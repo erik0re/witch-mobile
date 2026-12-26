@@ -34,6 +34,10 @@ func _tutorial_poll(step: String) -> void:
 	super(step)
 
 
+func _job_location() -> String:
+	return GameState.PET_LOCATION_MINING
+
+
 func _job_active() -> bool:
 	return GameState.is_mining_active()
 

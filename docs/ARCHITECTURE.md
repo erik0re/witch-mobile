@@ -303,8 +303,9 @@ textures and styleboxes).
 - **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
   rows; `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
   `PetStatsPanel` with per-job level, XP bar and bonus, plus a `PetDressStrip`
-  whose Dress up opens the Inventory to pick a hat) fill it. `PetInfoCard`
-  (tap a walking pet) is the same cell + drop-down floating over the pet.
+  whose Dress up opens the Inventory to pick a hat) fill it. Tapping a pet at
+  home or on a job shows the heart-eyes emote beside that pet. Home pet stats
+  stay on the My Pets button.
   `GameState.pet_hat_changed` lets every `CottagePet` update its hat.
 - **`scenes/pet_jobs/PetJobHubBase.gd`** — shared base for screens a pet is
   assigned to (Foraging, Mining, Farm, Ranch, Item shop, Workshop): HUD +
@@ -315,7 +316,9 @@ textures and styleboxes).
   goes home). It also builds the shared pieces: the play area above the
   hotbar (`job_play_rect`), drop-up menus centered over the hotbar
   (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
-  hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). `MiningHub` extends `ForagingHub`
+  hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). A Pets button
+  on that same bottom row opens the My Pets list filtered to the pets in that
+  scene. `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground. The Levels control is a
   small paper rectangle on the same row as Edit Mode and Upgrades. The mining
   Levels list shows each floor's rocks and fossil, the same way the foraging

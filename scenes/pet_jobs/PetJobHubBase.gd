@@ -2,8 +2,8 @@ class_name PetJobHubBase
 extends CottagePlayHubBase
 ## Shared screen for jobs a pet is assigned to (foraging, mining, farm, ranch,
 ## workshop, shop): the HUD and hotbar and, while no pet has the job, a
-## centered "Choose a pet" button that opens the My Pets list. Tapping the
-## working pet opens its card, whose Swap button opens the same list.
+## centered "Choose a pet" button that opens the My Pets list. Tapping a
+## working pet shows the heart-eyes emote. A Pets button lists the pets here.
 ## Edit Mode is where a pet is added to a free bought slot or sent home.
 ## Subclasses build the play area and may add an upgrades arrow and drop-up
 ## lists with the helpers below.
@@ -38,6 +38,8 @@ var _add_pet_button: Button
 var _job_edit_mode := false
 var _edit_pet_uid := ""
 var _upgrades: UpgradesPanel
+var _pets_button: Button
+const PETS_BUTTON_SIZE := Vector2(72.0, JOB_BUTTON_H)
 
 
 ## Edit-mode Sell was pressed twice. The hub sells the shaking table or animal.
@@ -69,6 +71,11 @@ func _job_pet_uid() -> String:
 ## The pet node doing the job, or null.
 func _job_pet_node() -> CottagePet:
 	return null
+
+
+## Location string for pets working this scene. Empty hides the Pets filter.
+func _job_location() -> String:
+	return ""
 
 
 ## Build the play area (before the buttons, so they draw on top).
@@ -146,6 +153,7 @@ func _hub_ready() -> void:
 	_choose_button.pressed.connect(open_pet_picker)
 	_choose_button.visible = not _job_active()
 	add_child(_choose_button)
+	_add_pets_button()
 
 	if _home_menu != null:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
@@ -187,7 +195,7 @@ func _on_upgrade_pressed() -> void:
 ## Extra space above the hotbar for the Edit Mode and Upgrades rectangles.
 func job_button_reserve() -> float:
 	var upgrade_on := _upgrade_button != null and _upgrade_button.visible
-	if not upgrade_on and _edit_button == null:
+	if not upgrade_on and _edit_button == null and _pets_button == null:
 		return 0.0
 	return JOB_BUTTON_H + JOB_BUTTON_GAP
 
@@ -208,6 +216,7 @@ func place_upgrade_button() -> void:
 		_upgrade_button.size = UPGRADE_BUTTON_SIZE
 		_upgrade_button.position = Vector2(size.x - _upgrade_button.size.x - 10.0, job_button_row_y())
 	place_edit_mode_button()
+	place_pets_button()
 
 
 ## Shop, workshop, farm, and ranch put moving behind this button.
@@ -351,16 +360,15 @@ func set_job_edit_mode(on: bool) -> void:
 	refresh_job_pet_controls()
 
 
-## Tapping a pet opens its card, or in Edit Mode selects it so Remove can send it home.
+## Tapping a pet shows the heart-eyes emote. In Edit Mode it also selects the pet so Remove can send it home.
 func on_job_pet_tapped(pet: CottagePet) -> void:
 	if pet == null:
 		return
+	pet.show_emote(EmoteCatalog.EMOTE_HEART)
 	if _job_edit_mode:
 		_cancel_edit_move()
 		_edit_pet_uid = pet.pet_uid
 		refresh_job_pet_controls()
-		return
-	show_pet_card(pet)
 
 
 func clear_edit_pet() -> void:
@@ -405,6 +413,43 @@ func _cancel_edit_move() -> void:
 
 func _on_add_pet_pressed() -> void:
 	open_pet_picker()
+
+
+func _add_pets_button() -> void:
+	_pets_button = Button.new()
+	_pets_button.name = "PetsButton"
+	_pets_button.text = "Pets"
+	_pets_button.focus_mode = Control.FOCUS_NONE
+	_pets_button.custom_minimum_size = PETS_BUTTON_SIZE
+	_pets_button.size = PETS_BUTTON_SIZE
+	_pets_button.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(_pets_button, ProfileMenuTheme.palette())
+	_pets_button.pressed.connect(_on_pets_pressed)
+	add_child(_pets_button)
+	place_pets_button()
+
+
+## Left edge of the Pets button. Foraging and mining leave room for Levels.
+func _pets_button_left() -> float:
+	return 10.0
+
+
+func place_pets_button() -> void:
+	if _pets_button == null:
+		return
+	_pets_button.size = PETS_BUTTON_SIZE
+	_pets_button.position = Vector2(_pets_button_left(), job_button_row_y())
+
+
+func _on_pets_pressed() -> void:
+	if _home_menu == null:
+		return
+	if _home_menu.is_showing_list(HomeButtonCatalog.MY_PETS) and not _picking:
+		_home_menu.close()
+		return
+	_picking = false
+	_home_menu.set_pet_location_filter(_job_location())
+	_home_menu.open_list(HomeButtonCatalog.MY_PETS, true)
 
 
 func _on_edit_remove_pressed() -> void:
@@ -541,6 +586,7 @@ func open_pet_picker() -> void:
 	if _home_menu == null:
 		return
 	_picking = true
+	_home_menu.set_pet_location_filter("")
 	_on_picker_opened()
 	_home_menu.open_list(HomeButtonCatalog.MY_PETS)
 
@@ -558,6 +604,8 @@ func _on_list_cell_tapped(list_id: StringName, uid: String) -> void:
 
 
 func _on_home_menu_closed() -> void:
+	if _home_menu != null:
+		_home_menu.set_pet_location_filter("")
 	if not _picking:
 		return
 	_picking = false

@@ -1,8 +1,8 @@
 class_name ForagingHub
 extends PetJobHubBase
 ## Foraging screen: a screen of the home forest as the background. Picking a
-## pet sends it in at ForagingField's entrance. Tapping a pet pauses the field
-## and opens its card; Swap reopens the pet list for that pet. The Levels
+## pet sends it in at ForagingField's entrance. Tapping a pet shows the
+## heart-eyes emote. The Levels
 ## paper button on the job row picks the level (what the pet finds). Upgrades
 ## buys an extra pet slot once renown opens it, and only shows while a slot
 ## can be bought. Edit Mode adds a pet to a free slot or
@@ -98,6 +98,14 @@ func _tutorial_poll(step: String) -> void:
 			Tutorial.finish(step)
 		return
 	super(step)
+
+
+func _job_location() -> String:
+	return GameState.PET_LOCATION_FORAGING
+
+
+func _pets_button_left() -> float:
+	return 10.0 + 92.0 + JOB_BUTTON_GAP
 
 
 func _job_pet_uid() -> String:

@@ -41,6 +41,10 @@ func _job_active() -> bool:
 	return GameState.is_apiary_active()
 
 
+func _job_location() -> String:
+	return GameState.PET_LOCATION_APIARY
+
+
 func _job_pet_uid() -> String:
 	return str(GameState.get_apiary_pet().get("uid", ""))
 

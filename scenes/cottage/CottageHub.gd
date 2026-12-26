@@ -111,7 +111,7 @@ func _decor_manager() -> ForestDecorManager:
 	return null
 
 
-## Joystick press filter: a stump's action menu, then a pet's card.
+## Joystick press filter: a stump's action menu, then a pet's heart-eyes emote.
 func try_tap_at_screen(screen_pos: Vector2) -> bool:
 	if _home_menu != null and _home_menu.is_open():
 		return false

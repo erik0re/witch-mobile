@@ -26,6 +26,7 @@ var _darking
 var _hat_anchor: Node2D
 var _hat_sprite: Sprite2D
 var _hat_id: String = ""
+var _emote_bubble: NpcSpeechBubble
 var _feet_shadow: GroundShadow2D
 var _idle_timer := 0.0
 var _fidget_timer := 0.0
@@ -108,11 +109,28 @@ func _ready() -> void:
 	_hat_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_hat_anchor.add_child(_hat_sprite)
 	_update_shadow(false)
+	_setup_emote_bubble()
 	visible = false
 	_refresh_map_bounds()
 	_idle_timer = randf_range(IDLE_MIN, IDLE_MAX)
 	_fidget_timer = randf_range(FIDGET_MIN, FIDGET_MAX)
 	GameState.pet_hat_changed.connect(_on_pet_hat_changed)
+
+
+func _setup_emote_bubble() -> void:
+	_emote_bubble = NpcSpeechBubble.new()
+	_emote_bubble.name = "EmoteBubble"
+	_emote_bubble.visible = false
+	_emote_bubble.set_anchor_y(-36.0)
+	add_child(_emote_bubble)
+
+
+## Same heart-eyes bubble the witch uses, shown beside this pet.
+func show_emote(emote_id: String, duration_sec: float = 5.0) -> void:
+	if _emote_bubble == null:
+		_setup_emote_bubble()
+	_emote_bubble.position.x = 10.0
+	_emote_bubble.show_emote(emote_id, duration_sec)
 
 
 func _on_pet_hat_changed(uid: String) -> void:

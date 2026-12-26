@@ -8,7 +8,7 @@ extends PetJobHubBase
 ## doesn't have yet.
 ## Upgrades, above the hotbar, opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
-## shopkeeper reopens the pet list to swap. Edit Mode can send that pet home.
+## shopkeeper shows the heart-eyes emote. Edit Mode can send that pet home.
 
 const ACTION_BUTTON_H := 52.0
 ## Taller than the other jobs' gap: Sell sits above the job buttons.
@@ -70,6 +70,10 @@ func _background_color() -> Color:
 
 func _job_active() -> bool:
 	return GameState.is_shop_active()
+
+
+func _job_location() -> String:
+	return GameState.PET_LOCATION_SHOP
 
 
 func _job_pet_uid() -> String:

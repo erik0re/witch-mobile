@@ -267,7 +267,7 @@ func show_pet_card(pet: CottagePet) -> void:
 		_pet_card.show_for(pet)
 
 
-## Joystick press filter: opens the card for an owned pet under the tap.
+## Joystick press filter: a tapped pet shows the heart-eyes emote.
 func try_show_pet_card_at(screen_pos: Vector2) -> bool:
 	if _home_menu != null and _home_menu.is_open():
 		return false
@@ -276,7 +276,7 @@ func try_show_pet_card_at(screen_pos: Vector2) -> bool:
 	var pet := _owned_pet_at_screen(screen_pos)
 	if pet == null:
 		return false
-	show_pet_card(pet)
+	pet.show_emote(EmoteCatalog.EMOTE_HEART)
 	return true
 
 

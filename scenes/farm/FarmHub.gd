@@ -4,7 +4,7 @@ extends PetJobHubBase
 ## Tapping a plot pops a square; tapping that square opens the seed list for
 ## that plot. Edit Mode, above the hotbar, is where plots trade places.
 ## Picking a pet makes it a farmer (GameState.start_farming).
-## Tapping a farmer opens its card; Swap reopens the pet list for that pet.
+## Tapping a farmer shows the heart-eyes emote.
 ## Upgrades buys extra pet slots after renown 10 and 20 open them.
 ## Edit Mode is also where a pet is added to a free slot or sent home.
 
@@ -48,6 +48,10 @@ func _job_active() -> bool:
 
 func _job_slots_free() -> int:
 	return GameState.farm_slots_free()
+
+
+func _job_location() -> String:
+	return GameState.PET_LOCATION_FARMING
 
 
 func _job_pet_uid() -> String:
