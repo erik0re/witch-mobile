@@ -598,7 +598,7 @@ func open_pet_picker() -> void:
 	_picking = true
 	_home_menu.set_pet_location_filter("")
 	_on_picker_opened()
-	_home_menu.open_list(HomeButtonCatalog.MY_PETS, _filling_slot)
+	_home_menu.open_list(HomeButtonCatalog.MY_PETS, true)
 
 
 func _on_list_cell_tapped(list_id: StringName, uid: String) -> void:

@@ -303,6 +303,9 @@ textures and styleboxes).
   centered HomeMenu button grid; closes on home again or a tap outside the
   panel. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
   are picked. Inventory and My Pets swap the panel for a cell list page.
+  A page opened from the home menu goes back to that menu. A page opened
+  from the scene, including the job Pets list and a hotbar list, goes back
+  to the scene.
 - **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
   rows; `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
   `PetStatsPanel` with per-job level, XP bar and bonus, plus a `PetDressStrip`
@@ -321,7 +324,7 @@ textures and styleboxes).
   (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
   hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). A Pets button
   on that same bottom row opens one cell per unlocked pet job slot in that
-  scene. A filled cell shows the pet and a small two-line Send home button
+  scene. Back on that list returns to the job screen. A filled cell shows the pet and a small two-line Send home button
   on the card. After Send home the cell stays and shows + in the picture
   square and an Add pet button in the same place as Send home. Add pet
   opens My Pets so another pet can take that job. `MiningHub` extends `ForagingHub`
@@ -563,7 +566,7 @@ textures and styleboxes).
   seed back in the bag.
 - **`scenes/item_shop/ItemShopHub`** — Item shop. The floor is the five wood
   floorboard variants from the top left of `interior_tiles_a.png`, drawn by
-  `ShopFloorArt`. Tables sit on the same 6×8
+  `ShopFloorArt` at 2x. Tables sit on the same 6×8
   grid as the workshop, with no built-in aisle: empty cells are the pet's
   paths, and the pet stocks a table from any of the eight cells around it.
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back

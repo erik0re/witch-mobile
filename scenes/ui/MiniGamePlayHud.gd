@@ -34,6 +34,8 @@ var _hotbar: Hotbar
 var _home_menu: HomeMenuOverlay
 var _profile_menu: PlayerProfileMenu
 var _menu_paused := false
+## Character or Settings was opened from the home menu, so Back returns there.
+var _profile_from_menu := false
 
 
 func _ready() -> void:
@@ -133,7 +135,7 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 		if _home_menu.is_showing_list(id):
 			_home_menu.close()
 		else:
-			_home_menu.open_list(id)
+			_home_menu.open_list(id, true)
 	else:
 		_on_home_button_activated(id)
 
@@ -142,10 +144,12 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 func _on_home_button_activated(id: StringName) -> void:
 	match id:
 		HomeButtonCatalog.CHARACTER:
+			_profile_from_menu = _home_menu.is_showing_menu()
 			_home_menu.close()
 			_profile_menu.open_character()
 			return
 		HomeButtonCatalog.SETTINGS:
+			_profile_from_menu = _home_menu.is_showing_menu()
 			_home_menu.close()
 			_profile_menu.open_settings()
 			return
@@ -158,7 +162,9 @@ func _on_home_button_activated(id: StringName) -> void:
 
 func _on_profile_back_requested() -> void:
 	_profile_menu.close_menu()
-	_home_menu.open()
+	if _profile_from_menu:
+		_home_menu.open()
+	_profile_from_menu = false
 
 
 func _on_viewport_resized() -> void:

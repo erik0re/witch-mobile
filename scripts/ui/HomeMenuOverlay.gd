@@ -109,32 +109,32 @@ func _ready() -> void:
 	_add_list(HomeButtonCatalog.INVENTORY, inventory, "InventoryList")
 	var pets := PetList.new()
 	pets.show_back_button = true
-	pets.back_requested.connect(_back_to_menu)
+	pets.back_requested.connect(_on_list_back)
 	pets.dress_up_requested.connect(_start_pet_dress_up)
 	_add_list(HomeButtonCatalog.MY_PETS, pets, "PetList")
 	_pet_list = pets
 	_adventure = AdventurePanel.new()
 	_adventure.name = "AdventurePanel"
 	_adventure.visible = false
-	_adventure.back_requested.connect(_back_to_menu)
+	_adventure.back_requested.connect(_on_list_back)
 	add_child(_adventure)
 	_lists[HomeButtonCatalog.ADVENTURE] = _adventure
 	var requests := RequestsPanel.new()
 	requests.name = "RequestsPanel"
 	requests.visible = false
-	requests.back_requested.connect(_back_to_menu)
+	requests.back_requested.connect(_on_list_back)
 	add_child(requests)
 	_lists[HomeButtonCatalog.REQUESTS] = requests
 	var guide := GuidePanel.new()
 	guide.name = "GuidePanel"
 	guide.visible = false
-	guide.back_requested.connect(_back_to_menu)
+	guide.back_requested.connect(_on_list_back)
 	add_child(guide)
 	_lists[HomeButtonCatalog.GUIDE] = guide
 	var boons := BoonsPanel.new()
 	boons.name = "BoonsPanel"
 	boons.visible = false
-	boons.back_requested.connect(_back_to_menu)
+	boons.back_requested.connect(_on_list_back)
 	add_child(boons)
 	_lists[HomeButtonCatalog.BOONS] = boons
 	_place_panels()
@@ -428,7 +428,8 @@ func _back_to_menu() -> void:
 ## My Pets' Dress up: the Inventory list picks pet `uid`'s hat, then (or on back)
 ## returns to My Pets with that pet unfolded.
 func _start_pet_dress_up(uid: String) -> void:
-	open_list(HomeButtonCatalog.INVENTORY)
+	var keep_back := _back_closes
+	open_list(HomeButtonCatalog.INVENTORY, keep_back)
 	_dress_up_uid = uid
 	_apply_inventory_place()
 

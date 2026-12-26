@@ -1056,6 +1056,21 @@ func dismiss_chip() -> void:
 	_hide_focus()
 
 
+func focused_kind() -> String:
+	return _focus_kind
+
+
+func focused_table() -> int:
+	return _focus_table
+
+
+## Puts the table menu back after a page that covered it.
+func reopen_focus(kind: String, table: int) -> void:
+	if kind.is_empty() or table < 0:
+		return
+	_show_focus(kind, table)
+
+
 ## Tables of `kind` (one of WorkshopStations.all_kinds()), in grid order.
 func tables_of(kind: String) -> Array[TextureRect]:
 	return _tables_for(kind)

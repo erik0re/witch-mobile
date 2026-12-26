@@ -25,6 +25,8 @@ var _level_popup: Node
 var _pet_card: PetInfoCard
 ## Pet whose Dress up opened the inventory list (null when not dressing up).
 var _dress_up_pet: CottagePet
+## Character or Settings was opened from the home menu, so Back returns there.
+var _profile_from_menu := false
 ## Made when a tutorial is running on arrival or starts here; null otherwise.
 var _tutorial: TutorialGuide
 
@@ -429,7 +431,7 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 		if _home_menu.is_showing_list(id):
 			_home_menu.close()
 		else:
-			_home_menu.open_list(id)
+			_home_menu.open_list(id, true)
 	else:
 		_on_home_button_activated(id)
 
@@ -437,6 +439,7 @@ func _on_hotbar_button_pressed(id: StringName) -> void:
 ## A home menu / hotbar button that leads somewhere (not home or a list page).
 func _on_home_button_activated(id: StringName) -> void:
 	if id in [HomeButtonCatalog.CHARACTER, HomeButtonCatalog.SETTINGS]:
+		_profile_from_menu = _home_menu.is_showing_menu()
 		_home_menu.close()
 		if _profile_menu == null:
 			return
@@ -459,8 +462,9 @@ func _on_home_button_activated(id: StringName) -> void:
 
 func _on_profile_back_requested() -> void:
 	_profile_menu.close_menu()
-	if _home_menu != null:
+	if _profile_from_menu and _home_menu != null:
 		_home_menu.open()
+	_profile_from_menu = false
 
 
 func _on_home_zoom_changed(index: int) -> void:

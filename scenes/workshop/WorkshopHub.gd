@@ -24,6 +24,9 @@ var _ingredient_slot := -1
 var _ingredient_index := -1
 var _guide: GuidePanel
 var _guide_dim: ColorRect
+## Table menu to put back when the ingredient list or table guide closes.
+var _return_kind := ""
+var _return_table := -1
 
 
 func _background_color() -> Color:
@@ -219,6 +222,7 @@ func _on_picker_closed() -> void:
 
 
 func _open_ingredient(kind: String, slot: int, index: int, slot_type: String) -> void:
+	_remember_table_menu()
 	_ingredient_kind = kind
 	_ingredient_slot = slot
 	_ingredient_index = index
@@ -238,17 +242,23 @@ func _on_ingredient_picked(item_id: String) -> void:
 
 
 func _close_ingredient() -> void:
-	_ingredient_list.visible = false
+	var was_open := _ingredient_list != null and _ingredient_list.visible
+	if _ingredient_list != null:
+		_ingredient_list.visible = false
 	_ingredient_slot = -1
 	_ingredient_index = -1
+	if was_open:
+		_restore_table_menu()
 
 
 func _open_table_recipes(kind: String) -> void:
+	_remember_table_menu()
 	_show_guide()
 	_guide.open_table_recipes(kind)
 
 
 func _open_guide_recipe(recipe_id: String) -> void:
+	_remember_table_menu()
 	_show_guide()
 	_guide.open_recipe(recipe_id)
 
@@ -261,8 +271,29 @@ func _show_guide() -> void:
 
 
 func _close_guide() -> void:
-	_guide.visible = false
-	_guide_dim.visible = false
+	var was_open := _guide != null and _guide.visible
+	if _guide != null:
+		_guide.visible = false
+	if _guide_dim != null:
+		_guide_dim.visible = false
+	if was_open:
+		_restore_table_menu()
+
+
+func _remember_table_menu() -> void:
+	if _floor == null:
+		return
+	_return_kind = _floor.focused_kind()
+	_return_table = _floor.focused_table()
+
+
+func _restore_table_menu() -> void:
+	var kind := _return_kind
+	var table := _return_table
+	_return_kind = ""
+	_return_table = -1
+	if _floor != null:
+		_floor.reopen_focus(kind, table)
 
 
 func _on_guide_dim(event: InputEvent) -> void:
