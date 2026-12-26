@@ -307,7 +307,7 @@ func layout_panel(area: Vector2) -> void:
 	y += 60.0
 	_start.position = Vector2(action_x, y)
 	_start.size = Vector2(action_w, 32)
-	y += 36.0
+	y += 52.0
 	_status.position = Vector2(12, y)
 	_status.size = Vector2(width - 24, 24)
 
@@ -365,23 +365,27 @@ func _refresh_product_square(board: Dictionary) -> void:
 
 
 func _status_text(running: bool) -> String:
-	if running and not GameState._craft_slot_empty(kind, slot):
+	return "Status: %s" % _status_word(kind, slot, running)
+
+
+func _status_word(for_kind: String, for_slot: int, running: bool) -> String:
+	if running and not GameState._craft_slot_empty(for_kind, for_slot):
 		var left := 0.0
-		match kind:
+		match for_kind:
 			"dry":
-				left = GameState.drying_seconds_left(slot)
+				left = GameState.drying_seconds_left(for_slot)
 			"tincture":
-				left = GameState.tincture_seconds_left(slot)
+				left = GameState.tincture_seconds_left(for_slot)
 			"candle":
-				left = GameState.candle_seconds_left(slot)
+				left = GameState.candle_seconds_left(for_slot)
 			_:
-				left = GameState.table_recipe_seconds_left(kind, slot)
+				left = GameState.table_recipe_seconds_left(for_kind, for_slot)
 		if left > 0.0:
 			return "In progress"
 		return "Finished"
 	if running:
 		return "Waiting"
-	return ""
+	return "Idle"
 
 
 func _on_start() -> void:
@@ -645,7 +649,7 @@ func _refresh_dry_column(hook: int) -> void:
 	_mark_toggle(column.get("forever") as Button, repeat)
 	var running := GameState.craft_is_running("dry", hook_slot)
 	(column.get("start") as Button).text = "Stop" if running else "Start"
-	(column.get("status") as Label).text = _dry_status_text(hook_slot, running)
+	(column.get("status") as Label).text = "Status: %s" % _status_word("dry", hook_slot, running)
 
 
 func _layout_dry(width: float, y: float) -> void:
@@ -712,20 +716,10 @@ func _layout_dry(width: float, y: float) -> void:
 		var start := column.get("start") as Button
 		start.position = Vector2(action_x, column_y)
 		start.size = Vector2(action_w, 32)
-		column_y += 34.0
+		column_y += 50.0
 		var status := column.get("status") as Label
 		status.position = Vector2(x, column_y)
-		status.size = Vector2(column_w, 20)
-
-
-func _dry_status_text(hook_slot: int, running: bool) -> String:
-	if running and not GameState._craft_slot_empty("dry", hook_slot):
-		if GameState.drying_seconds_left(hook_slot) > 0.0:
-			return "In progress"
-		return "Finished"
-	if running:
-		return "Waiting"
-	return ""
+		status.size = Vector2(column_w, 22)
 
 
 func _on_dry_start(hook: int) -> void:

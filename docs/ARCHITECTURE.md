@@ -372,8 +372,9 @@ textures and styleboxes).
   the matched product when it is known, stays empty otherwise, and tapping a
   known product opens that recipe in the guide. Recipes start unknown and are
   discovered by making them once.
-  A drying table still has two hooks. Its menu shows both hooks side by side,
-  and each hook has its own squares, Recipes, repeat toggle, and Start.
+  Under Start, a status line reads "Status:" and then Idle, Waiting, In progress,
+  or Finished. A drying table still has two hooks. Its menu shows both hooks side
+  by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
