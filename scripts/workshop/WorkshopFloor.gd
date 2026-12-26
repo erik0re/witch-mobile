@@ -1085,13 +1085,13 @@ func _build_chips() -> void:
 	_mismatch.add_theme_font_size_override("font_size", 18)
 	_mismatch.add_theme_color_override("font_color", Color(0.86, 0.12, 0.1))
 	_mismatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mismatch.z_index = 12
+	_mismatch.z_index = 22
 	add_child(_mismatch)
 
 	_table_panel = WorkshopTablePanel.new()
 	_table_panel.name = "TableMenu"
 	_table_panel.visible = false
-	_table_panel.z_index = 11
+	_table_panel.z_index = 21
 	_table_panel.ingredient_requested.connect(func(kind: String, slot: int, index: int, slot_type: String) -> void:
 		ingredient_requested.emit(kind, slot, index, slot_type)
 	)
@@ -1109,7 +1109,7 @@ func _build_chips() -> void:
 	_menu_dim.color = MENU_DIM
 	_menu_dim.visible = false
 	_menu_dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_menu_dim.z_index = 10
+	_menu_dim.z_index = 20
 	_menu_dim.gui_input.connect(_on_menu_dim_input)
 	add_child(_menu_dim)
 
@@ -1117,7 +1117,7 @@ func _build_chips() -> void:
 	_menu_panel.name = "TableMenu"
 	_menu_panel.visible = false
 	_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_menu_panel.z_index = 11
+	_menu_panel.z_index = 21
 	var menu_style := StyleBoxFlat.new()
 	menu_style.bg_color = CHIP_PAPER
 	menu_style.border_color = CHIP_INK

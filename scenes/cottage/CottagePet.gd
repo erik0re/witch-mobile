@@ -202,7 +202,89 @@ func get_hangout_stump() -> Node2D:
 
 
 func contains_screen_point(screen_pos: Vector2) -> bool:
-	return talk_hit_rect_screen().has_point(screen_pos)
+	## Only the drawn pixels count, so a tap on art behind the pet reaches that art.
+	if _hat_sprite != null and _sprite_hits(_hat_sprite, screen_pos):
+		return true
+	if _darking != null and _darking.visible:
+		for child in _darking.get_children():
+			var spr := child as Sprite2D
+			if spr != null and _sprite_hits(spr, screen_pos):
+				return true
+		return false
+	if _anim_sprite != null and _anim_sprite.visible and _anim_sprite.sprite_frames != null:
+		var anim := String(_anim_sprite.animation)
+		if anim.is_empty() or not _anim_sprite.sprite_frames.has_animation(anim):
+			return false
+		var tex := _anim_sprite.sprite_frames.get_frame_texture(anim, _anim_sprite.frame)
+		return _texture_hits(
+			_anim_sprite,
+			tex,
+			_anim_sprite.centered,
+			_anim_sprite.offset,
+			_anim_sprite.flip_h,
+			_anim_sprite.flip_v,
+			screen_pos
+		)
+	return _sprite_hits(_ball_sprite, screen_pos)
+
+
+func _sprite_hits(sprite: Sprite2D, screen_pos: Vector2) -> bool:
+	if sprite == null or not sprite.visible or sprite.texture == null:
+		return false
+	return _texture_hits(sprite, sprite.texture, sprite.centered, sprite.offset, sprite.flip_h, sprite.flip_v, screen_pos)
+
+
+func _texture_hits(
+	node: Node2D,
+	tex: Texture2D,
+	centered: bool,
+	offset: Vector2,
+	flip_h: bool,
+	flip_v: bool,
+	screen_pos: Vector2
+) -> bool:
+	if node == null or tex == null:
+		return false
+	var local := node.get_global_transform_with_canvas().affine_inverse() * screen_pos
+	local -= offset
+	var size := tex.get_size()
+	if centered:
+		local += size * 0.5
+	if flip_h:
+		local.x = size.x - local.x
+	if flip_v:
+		local.y = size.y - local.y
+	var x := int(floor(local.x))
+	var y := int(floor(local.y))
+	if x < 0 or y < 0 or x >= int(size.x) or y >= int(size.y):
+		return false
+	var img := _alpha_image(tex)
+	if img == null:
+		return false
+	return img.get_pixel(x, y).a >= 0.1
+
+
+static var _alpha_images: Dictionary = {}
+
+
+static func _alpha_image(tex: Texture2D) -> Image:
+	var key := tex.get_instance_id()
+	if _alpha_images.has(key):
+		return _alpha_images[key] as Image
+	var atlas := tex as AtlasTexture
+	var img: Image = null
+	if atlas != null and atlas.atlas != null:
+		var full := atlas.atlas.get_image()
+		if full != null:
+			if full.is_compressed():
+				full.decompress()
+			img = full.get_region(Rect2i(atlas.region))
+	else:
+		img = tex.get_image()
+		if img != null and img.is_compressed():
+			img.decompress()
+	_alpha_images[key] = img
+	return img
 
 
 ## Local y of the top of the pet's art (feet are at 0), from the idle pose so

@@ -150,6 +150,7 @@ func _build_job_ui() -> void:
 	_ingredient_list = CraftIngredientList.new()
 	_ingredient_list.name = "IngredientList"
 	_ingredient_list.visible = false
+	_ingredient_list.z_index = 22
 	_ingredient_list.show_back_button = true
 	_ingredient_list.show_filter = false
 	_ingredient_list.back_requested.connect(_close_ingredient)
@@ -161,11 +162,13 @@ func _build_job_ui() -> void:
 	_guide_dim.color = Color(0, 0, 0, 0.55)
 	_guide_dim.visible = false
 	_guide_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_guide_dim.z_index = 22
 	_guide_dim.gui_input.connect(_on_guide_dim)
 	add_child(_guide_dim)
 	_guide = GuidePanel.new()
 	_guide.name = "TableGuide"
 	_guide.visible = false
+	_guide.z_index = 23
 	_guide.back_requested.connect(_close_guide)
 	add_child(_guide)
 
