@@ -50,7 +50,8 @@ const REACH_DIRS: Array[Vector2i] = [
 var play_rect := Rect2()
 
 var _tables: Array[TextureRect] = []
-var _pet_layer: Node2D
+## Tables and the pet share this layer, sorted by the table bottom and the pet's feet.
+var _world: Node2D
 var _pet: ScriptedPet
 var _phase := Phase.IDLE
 var _task_table := -1
@@ -80,9 +81,10 @@ var _stand_cell := Vector2i(-1, -1)
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_dots()
-	_pet_layer = Node2D.new()
-	_pet_layer.name = "PetLayer"
-	add_child(_pet_layer)
+	_world = Node2D.new()
+	_world.name = "World"
+	_world.y_sort_enabled = true
+	add_child(_world)
 	_build_remove_popup()
 	_build_chip()
 	GameState.shop_item_sold.connect(_on_item_sold)
@@ -113,7 +115,7 @@ func set_pet(entry: Dictionary) -> void:
 		return
 	_pet = ScriptedPet.new()
 	_pet.name = "Pet"
-	_pet_layer.add_child(_pet)
+	_world.add_child(_pet)
 	_pet.scale = Vector2(PET_SCALE, PET_SCALE)
 	_pet.setup(
 		str(entry.get("type", "")),
@@ -122,12 +124,15 @@ func set_pet(entry: Dictionary) -> void:
 		str(entry.get("uid", ""))
 	)
 	_pet.set_hat(str(entry.get("hat", "")))
+	_sort_pet()
 	if _phase == Phase.WORKING:
 		_pet.stand()
 
 
 func table_rect(index: int) -> Rect2:
-	return _tables[index].get_rect()
+	var table := _tables[index]
+	var anchor := table.get_parent() as Node2D
+	return Rect2(anchor.position + table.position, table.size)
 
 
 func idle_spot() -> Vector2:
@@ -188,8 +193,12 @@ func layout_tables() -> void:
 		var table := _tables[i]
 		var cell := GameState.get_shop_cell(i)
 		table.size = _table_size
-		table.position = _cell_table_pos(cell)
-		table.set_meta("base_pos", table.position)
+		## Anchor sits on the table's bottom edge so Y-sort matches the pet's feet.
+		var top_left := _cell_table_pos(cell)
+		var anchor := table.get_parent() as Node2D
+		anchor.position = top_left + Vector2(_table_size.x * 0.5, _table_size.y)
+		table.position = Vector2(-_table_size.x * 0.5, -_table_size.y)
+		anchor.set_meta("base_pos", anchor.position)
 		var item := table.get_node("Item") as TextureRect
 		item.size = (_table_size * ITEM_FILL).round()
 		item.position = ((_table_size - item.size) * 0.5).round()
@@ -207,7 +216,8 @@ func _sync_tables() -> void:
 		_tables.append(_make_table(_tables.size()))
 	while _tables.size() > count:
 		var table: TextureRect = _tables.pop_back()
-		table.queue_free()
+		var anchor := table.get_parent()
+		anchor.queue_free()
 
 
 func _on_shop_tables_changed() -> void:
@@ -220,6 +230,9 @@ func _on_shop_tables_changed() -> void:
 
 
 func _make_table(index: int) -> TextureRect:
+	var anchor := Node2D.new()
+	anchor.name = "TableAnchor_%d" % index
+	_world.add_child(anchor)
 	var table := TextureRect.new()
 	table.name = "Table_%d" % index
 	table.texture = TABLE_TEX
@@ -227,7 +240,7 @@ func _make_table(index: int) -> TextureRect:
 	table.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	table.stretch_mode = TextureRect.STRETCH_SCALE
 	table.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(table)
+	anchor.add_child(table)
 	var item := TextureRect.new()
 	item.name = "Item"
 	item.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -267,6 +280,7 @@ func _on_item_sold(table_index: int, _item_id: String, price: int) -> void:
 func _process(delta: float) -> void:
 	_pulse += delta
 	_shake_moving_table()
+	_sort_pet()
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
 		_refresh_left = VISUAL_REFRESH_SECONDS
@@ -655,6 +669,14 @@ func table_node(index: int) -> Control:
 	return _tables[index] if index >= 0 and index < _tables.size() else null
 
 
+## Same draw band as the tables, so feet below a table's bottom draw in front.
+func _sort_pet() -> void:
+	if _pet == null:
+		return
+	_pet.z_as_relative = true
+	_pet.z_index = 0
+
+
 func is_moving() -> bool:
 	return _move_index >= 0
 
@@ -770,8 +792,9 @@ func _shake_moving_table() -> void:
 				dot.modulate = Color.WHITE
 		return
 	var table := _tables[_move_index]
-	var base: Vector2 = table.get_meta("base_pos", table.position)
-	table.position = base + Vector2(sin(_pulse * 16.0) * 4.0, 0.0)
+	var anchor := table.get_parent() as Node2D
+	var base: Vector2 = anchor.get_meta("base_pos", anchor.position)
+	anchor.position = base + Vector2(sin(_pulse * 16.0) * 4.0, 0.0)
 	var glow := 0.4 + 0.6 * absf(sin(_pulse * 4.0))
 	for dot in _dots:
 		dot.modulate = Color(1, 1, 1, glow)

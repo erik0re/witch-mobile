@@ -548,19 +548,6 @@ func place_drop_up(menu: SeedMenu, refresh_open: bool = true) -> void:
 		menu.refresh()
 
 
-## Full-screen tiled floor art for the indoor jobs (shop, workshop).
-static func make_floor_art(tex: Texture2D) -> TextureRect:
-	var art := TextureRect.new()
-	art.name = "FloorArt"
-	art.texture = tex
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	return art
-
-
 static func make_wood_button(text: String, font_size: int) -> Button:
 	var button := Button.new()
 	button.text = text
