@@ -62,6 +62,9 @@ func _mount_table_menu() -> void:
 	host.offset_right = -8
 	host.offset_bottom = -8
 	panel.add_child(host)
+	## The list starts hidden, so the pinned host is hidden too. The paper
+	## menu is what opens and closes; the host inside it stays shown.
+	host.visible = true
 	panel.visible = visible
 	_host = panel
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -152,6 +155,13 @@ func _cell_style() -> StyleBoxFlat:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(4)
 	return style
+
+
+func _sync_host_visible() -> void:
+	var host := get_parent() as Control
+	if host != null and host.name == "InventoryHost":
+		host.visible = true
+	super._sync_host_visible()
 
 
 ## Sort by opens above the paper menu.
