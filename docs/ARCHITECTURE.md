@@ -320,7 +320,8 @@ textures and styleboxes).
   on that same bottom row opens one cell per unlocked pet job slot in that
   scene. A filled cell shows the pet and a small two-line Send home button
   on the card. After Send home the cell stays and shows + in the picture
-  square. Tapping + opens My Pets so another pet can take that job. `MiningHub` extends `ForagingHub`
+  square and an Add pet button in the same place as Send home. Add pet
+  opens My Pets so another pet can take that job. `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground. The Levels control is a
   small paper rectangle on the same row as Edit Mode and Upgrades. The mining
   Levels list shows each floor's rocks and fossil, the same way the foraging
@@ -513,8 +514,8 @@ textures and styleboxes).
   Upgrades buys the second pet slot (renown 10) and the third (renown 20)
   for 1000 gold each, and the Upgrades button shows only while a slot can
   be bought. One pet forages until a slot is bought. The Pets list has one
-  cell per bought slot: Send home on a filled cell, and + on an empty cell
-  to choose another pet. Levels is the same small paper rectangle as Edit Mode,
+  cell per bought slot: Send home on a filled cell, and Add pet on an empty
+  cell to choose another pet. Levels is the same small paper rectangle as Edit Mode,
   on that same row.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
   right, and scattered forage items. The entrance and exit are not drawn.

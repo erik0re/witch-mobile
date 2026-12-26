@@ -6,15 +6,15 @@ extends CellList
 ## Tapping a pet unfolds a PetStatsPanel and PetDressStrip under its cell;
 ## tapping again folds it. (In a job's pet picker the same tap picks the pet.)
 ## A work scene's Pets list uses one cell per unlocked job slot instead: a
-## filled cell has Send home, and an empty cell shows + so another pet can
-## be chosen for that job.
+## filled cell has Send home, and an empty cell shows + and Add pet so
+## another pet can be chosen for that job.
 
 ## The Dress up square of pet `uid` was tapped (HomeMenuOverlay opens the
 ## inventory to pick a hat). Take off is handled here.
 signal dress_up_requested(uid: String)
 ## Scene Pets list: Send home on a filled job slot.
 signal send_home_requested(uid: String)
-## Scene Pets list: the + on an empty job slot.
+## Scene Pets list: Add pet, or the + on an empty job slot.
 signal empty_slot_requested
 
 const STATS_REFRESH_SECONDS := 0.5
@@ -106,6 +106,11 @@ func _add_empty_slot(index: int) -> void:
 	plus.add_theme_font_size_override("font_size", 28)
 	_place_scaled(plus, ICON_RECT, pixel_scale)
 	cell.add_child(plus)
+	_fit_job_cell_text(cell)
+	var detail := cell.get_node_or_null("Detail") as Label
+	if detail != null:
+		detail.add_theme_font_size_override("font_size", 11)
+	cell.add_child(_add_pet_button())
 
 
 ## Leave room on the right of the card for the two-line Send home button.
@@ -138,6 +143,25 @@ func _send_home_button(uid: String) -> Button:
 	button.add_theme_font_size_override("font_size", 11)
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
 	button.pressed.connect(func() -> void: send_home_requested.emit(uid))
+	return button
+
+
+func _add_pet_button() -> Button:
+	var button := Button.new()
+	button.name = "AddPet"
+	button.text = "Add\npet"
+	button.focus_mode = Control.FOCUS_NONE
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var button_size := Vector2(14 * pixel_scale, 12 * pixel_scale)
+	button.custom_minimum_size = button_size
+	button.size = button_size
+	button.position = Vector2(
+		_send_home_left(),
+		(cell_size().y - button_size.y) * 0.5
+	)
+	button.add_theme_font_size_override("font_size", 11)
+	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
+	button.pressed.connect(func() -> void: empty_slot_requested.emit())
 	return button
 
 
