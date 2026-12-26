@@ -322,6 +322,10 @@ textures and styleboxes).
   Levels list shows that level's herbs and stone.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
+  A save can own 10 pets. The first adoption is free; each later pet costs
+  more: 200, 500, 1000, 2000, 3500, 5500, 8000, 12000, then 18000 gold.
+  The adoption card shows that next price even when the player cannot afford it.
+  Pets already owned are not charged again.
 - **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Ranch,
   Workshop, Foraging, and Mining upgrades panels: dimmer, branch frame, title, and a list of buy
   cells (picture, name, price, owned count, and a Buy button that pops on a
