@@ -546,17 +546,11 @@ func _step_button(node_name: String, text: String) -> Button:
 	button.text = ""
 	button.focus_mode = Control.FOCUS_NONE
 	button.clip_contents = false
-	MiniGameTheme.style_wood_button(button, ProfileMenuTheme.palette())
+	button.flat = true
 	button.custom_minimum_size = Vector2.ZERO
-	## The short button has no room for the wood box padding, so the glyph can sit larger.
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := button.get_theme_stylebox(state) as StyleBoxTexture
-		if style == null:
-			continue
-		style.content_margin_left = 0
-		style.content_margin_top = 0
-		style.content_margin_right = 0
-		style.content_margin_bottom = 0
+	var empty := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state, empty)
 	var glyph := Label.new()
 	glyph.name = "Glyph"
 	glyph.text = text
@@ -564,7 +558,7 @@ func _step_button(node_name: String, text: String) -> Button:
 	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	glyph.add_theme_font_size_override("font_size", 28)
-	glyph.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
+	glyph.add_theme_color_override("font_color", Color.BLACK)
 	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	glyph.offset_top = -8
 	glyph.offset_bottom = 8
