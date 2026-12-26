@@ -38,6 +38,8 @@ var _hooks: HBoxContainer
 var _hook_buttons: Array[Button] = []
 var _shown_product := ""
 var _dry_columns: Array[Dictionary] = []
+var _scroll: DragScrollContainer
+var _body: Control
 
 
 func _ready() -> void:
@@ -52,6 +54,7 @@ func _ready() -> void:
 
 
 func show_table(next_kind: String, next_table: int) -> void:
+	var changed := kind != next_kind or table != next_table
 	kind = next_kind
 	table = next_table
 	if kind == "dry":
@@ -59,6 +62,8 @@ func show_table(next_kind: String, next_table: int) -> void:
 	else:
 		slot = table
 	visible = true
+	if changed and _scroll != null:
+		_scroll.scroll_vertical = 0
 	refresh()
 
 
@@ -127,15 +132,24 @@ func _build() -> void:
 	_title_rule.color = INK
 	_title_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_title_rule)
+	_scroll = DragScrollContainer.new()
+	_scroll.name = "Scroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	add_child(_scroll)
+	_body = Control.new()
+	_body.name = "Body"
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll.add_child(_body)
 	_alert = _label("UnreachableAlert", 16)
 	_alert.text = "station unreachable"
 	_alert.add_theme_color_override("font_color", Color(0.78, 0.12, 0.1))
 	_alert.visible = false
-	add_child(_alert)
+	_body.add_child(_alert)
 
 	_product_square = _square_panel("ProductSquare")
 	_product_square.gui_input.connect(_on_product_square_input)
-	add_child(_product_square)
+	_body.add_child(_product_square)
 	_product_icon = TextureRect.new()
 	_product_icon.name = "Icon"
 	_product_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -150,11 +164,11 @@ func _build() -> void:
 	_output_arrow = OutputArrow.new()
 	_output_arrow.name = "OutputArrow"
 	_output_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_output_arrow)
+	_body.add_child(_output_arrow)
 
 	_hooks = HBoxContainer.new()
 	_hooks.name = "Hooks"
-	add_child(_hooks)
+	_body.add_child(_hooks)
 	for i in 2:
 		var hook := Button.new()
 		hook.text = "Hook %d" % (i + 1)
@@ -174,7 +188,7 @@ func _build() -> void:
 	_product_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_product_name.add_theme_color_override("default_color", INK)
 	_product_name.add_theme_font_size_override("normal_font_size", 22)
-	add_child(_product_name)
+	_body.add_child(_product_name)
 
 	_product_pick = Button.new()
 	_product_pick.name = "ProductPick"
@@ -182,12 +196,12 @@ func _build() -> void:
 	_product_pick.clip_text = true
 	MiniGameTheme.style_wood_button(_product_pick, ProfileMenuTheme.palette())
 	_product_pick.pressed.connect(_toggle_product_list)
-	add_child(_product_pick)
+	_body.add_child(_product_pick)
 
 	_product_list = VBoxContainer.new()
 	_product_list.name = "ProductList"
 	_product_list.visible = false
-	add_child(_product_list)
+	_body.add_child(_product_list)
 
 	_recipes = Button.new()
 	_recipes.name = "Recipes"
@@ -195,14 +209,14 @@ func _build() -> void:
 	_recipes.focus_mode = Control.FOCUS_NONE
 	MiniGameTheme.style_wood_button(_recipes, ProfileMenuTheme.palette())
 	_recipes.pressed.connect(func() -> void: recipes_requested.emit(kind))
-	add_child(_recipes)
+	_body.add_child(_recipes)
 
 	_once = _toggle_button("Once", "1")
 	_forever = _toggle_button("Forever", "∞")
 	_once.pressed.connect(_choose_repeat.bind(false))
 	_forever.pressed.connect(_choose_repeat.bind(true))
-	add_child(_once)
-	add_child(_forever)
+	_body.add_child(_once)
+	_body.add_child(_forever)
 
 	_start = Button.new()
 	_start.name = "Start"
@@ -210,10 +224,10 @@ func _build() -> void:
 	_start.focus_mode = Control.FOCUS_NONE
 	MiniGameTheme.style_wood_button(_start, ProfileMenuTheme.palette())
 	_start.pressed.connect(_on_start)
-	add_child(_start)
+	_body.add_child(_start)
 
 	_status = _label("Status", 14)
-	add_child(_status)
+	_body.add_child(_status)
 	_build_dry_columns()
 
 
@@ -222,18 +236,23 @@ func layout_panel(area: Vector2) -> void:
 	var height := minf(520.0, area.y - 24.0)
 	size = Vector2(width, height)
 	position = ((area - size) * 0.5).round()
+	clip_contents = true
 	_title.position = Vector2(12, 6)
 	_title.size = Vector2(width - 24, 36)
 	_title_rule.position = Vector2(16, 50)
 	_title_rule.size = Vector2(width - 32, 2)
-	_alert.position = Vector2(12, 58)
-	_alert.size = Vector2(width - 24, 20)
-	var y := 62.0
+	var scroll_top := 58.0
+	_scroll.position = Vector2(0, scroll_top)
+	_scroll.size = Vector2(width, height - scroll_top - 8.0)
+	var body_w := width
+	_alert.position = Vector2(12, 4)
+	_alert.size = Vector2(body_w - 24, 20)
+	var y := 4.0
 	if _alert.visible:
-		y = 82.0
+		y = 28.0
 	_hooks.visible = false
 	if kind == "dry":
-		_layout_dry(width, y)
+		_layout_dry(body_w, y)
 		return
 	_set_dry_visible(false)
 	_product_name.visible = true
@@ -245,17 +264,17 @@ func layout_panel(area: Vector2) -> void:
 	_start.visible = true
 	_status.visible = true
 	_product_pick.position = Vector2(12, y)
-	_product_pick.size = Vector2(width - 24, 32)
+	_product_pick.size = Vector2(body_w - 24, 32)
 	if _product_pick.visible:
 		y += 44.0
 	_product_name.position = Vector2(12, y)
-	_product_name.size = Vector2(width - 24, 30)
+	_product_name.size = Vector2(body_w - 24, 30)
 	y += 36.0
 	if not _product_pick.visible:
 		y += 16.0
 	_product_list.position = Vector2(12, y)
-	_product_list.size = Vector2(width - 24, 120)
-	var cols := 5
+	_product_list.size = Vector2(body_w - 24, 120)
+	var cols := 3 if kind == "jar" else 5
 	var gap := 6.0
 	var cell_w := 62.0
 	var row_h := SQUARE + 2.0 + LABEL_H
@@ -271,7 +290,7 @@ func layout_panel(area: Vector2) -> void:
 		var row := int(n / cols)
 		var in_row := mini(cols, shown.size() - row * cols)
 		var row_width := float(in_row) * cell_w + float(in_row - 1) * gap
-		var start_x := roundf((width - row_width) * 0.5)
+		var start_x := roundf((body_w - row_width) * 0.5)
 		var cell_x := start_x + float(col) * (cell_w + gap)
 		var cell_y := y + float(row) * (row_h + gap)
 		square.position = Vector2(cell_x + roundf((cell_w - SQUARE) * 0.5), cell_y)
@@ -287,7 +306,7 @@ func layout_panel(area: Vector2) -> void:
 	var arrow_w := 28.0
 	var output_gap := 8.0
 	var output_w := arrow_w + output_gap + SQUARE
-	var output_x := roundf((width - output_w) * 0.5)
+	var output_x := roundf((body_w - output_w) * 0.5)
 	_output_arrow.position = Vector2(output_x, y)
 	_output_arrow.size = Vector2(arrow_w, SQUARE)
 	_output_arrow.queue_redraw()
@@ -295,14 +314,14 @@ func layout_panel(area: Vector2) -> void:
 	_product_square.size = Vector2(SQUARE, SQUARE)
 	y += SQUARE + 12.0
 	var action_w := 160.0
-	var action_x := roundf((width - action_w) * 0.5)
+	var action_x := roundf((body_w - action_w) * 0.5)
 	_recipes.position = Vector2(action_x, y)
 	_recipes.size = Vector2(action_w, 32)
 	y += 52.0
 	var toggle_w := 64.0
 	var toggle_gap := 6.0
 	var pair_w := toggle_w * 2.0 + toggle_gap
-	var pair_x := roundf((width - pair_w) * 0.5)
+	var pair_x := roundf((body_w - pair_w) * 0.5)
 	_once.position = Vector2(pair_x, y)
 	_once.size = Vector2(toggle_w, 32)
 	_forever.position = Vector2(pair_x + toggle_w + toggle_gap, y)
@@ -312,7 +331,8 @@ func layout_panel(area: Vector2) -> void:
 	_start.size = Vector2(action_w, 32)
 	y += 52.0
 	_status.position = Vector2(12, y)
-	_status.size = Vector2(width - 24, 24)
+	_status.size = Vector2(body_w - 24, 24)
+	_fit_body(body_w, y + 36.0)
 
 
 func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void:
@@ -324,11 +344,11 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 		var square := _square_panel("Ingredient%d" % _squares.size())
 		var index := _squares.size()
 		square.gui_input.connect(_on_square_input.bind(index))
-		add_child(square)
+		_body.add_child(square)
 		var type_label := _label("Type%d" % _squares.size(), 10)
 		type_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(type_label)
+		_body.add_child(type_label)
 		_square_labels.append(type_label)
 		var icon := TextureRect.new()
 		icon.name = "Icon"
@@ -511,12 +531,12 @@ func _build_dry_columns() -> void:
 		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name.add_theme_color_override("default_color", INK)
 		name.add_theme_font_size_override("normal_font_size", 18)
-		add_child(name)
+		_body.add_child(name)
 		column["name"] = name
 
 		var square := _square_panel("DryIngredient%d" % hook)
 		square.gui_input.connect(_on_dry_square_input.bind(hook))
-		add_child(square)
+		_body.add_child(square)
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -530,18 +550,18 @@ func _build_dry_columns() -> void:
 
 		var label := _label("DryType%d" % hook, 10)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add_child(label)
+		_body.add_child(label)
 		column["label"] = label
 
 		var arrow := OutputArrow.new()
 		arrow.name = "DryArrow%d" % hook
 		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(arrow)
+		_body.add_child(arrow)
 		column["arrow"] = arrow
 
 		var product_square := _square_panel("DryProduct%d" % hook)
 		product_square.gui_input.connect(_on_dry_product_input.bind(hook))
-		add_child(product_square)
+		_body.add_child(product_square)
 		var product_icon := TextureRect.new()
 		product_icon.name = "Icon"
 		product_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -563,15 +583,15 @@ func _build_dry_columns() -> void:
 		recipes.focus_mode = Control.FOCUS_NONE
 		MiniGameTheme.style_wood_button(recipes, ProfileMenuTheme.palette())
 		recipes.pressed.connect(func() -> void: recipes_requested.emit(kind))
-		add_child(recipes)
+		_body.add_child(recipes)
 		column["recipes"] = recipes
 
 		var once := _toggle_button("DryOnce%d" % hook, "1")
 		var forever := _toggle_button("DryForever%d" % hook, "∞")
 		once.pressed.connect(_choose_dry_repeat.bind(hook, false))
 		forever.pressed.connect(_choose_dry_repeat.bind(hook, true))
-		add_child(once)
-		add_child(forever)
+		_body.add_child(once)
+		_body.add_child(forever)
 		column["once"] = once
 		column["forever"] = forever
 
@@ -581,11 +601,11 @@ func _build_dry_columns() -> void:
 		start.focus_mode = Control.FOCUS_NONE
 		MiniGameTheme.style_wood_button(start, ProfileMenuTheme.palette())
 		start.pressed.connect(_on_dry_start.bind(hook))
-		add_child(start)
+		_body.add_child(start)
 		column["start"] = start
 
 		var status := _label("DryStatus%d" % hook, 13)
-		add_child(status)
+		_body.add_child(status)
 		column["status"] = status
 		_dry_columns.append(column)
 	_set_dry_visible(false)
@@ -728,6 +748,16 @@ func _layout_dry(width: float, y: float) -> void:
 		var status := column.get("status") as Label
 		status.position = Vector2(x, column_y)
 		status.size = Vector2(column_w, 22)
+		column_y += 34.0
+	_fit_body(width, y + 8.0)
+	for hook in _dry_columns.size():
+		var status := _dry_columns[hook].get("status") as Label
+		_fit_body(width, status.position.y + status.size.y + 12.0)
+
+
+func _fit_body(width: float, height: float) -> void:
+	_body.custom_minimum_size = Vector2(width, height)
+	_body.size = Vector2(width, height)
 
 
 func _on_dry_start(hook: int) -> void:

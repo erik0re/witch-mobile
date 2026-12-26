@@ -374,7 +374,10 @@ textures and styleboxes).
   known product opens that recipe in the guide. Recipes start unknown and are
   discovered by making them once.
   Under Start, a status line reads "Status:" and then Idle, Waiting, In progress,
-  or Finished. A drying table still has two hooks. Its menu shows both hooks side
+  or Finished. The jar table lays its six ingredient squares out as two rows of
+  three. When the menu content is taller than the panel, the area under the
+  station name scrolls so Start and Status stay reachable. A drying table still
+  has two hooks. Its menu shows both hooks side
   by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
