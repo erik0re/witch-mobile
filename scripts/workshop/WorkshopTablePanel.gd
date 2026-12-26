@@ -18,6 +18,7 @@ var table := -1
 var slot := -1
 
 var _title: Label
+var _title_rule: ColorRect
 var _alert: Label
 var _product_name: RichTextLabel
 var _product_pick: Button
@@ -116,6 +117,11 @@ func start_button() -> Button:
 func _build() -> void:
 	_title = _label("StationName", 28)
 	add_child(_title)
+	_title_rule = ColorRect.new()
+	_title_rule.name = "TitleRule"
+	_title_rule.color = INK
+	_title_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_title_rule)
 	_alert = _label("UnreachableAlert", 16)
 	_alert.text = "station unreachable"
 	_alert.add_theme_color_override("font_color", Color(0.78, 0.12, 0.1))
@@ -160,11 +166,7 @@ func _build() -> void:
 	_product_name.scroll_active = false
 	_product_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_product_name.add_theme_color_override("default_color", INK)
-	var bold := FontVariation.new()
-	bold.base_font = UiFontSettings.get_font()
-	bold.variation_embolden = 0.7
-	_product_name.add_theme_font_override("normal_font", bold)
-	_product_name.add_theme_font_size_override("normal_font_size", 18)
+	_product_name.add_theme_font_size_override("normal_font_size", 22)
 	add_child(_product_name)
 
 	_product_pick = Button.new()
@@ -214,16 +216,20 @@ func layout_panel(area: Vector2) -> void:
 	position = ((area - size) * 0.5).round()
 	_title.position = Vector2(12, 6)
 	_title.size = Vector2(width - 24, 36)
-	_alert.position = Vector2(12, 42)
+	_title_rule.position = Vector2(16, 50)
+	_title_rule.size = Vector2(width - 32, 2)
+	_alert.position = Vector2(12, 58)
 	_alert.size = Vector2(width - 24, 20)
-	var y := 64.0
+	var y := 62.0
+	if _alert.visible:
+		y = 82.0
 	_hooks.position = Vector2(12, y)
 	_hooks.size = Vector2(width - 24, 32)
 	if _hooks.visible:
 		y += 36.0
 	_product_name.position = Vector2(12, y)
-	_product_name.size = Vector2(width - 24, 26)
-	y += 32.0
+	_product_name.size = Vector2(width - 24, 30)
+	y += 36.0
 	_product_pick.position = Vector2(12, y)
 	_product_pick.size = Vector2(width - 24, 32)
 	if _product_pick.visible:
