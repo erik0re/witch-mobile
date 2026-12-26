@@ -117,9 +117,9 @@ func _fit_job_cell_text(cell: Control) -> void:
 			label.size.x = text_w
 
 
-## Left edge of Send home, just left of the card's arrow tab.
+## Left edge of Send home, left of the card's arrow tab.
 func _send_home_left() -> float:
-	return ARROW_RECT.position.x * pixel_scale - 14 * pixel_scale - pixel_scale
+	return ARROW_RECT.position.x * pixel_scale - 14 * pixel_scale - 3 * pixel_scale
 
 
 func _send_home_button(uid: String) -> Button:
