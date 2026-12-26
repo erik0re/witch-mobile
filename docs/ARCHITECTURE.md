@@ -370,7 +370,7 @@ textures and styleboxes).
   its own line under that toggle. Recipes, the toggle, and Start are centered,
   and Recipes and Start are narrower than the product choice. Under the
   ingredient squares, an arrow points to the output square. That square shows
-  the matched product when it is known, stays empty otherwise, and tapping a
+  the matched product when it is known, shows a question mark otherwise, and tapping a
   known product opens that recipe in the guide. Recipes start unknown and are
   discovered by making them once.
   Under Start, a status line reads "Status:" and then Idle, Waiting, In progress,

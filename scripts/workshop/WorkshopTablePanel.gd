@@ -27,6 +27,7 @@ var _squares: Array[Panel] = []
 var _square_labels: Array[Label] = []
 var _product_square: Panel
 var _product_icon: TextureRect
+var _product_unknown: Label
 var _output_arrow: Control
 var _recipes: Button
 var _once: Button
@@ -143,6 +144,8 @@ func _build() -> void:
 	_product_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_product_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_product_square.add_child(_product_icon)
+	_product_unknown = _unknown_mark("ProductUnknown")
+	_product_square.add_child(_product_unknown)
 
 	_output_arrow = OutputArrow.new()
 	_output_arrow.name = "OutputArrow"
@@ -362,6 +365,7 @@ func _refresh_product_square(board: Dictionary) -> void:
 		_shown_product = chosen
 	_product_icon.texture = ItemCatalog.get_icon(_shown_product) if not _shown_product.is_empty() else null
 	_product_icon.visible = _product_icon.texture != null
+	_product_unknown.visible = not _product_icon.visible
 
 
 func _status_text(running: bool) -> String:
@@ -546,8 +550,11 @@ func _build_dry_columns() -> void:
 		product_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		product_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		product_square.add_child(product_icon)
+		var unknown := _unknown_mark("DryUnknown%d" % hook)
+		product_square.add_child(unknown)
 		column["product_square"] = product_square
 		column["product_icon"] = product_icon
+		column["unknown"] = unknown
 		column["shown_product"] = ""
 
 		var recipes := Button.new()
@@ -644,6 +651,7 @@ func _refresh_dry_column(hook: int) -> void:
 	var product_icon := column.get("product_icon") as TextureRect
 	product_icon.texture = ItemCatalog.get_icon(shown) if not shown.is_empty() else null
 	product_icon.visible = product_icon.texture != null
+	(column.get("unknown") as Label).visible = not product_icon.visible
 	var repeat := bool(board.get("repeat", false))
 	_mark_toggle(column.get("once") as Button, not repeat)
 	_mark_toggle(column.get("forever") as Button, repeat)
@@ -775,6 +783,13 @@ class OutputArrow extends Control:
 			Vector2(size.x - 2, mid),
 			Vector2(size.x - 12, mid + 7),
 		]), ink)
+
+
+func _unknown_mark(node_name: String) -> Label:
+	var mark := _label(node_name, 22)
+	mark.text = "?"
+	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return mark
 
 
 func _label(node_name: String, font_size: int) -> Label:
