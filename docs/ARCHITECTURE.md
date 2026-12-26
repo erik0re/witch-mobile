@@ -364,9 +364,11 @@ textures and styleboxes).
   Start becomes Stop, which clears the progress and returns the ingredients.
   A toggle chooses one craft or keeps crafting until Stop, and Start sits on
   its own line under that toggle. Recipes, the toggle, and Start are centered,
-  and Recipes and Start are narrower than the product choice. The product square
-  at the top right shows the matched product, and tapping it opens that recipe
-  in the guide. Recipes start unknown and are discovered by making them once.
+  and Recipes and Start are narrower than the product choice. Under the
+  ingredient squares, an arrow points to the output square. That square shows
+  the matched product when it is known, stays empty otherwise, and tapping a
+  known product opens that recipe in the guide. Recipes start unknown and are
+  discovered by making them once.
   A drying table still has two hooks.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small

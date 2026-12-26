@@ -1,7 +1,7 @@
 class_name WorkshopTablePanel
 extends Panel
-## Table menu: product choice, one square per ingredient, Recipes, a 1 / infinity
-## toggle, and Start/Stop on its own line. The product square sits at the top right.
+## Table menu: product choice, one square per ingredient, an arrow to the output
+## square, Recipes, a 1 / infinity toggle, and Start/Stop on its own line.
 
 signal ingredient_requested(kind: String, slot: int, index: int, slot_type: String)
 signal recipes_requested(kind: String)
@@ -23,6 +23,7 @@ var _product_list: VBoxContainer
 var _squares: Array[Panel] = []
 var _product_square: Panel
 var _product_icon: TextureRect
+var _output_arrow: Control
 var _recipes: Button
 var _once: Button
 var _forever: Button
@@ -96,7 +97,7 @@ func start_button() -> Button:
 
 
 func _build() -> void:
-	_title = _label("StationName", 22)
+	_title = _label("StationName", 28)
 	add_child(_title)
 	_alert = _label("UnreachableAlert", 16)
 	_alert.text = "station unreachable"
@@ -115,6 +116,11 @@ func _build() -> void:
 	_product_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_product_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_product_square.add_child(_product_icon)
+
+	_output_arrow = OutputArrow.new()
+	_output_arrow.name = "OutputArrow"
+	_output_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_output_arrow)
 
 	_hooks = HBoxContainer.new()
 	_hooks.name = "Hooks"
@@ -175,11 +181,9 @@ func layout_panel(area: Vector2) -> void:
 	var height := minf(520.0, area.y - 24.0)
 	size = Vector2(width, height)
 	position = ((area - size) * 0.5).round()
-	_title.position = Vector2(12, 8)
-	_title.size = Vector2(width - 80, 28)
-	_product_square.position = Vector2(width - 64, 8)
-	_product_square.size = Vector2(SQUARE, SQUARE)
-	_alert.position = Vector2(12, 36)
+	_title.position = Vector2(12, 6)
+	_title.size = Vector2(width - 24, 36)
+	_alert.position = Vector2(12, 42)
 	_alert.size = Vector2(width - 24, 20)
 	var y := 64.0
 	_hooks.position = Vector2(12, y)
@@ -211,6 +215,16 @@ func layout_panel(area: Vector2) -> void:
 		square.size = Vector2(SQUARE, SQUARE)
 	var rows := int(ceil(float(maxi(shown.size(), 1)) / float(cols)))
 	y += rows * (SQUARE + gap) + 8.0
+	var arrow_w := 28.0
+	var output_gap := 8.0
+	var output_w := arrow_w + output_gap + SQUARE
+	var output_x := roundf((width - output_w) * 0.5)
+	_output_arrow.position = Vector2(output_x, y)
+	_output_arrow.size = Vector2(arrow_w, SQUARE)
+	_output_arrow.queue_redraw()
+	_product_square.position = Vector2(output_x + arrow_w + output_gap, y)
+	_product_square.size = Vector2(SQUARE, SQUARE)
+	y += SQUARE + 12.0
 	var action_w := 160.0
 	var action_x := roundf((width - action_w) * 0.5)
 	_recipes.position = Vector2(action_x, y)
@@ -400,6 +414,18 @@ func _square_panel(node_name: String) -> Panel:
 	style.set_corner_radius_all(4)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
+
+
+class OutputArrow extends Control:
+	func _draw() -> void:
+		var mid := size.y * 0.5
+		var ink := Color(0.22, 0.16, 0.08)
+		draw_line(Vector2(2, mid), Vector2(size.x - 10, mid), ink, 3.0)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(size.x - 12, mid - 7),
+			Vector2(size.x - 2, mid),
+			Vector2(size.x - 12, mid + 7),
+		]), ink)
 
 
 func _label(node_name: String, font_size: int) -> Label:

@@ -132,7 +132,7 @@ func open_table_recipes(kind: String) -> void:
 	_fill()
 
 
-## Opens one recipe, including one the product square just matched.
+## Opens one recipe, including one the output square just matched.
 func open_recipe(recipe_id: String) -> void:
 	_from_table_menu = true
 	_open_recipe_from_table(recipe_id)
