@@ -32,6 +32,13 @@ var _output_arrow: Control
 var _recipes: Button
 var _once: Button
 var _forever: Button
+var _minus: Button
+var _plus: Button
+var _hold_kind := ""
+var _hold_slot := -1
+var _hold_dir := 0
+var _hold_elapsed := 0.0
+var _hold_wait := 0.0
 var _start: Button
 var _status: Label
 var _hooks: HBoxContainer
@@ -99,9 +106,12 @@ func refresh() -> void:
 	var repeat := bool(board.get("repeat", false))
 	_mark_toggle(_once, not repeat)
 	_mark_toggle(_forever, repeat)
+	_show_count(_once, _minus, _plus, kind, slot, repeat)
 	var running := GameState.craft_is_running(kind, slot)
 	_start.text = "Stop" if running else "Start"
 	_status.text = _status_text(running)
+	if _product_list.visible:
+		_raise_product_list()
 
 
 func set_unreachable(on: bool) -> void:
@@ -200,6 +210,8 @@ func _build() -> void:
 	_product_list = VBoxContainer.new()
 	_product_list.name = "ProductList"
 	_product_list.visible = false
+	_product_list.z_index = 8
+	_product_list.mouse_filter = Control.MOUSE_FILTER_STOP
 	_body.add_child(_product_list)
 
 	_recipes = Button.new()
@@ -216,6 +228,14 @@ func _build() -> void:
 	_forever.pressed.connect(_choose_repeat.bind(true))
 	_body.add_child(_once)
 	_body.add_child(_forever)
+	_minus = _step_button("Minus", "-")
+	_plus = _step_button("Plus", "+")
+	_minus.button_down.connect(_begin_hold.bind("", -1, -1))
+	_plus.button_down.connect(_begin_hold.bind("", -1, 1))
+	_minus.button_up.connect(_end_hold)
+	_plus.button_up.connect(_end_hold)
+	_body.add_child(_minus)
+	_body.add_child(_plus)
 
 	_start = Button.new()
 	_start.name = "Start"
@@ -260,6 +280,8 @@ func layout_panel(area: Vector2) -> void:
 	_recipes.visible = true
 	_once.visible = true
 	_forever.visible = true
+	_minus.visible = true
+	_plus.visible = true
 	_start.visible = true
 	_status.visible = true
 	_product_pick.position = Vector2(12, y)
@@ -325,7 +347,14 @@ func layout_panel(area: Vector2) -> void:
 	_once.size = Vector2(toggle_w, 32)
 	_forever.position = Vector2(pair_x + toggle_w + toggle_gap, y)
 	_forever.size = Vector2(toggle_w, 32)
-	y += 60.0
+	y += 36.0
+	var step_gap := 4.0
+	var step_w := (toggle_w - step_gap) * 0.5
+	_minus.position = Vector2(pair_x, y)
+	_minus.size = Vector2(step_w, 24)
+	_plus.position = Vector2(pair_x + step_w + step_gap, y)
+	_plus.size = Vector2(step_w, 24)
+	y += 36.0
 	_start.position = Vector2(action_x, y)
 	_start.size = Vector2(action_w, 32)
 	y += 52.0
@@ -417,6 +446,8 @@ func _start_problem(for_kind: String = "", for_slot: int = -1) -> String:
 		var missing := WorkshopRecipes.missing_fills_text(fills)
 		if not missing.is_empty():
 			return missing
+		if not bool(board.get("repeat", false)) and GameState.craft_count(use_kind, use_slot) <= 0:
+			return "quantity is 0"
 	return "Try different ingredients"
 
 
@@ -452,6 +483,7 @@ func _toggle_product_list() -> void:
 	_product_list.visible = not _product_list.visible
 	if not _product_list.visible:
 		return
+	_raise_product_list()
 	for child in _product_list.get_children():
 		_product_list.remove_child(child)
 		child.queue_free()
@@ -463,6 +495,14 @@ func _toggle_product_list() -> void:
 		MiniGameTheme.style_wood_button(row, ProfileMenuTheme.palette())
 		row.pressed.connect(_choose_item_type.bind(str(item_type.get("id", ""))))
 		_product_list.add_child(row)
+	_raise_product_list()
+
+
+## The open item-type list draws above Recipes, Start, and the count buttons.
+func _raise_product_list() -> void:
+	if _product_list == null or _body == null:
+		return
+	_body.move_child(_product_list, _body.get_child_count() - 1)
 
 
 func _choose_item_type(item_type: String) -> void:
@@ -498,6 +538,82 @@ func _on_product_square_input(event: InputEvent) -> void:
 		return
 	accept_event()
 	guide_recipe_requested.emit(_shown_product)
+
+
+func _step_button(node_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	MiniGameTheme.style_wood_button(button, ProfileMenuTheme.palette())
+	button.add_theme_font_size_override("font_size", 16)
+	return button
+
+
+## Step grows while the button stays held: 1, then 5, 10, 100, and 1000.
+static func hold_step(elapsed: float) -> int:
+	if elapsed < 0.8:
+		return 1
+	if elapsed < 1.6:
+		return 5
+	if elapsed < 2.6:
+		return 10
+	if elapsed < 4.0:
+		return 100
+	return 1000
+
+
+func _show_count(once: Button, minus: Button, plus: Button, for_kind: String, for_slot: int, repeat: bool) -> void:
+	once.text = str(GameState.craft_count(for_kind, for_slot))
+	var on := not repeat
+	minus.disabled = not on
+	plus.disabled = not on
+	minus.modulate = Color.WHITE if on else Color(0.7, 0.7, 0.7)
+	plus.modulate = Color.WHITE if on else Color(0.7, 0.7, 0.7)
+
+
+func _begin_dry_hold(hook: int, dir: int) -> void:
+	_begin_hold("dry", _dry_slot(hook), dir)
+
+
+func _begin_hold(kind_name: String, slot_index: int, dir: int) -> void:
+	var use_kind := kind if kind_name.is_empty() else kind_name
+	var use_slot := slot if slot_index < 0 else slot_index
+	if use_kind.is_empty() or use_slot < 0:
+		return
+	if bool(GameState.get_craft_board(use_kind, use_slot).get("repeat", false)):
+		return
+	_hold_kind = use_kind
+	_hold_slot = use_slot
+	_hold_dir = dir
+	_hold_elapsed = 0.0
+	_hold_wait = 0.45
+	_nudge_count(1)
+
+
+func _end_hold() -> void:
+	_hold_dir = 0
+	_hold_kind = ""
+	_hold_slot = -1
+
+
+func _nudge_count(step: int) -> void:
+	if _hold_dir == 0 or _hold_slot < 0:
+		return
+	var current := GameState.craft_count(_hold_kind, _hold_slot)
+	GameState.set_craft_count(_hold_kind, _hold_slot, current + step * _hold_dir)
+	refresh()
+
+
+func _process(delta: float) -> void:
+	if _hold_dir == 0:
+		return
+	_hold_elapsed += delta
+	_hold_wait -= delta
+	if _hold_wait > 0.0:
+		return
+	_hold_wait = 0.18
+	_nudge_count(hold_step(_hold_elapsed))
 
 
 func _toggle_button(node_name: String, text: String) -> Button:
@@ -612,6 +728,16 @@ func _build_dry_columns() -> void:
 		_body.add_child(forever)
 		column["once"] = once
 		column["forever"] = forever
+		var step_minus := _step_button("DryMinus%d" % hook, "-")
+		var step_plus := _step_button("DryPlus%d" % hook, "+")
+		step_minus.button_down.connect(_begin_dry_hold.bind(hook, -1))
+		step_plus.button_down.connect(_begin_dry_hold.bind(hook, 1))
+		step_minus.button_up.connect(_end_hold)
+		step_plus.button_up.connect(_end_hold)
+		_body.add_child(step_minus)
+		_body.add_child(step_plus)
+		column["minus"] = step_minus
+		column["plus"] = step_plus
 
 		var start := Button.new()
 		start.name = "DryStart%d" % hook
@@ -631,7 +757,7 @@ func _build_dry_columns() -> void:
 
 func _set_dry_visible(on: bool) -> void:
 	for column in _dry_columns:
-		for key in ["name", "square", "label", "arrow", "product_square", "recipes", "once", "forever", "start", "status"]:
+		for key in ["name", "square", "label", "arrow", "product_square", "recipes", "once", "forever", "minus", "plus", "start", "status"]:
 			var node := column.get(key) as CanvasItem
 			if node != null:
 				node.visible = on
@@ -650,6 +776,8 @@ func _refresh_dry() -> void:
 	_recipes.visible = false
 	_once.visible = false
 	_forever.visible = false
+	_minus.visible = false
+	_plus.visible = false
 	_start.visible = false
 	_status.visible = false
 	for square in _squares:
@@ -688,6 +816,7 @@ func _refresh_dry_column(hook: int) -> void:
 	var repeat := bool(board.get("repeat", false))
 	_mark_toggle(column.get("once") as Button, not repeat)
 	_mark_toggle(column.get("forever") as Button, repeat)
+	_show_count(column.get("once") as Button, column.get("minus") as Button, column.get("plus") as Button, "dry", hook_slot, repeat)
 	var running := GameState.craft_is_running("dry", hook_slot)
 	(column.get("start") as Button).text = "Stop" if running else "Start"
 	(column.get("status") as Label).text = "Status: %s" % _status_word("dry", hook_slot, running)
@@ -701,6 +830,8 @@ func _layout_dry(width: float, y: float) -> void:
 	_recipes.visible = false
 	_once.visible = false
 	_forever.visible = false
+	_minus.visible = false
+	_plus.visible = false
 	_start.visible = false
 	_status.visible = false
 	for square in _squares:
@@ -742,7 +873,8 @@ func _layout_dry(width: float, y: float) -> void:
 		var recipes := column.get("recipes") as Button
 		recipes.position = Vector2(action_x, column_y)
 		recipes.size = Vector2(action_w, 32)
-		column_y += 44.0
+		## Extra space under Recipes on the drying menu.
+		column_y += 60.0
 		var toggle_w := 48.0
 		var toggle_gap := 6.0
 		var pair_w := toggle_w * 2.0 + toggle_gap
@@ -753,7 +885,16 @@ func _layout_dry(width: float, y: float) -> void:
 		once.size = Vector2(toggle_w, 32)
 		forever.position = Vector2(pair_x + toggle_w + toggle_gap, column_y)
 		forever.size = Vector2(toggle_w, 32)
-		column_y += 48.0
+		column_y += 36.0
+		var step_gap := 4.0
+		var step_w := (toggle_w - step_gap) * 0.5
+		var minus := column.get("minus") as Button
+		var plus := column.get("plus") as Button
+		minus.position = Vector2(pair_x, column_y)
+		minus.size = Vector2(step_w, 22)
+		plus.position = Vector2(pair_x + step_w + step_gap, column_y)
+		plus.size = Vector2(step_w, 22)
+		column_y += 32.0
 		var start := column.get("start") as Button
 		start.position = Vector2(action_x, column_y)
 		start.size = Vector2(action_w, 32)

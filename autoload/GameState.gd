@@ -3646,6 +3646,8 @@ func craft_slot_can_start(kind: String, slot: int) -> bool:
 	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
 		return false
+	if not bool(board.get("repeat", false)) and craft_count(kind, slot) <= 0:
+		return false
 	if not _craft_slot_empty(kind, slot):
 		return false
 	return _craft_kind_unlocked(kind)
@@ -3670,7 +3672,7 @@ func _craft_board_key(kind: String, slot: int) -> String:
 func get_craft_board(kind: String, slot: int) -> Dictionary:
 	var key := _craft_board_key(kind, slot)
 	if not craft_boards.has(key):
-		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false}
+		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false, "count": 1}
 	return craft_boards[key]
 
 
@@ -3758,12 +3760,29 @@ func set_craft_repeat(kind: String, slot: int, repeat: bool) -> void:
 	save()
 
 
+## How many crafts the 1 button asks for. Older boards with no count mean 1.
+func craft_count(kind: String, slot: int) -> int:
+	return maxi(0, int(get_craft_board(kind, slot).get("count", 1)))
+
+
+## Sets the counted-craft quantity. The number stays at 0 or above.
+func set_craft_count(kind: String, slot: int, count: int) -> void:
+	var board := get_craft_board(kind, slot)
+	count = maxi(0, count)
+	if int(board.get("count", 1)) == count:
+		return
+	board["count"] = count
+	save()
+
+
 ## Arms the table when the filled squares match the chosen recipe and the bag has them.
 func request_craft_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = board.get("fills", [])
 	var recipe := WorkshopRecipes.match_board(kind, board)
 	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
+		return false
+	if not bool(board.get("repeat", false)) and craft_count(kind, slot) <= 0:
 		return false
 	var assigned := str(recipe)
 	if kind == "dry":
@@ -3860,8 +3879,14 @@ func discover_recipe(recipe_id: String) -> void:
 func _after_craft_collect(kind: String, slot: int, recipe_id: String) -> void:
 	discover_recipe(recipe_id)
 	var board := get_craft_board(kind, slot)
-	if bool(board.get("repeat", false)) and WorkshopRecipes.bag_has_fills(board.get("fills", [])):
+	var fills: Array = board.get("fills", [])
+	var can_again := WorkshopRecipes.bag_has_fills(fills)
+	if bool(board.get("repeat", false)) and can_again:
 		board["armed"] = true
+	elif not bool(board.get("repeat", false)):
+		var left := maxi(0, int(board.get("count", 1)) - 1)
+		board["count"] = left
+		board["armed"] = left > 0 and can_again
 	else:
 		board["armed"] = false
 	_workshop_full_scan = true

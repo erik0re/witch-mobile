@@ -372,6 +372,7 @@ textures and styleboxes).
   the workshop darker. Pickup labels, such as Lavender Tea +1, draw behind
   that menu. A line sits under the station name. An item-type choice
   sits above the product name when the table makes more than one item type.
+  The list that opens from that choice draws above the rest of the table menu.
   The product name is underlined and a little larger, or ??? when no recipe is
   known, and one square for each ingredient that
   product needs. The square shows the item picture. Under it, a square that
@@ -384,8 +385,12 @@ textures and styleboxes).
   recipe but the bag no longer has an ingredient, Start instead shows
   "missing ingredients:" and that item's name and quantity. While a craft is running,
   Start becomes Stop, which clears the progress and returns the ingredients.
-  A toggle chooses one craft or keeps crafting until Stop, and Start sits on
-  its own line under that toggle. Recipes, the toggle, and Start are centered,
+  A toggle chooses a counted craft or keeps crafting until Stop, and Start sits on
+  its own line under that toggle. The counted button shows a quantity, starting at 1.
+  Minus and plus sit under it and stay off while infinity is selected. A tap changes
+  the quantity by 1. Holding the button steps by 1, then 5, 10, 100, and 1000.
+  The quantity cannot go below 0, and Start does nothing at 0. Each finished counted
+  craft lowers the quantity by 1. Recipes, the toggle, and Start are centered,
   and Recipes and Start are narrower than the product choice. Under the
   ingredient squares, an arrow points to the output square. That square shows
   the matched product when it is known, shows a question mark otherwise, and tapping a
@@ -397,6 +402,7 @@ textures and styleboxes).
   station name scrolls so Start and Status stay reachable. A drying table still
   has two hooks. Its menu shows both hooks side
   by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
+  The drying menu leaves extra space under Recipes.
   An empty drying square shows a + so it is clear the square opens the ingredient list.
   Changing a square, or clearing it, drops the old recipe until the squares match one again.
   The output picture and the recipe name follow that match, so a cleared square leaves the output blank.
