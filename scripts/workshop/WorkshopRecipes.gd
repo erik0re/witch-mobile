@@ -77,6 +77,8 @@ static func type_name(kind: String, product: String) -> String:
 			var color := WorkshopCatalog.color_from_candle(product)
 			if color.is_empty():
 				color = product
+			if color == WorkshopCatalog.COLOR_WHITE:
+				return "Plain candle"
 			return "%s candle" % WorkshopCatalog.color_name(color)
 		"smudge":
 			return "Incense"

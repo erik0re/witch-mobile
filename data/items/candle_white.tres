@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 id = "candle_white"
-display_name = "White Candle"
+display_name = "Plain candle"
 icon = ExtResource("2_tex")
 tags = PackedStringArray("candle")
 sale_cost = 8
