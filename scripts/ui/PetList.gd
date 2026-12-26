@@ -110,11 +110,16 @@ func _add_empty_slot(index: int) -> void:
 
 ## Leave room on the right of the card for the two-line Send home button.
 func _fit_job_cell_text(cell: Control) -> void:
-	var text_w := 22 * pixel_scale
+	var text_w := _send_home_left() - NAME_RECT.position.x * pixel_scale - pixel_scale
 	for label_name in ["Name", "Detail", "Line3"]:
 		var label := cell.get_node_or_null(label_name) as Label
 		if label != null:
 			label.size.x = text_w
+
+
+## Left edge of Send home, just left of the card's arrow tab.
+func _send_home_left() -> float:
+	return ARROW_RECT.position.x * pixel_scale - 14 * pixel_scale - pixel_scale
 
 
 func _send_home_button(uid: String) -> Button:
@@ -127,7 +132,7 @@ func _send_home_button(uid: String) -> Button:
 	button.custom_minimum_size = button_size
 	button.size = button_size
 	button.position = Vector2(
-		cell_size().x - button_size.x - 2 * pixel_scale,
+		_send_home_left(),
 		(cell_size().y - button_size.y) * 0.5
 	)
 	button.add_theme_font_size_override("font_size", 11)
