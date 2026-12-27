@@ -625,7 +625,10 @@ textures and styleboxes).
   the square opens `ShopItemList`, a paper menu the same size as the table
   menu. The top cell stays put and holds Filter by and Sort by. Filter by
   uses the item categories, plus Only items I have. That list stays inside
-  the menu and scrolls when it is taller than the space left. Sort by is A to Z,
+  the menu and scrolls when it is taller than the space left. A press and drag
+  up or down anywhere on it, including on a filter button, scrolls the list
+  with touch or mouse. A drag does not pick a filter; a plain tap still does.
+  Sort by is A to Z,
   Quantity, or Price. The list shows every item this renown can produce
   (`ItemShopCatalog.sellable_ids`), including ones the bag has none of. The
   choice is saved on that table (`GameState.shop_assignments`). The pet

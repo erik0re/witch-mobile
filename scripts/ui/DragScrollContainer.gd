@@ -10,6 +10,9 @@ const CANCEL_META := &"drag_scroll_cancel"
 
 var _pressing := false
 var _dragging := false
+## Stays true after a drag until the next press, so a click that arrives on
+## release can tell it was a swipe and not a tap.
+var _drag_latched := false
 ## Eat mouse events (real or emulated from the touch) until the next left release.
 var _eat_mouse := false
 var _press_pos := Vector2.ZERO
@@ -69,9 +72,14 @@ func _hits(screen_pos: Vector2) -> bool:
 	return is_visible_in_tree() and get_global_rect().has_point(screen_pos)
 
 
+func took_drag() -> bool:
+	return _drag_latched
+
+
 func _begin(pos: Vector2) -> void:
 	_pressing = true
 	_dragging = false
+	_drag_latched = false
 	_press_pos = pos
 	_press_scroll = scroll_vertical
 
@@ -81,6 +89,7 @@ func _move(pos: Vector2) -> void:
 		return
 	if not _dragging and pos.distance_to(_press_pos) > TAP_SLOP_PX:
 		_dragging = true
+		_drag_latched = true
 		_cancel_press()
 	if _dragging:
 		scroll_vertical = _press_scroll - roundi(pos.y - _press_pos.y)

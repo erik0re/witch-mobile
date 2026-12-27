@@ -219,16 +219,15 @@ func _fit_dropdown_to_menu(anchor: Button) -> void:
 	if box == null or box is ScrollContainer:
 		return
 	panel.remove_child(box)
-	var scroll := ScrollContainer.new()
+	## DragScrollContainer scrolls even when the press starts on a filter button.
+	## Past its tap slop the button press is canceled, so a drag does not pick a filter.
+	var scroll := DragScrollContainer.new()
 	scroll.name = "FilterScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for child in box.get_children():
-		var option := child as Button
-		if option != null:
-			option.mouse_filter = Control.MOUSE_FILTER_PASS
+	_guard_filter_taps(box, scroll)
 	scroll.add_child(box)
 	panel.add_child(scroll)
 
@@ -252,3 +251,26 @@ func _fit_dropdown_to_menu(anchor: Button) -> void:
 	pos.x = clampf(pos.x, inner.position.x, maxf(inner.position.x, inner.end.x - width))
 	pos.y = clampf(pos.y, inner.position.y, maxf(inner.position.y, inner.end.y - height))
 	panel.global_position = pos
+
+
+## A press that moves picks no filter, even if the button still reports a click.
+func _guard_filter_taps(box: Control, scroll: DragScrollContainer) -> void:
+	for child in box.get_children():
+		var option := child as Button
+		if option == null:
+			continue
+		for connection in option.pressed.get_connections():
+			option.pressed.disconnect(connection["callable"])
+		option.pressed.connect(_run_filter_tap.bind(scroll, option.text))
+
+
+func _run_filter_tap(scroll: DragScrollContainer, label: String) -> void:
+	if scroll != null and scroll.took_drag():
+		return
+	if label == OWNED_ONLY_LABEL:
+		_toggle_owned_only()
+		return
+	for i in FILTER_IDS.size():
+		if FILTER_LABELS[i] == label:
+			_set_filter(FILTER_IDS[i])
+			return
