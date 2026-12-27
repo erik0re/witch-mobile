@@ -14,6 +14,8 @@ const CELL_H := 56.0
 
 ## Set before opening: the table already has an item, so offer Clear.
 var show_clear := false
+## Sale tier of the table this list is filling. Prices include that bonus.
+var table_tier := 0
 
 
 func _ready() -> void:
@@ -41,7 +43,7 @@ func _has_owned_filter() -> bool:
 
 
 func _price_of(item_id: String) -> int:
-	return ItemShopCatalog.price_for(item_id)
+	return ItemShopCatalog.price_for_table(item_id, table_tier)
 
 
 func _item_row_height() -> float:

@@ -189,6 +189,7 @@ func layout_tables() -> void:
 		var table := _tables[i]
 		var cell := GameState.get_shop_cell(i)
 		table.size = _table_size
+		table.self_modulate = ItemShopCatalog.tier_tint(GameState.get_shop_table_tier(i))
 		## Anchor sits on the table's bottom edge so Y-sort matches the pet's feet.
 		var top_left := _cell_table_pos(cell)
 		var anchor := table.get_parent() as Node2D

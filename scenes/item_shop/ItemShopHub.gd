@@ -154,6 +154,7 @@ func _open_item_list(index: int) -> void:
 		return
 	_assign_table = index
 	_item_list.show_clear = not GameState.get_shop_assignment(index).is_empty()
+	_item_list.table_tier = GameState.get_shop_table_tier(index)
 	## Tutorial: the top row is something the player just foraged.
 	if Tutorial.is_at(Tutorial.SELL) and _has_sellable_stock():
 		_item_list.set_owned_only(true)

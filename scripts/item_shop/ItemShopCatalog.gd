@@ -18,6 +18,22 @@ const LEGACY_ROWS := 6
 const START_TABLES := 2
 const TABLE_PRICE := 1000
 const TABLE_SELL_PRICE := 500
+## Tier 0 is the original table. Each later tier sells for 20% more, up to double.
+const TIER_COUNT := 6
+const TIER_NAMES: Array[String] = [
+	"Shop Table", "Polished Table", "Carved Table", "Gilded Table", "Crystal Table", "Royal Table",
+]
+const TIER_PRICES: Array[int] = [1000, 2500, 4500, 7000, 10000, 15000]
+## Renown that unlocks buying or upgrading to that tier. Tier 0 is always open.
+const TIER_UNLOCKS: Array[int] = [1, 6, 12, 18, 26, 36]
+const TIER_TINTS: Array[Color] = [
+	Color(1, 1, 1),
+	Color(1.08, 0.9, 0.68),
+	Color(0.78, 0.55, 0.38),
+	Color(1.2, 0.98, 0.42),
+	Color(0.62, 0.88, 1.2),
+	Color(0.92, 0.62, 1.18),
+]
 static var _sellable_cache: Dictionary = {}
 static var _sellable_cache_key := ""
 ## Background rebuild of the sorted sellable list. A lookup finishes any leftover work.
@@ -134,6 +150,54 @@ static func base_price(item_id: String) -> int:
 ## Gold a sale of `item_id` brings in now: base price x the renown multiplier.
 static func price_for(item_id: String) -> int:
 	return roundi(base_price(item_id) * GameState.get_sale_multiplier())
+
+
+static func clamp_tier(tier: int) -> int:
+	return clampi(tier, 0, TIER_COUNT - 1)
+
+
+static func tier_name(tier: int) -> String:
+	return TIER_NAMES[clamp_tier(tier)]
+
+
+## Extra sale price from this tier. Tier 1 is 0.2, tier 5 is 1.0.
+static func tier_bonus(tier: int) -> float:
+	return 0.2 * float(clamp_tier(tier))
+
+
+static func tier_price(tier: int) -> int:
+	return TIER_PRICES[clamp_tier(tier)]
+
+
+static func tier_unlock(tier: int) -> int:
+	return TIER_UNLOCKS[clamp_tier(tier)]
+
+
+static func tier_unlocked(tier: int, renown_level: int) -> bool:
+	return renown_level >= tier_unlock(tier)
+
+
+static func tier_tint(tier: int) -> Color:
+	return TIER_TINTS[clamp_tier(tier)]
+
+
+## Gold to raise a table from `from_tier` to `to_tier`. 0 when that is not an upgrade.
+static func upgrade_price(from_tier: int, to_tier: int) -> int:
+	var start := clamp_tier(from_tier)
+	var goal := clamp_tier(to_tier)
+	if goal <= start:
+		return 0
+	return tier_price(goal) - tier_price(start)
+
+
+## Half the tier's buy price, at least the old table refund.
+static func tier_sell_price(tier: int) -> int:
+	return maxi(TABLE_SELL_PRICE, int(tier_price(tier) / 2))
+
+
+## Sale gold on a table of `tier`, before circle and boon doubles.
+static func price_for_table(item_id: String, tier: int) -> int:
+	return roundi(float(price_for(item_id)) * (1.0 + tier_bonus(tier)))
 
 
 ## True when this renown can already produce `item_id`, so the shop may sell it.

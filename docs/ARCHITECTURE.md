@@ -543,6 +543,9 @@ textures and styleboxes).
   Each level past 1 adds x0.1 to shop sale prices: a sale pays
   `ItemDefinition.sale_cost` (base price, set per item in `data/items`)
   x `GameState.get_sale_multiplier()` (`ItemShopCatalog.price_for`).
+  A table tier then multiplies that by 1.0, 1.2, 1.4, 1.6, 1.8, or 2.0
+  (`ItemShopCatalog.price_for_table`). Circle and Isis doubles apply after that.
+  Live sales and away catch-up both use the table's saved tier.
   Every 10 seconds a stocked item has a chance to sell
   (`ItemShopCatalog.sale_chance`): 10% at renown 1, plus half a percent per
   level after that (37% at level 55).
@@ -609,19 +612,29 @@ textures and styleboxes).
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back
   to those 2 tables; items on the bought ones return to the bag. Upgrades,
   a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
-  home screen, where each new table costs 1000 gold up to 48. Tapping a table
+  home screen, where each new table is bought by tier, up to 48. The original
+  Shop Table costs 1000 gold. Polished, Carved, Gilded, Crystal, and Royal
+  tables cost 2500, 4500, 7000, 10000, and 15000 gold, and unlock at renown
+  6, 12, 18, 26, and 36. Those tiers add 20%, 40%, 60%, 80%, and 100% to the
+  sale price. A locked tier's Buy stays disabled and shows the renown it needs.
+  Each tier tints the table a different color. Tapping a table
   opens a menu the same size, shape, and color as a workshop table menu, and
   tints the shop darker. A back arrow like the item lists sits on the menu,
-  and that arrow or a tap outside the menu closes it. The menu shows the chosen item's name, sale price,
-  owned quantity, and a square with the item picture, or a plus until an item
-  is chosen. Edit Mode, beside Upgrades, is where tables move:
+  and that arrow or a tap outside the menu closes it. The menu shows the table
+  tier, the chosen item's name, the boosted sale price, owned quantity, and a
+  square with the item picture, or a plus until an item is chosen. Upgrade
+  raises that table to the next tier and charges the difference between the
+  two tier prices, once that tier's renown is reached. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
   already there, so the player can leave a path. While a table is shaking, a
   red Sell button sits beside Edit Mode. The first tap arms it and the second
   sells that table. The dots stay up after the
   move until Edit Mode is pressed again.
-  Sell pays 500 gold and puts anything on the table back in the bag. Tapping
+  Sell pays half that table's tier price and puts anything on the table back
+  in the bag. Table tiers are saved in `shop_table_tiers`; an older save with
+  no tiers loads every table as a regular Shop Table. Settings reset puts the
+  shop back to 2 regular tables. Tapping
   the square opens `ShopItemList`, a paper menu the same size as the table
   menu. The top cell stays put and holds Filter by and Sort by. Filter by
   uses the item categories, plus Only items I have. That list stays inside
@@ -630,7 +643,8 @@ textures and styleboxes).
   with touch or mouse. A drag does not pick a filter; a plain tap still does.
   Sort by is A to Z,
   Quantity, or Price. The list shows every item this renown can produce
-  (`ItemShopCatalog.sellable_ids`), including ones the bag has none of. The
+  (`ItemShopCatalog.sellable_ids`), including ones the bag has none of, at
+  that table's sale price. The
   choice is saved on that table (`GameState.shop_assignments`). The pet
   stocks that item there when the table is empty, the bag has one, and a
   path reaches a cell beside it, and keeps the choice after it sells.

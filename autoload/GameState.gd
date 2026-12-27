@@ -179,6 +179,8 @@ var shop_assignments: Array[String] = []
 var shop_table_count: int = ItemShopCatalog.START_TABLES
 ## Grid cell of each shop table, same order as shop_tables.
 var shop_cells: Array[int] = []
+## Sale tier of each shop table, same order as shop_tables. 0 is the original table.
+var shop_table_tiers: Array[int] = []
 ## Item ids ticked in the shop's Items menu (put out for sale when a table frees up).
 var shop_item_checks: Array[String] = []
 ## Items menu "Priority": false = stock the first checked item
@@ -2612,24 +2614,55 @@ func get_shop_cell(index: int) -> int:
 	return int(shop_cells[index])
 
 
-## Buys the next table for TABLE_PRICE. False when the grid is full or gold is short.
-func try_buy_shop_table() -> bool:
+## Buys the next table of `tier`. False when the grid is full, the tier is locked, or gold is short.
+func try_buy_shop_table(tier: int = 0) -> bool:
 	_repair_shop_cells()
+	var goal := ItemShopCatalog.clamp_tier(tier)
+	if not ItemShopCatalog.tier_unlocked(goal, get_renown_level()):
+		return false
 	var cell := _first_free_shop_cell()
 	if cell < 0:
 		return false
-	if not try_spend_gold(ItemShopCatalog.TABLE_PRICE):
+	if not try_spend_gold(ItemShopCatalog.tier_price(goal)):
 		return false
 	shop_table_count = get_shop_table_count() + 1
 	shop_cells.append(cell)
 	shop_tables.append({})
 	shop_assignments.append("")
+	shop_table_tiers.append(goal)
 	save()
 	shop_tables_changed.emit()
 	return true
 
 
-## Removes one table and pays TABLE_SELL_PRICE. Anything on it goes back to the bag.
+func get_shop_table_tier(index: int) -> int:
+	_repair_shop_cells()
+	if index < 0 or index >= shop_table_tiers.size():
+		return 0
+	return ItemShopCatalog.clamp_tier(shop_table_tiers[index])
+
+
+## Raises one table to the next tier. Pays the difference between the two tier prices.
+func try_upgrade_shop_table(index: int) -> bool:
+	_repair_shop_cells()
+	if index < 0 or index >= get_shop_table_count():
+		return false
+	var current := get_shop_table_tier(index)
+	var goal := current + 1
+	if goal >= ItemShopCatalog.TIER_COUNT:
+		return false
+	if not ItemShopCatalog.tier_unlocked(goal, get_renown_level()):
+		return false
+	var cost := ItemShopCatalog.upgrade_price(current, goal)
+	if cost <= 0 or not try_spend_gold(cost):
+		return false
+	shop_table_tiers[index] = goal
+	save()
+	shop_tables_changed.emit()
+	return true
+
+
+## Removes one table and pays half that tier's price. Anything on it goes back to the bag.
 func try_sell_shop_table(index: int) -> bool:
 	_repair_shop_cells()
 	if index < 0 or index >= get_shop_table_count():
@@ -2643,8 +2676,12 @@ func try_sell_shop_table(index: int) -> bool:
 		shop_assignments.remove_at(index)
 	if index < shop_cells.size():
 		shop_cells.remove_at(index)
+	var tier := 0
+	if index < shop_table_tiers.size():
+		tier = shop_table_tiers[index]
+		shop_table_tiers.remove_at(index)
 	shop_table_count = maxi(0, get_shop_table_count() - 1)
-	add_gold(ItemShopCatalog.TABLE_SELL_PRICE)
+	add_gold(ItemShopCatalog.tier_sell_price(tier))
 	save()
 	shop_tables_changed.emit()
 	return true
@@ -2676,6 +2713,8 @@ func reset_shop_tables() -> void:
 	_shrink_shop_tables(ItemShopCatalog.START_TABLES)
 	for i in shop_assignments.size():
 		shop_assignments[i] = ""
+	for i in shop_table_tiers.size():
+		shop_table_tiers[i] = 0
 	_place_shop_tables_in_order()
 	save()
 	end_save_batch()
@@ -2761,6 +2800,8 @@ func _shrink_shop_tables(keep: int) -> void:
 		shop_assignments.resize(keep)
 	if shop_cells.size() > keep:
 		shop_cells.resize(keep)
+	if shop_table_tiers.size() > keep:
+		shop_table_tiers.resize(keep)
 	shop_table_count = keep
 	shop_table_count = get_shop_table_count()
 	_repair_shop_cells()
@@ -5520,6 +5561,7 @@ func save() -> void:
 		"shop_assignments": shop_assignments.duplicate(),
 		"shop_table_count": get_shop_table_count(),
 		"shop_cells": shop_cells.duplicate(),
+		"shop_table_tiers": shop_table_tiers.duplicate(),
 		"shop_item_checks": shop_item_checks.duplicate(),
 		"shop_priority_random": shop_priority_random,
 		"shop_item_order": shop_item_order.duplicate(),
@@ -5674,6 +5716,7 @@ func _apply_save_data(data: Dictionary) -> void:
 				requests.append((entry as Dictionary).duplicate(true))
 	shop_active = bool(data.get("shop_active", false))
 	shop_tables.clear()
+	shop_table_tiers.clear()
 	var tables_raw: Variant = data.get("shop_tables", [])
 	if tables_raw is Array:
 		for table in tables_raw:
@@ -5814,6 +5857,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	_migrate_job_slots(data)
 	_migrate_shop_table_count(data)
 	_migrate_shop_cells(data)
+	_load_shop_table_tiers(data)
 	_release_locked_work(false)
 	_load_craft_boards(data)
 	_load_discoveries(data)
@@ -5968,6 +6012,7 @@ func _reset_game_data() -> void:
 	shop_assignments.clear()
 	shop_table_count = ItemShopCatalog.START_TABLES
 	shop_cells.clear()
+	shop_table_tiers.clear()
 	_repair_shop_cells()
 	shop_item_checks.clear()
 	shop_priority_random = false
@@ -6341,6 +6386,12 @@ func _repair_shop_cells() -> void:
 		shop_tables.resize(count)
 	if shop_assignments.size() > count:
 		shop_assignments.resize(count)
+	while shop_table_tiers.size() < count:
+		shop_table_tiers.append(0)
+	if shop_table_tiers.size() > count:
+		shop_table_tiers.resize(count)
+	for i in shop_table_tiers.size():
+		shop_table_tiers[i] = ItemShopCatalog.clamp_tier(shop_table_tiers[i])
 	var used := {}
 	while shop_cells.size() < count:
 		shop_cells.append(-1)
@@ -6353,6 +6404,15 @@ func _repair_shop_cells() -> void:
 		shop_cells[i] = cell
 		if cell >= 0:
 			used[cell] = true
+
+
+func _load_shop_table_tiers(data: Dictionary) -> void:
+	shop_table_tiers.clear()
+	var raw: Variant = data.get("shop_table_tiers", [])
+	if raw is Array:
+		for tier in raw:
+			shop_table_tiers.append(ItemShopCatalog.clamp_tier(int(tier)))
+	_repair_shop_cells()
 
 
 func _place_shop_tables_in_order() -> void:
