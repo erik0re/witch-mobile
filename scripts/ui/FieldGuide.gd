@@ -74,6 +74,121 @@ static func recipe_made(recipe_id: String) -> bool:
 	return recipe_id in GameState.discovered_recipes
 
 
+## One achievements line per workshop station. A category with nothing made
+## yet hides its name and counts behind question marks.
+static func achievement_lines() -> Array[String]:
+	var out: Array[String] = []
+	for category in recipe_categories():
+		var recipes: Array = category.get("recipes", [])
+		var made := 0
+		for recipe_id in recipes:
+			if recipe_made(str(recipe_id)):
+				made += 1
+		var name := str(category.get("name", ""))
+		var counts := "%d/%d" % [made, recipes.size()]
+		if made <= 0:
+			name = _question_marks(name)
+			counts = _question_marks("0/%d" % recipes.size())
+		out.append("%s: %s recipes discovered" % [name, counts])
+	return out
+
+
+## Station product families, in workshop order. Both incense item types are Incense.
+static func recipe_categories() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append({"name": "Dried plants", "recipes": _dried_recipes()})
+	out.append({"name": "Tea", "recipes": _tea_recipes()})
+	out.append({"name": "Candles", "recipes": _candle_recipes()})
+	out.append({"name": "Spell jars", "recipes": WorkshopCatalog.JAR_IDS.duplicate()})
+	out.append({"name": "Bath bombs", "recipes": _bath_recipes()})
+	out.append({"name": "Incense", "recipes": SmudgeCatalog.recipe_ids()})
+	out.append({"name": "Oils", "recipes": OilCatalog.IDS.duplicate()})
+	out.append({"name": "Poultices", "recipes": PoulticeCatalog.IDS.duplicate()})
+	out.append({"name": "Rune sets", "recipes": _rune_recipes()})
+	out.append({"name": "Oven", "recipes": _oven_recipes()})
+	out.append({"name": "Ingots", "recipes": _ingot_recipes()})
+	out.append({"name": "Jewelry", "recipes": _jewelry_recipes()})
+	return out
+
+
+static func _question_marks(text: String) -> String:
+	var out := ""
+	for i in text.length():
+		var ch := text.substr(i, 1)
+		var code := ch.unicode_at(0)
+		var letter := (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+		var digit := code >= 48 and code <= 57
+		out += "?" if letter or digit else ch
+	return out
+
+
+static func _dried_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for plant in ForageCatalog.HERBS:
+		out.append(WorkshopCatalog.dried_id(plant))
+	return out
+
+
+static func _tea_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for plant in ForageCatalog.HERBS:
+		out.append(WorkshopCatalog.tincture_id(plant))
+	return out
+
+
+static func _candle_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for color in WorkshopCatalog.CANDLE_COLORS:
+		out.append(WorkshopCatalog.candle_id(color))
+	return out
+
+
+static func _bath_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for plant in BathCatalog.PLANTS:
+		out.append(BathCatalog.id_for(plant))
+	return out
+
+
+static func _rune_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for stone in RenownUnlocks.minerals(RenownLevels.MAX_LEVEL):
+		out.append(RuneCatalog.id_for(stone))
+	return out
+
+
+static func _oven_recipes() -> Array[String]:
+	var out: Array[String] = []
+	out.append_array(OvenCatalog.BREAD_IDS)
+	out.append_array(OvenCatalog.PANCAKE_IDS)
+	out.append_array(OvenCatalog.CAKE_IDS)
+	return out
+
+
+static func _ingot_recipes() -> Array[String]:
+	var out: Array[String] = []
+	for metal in JewelryCatalog.metals():
+		out.append(IngotCatalog.id_for(metal))
+	return out
+
+
+static func _jewelry_recipes() -> Array[String]:
+	var out: Array[String] = []
+	var stones := RenownUnlocks.minerals(RenownLevels.MAX_LEVEL)
+	for metal in JewelryCatalog.metals():
+		for piece in JewelryCatalog.SMELT_PIECES:
+			out.append(JewelryCatalog.piece_id(piece, metal))
+		for piece in JewelryCatalog.SETTABLE:
+			var plain := JewelryCatalog.piece_id(piece, metal)
+			for stone in stones:
+				out.append(JewelryCatalog.set_id(plain, stone))
+		for piece in JewelryCatalog.ASSEMBLED:
+			var plain := JewelryCatalog.piece_id(piece, metal)
+			for stone in stones:
+				out.append(JewelryCatalog.set_id(plain, stone))
+	return out
+
+
 ## Workshop tables this renown has opened, in station order.
 static func workshop_tables() -> Array[String]:
 	var out: Array[String] = []

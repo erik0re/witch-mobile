@@ -246,6 +246,7 @@ func _fill() -> void:
 			_add_body(GuideCatalog.game_body(_game_theme(_game)))
 		_:
 			_title.text = "Guide"
+			_add_achievements()
 			for topic in GuideCatalog.topics_for(GameState.get_renown_level()):
 				_add_link(str(topic["title"]), _open_topic.bind(str(topic["id"])))
 	_keep_panel_size()
@@ -776,6 +777,18 @@ func _add_link(text: String, on_press: Callable) -> void:
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
 	button.pressed.connect(on_press)
 	_list.add_child(button)
+
+
+func _add_achievements() -> void:
+	var palette := ProfileMenuTheme.palette()
+	var heading := Label.new()
+	heading.name = "Achievements"
+	heading.text = "Achievements"
+	heading.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	heading.add_theme_color_override("font_color", palette.title)
+	_list.add_child(heading)
+	for line in FieldGuide.achievement_lines():
+		_add_body(line)
 
 
 func _add_body(text: String) -> void:
