@@ -92,9 +92,11 @@ func show_combo_callout(combo: int, anchor: Vector2) -> void:
 	_combo_label.text = "x%d" % combo
 	_combo_label.reset_size()
 	_combo_label.modulate = Color(1.0, 0.95, 0.55, 1.0)
-	_combo_label.scale = Vector2(0.55, 0.55)
+	_combo_label.scale = Vector2.ONE
+	_combo_label.pivot_offset = Vector2.ZERO
+	PickupPopup.fit_on_screen(_combo_label, anchor, Vector2.ZERO, 6.0)
 	_combo_label.pivot_offset = _combo_label.size * 0.5
-	_combo_label.position = anchor - _combo_label.pivot_offset
+	_combo_label.scale = Vector2(0.55, 0.55)
 	_combo_label.visible = true
 	Match3Sfx.play_combo(_sfx_player, combo)
 	_combo_tween = create_tween().bind_node(self).set_parallel(true)
@@ -114,9 +116,11 @@ func show_mushroom_callout(text: String, anchor: Vector2) -> void:
 	_mushroom_callout_label.text = text
 	_mushroom_callout_label.reset_size()
 	_mushroom_callout_label.modulate = Color(0.92, 1.0, 0.82, 1.0)
-	_mushroom_callout_label.scale = Vector2(0.7, 0.7)
+	_mushroom_callout_label.scale = Vector2.ONE
+	_mushroom_callout_label.pivot_offset = Vector2.ZERO
+	PickupPopup.fit_on_screen(_mushroom_callout_label, anchor, Vector2.ZERO, 5.0)
 	_mushroom_callout_label.pivot_offset = _mushroom_callout_label.size * 0.5
-	_mushroom_callout_label.position = anchor - _mushroom_callout_label.pivot_offset
+	_mushroom_callout_label.scale = Vector2(0.7, 0.7)
 	_mushroom_callout_label.visible = true
 	_mushroom_callout_tween = create_tween().bind_node(self).set_parallel(true)
 	_mushroom_callout_tween.tween_property(_mushroom_callout_label, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

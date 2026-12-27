@@ -123,6 +123,7 @@ func _ready() -> void:
 	_darking.name = "Darking"
 	_arena.add_child(_darking)
 	_darking.setup(_rng.randi_range(1, 5))
+	_darking.enable_feet_shadow()
 	_darking.scale = Vector2(2.2, 2.2)
 	_darking.visible = false
 	_darking.set_moving(false)

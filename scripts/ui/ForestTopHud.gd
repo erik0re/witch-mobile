@@ -280,10 +280,11 @@ static func _spawn_spent_popup(label: Label, amount: int) -> void:
 	host.add_child(popup)
 	popup.size = popup.get_combined_minimum_size()
 	var rect := chip.get_rect()
-	popup.position = Vector2(
-		rect.get_center().x - popup.size.x * 0.5,
-		rect.end.y + popup.size.y * stack,
+	var center := Vector2(
+		rect.get_center().x,
+		rect.end.y + popup.size.y * float(stack) + popup.size.y * 0.5,
 	)
+	PickupPopup.fit_on_screen(popup, center, Vector2(0.0, GOLD_SPENT_DRIFT_PX), 6.0)
 	var fade := popup.create_tween()
 	fade.set_parallel(true)
 	fade.tween_property(popup, "position:y", popup.position.y + GOLD_SPENT_DRIFT_PX, GOLD_SPENT_SEC)

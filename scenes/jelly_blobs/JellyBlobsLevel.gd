@@ -95,6 +95,7 @@ func _start_run() -> void:
 	_jellies.clear()
 	_spawn_timer = SPAWN_INTERVAL
 	_darking.setup(_rng.randi_range(1, 5))
+	(_darking as DarkingSprite).enable_feet_shadow()
 	for i in START_JELLIES:
 		_spawn_jelly(true, i == 0)
 	_hud.start_round()

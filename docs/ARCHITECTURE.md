@@ -170,12 +170,15 @@ Inventory list picks to the stump décor manager and pet cards.
   parented to), camera zoom cycling, facing with hysteresis
   (`FACING_KEEP_*_BIAS` keeps the current axis so diagonals don't flicker),
   footsteps, and emote bubbles.
-- **`scenes/cottage/CottagePet.gd`** — pets with follow/wander behavior.
+- **`scenes/cottage/CottagePet.gd`** — pets with follow/wander behavior and a
+  feet shadow. Job pets (`ScriptedPet`) inherit that shadow.
 - **`scripts/cottage/GroundShadow2D.gd`** — the single shared ground-shadow
   implementation. `ensure_child(parent)` mounts a soft elliptical shadow;
   `make_texture(...)` is the cached texture generator that *all* shadow
   presentation reuses (character sprite preview shadow, broom rider). Sizing
-  helpers (`human_size`, `pet_size`) keep actors consistent.
+  helpers (`human_size`, `pet_size`) keep actors consistent. Wish Maker and
+  Jelly Blobs mount the same pet oval on their darking via
+  `DarkingSprite.enable_feet_shadow()`.
 
 ## 8. Character rendering
 
@@ -369,8 +372,9 @@ textures and styleboxes).
   1000 gold each after renown 10 and 20 open them. The Pets list sends a pet
   home and fills an empty slot. The list scrolls when it is taller than the panel.
   Tapping a table opens a menu in the middle of the screen and tints
-  the workshop darker. Pickup labels, such as Lavender Tea +1, draw behind
-  that menu. A line sits under the station name. An item-type choice
+  the workshop darker. Pickup labels, such as Lavender Tea +1, wrap onto two
+  lines when they would cross the screen edge and shift inward if they still
+  would clip. Those labels draw behind that menu. A line sits under the station name. An item-type choice
   sits above the product name when the table makes more than one item type.
   The list that opens from that choice draws above the rest of the table menu.
   The product name is underlined and a little larger, or ??? when no recipe is

@@ -19,6 +19,7 @@ var _eye_l: Sprite2D
 var _phase := 0.0
 var _moving := false
 var _variant := 1
+var _feet_shadow: GroundShadow2D
 
 
 func setup(variant: int) -> void:
@@ -32,6 +33,23 @@ func setup(variant: int) -> void:
 
 func set_moving(moving: bool) -> void:
 	_moving = moving
+	_refresh_feet_shadow()
+
+
+## Same feet oval CottagePet uses. Opt-in so cottage darkings, which already
+## have a shadow on the pet node, do not draw a second one.
+func enable_feet_shadow() -> void:
+	_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
+	_refresh_feet_shadow()
+
+
+func _refresh_feet_shadow() -> void:
+	if _feet_shadow == null:
+		return
+	## Unscaled body width: this node's scale enlarges the oval with the darking.
+	var size := GroundShadow2D.pet_size(20.0, _moving)
+	var alpha := GroundShadow2D.walk_alpha() if _moving else GroundShadow2D.idle_alpha()
+	_feet_shadow.apply_size(size, alpha, GroundShadow2D.PET_CONTACT_NUDGE_FRAC)
 
 
 func set_body_tint(tint: Color) -> void:
