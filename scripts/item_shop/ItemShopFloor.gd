@@ -611,6 +611,7 @@ func _build_table_menu() -> void:
 	_table_panel.square_requested.connect(func(index: int) -> void:
 		assignment_requested.emit(index)
 	)
+	_table_panel.close_requested.connect(_hide_chip)
 	add_child(_table_panel)
 
 

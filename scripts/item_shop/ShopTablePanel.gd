@@ -4,6 +4,8 @@ extends Panel
 ## square with the item picture. Tapping the square opens the sellable list.
 
 signal square_requested(table_index: int)
+## Back arrow on the table menu.
+signal close_requested
 
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
@@ -11,6 +13,7 @@ const SQUARE := 72.0
 
 var table := -1
 
+var _back: TextureButton
 var _title: Label
 var _title_rule: ColorRect
 var _item_name: RichTextLabel
@@ -70,8 +73,7 @@ func layout_panel(area: Vector2) -> void:
 	size = Vector2(width, height)
 	position = ((area - size) * 0.5).round()
 	clip_contents = true
-	_title.position = Vector2(12, 6)
-	_title.size = Vector2(width - 24, 36)
+	_place_back_and_title(width)
 	_title_rule.position = Vector2(16, 50)
 	_title_rule.size = Vector2(width - 32, 2)
 	_item_name.position = Vector2(12, 68)
@@ -85,6 +87,9 @@ func layout_panel(area: Vector2) -> void:
 
 
 func _build() -> void:
+	_back = PlayerProfileMenu.make_back_arrow()
+	_back.pressed.connect(func() -> void: close_requested.emit())
+	add_child(_back)
 	_title = _label("StationName", 28)
 	_title.text = "Shop table"
 	add_child(_title)
@@ -148,6 +153,18 @@ func _on_square_input(event: InputEvent) -> void:
 func _on_bag_changed() -> void:
 	if visible:
 		refresh()
+
+
+## Same back arrow as the item lists, on the left of the table name.
+func _place_back_and_title(width: float) -> void:
+	var back_size := _back.custom_minimum_size
+	if back_size.x <= 0.0 or back_size.y <= 0.0:
+		back_size = Vector2(36, 36)
+	_back.position = Vector2(8, 4)
+	_back.size = back_size
+	var side := back_size.x + 8.0
+	_title.position = Vector2(side, 6)
+	_title.size = Vector2(maxf(0.0, width - side * 2.0), 36)
 
 
 func _label(node_name: String, font_size: int) -> Label:

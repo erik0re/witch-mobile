@@ -421,7 +421,8 @@ textures and styleboxes).
   Changing a square, or clearing it, drops the old recipe until the squares match one again.
   The output picture and the recipe name follow that match, so a cleared square leaves the output blank.
   If the crafter cannot reach that table, a red "station unreachable" alert
-  shows under the station name. Tapping the dark background closes the menu. Edit Mode and Upgrades are small
+  shows under the station name. A back arrow like the item lists sits on the
+  menu, and that arrow or a tap on the dark background closes the menu. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
@@ -610,7 +611,8 @@ textures and styleboxes).
   a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
   home screen, where each new table costs 1000 gold up to 48. Tapping a table
   opens a menu the same size, shape, and color as a workshop table menu, and
-  tints the shop darker. The menu shows the chosen item's name, sale price,
+  tints the shop darker. A back arrow like the item lists sits on the menu,
+  and that arrow or a tap outside the menu closes it. The menu shows the chosen item's name, sale price,
   owned quantity, and a square with the item picture, or a plus until an item
   is chosen. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes

@@ -7,6 +7,8 @@ signal ingredient_requested(kind: String, slot: int, index: int, slot_type: Stri
 signal recipes_requested(kind: String)
 signal guide_recipe_requested(recipe_id: String)
 signal mismatch(message: String)
+## Back arrow on the table menu.
+signal close_requested
 
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
@@ -17,6 +19,7 @@ var kind := ""
 var table := -1
 var slot := -1
 
+var _back: TextureButton
 var _title: Label
 var _title_rule: ColorRect
 var _alert: Label
@@ -135,6 +138,9 @@ func start_button() -> Button:
 
 
 func _build() -> void:
+	_back = PlayerProfileMenu.make_back_arrow()
+	_back.pressed.connect(func() -> void: close_requested.emit())
+	add_child(_back)
 	_title = _label("StationName", 28)
 	add_child(_title)
 	_title_rule = ColorRect.new()
@@ -257,8 +263,7 @@ func layout_panel(area: Vector2) -> void:
 	size = Vector2(width, height)
 	position = ((area - size) * 0.5).round()
 	clip_contents = true
-	_title.position = Vector2(12, 6)
-	_title.size = Vector2(width - 24, 36)
+	_place_back_and_title(width)
 	_title_rule.position = Vector2(16, 50)
 	_title_rule.size = Vector2(width - 32, 2)
 	var scroll_top := 58.0
@@ -1025,6 +1030,18 @@ func _square_cell_width(index: int) -> float:
 	if index < 0 or index >= _square_qtys.size() or _square_qtys[index].text.is_empty():
 		return 62.0
 	return SQUARE + 4.0 + 56.0
+
+
+## Same back arrow as the item lists, on the left of the station name.
+func _place_back_and_title(width: float) -> void:
+	var back_size := _back.custom_minimum_size
+	if back_size.x <= 0.0 or back_size.y <= 0.0:
+		back_size = Vector2(36, 36)
+	_back.position = Vector2(8, 4)
+	_back.size = back_size
+	var side := back_size.x + 8.0
+	_title.position = Vector2(side, 6)
+	_title.size = Vector2(maxf(0.0, width - side * 2.0), 36)
 
 
 func _label(node_name: String, font_size: int) -> Label:

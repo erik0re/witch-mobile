@@ -1118,6 +1118,7 @@ func _build_chips() -> void:
 		guide_recipe_requested.emit(recipe_id)
 	)
 	_table_panel.mismatch.connect(_show_mismatch)
+	_table_panel.close_requested.connect(_hide_focus)
 	add_child(_table_panel)
 
 	_menu_dim = ColorRect.new()
