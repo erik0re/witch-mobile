@@ -1,10 +1,10 @@
 class_name OilCatalog
 extends RefCounted
 ## Oils blended on the oil table. Plain oil takes ten fresh hemp plants
-## (item id "wheat"). Each elemental infused oil takes one plain oil and that
-## oil's three herbs. Each scented oil takes one plain oil and five of one
-## dried scent plant. Both sell for twice those ingredients. Icons are drawn
-## here, so there is no item file.
+## (item id "wheat"). Each infused oil takes one plain oil and five of one
+## dried scent plant, and sells for twice those ingredients. The old elemental
+## oils stay valid items for saves, but they are no longer recipes. Icons are
+## drawn here, so there is no item file.
 
 const HEMP_ID := "wheat"
 const PLAIN_ID := "oil_plain"
@@ -17,7 +17,7 @@ const SET_SECONDS := 30.0
 const EXTRA_SCENTS: Array[String] = [
 	"catnip", "garlic", "turmeric", "cayenne", "lantana", "hibiscus", "vervain",
 ]
-## Plain oil, the elemental infused oils, then one scented oil per scent plant.
+## Plain oil, then one infused oil per scent plant. Elemental oils are not recipes.
 static var IDS: Array[String] = []
 static var _scent_plants: Array[String] = []
 const HERBS := {
@@ -98,7 +98,7 @@ static func is_scent_dried(item_id: String) -> bool:
 static func _ensure_ids() -> void:
 	if not IDS.is_empty():
 		return
-	IDS = ["oil_plain", "oil_air", "oil_water", "oil_earth", "oil_fire", "oil_spirit"]
+	IDS = ["oil_plain"]
 	for plant in ForageCatalog.HERBS:
 		if plant in SmudgeCatalog.PLANTS or plant in EXTRA_SCENTS:
 			_scent_plants.append(plant)

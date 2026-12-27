@@ -459,17 +459,15 @@ textures and styleboxes).
   x 3 label. A bundle takes 3 seconds to tie and 20 to set, sells for twice
   its ingredients, and joins the menu once hemp and its plants can be
   gathered. Dandelion incense is no longer a recipe, but a saved Dandelion
-  Incense stays a valid item. Oil tables press plain oil from ten fresh hemp plants, then blend five
-  elemental infused oils from one plain oil and three herbs: air (lavender, peppermint,
-  lemongrass), water (jasmine, chamomile, rose), earth (sage, patchouli,
-  rosemary), fire (cinnamon, clove, cayenne), and spirit (frankincense, myrrh,
-  lotus). Each scented plant also has a scented oil: one plain oil and five of
-  that dried plant, shown as one square with an x 5 label. The dried square
-  lists only scent plants: the 34 incense plants, plus catnip, garlic,
-  turmeric, cayenne, lantana, hibiscus, and vervain. An oil takes 4 seconds to
-  mix and 30 to set, and sells for twice those ingredients. Plain oil joins
-  once hemp can be gathered. An elemental oil joins once its three herbs can
-  be gathered. A scented oil joins once its plant can be gathered. Poultice tables press ten herb poultices, which take
+  Incense stays a valid item. Oil tables press plain oil from ten fresh hemp plants, then blend an
+  infused oil for each scent plant: one plain oil and five of that dried plant,
+  shown as one square with an x 5 label. The dried square lists only scent
+  plants: the 34 incense plants, plus catnip, garlic, turmeric, cayenne,
+  lantana, hibiscus, and vervain. An oil takes 4 seconds to mix and 30 to set,
+  and sells for twice those ingredients. Plain oil joins once hemp can be
+  gathered. An infused oil joins once its plant can be gathered. Air, Water,
+  Earth, Fire, and Spirit Oil are no longer recipes, but a saved one stays a
+  valid item. Poultice tables press ten herb poultices, which take
   4 seconds to mix and 30 to set, and sell for twice their ingredients. The
   original is dried lavender, chamomile, and yarrow plus honey. The other nine
   are two dried herbs, one tea, and honey, named for that tea: peppermint,

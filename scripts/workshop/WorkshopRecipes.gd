@@ -392,8 +392,6 @@ static func type_name(kind: String, product: String) -> String:
 		"oil":
 			if product == OilCatalog.PLAIN_ID:
 				return "Plain oil"
-			if OilCatalog.is_scent_oil(product):
-				return "Scented oil"
 			return "Infused oil"
 		"oven":
 			var baked := "Oven"

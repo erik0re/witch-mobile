@@ -1,7 +1,7 @@
 class_name OilStation
 extends RecipeStation
-## Plain oil from fresh hemp, elemental oils from plain oil and three herbs,
-## and scented oils from plain oil and five of one dried plant.
+## Plain oil from fresh hemp, and infused oils from plain oil and five of one
+## dried plant.
 
 
 func _init() -> void:
