@@ -452,13 +452,13 @@ textures and styleboxes).
   herb (lavender, peppermint, lemon balm, chamomile, rosemary, eucalyptus,
   jasmine, rose, hibiscus, yarrow) plus salt. A bomb takes 3 seconds to press
   and 20 to set, and sells for twice the herb and salt. It joins the menu once
-  that herb can be dried. Incense tables make two item types. 1 scent incense
-  is fresh hemp plus three of one dried plant from a list of 34. 2 scent
-  incense is fresh hemp plus three each of two different plants from that
-  list, one recipe per unordered pair. Each dried plant is one square with an
-  x 3 label. A bundle takes 3 seconds to tie and 20 to set, sells for twice
-  its ingredients, and joins the menu once hemp and its plants can be
-  gathered. Dandelion incense is no longer a recipe, but a saved Dandelion
+  that herb can be dried. Incense is one item type. Hemp and one dried plant
+  are required. A second dried plant is an optional square with a dashed
+  border. Leaving it empty makes 1 scent incense; filling it makes 2 scent
+  incense, and the two dried squares cannot hold the same plant. Each dried
+  plant is one square with an x 3 label. A bundle takes 3 seconds to tie and
+  20 to set, sells for twice its ingredients, and joins the menu once hemp
+  and its plants can be gathered. Dandelion incense is no longer a recipe, but a saved Dandelion
   Incense stays a valid item. Oil tables press plain oil from ten fresh hemp plants, then blend an
   infused oil for each scent plant: one plain oil and five of that dried plant,
   shown as one square with an x 5 label. The dried square lists only scent
@@ -473,13 +473,17 @@ textures and styleboxes).
   are two dried herbs, one tea, and honey, named for that tea: peppermint,
   ginger, sage, eucalyptus, rose, juniper, mugwort, frankincense, and mandrake.
   A poultice joins the menu once its herbs can be dried and the ranch has honey.
-  The oven opens at renown 8, with chickens. Plain bread is an egg and dried
-  wheat. Each of the ten magic breads adds two or three dried spices.
-  Pancakes open with cows at renown 15. Plain pancakes are dried wheat, milk,
-  and an egg. Each of the ten magic pancakes adds two or three dried spices
-  or herbs. Cake opens when sugar cane does. Plain cake is dried sugar cane,
-  milk, and two eggs. Each of the ten magic cakes adds two or three dried
-  herbs. A bake takes 4 seconds to start and 30 to finish, and sells for
+  The oven opens at renown 8, with chickens. Bread, Pancakes, and Cake are
+  each one item type. The base squares are required. Extra dried plants are
+  optional squares with dashed borders, up to three for bread and cake and
+  two for pancakes. Leaving them empty makes the plain bake; filling the
+  extras of a known recipe makes that bake. Two extra squares cannot hold
+  the same plant. Plain bread is an egg and dried wheat. Each of the ten
+  magic breads adds two or three dried spices. Pancakes open with cows at
+  renown 15. Plain pancakes are dried wheat, milk, and an egg. Each of the
+  ten magic pancakes adds two dried spices or herbs. Cake opens when sugar
+  cane does. Plain cake is dried sugar cane, milk, and two eggs. Each of the
+  ten magic cakes adds two or three dried herbs. A bake takes 4 seconds to start and 30 to finish, and sells for
   twice its ingredients. Wheat and sugar cane keep the old plant ids
   `catnip` and `poinsettia`.
   The smelting table (renown 25) melts one metal ore into that metal's ingot

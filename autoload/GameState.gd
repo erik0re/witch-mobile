@@ -3748,7 +3748,10 @@ func get_craft_board(kind: String, slot: int) -> Dictionary:
 	if not craft_boards.has(key):
 		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false, "count": 1}
 	var board: Dictionary = craft_boards[key]
-	WorkshopRecipes.collapse_fills(kind, board, get_renown_level())
+	var canon := WorkshopRecipes.canonical_type(kind, str(board.get("item_type", "")), str(board.get("product", "")))
+	if not canon.is_empty():
+		board["item_type"] = canon
+	WorkshopRecipes.normalize_fills(kind, board, get_renown_level())
 	if kind == "smudge":
 		WorkshopRecipes.align_smudge_fills(board)
 	return board
@@ -3806,6 +3809,13 @@ func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> voi
 		return
 	if not item_id.is_empty() and not WorkshopRecipes.item_fits_slot(item_id, slots[index]):
 		return
+	if not item_id.is_empty():
+		var slot_type := str(slots[index].get("type", ""))
+		for i in slots.size():
+			if i == index or str(slots[i].get("type", "")) != slot_type:
+				continue
+			if i < fills.size() and str(fills[i]) == item_id:
+				return
 	fills[index] = item_id
 	board["fills"] = fills
 	board["armed"] = false
@@ -5843,6 +5853,13 @@ func _apply_save_data(data: Dictionary) -> void:
 	_load_discoveries(data)
 
 
+func _fills_blank(fills: Array) -> bool:
+	for item_id in fills:
+		if not str(item_id).is_empty():
+			return false
+	return true
+
+
 func _load_craft_boards(data: Dictionary) -> void:
 	craft_boards.clear()
 	var raw: Variant = data.get("craft_boards", {})
@@ -5864,7 +5881,7 @@ func _load_craft_boards(data: Dictionary) -> void:
 				product = ""
 			if not product.is_empty():
 				continue
-			if not fills.is_empty():
+			if not _fills_blank(fills):
 				continue
 			var assigned := get_craft_assignment(kind, slot)
 			if assigned.is_empty():
@@ -5875,11 +5892,7 @@ func _load_craft_boards(data: Dictionary) -> void:
 			elif kind == "tincture":
 				product = WorkshopCatalog.tincture_id(assigned)
 			board["product"] = product
-			fills = []
-			for slot_want in WorkshopRecipes.slots_for(kind, product):
-				var want := str(slot_want.get("want", ""))
-				fills.append("" if want.begins_with("dye:") else want)
-			board["fills"] = fills
+			board["fills"] = WorkshopRecipes.fills_for_recipe(kind, product)
 			board["armed"] = false
 
 

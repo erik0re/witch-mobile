@@ -432,6 +432,7 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 		var count := int(slots[i].get("count", 1))
 		_square_qtys[i].text = "x %d" % count if count > 1 else ""
 		square.set_meta("count", count)
+		_style_square(square, bool(slots[i].get("optional", false)))
 		var icon := square.get_node("Icon") as TextureRect
 		var filled := str(fills[i]) if i < fills.size() else ""
 		icon.texture = ItemCatalog.get_icon(filled) if not filled.is_empty() else null
@@ -690,7 +691,48 @@ func _square_panel(node_name: String) -> Panel:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(4)
 	panel.add_theme_stylebox_override("panel", style)
+	var dash := Control.new()
+	dash.name = "Dash"
+	dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dash.visible = false
+	dash.draw.connect(_draw_optional_border.bind(dash))
+	panel.add_child(dash)
 	return panel
+
+
+## Optional squares use a dashed border. Required squares keep the solid one.
+func _style_square(square: Panel, optional: bool) -> void:
+	var style := square.get_theme_stylebox("panel") as StyleBoxFlat
+	if style != null:
+		style.set_border_width_all(0 if optional else 2)
+	var dash := square.get_node_or_null("Dash") as Control
+	if dash != null:
+		dash.visible = optional
+		if optional:
+			dash.queue_redraw()
+
+
+func _draw_optional_border(dash: Control) -> void:
+	var rect := Rect2(Vector2(1, 1), dash.size - Vector2(2, 2))
+	var dash_len := 5.0
+	var gap := 3.0
+	_dash_line(dash, rect.position, Vector2(rect.end.x, rect.position.y), dash_len, gap)
+	_dash_line(dash, Vector2(rect.end.x, rect.position.y), rect.end, dash_len, gap)
+	_dash_line(dash, rect.end, Vector2(rect.position.x, rect.end.y), dash_len, gap)
+	_dash_line(dash, Vector2(rect.position.x, rect.end.y), rect.position, dash_len, gap)
+
+
+func _dash_line(dash: Control, from: Vector2, to: Vector2, dash_len: float, gap: float) -> void:
+	var span := from.distance_to(to)
+	if span <= 0.0:
+		return
+	var dir := (to - from) / span
+	var at := 0.0
+	while at < span:
+		var stop := minf(at + dash_len, span)
+		dash.draw_line(from + dir * at, from + dir * stop, INK, 2.0)
+		at += dash_len + gap
 
 
 func _build_dry_columns() -> void:

@@ -6,6 +6,8 @@ extends InventoryList
 var slot_type := ""
 ## Specific item this square wants. Empty when any item of the type fits.
 var slot_want := ""
+## Items already chosen in another square of the same kind.
+var slot_exclude: Array[String] = []
 
 
 func _ready() -> void:
@@ -18,6 +20,8 @@ func _source_quantities() -> Dictionary:
 	var bag := super._source_quantities()
 	var slot := {"type": slot_type, "want": slot_want}
 	for item_id in bag:
+		if str(item_id) in slot_exclude:
+			continue
 		if WorkshopRecipes.item_fits_slot(str(item_id), slot):
 			totals[item_id] = bag[item_id]
 	return totals

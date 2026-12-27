@@ -227,6 +227,7 @@ func _open_ingredient(kind: String, slot: int, index: int, slot_type: String) ->
 	_ingredient_index = index
 	_ingredient_list.slot_type = slot_type
 	_ingredient_list.slot_want = _ingredient_want(kind, slot, index)
+	_ingredient_list.slot_exclude = _ingredient_exclude(kind, slot, index)
 	_ingredient_list.visible = true
 	_ingredient_list.refresh()
 	_layout_overlays()
@@ -240,6 +241,24 @@ func _ingredient_want(kind: String, slot: int, index: int) -> String:
 	if index < 0 or index >= slots.size():
 		return ""
 	return str(slots[index].get("want", ""))
+
+
+## Hide an ingredient already chosen in another square of the same kind.
+func _ingredient_exclude(kind: String, slot: int, index: int) -> Array[String]:
+	var out: Array[String] = []
+	var board := GameState.get_craft_board(kind, slot)
+	var fills: Array = board.get("fills", [])
+	var slots := WorkshopRecipes.slots_shown(kind, board, GameState.get_renown_level())
+	if index < 0 or index >= slots.size():
+		return out
+	var slot_type := str(slots[index].get("type", ""))
+	for i in slots.size():
+		if i == index or str(slots[i].get("type", "")) != slot_type:
+			continue
+		var filled := str(fills[i]) if i < fills.size() else ""
+		if not filled.is_empty() and filled not in out:
+			out.append(filled)
+	return out
 
 
 func _on_ingredient_picked(item_id: String) -> void:

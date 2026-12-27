@@ -166,6 +166,9 @@ static func _products_ref(kind: String, level: int) -> Array[String]:
 ## Squares for `product` on `kind`. Each entry is {type, label, want, count}.
 ## The same ingredient more than once is one square, and count is how many it needs.
 static func slots_for(kind: String, product: String) -> Array[Dictionary]:
+	var merged := _merged_slots(kind, type_id(kind, product))
+	if not merged.is_empty():
+		return merged
 	var out: Array[Dictionary] = []
 	for group in grouped_wants(kind, product):
 		var want := str(group.get("want", ""))
@@ -188,6 +191,7 @@ static func _slot_entry(kind: String, slot_type: String, label: String, want: St
 		"label": label,
 		"want": want,
 		"count": _slot_count(kind, count),
+		"optional": false,
 	}
 
 
@@ -301,15 +305,16 @@ static func type_id(kind: String, product: String) -> String:
 ## Same type signature as the ingredient list, without building that list.
 static func _fast_type_id(kind: String, product: String) -> String:
 	if kind == "smudge":
-		var plants := SmudgeCatalog.plants_of(product)
-		if plants.is_empty():
-			return ""
-		var each := 1 if plants.size() == 1 and plants[0] == SmudgeCatalog.LEGACY_PLANT else SmudgeCatalog.DRIED_COUNT
-		var parts: Array[String] = ["plant"]
-		for _plant in plants:
-			for _n in each:
-				parts.append("dried")
-		return ",".join(parts)
+		if SmudgeCatalog.is_recipe(product):
+			return "incense"
+		return ""
+	if kind == "oven":
+		if OvenCatalog.is_bread(product):
+			return "bread"
+		if OvenCatalog.is_pancake(product):
+			return "pancakes"
+		if OvenCatalog.is_cake(product):
+			return "cake"
 	if kind != "smelt":
 		return ""
 	var info := JewelryCatalog.parse(product)
@@ -380,9 +385,7 @@ static func type_name(kind: String, product: String) -> String:
 				return "Plain candle"
 			return "Colored candle"
 		"smudge":
-			if SmudgeCatalog.plants_of(product).size() > 1:
-				return "2 scent incense"
-			return "1 scent incense"
+			return "Incense"
 		"jar":
 			return "Spell jar"
 		"bath":
@@ -401,10 +404,7 @@ static func type_name(kind: String, product: String) -> String:
 				baked = "Pancakes"
 			elif OvenCatalog.is_cake(product):
 				baked = "Cake"
-			var extras := OvenCatalog.extras_of(product).size()
-			if extras <= 0:
-				return baked
-			return "%s, %d extras" % [baked, extras]
+			return baked
 		"rune":
 			return "Rune set"
 		"smelter":
@@ -423,6 +423,9 @@ static func type_name(kind: String, product: String) -> String:
 ## Squares for a chosen item type before one recipe is known.
 ## A square that is the same item in every recipe of that type keeps the item name.
 static func slots_for_type(kind: String, chosen_type: String, level: int) -> Array[Dictionary]:
+	var merged := _merged_slots(kind, canonical_type(kind, chosen_type, ""))
+	if not merged.is_empty():
+		return merged
 	var cache_key := "%s|%s" % [_recipe_cache_key(kind, level), chosen_type]
 	if not _slots_type_cache.has(cache_key):
 		continue_slot_build(kind, level, 0)
@@ -562,7 +565,7 @@ static func _expanded_slots_for_type(kind: String, recipes: Array[String]) -> Ar
 ## Squares a fill may go into. The chosen item type decides this, so a filled
 ## square still accepts the same items until that item type changes.
 static func slots_shown(kind: String, board: Dictionary, level: int) -> Array[Dictionary]:
-	var chosen := str(board.get("item_type", ""))
+	var chosen := canonical_type(kind, str(board.get("item_type", "")), str(board.get("product", "")))
 	if chosen.is_empty():
 		var product := str(board.get("product", ""))
 		if not product.is_empty():
@@ -593,7 +596,7 @@ static func slots_for_board(kind: String, board: Dictionary, level: int) -> Arra
 	## A finished set of squares that no longer makes the stored recipe uses the item type instead.
 	if not product.is_empty() and (not _fills_complete(fills) or fills_match(kind, product, fills)):
 		return slots_for(kind, product)
-	var chosen := str(board.get("item_type", ""))
+	var chosen := canonical_type(kind, str(board.get("item_type", "")), product)
 	if chosen.is_empty():
 		var types := item_types(kind, level)
 		if types.size() == 1:
@@ -799,7 +802,7 @@ static func item_fits_want(item_id: String, want: String) -> bool:
 static func match_board(kind: String, board: Dictionary) -> String:
 	var fills: Array = board.get("fills", [])
 	var product := str(board.get("product", ""))
-	var item_type := str(board.get("item_type", ""))
+	var item_type := canonical_type(kind, str(board.get("item_type", "")), product)
 	var matched := match_product(kind, fills, product, item_type)
 	if matched.is_empty() and not product.is_empty():
 		matched = match_product(kind, fills, "", item_type)
@@ -809,10 +812,11 @@ static func match_board(kind: String, board: Dictionary) -> String:
 ## Product made by these fills on `kind`, or "" when they match no recipe.
 ## `product` limits the match to the chosen product when it is set.
 static func match_product(kind: String, fills: Array, product: String = "", item_type: String = "") -> String:
-	## Incomplete squares cannot match a recipe, so skip the full recipe scan.
-	if not _fills_complete(fills):
-		return ""
 	var level := GameState.get_renown_level()
+	item_type = canonical_type(kind, item_type, product)
+	## Optional squares may stay empty. Other tables still need every square filled.
+	if kind != "smudge" and kind != "oven" and not _fills_complete(fills):
+		return ""
 	var choices: Array[String] = []
 	if not product.is_empty():
 		choices.append(product)
@@ -829,8 +833,10 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 static func fills_match(kind: String, product: String, fills: Array) -> bool:
 	if kind == "candle":
 		return _candle_fills_match(product, fills)
-	if kind == "smudge" and SmudgeCatalog.plants_of(product).size() == 2:
-		return _smudge_pair_matches(product, fills)
+	if kind == "smudge":
+		return _smudge_fills_match(product, fills)
+	if kind == "oven":
+		return _oven_fills_match(product, fills)
 	var wants := ingredient_wants(kind, product)
 	var groups := grouped_wants(kind, product)
 	## Older boards stored one fill per repeated ingredient.
@@ -919,15 +925,113 @@ static func _expanded_fills_match(wants: Array[String], fills: Array) -> bool:
 static func expanded_fills(kind: String, board: Dictionary, level: int) -> Array:
 	var fills: Array = board.get("fills", [])
 	var slots := slots_shown(kind, board, level)
-	if fills.size() != slots.size():
+	if fills.size() > slots.size():
 		return fills
 	var out: Array = []
-	for i in fills.size():
-		var filled := str(fills[i])
+	for i in slots.size():
+		var filled := str(fills[i]) if i < fills.size() else ""
+		if filled.is_empty() and bool(slots[i].get("optional", false)):
+			continue
 		var count := maxi(1, int(slots[i].get("count", 1)))
 		for _n in count:
 			out.append(filled)
 	return out
+
+
+## Old incense and oven boards used a shorter square list. Pad and collapse those
+## fills onto the merged layout so a saved recipe still matches.
+static func normalize_fills(kind: String, board: Dictionary, level: int) -> void:
+	var fills: Array = board.get("fills", [])
+	if fills.is_empty():
+		return
+	if kind == "smudge":
+		board["fills"] = _normalize_smudge_fills(fills)
+	elif kind == "oven":
+		board["fills"] = _normalize_oven_fills(board, fills)
+	collapse_fills(kind, board, level)
+	fills = board.get("fills", [])
+	var slots := slots_shown(kind, board, level)
+	if fills.is_empty() or slots.is_empty():
+		return
+	while fills.size() < slots.size():
+		fills.append("")
+	board["fills"] = fills
+
+
+static func _normalize_smudge_fills(fills: Array) -> Array:
+	if fills.size() == 7:
+		return _collapse_counts(fills, [1, 3, 3])
+	if fills.size() == 4 and str(fills[1]) == str(fills[2]) and str(fills[2]) == str(fills[3]):
+		return [fills[0], fills[1], ""]
+	if fills.size() == 2:
+		return [fills[0], fills[1], ""]
+	return fills
+
+
+static func _normalize_oven_fills(board: Dictionary, fills: Array) -> Array:
+	var family := canonical_type("oven", str(board.get("item_type", "")), str(board.get("product", "")))
+	if family.is_empty() and not fills.is_empty():
+		var first := str(fills[0])
+		if first == WorkshopCatalog.dried_id(OvenCatalog.SUGAR_ID):
+			family = "cake"
+		elif fills.size() >= 2 and str(fills[1]) == RanchCatalog.MILK_ID:
+			family = "pancakes"
+		elif first == WorkshopCatalog.dried_id(OvenCatalog.WHEAT_ID):
+			family = "bread"
+	if family != "cake" or fills.size() < 4:
+		return fills
+	if str(fills[2]) != RanchCatalog.EGG_ID or str(fills[3]) != RanchCatalog.EGG_ID:
+		return fills
+	var collapsed: Array = [fills[0], fills[1], fills[2]]
+	for i in range(4, fills.size()):
+		collapsed.append(fills[i])
+	return collapsed
+
+
+static func _collapse_counts(fills: Array, counts: Array) -> Array:
+	var collapsed: Array = []
+	var at := 0
+	for count in counts:
+		var chosen := ""
+		for _n in int(count):
+			if at >= fills.size():
+				break
+			var filled := str(fills[at])
+			at += 1
+			if chosen.is_empty() and not filled.is_empty():
+				chosen = filled
+		collapsed.append(chosen)
+	return collapsed
+
+
+## Fills for a chosen recipe on the current square layout. Optional squares stay empty.
+static func fills_for_recipe(kind: String, product: String) -> Array:
+	var slots := slots_for(kind, product)
+	var groups := grouped_wants(kind, product)
+	var used: Array[bool] = []
+	used.resize(groups.size())
+	for i in groups.size():
+		used[i] = false
+	var fills: Array = []
+	for slot in slots:
+		var want := str(slot.get("want", ""))
+		if not want.is_empty() and not want.begins_with("dye:"):
+			fills.append(want)
+			continue
+		if want.begins_with("dye:"):
+			fills.append("")
+			continue
+		var found := ""
+		for i in groups.size():
+			if used[i]:
+				continue
+			var group_want := str(groups[i].get("want", ""))
+			if item_fits_slot(group_want, slot):
+				found = group_want
+				used[i] = true
+				break
+		fills.append(found)
+	return fills
 
 
 ## Turns an older board with one fill per repeated ingredient into one fill per square.
@@ -966,6 +1070,132 @@ static func _fills_complete(fills: Array) -> bool:
 		return false
 	for item_id in fills:
 		if str(item_id).is_empty():
+			return false
+	return true
+
+
+## Old saves stored the split type ids. Map those onto the merged type.
+static func canonical_type(kind: String, item_type: String, product: String) -> String:
+	if not product.is_empty():
+		var from_product := type_id(kind, product)
+		if not from_product.is_empty():
+			return from_product
+	if kind == "smudge" and (item_type == "incense" or item_type.begins_with("plant,dried")):
+		return "incense"
+	if kind == "oven":
+		if item_type == "bread" or item_type.begins_with("dried,egg"):
+			return "bread"
+		if item_type == "cake" or item_type.begins_with("dried,milk,egg,egg"):
+			return "cake"
+		if item_type == "pancakes" or item_type.begins_with("dried,milk"):
+			return "pancakes"
+	return item_type
+
+
+## Squares for a merged type: required items, then optional extras with a dashed border.
+static func _merged_slots(kind: String, type_key: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if kind == "smudge" and type_key == "incense":
+		out.append(_slot_entry(kind, "plant", slot_label(SmudgeCatalog.HEMP_ID), SmudgeCatalog.HEMP_ID, 1))
+		out.append(_type_slot("scent", SmudgeCatalog.DRIED_COUNT, false))
+		out.append(_type_slot("scent", SmudgeCatalog.DRIED_COUNT, true))
+		return out
+	if kind != "oven":
+		return out
+	var base: Array[Dictionary] = []
+	var extras := 0
+	if type_key == "bread":
+		base = _oven_base("bread")
+		extras = 3
+	elif type_key == "pancakes":
+		base = _oven_base("pancakes")
+		extras = 2
+	elif type_key == "cake":
+		base = _oven_base("cake")
+		extras = 3
+	else:
+		return out
+	out.append_array(base)
+	for _i in extras:
+		out.append(_type_slot("dried", 1, true))
+	return out
+
+
+static func _oven_base(family: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if family == "bread":
+		out.append(_slot_entry("oven", "dried", slot_label(WorkshopCatalog.dried_id(OvenCatalog.WHEAT_ID)), WorkshopCatalog.dried_id(OvenCatalog.WHEAT_ID), 1))
+		out.append(_slot_entry("oven", "egg", slot_label(RanchCatalog.EGG_ID), RanchCatalog.EGG_ID, OvenCatalog.BREAD_EGGS))
+	elif family == "pancakes":
+		out.append(_slot_entry("oven", "dried", slot_label(WorkshopCatalog.dried_id(OvenCatalog.WHEAT_ID)), WorkshopCatalog.dried_id(OvenCatalog.WHEAT_ID), 1))
+		out.append(_slot_entry("oven", "milk", slot_label(RanchCatalog.MILK_ID), RanchCatalog.MILK_ID, OvenCatalog.PANCAKE_MILK))
+		out.append(_slot_entry("oven", "egg", slot_label(RanchCatalog.EGG_ID), RanchCatalog.EGG_ID, OvenCatalog.PANCAKE_EGGS))
+	elif family == "cake":
+		out.append(_slot_entry("oven", "dried", slot_label(WorkshopCatalog.dried_id(OvenCatalog.SUGAR_ID)), WorkshopCatalog.dried_id(OvenCatalog.SUGAR_ID), 1))
+		out.append(_slot_entry("oven", "milk", slot_label(RanchCatalog.MILK_ID), RanchCatalog.MILK_ID, OvenCatalog.CAKE_MILK))
+		out.append(_slot_entry("oven", "egg", slot_label(RanchCatalog.EGG_ID), RanchCatalog.EGG_ID, OvenCatalog.CAKE_EGGS))
+	return out
+
+
+static func _type_slot(slot_type: String, count: int, optional: bool) -> Dictionary:
+	return {
+		"type": slot_type,
+		"label": type_label(slot_type),
+		"want": "",
+		"count": count,
+		"optional": optional,
+	}
+
+
+## Hemp, one required scent, and an optional second scent. Empty optional is 1 scent.
+static func _smudge_fills_match(product: String, fills: Array) -> bool:
+	if not SmudgeCatalog.is_recipe(product) or fills.is_empty():
+		return false
+	if str(fills[0]) != SmudgeCatalog.HEMP_ID:
+		return false
+	if fills.size() < 2:
+		return false
+	var first := WorkshopCatalog.plant_id_from_dried(str(fills[1]))
+	if not SmudgeCatalog.is_scent_plant(first):
+		return false
+	var second := ""
+	if fills.size() >= 3 and not str(fills[2]).is_empty():
+		second = WorkshopCatalog.plant_id_from_dried(str(fills[2]))
+		if not SmudgeCatalog.is_scent_plant(second) or second == first:
+			return false
+	var plants := SmudgeCatalog.plants_of(product)
+	if second.is_empty():
+		return plants.size() == 1 and plants[0] == first
+	if plants.size() != 2:
+		return false
+	return (first == plants[0] and second == plants[1]) or (first == plants[1] and second == plants[0])
+
+
+## Base bake ingredients, then optional dried extras in any order.
+static func _oven_fills_match(product: String, fills: Array) -> bool:
+	if not OvenCatalog.is_baked(product):
+		return false
+	var family := type_id("oven", product)
+	var base := _oven_base(family)
+	if fills.size() < base.size():
+		return false
+	for i in base.size():
+		if str(fills[i]) != str(base[i].get("want", "")):
+			return false
+	var chosen: Array[String] = []
+	for i in range(base.size(), fills.size()):
+		var filled := str(fills[i])
+		if filled.is_empty():
+			continue
+		var plant := WorkshopCatalog.plant_id_from_dried(filled)
+		if plant.is_empty() or plant in chosen:
+			return false
+		chosen.append(plant)
+	var extras := OvenCatalog.extras_of(product)
+	if chosen.size() != extras.size():
+		return false
+	for plant in extras:
+		if plant not in chosen:
 			return false
 	return true
 
