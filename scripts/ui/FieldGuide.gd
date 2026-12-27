@@ -89,10 +89,25 @@ static func recipe_made(recipe_id: String) -> bool:
 ## One achievements line per workshop station. A category with nothing made
 ## yet hides its name and counts behind question marks.
 static func achievement_lines() -> Array[String]:
+	var out: Array[String] = []
+	for entry in achievement_entries():
+		out.append("%s: %s recipes discovered" % [str(entry["name"]), str(entry["counts"])])
+	return out
+
+
+## One entry per workshop station: display name and discovered count.
+## A category with nothing made yet hides both behind question marks.
+static func achievement_entries() -> Array[Dictionary]:
 	var found := GameState.discovered_recipes.size()
 	if found == _achievement_found and not _achievement_cache.is_empty():
-		return _achievement_cache.duplicate()
-	var out: Array[String] = []
+		var cached: Array[Dictionary] = []
+		for line in _achievement_cache:
+			var parts := str(line).split(": ", true, 1)
+			var counts := parts[1].trim_suffix(" recipes discovered") if parts.size() > 1 else ""
+			cached.append({"name": parts[0], "counts": counts})
+		return cached
+	var lines: Array[String] = []
+	var out: Array[Dictionary] = []
 	for category in recipe_categories():
 		var recipes: Array = category.get("recipes", [])
 		var made := 0
@@ -104,10 +119,11 @@ static func achievement_lines() -> Array[String]:
 		if made <= 0:
 			name = _question_marks(name)
 			counts = _question_marks("0/%d" % recipes.size())
-		out.append("%s: %s recipes discovered" % [name, counts])
+		out.append({"name": name, "counts": counts})
+		lines.append("%s: %s recipes discovered" % [name, counts])
 	_achievement_found = found
-	_achievement_cache = out
-	return out.duplicate()
+	_achievement_cache = lines
+	return out
 
 
 ## Station product families, in workshop order. Both incense item types are Incense.

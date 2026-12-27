@@ -236,7 +236,7 @@ func _fill() -> void:
 	_hide_source()
 	if recipes_page:
 		_ensure_recipe_cache()
-		_title.text = _topic_title(_topic)
+		_set_title(_topic_title(_topic))
 		return
 	var old := _list.get_children()
 	for child in old:
@@ -244,7 +244,7 @@ func _fill() -> void:
 		child.queue_free()
 	match _page:
 		"topic":
-			_title.text = _topic_title(_topic)
+			_set_title(_topic_title(_topic))
 			if _topic == "plants":
 				_fill_found(FieldGuide.available_plants(), "No plants are available yet.")
 			elif _topic == "stones":
@@ -253,21 +253,22 @@ func _fill() -> void:
 				_fill_recipes()
 			elif _topic == "workshop":
 				_fill_workshop()
+			elif _topic == "achievements":
+				_fill_achievements()
 			else:
 				_add_body(GuideCatalog.topic_body(_topic))
 		"workshop_table":
-			_title.text = WorkshopStations.table_name(_table)
+			_set_title(WorkshopStations.table_name(_table))
 			_fill_table_recipes()
 		"games":
-			_title.text = "Mini games"
+			_set_title("Mini games")
 			for game in GuideCatalog.games():
 				_add_link(str(game["title"]), _open_game.bind(str(game["id"])))
 		"game":
-			_title.text = _game_title(_game)
+			_set_title(_game_title(_game))
 			_add_body(GuideCatalog.game_body(_game_theme(_game)))
 		_:
-			_title.text = "Guide"
-			_add_achievements()
+			_set_title("Guide")
 			for topic in GuideCatalog.topics_for(GameState.get_renown_level()):
 				_add_link(str(topic["title"]), _open_topic.bind(str(topic["id"])))
 	_keep_panel_size()
@@ -1034,16 +1035,34 @@ func _add_link(text: String, on_press: Callable) -> void:
 	_list.add_child(button)
 
 
-func _add_achievements() -> void:
-	var palette := ProfileMenuTheme.palette()
-	var heading := Label.new()
-	heading.name = "Achievements"
-	heading.text = "Achievements"
-	heading.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	heading.add_theme_color_override("font_color", palette.title)
-	_list.add_child(heading)
-	for line in FieldGuide.achievement_lines():
-		_add_body(line)
+## Each workshop station gets its own card, like a plant on the plants page.
+func _fill_achievements() -> void:
+	var entries := FieldGuide.achievement_entries()
+	for i in entries.size():
+		_add_achievement_row(entries[i], i)
+
+
+func _add_achievement_row(entry: Dictionary, index: int) -> void:
+	var box := _begin_card("Achievement_%d" % index)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 2)
+	box.add_child(text)
+	var name := Label.new()
+	name.text = str(entry.get("name", ""))
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	text.add_child(name)
+	var detail := Label.new()
+	detail.name = "Where"
+	detail.text = "%s recipes discovered" % str(entry.get("counts", ""))
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	detail.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
+	text.add_child(detail)
+	_list.add_child(box.get_parent())
 
 
 func _add_body(text: String) -> void:
@@ -1059,6 +1078,12 @@ func _add_body(text: String) -> void:
 	body.add_theme_color_override("default_color", palette.text)
 	body.text = text
 	_list.add_child(body)
+
+
+func _set_title(text: String) -> void:
+	_title.text = text
+	var font_size := TITLE_FONT_SIZE if text.length() <= 10 else 20
+	_title.add_theme_font_size_override("font_size", font_size)
 
 
 func _topic_title(id: String) -> String:

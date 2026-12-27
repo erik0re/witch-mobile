@@ -9,6 +9,7 @@ static func topics_for(renown_level: int) -> Array[Dictionary]:
 		{"id": "plants", "title": "Plants", "unlock": ""},
 		{"id": "stones", "title": "Stones", "unlock": ""},
 		{"id": "recipes", "title": "Recipes", "unlock": ""},
+		{"id": "achievements", "title": "Achievements", "unlock": ""},
 	]
 	var all: Array[Dictionary] = [
 		{"id": "apiary", "title": "Ranch", "unlock": "apiary"},

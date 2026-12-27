@@ -660,6 +660,10 @@ textures and styleboxes).
   growth stage from time since watering (10 s per stage), so crops keep
   growing while the player is away. A short tap opens the plot's square;
   holding a ready flower harvests it, with a gold star under that tap.
+- **`scripts/ui/GuidePanel.gd`** — home-menu guide. The contents page is a list of
+  topic buttons, including Achievements. That page lists each workshop station
+  in its own card, with the discovered recipe count. A station with nothing
+  made yet hides its name and count behind question marks.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar. The 3-column menu reads top to bottom: Home, Inventory,
   My Pets; Guide, Requests, Adventure; Adopt, Foraging, Farm; Workshop, Ranch,
