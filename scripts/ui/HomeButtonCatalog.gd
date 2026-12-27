@@ -22,29 +22,30 @@ const MINING := &"mining"
 const GUIDE := &"guide"
 const BOONS := &"boons"
 
+## Grid order, left to right, three buttons a row.
 const BUTTONS: Array[Dictionary] = [
+	## Travels back to Forest One.
+	{"id": GO_HOME, "label": "Home"},
+	{"id": INVENTORY, "label": "Inventory"},
+	{"id": MY_PETS, "label": "My Pets"},
+	{"id": SHOP, "label": "Shop"},
+	{"id": REQUESTS, "label": "Requests"},
+	## Opens the mini game list.
+	{"id": ADVENTURE, "label": "Adventure"},
 	{"id": PET_ADOPTION, "label": "Adopt"},
 	{"id": FORAGING, "label": "Foraging"},
-	{"id": SHOP, "label": "Shop"},
 	{"id": FARM, "label": "Farm"},
 	{"id": WORKSHOP, "label": "Workshop"},
 	## The ranch (id kept as "apiary" for saved hotbars).
 	{"id": APIARY, "label": "Ranch"},
-	{"id": MY_PETS, "label": "My Pets"},
-	{"id": INVENTORY, "label": "Inventory"},
-	## Travels back to Forest One.
-	{"id": GO_HOME, "label": "Home"},
-	## Opens the witch's name/appearance.
-	{"id": CHARACTER, "label": "Character"},
-	## Opens the mini game list.
-	{"id": ADVENTURE, "label": "Adventure"},
-	{"id": REQUESTS, "label": "Requests"},
 	{"id": FASHION, "label": "Fashion"},
 	{"id": MINING, "label": "Mining"},
 	{"id": GUIDE, "label": "Guide"},
-	## Bottom row of the 3-column home menu.
 	{"id": BOONS, "label": "Boons"},
+	## Opens the witch's name/appearance.
+	{"id": CHARACTER, "label": "Character"},
 	{"id": SETTINGS, "label": "Settings"},
+	## Bottom row of the 3-column home menu.
 	{"id": EDIT_HOTBAR, "label": "Edit Hotbar"},
 ]
 

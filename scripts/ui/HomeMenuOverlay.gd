@@ -24,6 +24,7 @@ const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
 const OPEN_LAYER := 35
 const GRID_COLUMNS := 3
 ## Home-menu buttons match the hotbar so the names fit on the button face.
+## Grid order comes from `HomeButtonCatalog.BUTTONS`.
 const MENU_ICON_PX := 64
 ## Spacing between the menu buttons, in hotbar art pixels (× pixel_scale). Rows
 ## leave room for a locked button's renown caption.

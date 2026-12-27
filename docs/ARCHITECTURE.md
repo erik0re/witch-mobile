@@ -637,7 +637,9 @@ textures and styleboxes).
   growing while the player is away. A short tap opens the plot's square;
   holding a ready flower harvests it, with a gold star under that tap.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
-  can go on the hotbar.
+  can go on the hotbar. The 3-column menu reads top to bottom: Home, Inventory,
+  My Pets; Shop, Requests, Adventure; Adopt, Foraging, Farm; Workshop, Ranch,
+  Fashion; Mining, Guide, Boons; Character, Settings, Edit Hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
   Same size as the home menu. A tab appears for a god only after that god's
   statue stone can be harvested: Persephone, Selene, Isis, Diana, Hecate,
