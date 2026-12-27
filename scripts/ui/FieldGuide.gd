@@ -132,7 +132,7 @@ static func recipe_categories() -> Array[Dictionary]:
 		return _category_cache.duplicate(true)
 	var out: Array[Dictionary] = []
 	out.append({"name": "Dried plants", "recipes": _dried_recipes()})
-	out.append({"name": "Tea", "recipes": _tea_recipes()})
+	out.append({"name": "Dye", "recipes": _tea_recipes()})
 	out.append({"name": "Candles", "recipes": _candle_recipes()})
 	out.append({"name": "Spell jars", "recipes": WorkshopCatalog.JAR_IDS.duplicate()})
 	out.append({"name": "Bath bombs", "recipes": _bath_recipes()})
@@ -166,17 +166,12 @@ static func _dried_recipes() -> Array[String]:
 
 
 static func _tea_recipes() -> Array[String]:
-	var out: Array[String] = []
-	for plant in ForageCatalog.HERBS:
-		out.append(WorkshopCatalog.tincture_id(plant))
-	return out
+	return DyeCatalog.ids()
 
 
 static func _candle_recipes() -> Array[String]:
 	var out: Array[String] = []
-	for color in WorkshopCatalog.CRAFT_CANDLE_COLORS:
-		out.append(WorkshopCatalog.candle_id(color))
-	return out
+	return CandleCatalog.recipe_ids()
 
 
 static func _bath_recipes() -> Array[String]:
@@ -308,7 +303,7 @@ static func ingredient_label(item_id: String, count: int) -> String:
 static func source_of(item_id: String) -> String:
 	if item_id.begins_with("dye:"):
 		var color := item_id.substr("dye:".length())
-		return "Tea table. Brew any dried herb that makes a %s tea." % color
+		return "Dye table. Brew two dried plants of a herb that makes a %s dye." % color
 	if WorkshopCatalog.is_plant(item_id):
 		return _plant_source(item_id)
 	if ForageCatalog.is_mineral(item_id):
@@ -316,15 +311,17 @@ static func source_of(item_id: String) -> String:
 	if WorkshopCatalog.is_dried(item_id):
 		var plant := WorkshopCatalog.plant_id_from_dried(item_id)
 		return "Drying table. Hang fresh %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
+	if DyeCatalog.is_dye(item_id) and item_id.begins_with("dye_"):
+		return "Dye table. Brew two dried plants of a herb that makes %s." % ItemCatalog.get_display_name(item_id)
 	if WorkshopCatalog.is_tincture(item_id):
 		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
-		return "Tea table. Brew dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
+		return "Saved plant dye from dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
-		if WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_WHITE:
-			return "Candle table. Pour it from three wax. Wax comes from a ranch beehive."
 		if WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_RAINBOW:
 			return "Rainbow candles are no longer poured. Wax comes from a ranch beehive."
-		return "Candle table. Pour it from three wax and one tea of that color. Wax comes from a ranch beehive."
+		if CandleCatalog.oil_plant_of(item_id).is_empty() and WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_WHITE:
+			return "Candle table. Pour it from three wax. Wax comes from a ranch beehive."
+		return "Candle table. Pour three wax, and optionally a dye and an infused oil. Wax comes from a ranch beehive."
 	if item_id == WorkshopCatalog.WAX_ID:
 		return "Ranch. A beehive can make wax."
 	if item_id == RanchCatalog.HONEY_ID or RanchCatalog.is_flavored_honey(item_id):
@@ -357,7 +354,7 @@ static func source_of(item_id: String) -> String:
 	if OilCatalog.is_oil(item_id):
 		return "Oil table. Blend one plain oil and three herbs."
 	if PoulticeCatalog.is_poultice(item_id):
-		return "Poultice table. Mix dried herbs, sometimes a tea, and honey."
+		return "Poultice table. Mix dried herbs, sometimes a dye, and honey."
 	if RuneCatalog.is_rune(item_id):
 		return "Rune table. Carve it from five of one stone."
 	if OvenCatalog.is_bread(item_id):
@@ -381,6 +378,7 @@ static func _is_recipe(item_id: String) -> bool:
 	return (
 		WorkshopCatalog.is_dried(item_id)
 		or WorkshopCatalog.is_tincture(item_id)
+		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		or WorkshopCatalog.is_jar(item_id)
 		or BathCatalog.is_bath(item_id)
@@ -394,14 +392,29 @@ static func _is_recipe(item_id: String) -> bool:
 	)
 
 
+static func item_id_is_dye_recipe(recipe_id: String) -> bool:
+	return recipe_id.begins_with("dye_") and DyeCatalog.is_dye(recipe_id)
+
+
 static func _raw_ingredients(recipe_id: String) -> Array[String]:
 	var out: Array[String] = []
 	if WorkshopCatalog.is_dried(recipe_id):
 		out.append(WorkshopCatalog.plant_id_from_dried(recipe_id))
 		return out
-	if WorkshopCatalog.is_tincture(recipe_id):
-		out.append(WorkshopCatalog.dried_id(WorkshopCatalog.plant_id_from_tincture(recipe_id)))
+	if item_id_is_dye_recipe(recipe_id):
+		var color := DyeCatalog.color_of(recipe_id)
+		for plant in DyeCatalog.plants_of(color):
+			for _n in WorkshopRecipes.TINCTURE_DRIED:
+				out.append(WorkshopCatalog.dried_id(plant))
+			break
 		return out
+	if WorkshopCatalog.is_tincture(recipe_id):
+		var dried := WorkshopCatalog.dried_id(WorkshopCatalog.plant_id_from_tincture(recipe_id))
+		for _n in WorkshopRecipes.TINCTURE_DRIED:
+			out.append(dried)
+		return out
+	if CandleCatalog.is_recipe(recipe_id):
+		return CandleCatalog.ingredients(recipe_id)
 	var color := WorkshopCatalog.color_from_candle(recipe_id)
 	if not color.is_empty():
 		for _n in WorkshopCatalog.CANDLE_WAX:
@@ -410,7 +423,7 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 			for dye in WorkshopCatalog.dyes_for(color):
 				out.append("dye:%s" % dye)
 		elif color != WorkshopCatalog.COLOR_WHITE:
-			out.append("dye:%s" % color)
+			out.append(DyeCatalog.id_for(color))
 		return out
 	if WorkshopCatalog.is_jar(recipe_id):
 		return WorkshopCatalog.jar_ingredients(recipe_id)
@@ -437,7 +450,7 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 static func _ingredient_name(item_id: String) -> String:
 	if item_id.begins_with("dye:"):
 		var color := item_id.substr("dye:".length())
-		return "%s tea" % WorkshopCatalog.color_name(color)
+		return "%s Dye" % WorkshopCatalog.color_name(color)
 	return ItemCatalog.get_display_name(item_id)
 
 

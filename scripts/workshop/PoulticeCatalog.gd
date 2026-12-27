@@ -108,7 +108,7 @@ static func ingredients(item_id: String) -> Array[String]:
 		out.append(WorkshopCatalog.dried_id(plant_id))
 	var tea_plant := tincture_plant(item_id)
 	if not tea_plant.is_empty():
-		out.append(WorkshopCatalog.tincture_id(tea_plant))
+		out.append(DyeCatalog.id_for(DyeCatalog.plant_color(tea_plant)))
 	out.append(RanchCatalog.HONEY_ID)
 	return out
 
@@ -130,7 +130,7 @@ static func sale(item_id: String) -> int:
 		total += WorkshopCatalog.dried_sale(plant_id)
 	var tea_plant := tincture_plant(item_id)
 	if not tea_plant.is_empty():
-		total += WorkshopCatalog.tincture_sale(tea_plant)
+		total += DyeCatalog.sale(DyeCatalog.id_for(DyeCatalog.plant_color(tea_plant))) / MARKUP
 	return total * MARKUP
 
 

@@ -6,7 +6,7 @@ extends RefCounted
 ## recipe_stations().
 
 const BUILT_IN_KINDS: Array[String] = ["dry", "tincture", "candle"]
-const BUILT_IN_NAMES: Array[String] = ["Drying Table", "Tea Table", "Candle Table"]
+const BUILT_IN_NAMES: Array[String] = ["Drying Table", "Dye Table", "Candle Table"]
 
 static var _stations: Array[RecipeStation] = []
 

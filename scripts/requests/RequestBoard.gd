@@ -276,7 +276,8 @@ static func _add_kind_line(lines: Array, kind: String, renown_level: int, diffic
 		item_id = _pick(stones, rng)
 		count = rng.randi_range(1, 2) if difficulty == MEDIUM else 1
 	elif kind == "tincture":
-		item_id = WorkshopCatalog.tincture_id(_pick(_plant_band(renown_level, difficulty), rng))
+		var dyes := RenownUnlocks.tinctures(renown_level)
+		item_id = _pick(dyes, rng)
 		count = rng.randi_range(1, 2) if difficulty == MEDIUM else 1
 	elif kind == "candle":
 		item_id = _pick(_candles_for(renown_level, difficulty), rng)
@@ -334,6 +335,7 @@ static func _is_medium_item(item_id: String) -> bool:
 		WorkshopCatalog.is_dried(item_id)
 		or ForageCatalog.is_mineral(item_id)
 		or WorkshopCatalog.is_tincture(item_id)
+		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 	)
 
@@ -342,6 +344,7 @@ static func _is_hard_item(item_id: String) -> bool:
 	return (
 		ForageCatalog.is_mineral(item_id)
 		or WorkshopCatalog.is_tincture(item_id)
+		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		or WorkshopCatalog.is_jar(item_id)
 		or BathCatalog.is_bath(item_id)

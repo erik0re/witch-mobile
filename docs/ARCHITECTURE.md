@@ -383,7 +383,7 @@ textures and styleboxes).
   1000 gold each after renown 10 and 20 open them. The Pets list sends a pet
   home and fills an empty slot. The list scrolls when it is taller than the panel.
   Tapping a table opens a menu in the middle of the screen and tints
-  the workshop darker. Pickup labels, such as Lavender Tea +1, wrap onto two
+  the workshop darker. Pickup labels, such as Purple Dye +1, wrap onto two
   lines when they would cross the screen edge and shift inward if they still
   would clip. Those labels draw behind that menu. A line sits under the station name. An item-type choice
   sits above the product name when the table makes more than one item type.
@@ -432,11 +432,14 @@ textures and styleboxes).
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
   places. While a table is shaking, a red Sell button sits beside Edit Mode.
-  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. The pet only starts a table after Start, and only for the recipe those ingredient squares match. Tincture tables brew dried herbs.
-  Each tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its
-  bottle. Candle tables pour a plain candle and eleven colored candles
-  (black, blue, green, pink, red, purple, gold, orange, yellow, brown,
-  silver). Rainbow candles stay valid items, but they are no longer a recipe.
+  The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again.   The pet only starts a table after Start, and only for the recipe those ingredient squares match. Dye tables brew dried herbs.
+  Only plants that can make one of the eleven candle colors are listed. Two
+  dried plants make that color's dye, such as Blue Dye, and several plants
+  can make the same dye. Saved plant teas stay valid items. Candle is one
+  item type: three wax are required, and a dye square and an infused oil
+  square are optional with dashed borders. Empty optionals make a plain
+  candle. A dye picks the color, and an oil adds that scent. Rainbow candles
+  stay valid items, but they are no longer a recipe.
   Jar tables seal spell jars
   (prosperity, love, healing, happiness, insight, success, protection,
   banishing, dreams, clarity, then strength, calm, creativity, catharsis,
@@ -470,7 +473,7 @@ textures and styleboxes).
   valid item. Poultice tables press ten herb poultices, which take
   4 seconds to mix and 30 to set, and sell for twice their ingredients. The
   original is dried lavender, chamomile, and yarrow plus honey. The other nine
-  are two dried herbs, one tea, and honey, named for that tea: peppermint,
+  are two dried herbs, one dye, and honey, named for that plant: peppermint,
   ginger, sage, eucalyptus, rose, juniper, mugwort, frankincense, and mandrake.
   A poultice joins the menu once its herbs can be dried and the ranch has honey.
   The oven opens at renown 8, with chickens. Bread, Pancakes, and Cake are
@@ -502,17 +505,16 @@ textures and styleboxes).
   half of the table (1 second at the line per plant). Rarer plants take longer
   (`WorkshopCatalog.drying_seconds`). When the time is up the herb
   turns dark brown and shrinks, then the pet puts a dried herb in the bag at
-  twice the fresh plant's sale price. An assigned tincture brews from two of that
-  plant's dried herbs into a bottle worth four times the fresh plant (drying
-  doubles the herb, brewing doubles it again); a level 1 pet
-  works hemp tea for 30 seconds, then hemp brews for 3 minutes. Rarer teas
-  scale both times by that plant's old brew time divided by hemp's old 15s.
+  twice the fresh plant's sale price. A dye brews from two dried plants of a
+  dye herb into that color's bottle. The bottle is worth twice those dried
+  plants, priced from the cheapest herb of that color. A level 1 pet works
+  hemp for 30 seconds, then hemp brews for 3 minutes. Rarer plants scale both
+  times by that plant's old brew time divided by hemp's old 15s.
   Pet workshop skill still shortens the work time.
-  A plain candle takes three wax. A colored candle takes three wax plus one
-  tea, and the tea's color picks which of the eleven colored candles is made.
-  The pet spends 2 seconds pouring, then the candle sets (16s plain, 24s
-  colored). It sells for twice the wax and tea it used, so a rare dye makes a
-  more valuable candle. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
+  A candle takes three wax. A dye and an infused oil are optional. The dye
+  picks the candle color, and the oil names the scent. The pet spends 2
+  seconds pouring, then the candle sets (16s plain, 24s colored). It sells
+  for twice the wax, dye, and oil it used. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
   with the time left; tapping anywhere else closes it. Crafting level
   shortens the drying, brew, candle, jar, and smelting timers. Adding a table
   that makes one recipe at a time: subclass `scripts/workshop/RecipeStation.gd`
@@ -703,16 +705,16 @@ textures and styleboxes).
   roll those chances.
 - **`scripts/renown/RenownUnlocks.gd`** — for each renown level, which jobs are open
   and which items that level can produce. Foraging is open from level 1.
-  Renown 2 opens the farm, 3 the workshop's drying station, 5 teas, 6 the ranch,
+  Renown 2 opens the farm, 3 the workshop's drying station, 5 dyes, 6 the ranch,
   7 candles, 8 chickens and the oven, then incense at 9, bath bombs at 11, oils at 13, poultices and cows at 15,
   spell jars at 17, rune sets at 19, the smelting table and jewelry table at 25, and Boons at 50. Fresh plants, their
   seeds, and the minerals on foraging levels 1..N are available as soon as
-  they drop. Dried plants, tinctures, wax, honey, candles, and jars are added
+  they drop. Dried plants, dyes, wax, honey, candles, and jars are added
   only after the station that makes them is open.
 - **`scripts/requests/RequestBoard.gd`** — three requests (easy, medium, hard)
   drawn only from `RenownUnlocks` for the current renown. Easy is a mix of seeds and
   fresh plants, sometimes also a dried plant, wax, or honey. Medium is dried
-  plants, stones, tinctures, or candles. Hard is stones, tinctures, candles,
+  plants, stones, dyes, or candles. Hard is stones, dyes, candles,
   and spell jars, or a large stack of a common plant or dried plant. Each item
   is worth the renown a shop sale of it would grant, and the request pays
   twice that sum. It also pays the gold those items would sell for (base

@@ -5,7 +5,7 @@ extends SeedMenu
 
 
 func _title() -> String:
-	return "Teas"
+	return "Dyes"
 
 
 func _empty_text() -> String:
@@ -16,7 +16,11 @@ func _menu_items() -> Array[String]:
 	var level := GameState.get_renown_level()
 	if not RenownUnlocks.tincture_unlocked(level):
 		return []
-	return RenownUnlocks.plants(level)
+	var plants: Array[String] = []
+	for plant_id in RenownUnlocks.plants(level):
+		if DyeCatalog.is_dye_plant(plant_id):
+			plants.append(plant_id)
+	return plants
 
 
 func _is_checked(plant_id: String) -> bool:
@@ -29,7 +33,7 @@ func _set_checked(plant_id: String, checked: bool) -> void:
 
 func _cell_text(plant_id: String) -> String:
 	var dried := WorkshopCatalog.dried_id(plant_id)
-	var name := ItemCatalog.get_display_name(WorkshopCatalog.tincture_id(plant_id))
+	var name := ItemCatalog.get_display_name(DyeCatalog.id_for(DyeCatalog.plant_color(plant_id)))
 	return "%s x%d" % [name, GameState.count_item(dried)]
 
 

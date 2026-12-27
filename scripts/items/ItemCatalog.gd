@@ -49,6 +49,10 @@ static func get_item(item_id: String) -> ItemDefinition:
 		if built == null:
 			built = IngotCatalog.make_item(item_id)
 		if built == null:
+			built = DyeCatalog.make_item(item_id)
+		if built == null:
+			built = CandleCatalog.make_item(item_id)
+		if built == null:
 			built = DecorCatalog.make_item(item_id)
 		if built == null:
 			return null

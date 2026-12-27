@@ -7,7 +7,7 @@ extends CellList
 
 const FILTER_IDS: Array[String] = ["", "plants", "dried", "tinctures", "candles", "jars", "baths", "smudges", "oils", "poultice", "runes", "pancakes", "breads", "cakes", "jewelry", "animal", "decor"]
 const FILTER_LABELS: Array[String] = [
-	"All", "Plants", "Dried plants", "Teas", "Candles", "Spell jars", "Bath bombs", "Incense", "Oils", "Poultice", "Rune sets", "Pancakes", "Breads", "Cakes", "Jewelry", "Animal products", "Decor",
+	"All", "Plants", "Dried plants", "Dyes", "Candles", "Spell jars", "Bath bombs", "Incense", "Oils", "Poultice", "Rune sets", "Pancakes", "Breads", "Cakes", "Jewelry", "Animal products", "Decor",
 ]
 const FILTER_BUTTON_TEXT := "Filter by"
 const OWNED_ONLY_LABEL := "Only items I have"
@@ -86,7 +86,7 @@ static func category_of(item_id: String) -> String:
 		return "plants"
 	if WorkshopCatalog.is_dried(item_id):
 		return "dried"
-	if WorkshopCatalog.is_tincture(item_id):
+	if WorkshopCatalog.is_tincture(item_id) or DyeCatalog.is_dye(item_id):
 		return "tinctures"
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
 		return "candles"

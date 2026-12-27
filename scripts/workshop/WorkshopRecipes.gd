@@ -315,6 +315,10 @@ static func _fast_type_id(kind: String, product: String) -> String:
 			return "pancakes"
 		if OvenCatalog.is_cake(product):
 			return "cake"
+	if kind == "candle" and CandleCatalog.is_recipe(product):
+		return "candle"
+	if kind == "tincture" and (DyeCatalog.color_of(product) in DyeCatalog.DYE_COLORS or DyeCatalog.is_dye_plant(product) or WorkshopCatalog.is_tincture(product)):
+		return "dye"
 	if kind != "smelt":
 		return ""
 	var info := JewelryCatalog.parse(product)
@@ -376,14 +380,9 @@ static func type_name(kind: String, product: String) -> String:
 		"dry":
 			return "Dried plant"
 		"tincture":
-			return "Tea"
+			return "Dye"
 		"candle":
-			var color := WorkshopCatalog.color_from_candle(product)
-			if color.is_empty():
-				color = product
-			if color == WorkshopCatalog.COLOR_WHITE:
-				return "Plain candle"
-			return "Colored candle"
+			return "Candle"
 		"smudge":
 			return "Incense"
 		"jar":
@@ -391,7 +390,7 @@ static func type_name(kind: String, product: String) -> String:
 		"bath":
 			return "Bath bomb"
 		"poultice":
-			return "Tea poultice" if not PoulticeCatalog.tincture_plant(product).is_empty() else "Poultice"
+			return "Dye poultice" if not PoulticeCatalog.tincture_plant(product).is_empty() else "Poultice"
 		"oil":
 			if product == OilCatalog.PLAIN_ID:
 				return "Plain oil"
@@ -637,24 +636,20 @@ static func ingredient_wants(kind: String, product: String) -> Array[String]:
 		_wants_cache[cache_key] = out
 		return out.duplicate()
 	if kind == "tincture":
-		var tea_plant := WorkshopCatalog.plant_id_from_tincture(product)
-		if tea_plant.is_empty() and WorkshopCatalog.is_plant(product):
-			tea_plant = product
-		if not tea_plant.is_empty():
-			out.append(WorkshopCatalog.dried_id(tea_plant))
+		var plant := ""
+		if DyeCatalog.is_dye_plant(product) or WorkshopCatalog.is_plant(product):
+			plant = product
+		else:
+			plant = WorkshopCatalog.plant_id_from_tincture(product)
+			if plant.is_empty():
+				plant = DyeCatalog.cheapest_plant(DyeCatalog.color_of(product))
+		if not plant.is_empty():
+			out.append(WorkshopCatalog.dried_id(plant))
 		_wants_cache[cache_key] = out
 		return out.duplicate()
 	if kind == "candle":
-		var color := WorkshopCatalog.color_from_candle(product)
-		if color.is_empty():
-			color = product
-		if not WorkshopCatalog.is_craft_candle_color(color):
-			_wants_cache[cache_key] = out
-			return out.duplicate()
-		for _n in WorkshopCatalog.CANDLE_WAX:
-			out.append(WorkshopCatalog.WAX_ID)
-		if color != WorkshopCatalog.COLOR_WHITE:
-			out.append("dye:candle")
+		for item_id in CandleCatalog.ingredients(product):
+			out.append(item_id)
 		_wants_cache[cache_key] = out
 		return out.duplicate()
 	var station := WorkshopStations.station(kind)
@@ -670,15 +665,17 @@ static func type_of_want(want: String) -> String:
 		return str(_want_type_cache[want])
 	var slot_type := "item"
 	if want == "dye:candle":
-		slot_type = "tea:candle"
-	elif want.begins_with("dye:"):
-		slot_type = "tea:%s" % want.substr(4)
+		slot_type = "dye"
+	elif want.begins_with("dye:") and not want.begins_with("dye_"):
+		slot_type = "dye"
+	elif DyeCatalog.is_dye(want):
+		slot_type = "dye"
 	elif WorkshopCatalog.is_plant(want):
 		slot_type = "plant"
 	elif WorkshopCatalog.is_dried(want):
 		slot_type = "dried"
 	elif WorkshopCatalog.is_tincture(want):
-		slot_type = "tea"
+		slot_type = "dye"
 	elif not WorkshopCatalog.color_from_candle(want).is_empty():
 		slot_type = "candle"
 	elif want in MineCatalog.ORES:
@@ -706,17 +703,19 @@ static func type_of_want(want: String) -> String:
 
 
 static func type_label(slot_type: String) -> String:
-	if slot_type == "tea:candle":
-		return "Tea"
-	if slot_type.begins_with("tea:"):
-		return "%s tea" % WorkshopCatalog.color_name(slot_type.substr(4))
+	if slot_type == "tea:candle" or slot_type == "dye" or slot_type.begins_with("tea:"):
+		return "Dye"
 	match slot_type:
 		"plant":
 			return "Plant"
-		"dried", "scent", "oil_scent":
+		"dried", "scent", "oil_scent", "dye_plant":
 			return "Dried plant"
+		"dye":
+			return "Dye"
+		"infused_oil":
+			return "Infused oil"
 		"tea":
-			return "Tea"
+			return "Dye"
 		"candle":
 			return "Candle"
 		"ore":
@@ -750,10 +749,8 @@ static func type_label(slot_type: String) -> String:
 static func item_fits_type(item_id: String, slot_type: String) -> bool:
 	if item_id.is_empty():
 		return false
-	if slot_type == "tea:candle":
-		return WorkshopCatalog.is_candle_tea(item_id)
-	if slot_type.begins_with("tea:"):
-		return WorkshopCatalog.is_tincture(item_id) and WorkshopCatalog.tincture_color(item_id.trim_prefix("tincture_")) == slot_type.substr(4)
+	if slot_type == "tea:candle" or slot_type == "dye" or slot_type.begins_with("tea:"):
+		return DyeCatalog.is_candle_dye(item_id)
 	match slot_type:
 		"plant":
 			return WorkshopCatalog.is_plant(item_id)
@@ -763,8 +760,12 @@ static func item_fits_type(item_id: String, slot_type: String) -> bool:
 			return SmudgeCatalog.is_scent_dried(item_id)
 		"oil_scent":
 			return OilCatalog.is_scent_dried(item_id)
-		"tea":
-			return WorkshopCatalog.is_tincture(item_id)
+		"tea", "dye":
+			return DyeCatalog.is_candle_dye(item_id)
+		"dye_plant":
+			return DyeCatalog.is_dye_dried(item_id)
+		"infused_oil":
+			return OilCatalog.is_scent_oil(item_id)
 		"candle":
 			return not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		"ore":
@@ -792,8 +793,10 @@ static func item_fits_type(item_id: String, slot_type: String) -> bool:
 
 
 static func item_fits_want(item_id: String, want: String) -> bool:
-	if want.begins_with("dye:"):
-		return item_fits_type(item_id, "tea:%s" % want.substr(4))
+	if want.begins_with("dye:") and not want.begins_with("dye_"):
+		return DyeCatalog.is_candle_dye(item_id) and DyeCatalog.color_of(item_id) == want.substr(4)
+	if want.begins_with("dye_"):
+		return DyeCatalog.is_candle_dye(item_id) and DyeCatalog.color_of(item_id) == DyeCatalog.color_of(want)
 	return item_id == want
 
 
@@ -815,7 +818,7 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 	var level := GameState.get_renown_level()
 	item_type = canonical_type(kind, item_type, product)
 	## Optional squares may stay empty. Other tables still need every square filled.
-	if kind != "smudge" and kind != "oven" and not _fills_complete(fills):
+	if kind != "smudge" and kind != "oven" and kind != "candle" and not _fills_complete(fills):
 		return ""
 	var choices: Array[String] = []
 	if not product.is_empty():
@@ -837,6 +840,8 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		return _smudge_fills_match(product, fills)
 	if kind == "oven":
 		return _oven_fills_match(product, fills)
+	if kind == "tincture":
+		return _dye_fills_match(product, fills)
 	var wants := ingredient_wants(kind, product)
 	var groups := grouped_wants(kind, product)
 	## Older boards stored one fill per repeated ingredient.
@@ -851,17 +856,25 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 	return true
 
 
-## Plain candles need wax. A colored candle's tea color picks the candle.
+## Wax is required. Dye and infused oil are optional and pick the candle.
 static func _candle_fills_match(product: String, fills: Array) -> bool:
-	var color := WorkshopCatalog.color_from_candle(product)
-	if not WorkshopCatalog.is_craft_candle_color(color):
+	if not CandleCatalog.is_recipe(product) or fills.is_empty():
 		return false
-	if color == WorkshopCatalog.COLOR_WHITE:
-		return fills.size() == 1 and str(fills[0]) == WorkshopCatalog.WAX_ID
-	if fills.size() != 2 or str(fills[0]) != WorkshopCatalog.WAX_ID:
+	if str(fills[0]) != WorkshopCatalog.WAX_ID:
 		return false
-	var tea := str(fills[1])
-	return WorkshopCatalog.is_candle_tea(tea) and WorkshopCatalog.tincture_color(WorkshopCatalog.plant_id_from_tincture(tea)) == color
+	var dye := str(fills[1]) if fills.size() > 1 else ""
+	var oil := str(fills[2]) if fills.size() > 2 else ""
+	var color := WorkshopCatalog.COLOR_WHITE
+	if not dye.is_empty():
+		if not DyeCatalog.is_candle_dye(dye):
+			return false
+		color = DyeCatalog.color_of(dye)
+	var oil_id := ""
+	if not oil.is_empty():
+		if not OilCatalog.is_scent_oil(oil):
+			return false
+		oil_id = oil
+	return CandleCatalog.id_for(color, oil_id) == product
 
 
 ## 2 scent incense matches either order of the two dried squares, and rejects the same plant twice.
@@ -948,6 +961,8 @@ static func normalize_fills(kind: String, board: Dictionary, level: int) -> void
 		board["fills"] = _normalize_smudge_fills(fills)
 	elif kind == "oven":
 		board["fills"] = _normalize_oven_fills(board, fills)
+	elif kind == "candle":
+		board["fills"] = _normalize_candle_fills(fills)
 	collapse_fills(kind, board, level)
 	fills = board.get("fills", [])
 	var slots := slots_shown(kind, board, level)
@@ -956,6 +971,36 @@ static func normalize_fills(kind: String, board: Dictionary, level: int) -> void
 	while fills.size() < slots.size():
 		fills.append("")
 	board["fills"] = fills
+
+
+static func _normalize_candle_fills(fills: Array) -> Array:
+	if fills.size() >= 3 and str(fills[0]) == WorkshopCatalog.WAX_ID and str(fills[1]) == WorkshopCatalog.WAX_ID:
+		var dye := ""
+		if fills.size() >= 4:
+			dye = str(fills[3])
+		return [WorkshopCatalog.WAX_ID, dye, ""]
+	if fills.size() == 1:
+		return [fills[0], "", ""]
+	if fills.size() == 2:
+		return [fills[0], fills[1], ""]
+	return fills
+
+
+static func _dye_fills_match(product: String, fills: Array) -> bool:
+	if fills.is_empty():
+		return false
+	var plant := WorkshopCatalog.plant_id_from_dried(str(fills[0]))
+	if not DyeCatalog.is_dye_plant(plant):
+		return false
+	var color := DyeCatalog.color_of(product)
+	if color.is_empty():
+		var tea_plant := WorkshopCatalog.plant_id_from_tincture(product)
+		if tea_plant.is_empty() and WorkshopCatalog.is_plant(product):
+			tea_plant = product
+		color = DyeCatalog.plant_color(tea_plant)
+		if color.is_empty():
+			color = WorkshopCatalog.tincture_color(tea_plant)
+	return not color.is_empty() and DyeCatalog.plant_color(plant) == color
 
 
 static func _normalize_smudge_fills(fills: Array) -> Array:
@@ -1082,6 +1127,10 @@ static func canonical_type(kind: String, item_type: String, product: String) -> 
 			return from_product
 	if kind == "smudge" and (item_type == "incense" or item_type.begins_with("plant,dried")):
 		return "incense"
+	if kind == "candle" and (item_type == "candle" or item_type.begins_with("wax")):
+		return "candle"
+	if kind == "tincture" and (item_type == "dye" or item_type == "dried" or item_type.begins_with("dried")):
+		return "dye"
 	if kind == "oven":
 		if item_type == "bread" or item_type.begins_with("dried,egg"):
 			return "bread"
@@ -1095,6 +1144,14 @@ static func canonical_type(kind: String, item_type: String, product: String) -> 
 ## Squares for a merged type: required items, then optional extras with a dashed border.
 static func _merged_slots(kind: String, type_key: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if kind == "candle" and type_key == "candle":
+		out.append(_slot_entry(kind, "wax", slot_label(WorkshopCatalog.WAX_ID), WorkshopCatalog.WAX_ID, WorkshopCatalog.CANDLE_WAX))
+		out.append(_type_slot("dye", 1, true))
+		out.append(_type_slot("infused_oil", 1, true))
+		return out
+	if kind == "tincture" and type_key == "dye":
+		out.append(_type_slot("dye_plant", WorkshopRecipes.TINCTURE_DRIED, false))
+		return out
 	if kind == "smudge" and type_key == "incense":
 		out.append(_slot_entry(kind, "plant", slot_label(SmudgeCatalog.HEMP_ID), SmudgeCatalog.HEMP_ID, 1))
 		out.append(_type_slot("scent", SmudgeCatalog.DRIED_COUNT, false))

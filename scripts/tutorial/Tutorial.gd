@@ -242,8 +242,8 @@ const PAGES := {
 		"Your pet hangs the plant to dry whenever you have one in your bag, and collects it when it's done. Each drying rack has two hooks. Buy more tables with the upgrades arrow.",
 	],
 	TINCTURE_INTRO: [
-		"You unlocked teas! A tea table is now in your workshop. Teas are brewed from dried plants.",
-		"Tap the tea table, then its square, to choose a tea.",
+		"You unlocked dyes! A dye table is now in your workshop. Dyes are brewed from dried plants.",
+		"Tap the dye table, then its square, to choose a dye.",
 	],
 	CANDLE_INTRO: [
 		"You unlocked candles! A candle table is now in your workshop. Candles are poured from wax, which your ranch's beehives make.",

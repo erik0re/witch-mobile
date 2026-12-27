@@ -264,7 +264,7 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 	if level == DRYING_LEVEL:
 		lines.append("Drying station")
 	if level == TINCTURE_LEVEL:
-		lines.append("Teas")
+		lines.append("Dyes")
 	if level == APIARY_LEVEL:
 		lines.append("Ranch")
 	for tier in range(1, ItemShopCatalog.TIER_COUNT):
@@ -297,7 +297,13 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 	for mineral in _added(minerals(level), minerals(prev)):
 		lines.append(ItemCatalog.get_display_name(mineral))
 	if level > CANDLE_LEVEL:
+		var named_scent := false
 		for candle in _added(candles(level), candles(prev)):
+			if not CandleCatalog.oil_plant_of(candle).is_empty():
+				if not named_scent:
+					lines.append("Scented candles")
+					named_scent = true
+				continue
 			lines.append(ItemCatalog.get_display_name(candle))
 	if level > JAR_LEVEL:
 		for jar_id in _added(jars(level), jars(prev)):
@@ -385,11 +391,13 @@ static func _build(level: int) -> Dictionary:
 		seed_list.append(ForageCatalog.seed_id_for(plant))
 		if can_dry:
 			dried_list.append(WorkshopCatalog.dried_id(plant))
-		if can_brew:
-			tincture_list.append(WorkshopCatalog.tincture_id(plant))
-		var color := WorkshopCatalog.tincture_color(plant)
-		if not color.is_empty():
+		var color := DyeCatalog.plant_color(plant)
+		if can_brew and not color.is_empty():
 			dye_colors[color] = true
+	if can_brew:
+		for color in DyeCatalog.DYE_COLORS:
+			if dye_colors.has(color):
+				tincture_list.append(DyeCatalog.id_for(color))
 
 	var candle_list: Array[String] = []
 	var candle_set := {}
@@ -405,6 +413,21 @@ static func _build(level: int) -> Dictionary:
 			var candle := WorkshopCatalog.candle_id(color)
 			candle_list.append(candle)
 			candle_set[candle] = true
+		if oil_unlocked(level):
+			for plant in OilCatalog.scent_plants():
+				if not plant_set.has(plant):
+					continue
+				for color in WorkshopCatalog.CRAFT_CANDLE_COLORS:
+					var ready := true
+					for dye in WorkshopCatalog.dyes_for(color):
+						if not dye_colors.has(dye):
+							ready = false
+							break
+					if not ready:
+						continue
+					var scented := CandleCatalog.scent_id(color, plant)
+					candle_list.append(scented)
+					candle_set[scented] = true
 
 	var mineral_list: Array[String] = []
 	var mineral_set := {}

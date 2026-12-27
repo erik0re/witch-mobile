@@ -549,7 +549,7 @@ func _refresh_bottles() -> void:
 			bottle.visible = false
 			bottle.texture = null
 			continue
-		var tex := ItemCatalog.get_icon(WorkshopCatalog.tincture_id(plant))
+		var tex := ItemCatalog.get_icon(DyeCatalog.output_id(plant))
 		if bottle.texture != tex:
 			bottle.texture = tex
 		bottle.visible = tex != null
@@ -1027,7 +1027,7 @@ func _produced_item_id() -> String:
 			return WorkshopCatalog.dried_id(plant)
 		Task.BOTTLE:
 			var brew := str(GameState.get_tincture_slot(slot).get("plant_id", ""))
-			return WorkshopCatalog.tincture_id(brew)
+			return DyeCatalog.output_id(brew)
 		Task.LIFT:
 			return GameState.get_candle_recipe(slot)
 		Task.CLAIM:
@@ -1646,13 +1646,13 @@ func _slot_seconds_left(kind: String, slot: int, at: float) -> float:
 
 func _assignment_icon(kind: String, recipe: String) -> Texture2D:
 	if kind == "tincture":
-		return ItemCatalog.get_icon(WorkshopCatalog.tincture_id(recipe))
+		return ItemCatalog.get_icon(DyeCatalog.output_id(recipe))
 	return ItemCatalog.get_icon(recipe)
 
 
 func _assignment_name(kind: String, recipe: String) -> String:
 	if kind == "tincture":
-		return ItemCatalog.get_display_name(WorkshopCatalog.tincture_id(recipe))
+		return ItemCatalog.get_display_name(DyeCatalog.output_id(recipe))
 	return ItemCatalog.get_display_name(recipe)
 
 

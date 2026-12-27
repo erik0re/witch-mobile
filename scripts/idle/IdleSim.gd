@@ -560,7 +560,7 @@ static func _workshop_task_product(gs: Node, task: Dictionary) -> String:
 		"dry":
 			return WorkshopCatalog.dried_id(str(gs.get_drying_slot(slot).get("plant_id", "")))
 		"tincture":
-			return WorkshopCatalog.tincture_id(str(gs.get_tincture_slot(slot).get("plant_id", "")))
+			return DyeCatalog.output_id(str(gs.get_tincture_slot(slot).get("plant_id", "")))
 		"candle":
 			return str(gs.get_candle_recipe(slot))
 		_:

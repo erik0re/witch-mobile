@@ -269,12 +269,9 @@ static func is_craft_candle_color(color: String) -> bool:
 	return color in CRAFT_CANDLE_COLORS
 
 
-## A tea can dye a colored candle when its color is one of the eleven dyes.
+## A dye, or a saved plant tea, can color a candle when its color is one of the eleven dyes.
 static func is_candle_tea(item_id: String) -> bool:
-	if not is_tincture(item_id):
-		return false
-	var color := tincture_color(plant_id_from_tincture(item_id))
-	return is_craft_candle_color(color) and color != COLOR_WHITE
+	return DyeCatalog.is_candle_dye(item_id)
 
 
 ## Dye colors a candle consumes. White is none. Rainbow is the six dyes.
@@ -292,10 +289,7 @@ static func candle_id(color: String) -> String:
 
 
 static func color_from_candle(item_id: String) -> String:
-	if not item_id.begins_with("candle_"):
-		return ""
-	var color := item_id.substr("candle_".length())
-	return color if is_candle_color(color) else ""
+	return CandleCatalog.color_of(item_id)
 
 
 ## How long the pet stands to pour `color` before the candle sets on its own.
@@ -317,6 +311,9 @@ static func set_seconds(color: String) -> float:
 ## Herb index of the cheapest plant that dyes `color` (common herbs sell for less).
 static func cheapest_dye_index(color: String) -> int:
 	var best := -1
+	var plant := DyeCatalog.cheapest_plant(color)
+	if not plant.is_empty():
+		return ForageCatalog.HERBS.find(plant)
 	for i in ForageCatalog.HERBS.size():
 		if tincture_color(ForageCatalog.HERBS[i]) != color:
 			continue
@@ -358,7 +355,7 @@ static func candle_sale(color: String) -> int:
 		var index := cheapest_dye_index(dye)
 		if index < 0:
 			continue
-		total += tincture_sale(ForageCatalog.HERBS[index])
+		total += DyeCatalog.sale(DyeCatalog.id_for(dye)) / CANDLE_MARKUP
 	return total * CANDLE_MARKUP
 
 
@@ -398,9 +395,8 @@ static func ingredient_sale(item_id: String) -> int:
 		return dried_sale(plant_id_from_dried(item_id))
 	if ForageCatalog.is_mineral(item_id):
 		return ForageCatalog.mineral_sale(item_id)
-	var color := color_from_candle(item_id)
-	if not color.is_empty():
-		return candle_sale(color)
+	if CandleCatalog.is_candle(item_id):
+		return CandleCatalog.sale(item_id)
 	if SmudgeCatalog.is_smudge(item_id):
 		return SmudgeCatalog.sale(item_id)
 	return 0

@@ -3427,7 +3427,7 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 		if plant.is_empty():
 			return ids
 		if tincture_ready_at(index, now):
-			ids.append(WorkshopCatalog.tincture_id(plant))
+			ids.append(DyeCatalog.output_id(plant))
 		else:
 			var spent: Variant = brew.get("spent", [])
 			if spent is Array and not (spent as Array).is_empty():
@@ -3451,7 +3451,7 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 		ids.append(WorkshopCatalog.WAX_ID)
 		var color := WorkshopCatalog.color_from_candle(recipe)
 		for dye in WorkshopCatalog.dyes_for(color):
-			var dye_id := _refund_tincture_for_color(dye)
+			var dye_id := DyeCatalog.id_for(dye)
 			if not dye_id.is_empty():
 				ids.append(dye_id)
 		return ids
@@ -3830,13 +3830,29 @@ func set_craft_fill(kind: String, slot: int, index: int, item_id: String) -> voi
 	save()
 
 
+## The plant in the dye square, or the plant an old tea assignment named.
+func _tincture_plant_from_board(slot: int, recipe: String) -> String:
+	var board := get_craft_board("tincture", slot)
+	var fills: Array = board.get("fills", [])
+	if not fills.is_empty():
+		var plant := WorkshopCatalog.plant_id_from_dried(str(fills[0]))
+		if not plant.is_empty():
+			return plant
+	if WorkshopCatalog.is_plant(recipe):
+		return recipe
+	var tea_plant := WorkshopCatalog.plant_id_from_tincture(recipe)
+	if not tea_plant.is_empty():
+		return tea_plant
+	return DyeCatalog.cheapest_plant(DyeCatalog.color_of(recipe))
+
+
 ## Keeps the remembered recipe in step with the squares, so a reload does not put the old item back.
 func _sync_assignment_from_match(kind: String, slot: int, recipe: String) -> void:
 	var assigned := recipe
 	if kind == "dry" and not recipe.is_empty():
 		assigned = WorkshopCatalog.plant_id_from_dried(recipe)
 	elif kind == "tincture" and not recipe.is_empty():
-		assigned = WorkshopCatalog.plant_id_from_tincture(recipe)
+		assigned = _tincture_plant_from_board(slot, recipe)
 	set_craft_assignment(kind, slot, assigned)
 
 
@@ -3876,7 +3892,7 @@ func request_craft_start(kind: String, slot: int) -> bool:
 	if kind == "dry":
 		assigned = WorkshopCatalog.plant_id_from_dried(assigned)
 	elif kind == "tincture":
-		assigned = WorkshopCatalog.plant_id_from_tincture(assigned)
+		assigned = _tincture_plant_from_board(slot, assigned)
 	set_craft_assignment(kind, slot, assigned)
 	board["armed"] = true
 	_workshop_full_scan = true
@@ -4198,22 +4214,25 @@ func _count_crosses_need(old_count: int, new_count: int, need: int) -> bool:
 
 
 func _tincture_item_color(item_id: String) -> String:
-	if not item_id.begins_with("tincture_"):
-		return ""
-	return WorkshopCatalog.tincture_color(item_id.trim_prefix("tincture_"))
+	return DyeCatalog.color_of(item_id)
 
 
 ## Color total after `item_id` has `item_count`. Other tinctures use the bag.
 func _tincture_color_total(color: String, item_id: String, item_count: int) -> int:
 	var total := 0
+	var dye_id := DyeCatalog.id_for(color)
+	if dye_id == item_id:
+		total += item_count
+	else:
+		total += count_item(dye_id)
 	for plant_id in ForageCatalog.HERBS:
 		if WorkshopCatalog.tincture_color(plant_id) != color:
 			continue
-		var dye_id := WorkshopCatalog.tincture_id(plant_id)
-		if dye_id == item_id:
+		var tea_id := WorkshopCatalog.tincture_id(plant_id)
+		if tea_id == item_id:
 			total += item_count
 		else:
-			total += count_item(dye_id)
+			total += count_item(tea_id)
 	return total
 
 
@@ -4281,17 +4300,13 @@ func _craft_ingredient_ids(kind: String, recipe: String) -> Array[String]:
 	if kind == "dry":
 		ids.append(recipe)
 	elif kind == "tincture":
+		var plant := recipe
+		if not WorkshopCatalog.is_plant(plant):
+			plant = DyeCatalog.cheapest_plant(DyeCatalog.color_of(recipe))
 		for _n in WorkshopRecipes.TINCTURE_DRIED:
-			ids.append(WorkshopCatalog.dried_id(recipe))
+			ids.append(WorkshopCatalog.dried_id(plant))
 	elif kind == "candle":
-		for _n in WorkshopCatalog.CANDLE_WAX:
-			ids.append(WorkshopCatalog.WAX_ID)
-		var dye := WorkshopCatalog.color_from_candle(recipe)
-		if dye != WorkshopCatalog.COLOR_WHITE:
-			for plant_id in ForageCatalog.HERBS:
-				if WorkshopCatalog.tincture_color(plant_id) == dye:
-					ids.append(WorkshopCatalog.tincture_id(plant_id))
-					break
+		ids.append_array(CandleCatalog.ingredients(recipe))
 	else:
 		var station: RecipeStation = WorkshopStations.station(kind)
 		if station != null:
@@ -4630,10 +4645,10 @@ func try_collect_tincture(index: int, at: float) -> bool:
 	if not tincture_ready_at(index, at):
 		return false
 	var plant := str(get_tincture_slot(index).get("plant_id", ""))
-	var tea := WorkshopCatalog.tincture_id(plant)
-	add_item(tea, workshop_harvest_count())
+	var dye := DyeCatalog.output_id(plant)
+	add_item(dye, workshop_harvest_count())
 	tincture_slots[index] = {}
-	_after_craft_collect("tincture", index, tea)
+	_after_craft_collect("tincture", index, dye)
 	_workshop_mark_slot("tincture", index)
 	save()
 	return true
@@ -4711,7 +4726,7 @@ func _candle_recipe_of(slot: Dictionary) -> String:
 
 ## Accepts a candle id or a bare candle color from an older save.
 func _normalize_candle_id(raw: String) -> String:
-	if not WorkshopCatalog.color_from_candle(raw).is_empty():
+	if CandleCatalog.is_recipe(raw) or not WorkshopCatalog.color_from_candle(raw).is_empty():
 		return raw
 	if WorkshopCatalog.is_candle_color(raw):
 		return WorkshopCatalog.candle_id(raw)
@@ -4775,6 +4790,9 @@ func _full_candle_order() -> Array[String]:
 		var recipe := _normalize_candle_id(str(id))
 		if not recipe.is_empty() and recipe not in out:
 			out.append(recipe)
+	for recipe in CandleCatalog.recipe_ids():
+		if recipe not in out:
+			out.append(recipe)
 	for color in WorkshopCatalog.CANDLE_COLORS:
 		var recipe := WorkshopCatalog.candle_id(color)
 		if recipe not in out:
@@ -4798,6 +4816,8 @@ func set_candle_priority_random(random: bool) -> void:
 func tincture_count_of_color(color: String) -> int:
 	if not _tincture_color_ready:
 		_tincture_color_counts.clear()
+		for dye_color in DyeCatalog.DYE_COLORS:
+			_tincture_color_counts[dye_color] = count_item(DyeCatalog.id_for(dye_color))
 		for plant_id in ForageCatalog.HERBS:
 			var plant_color := WorkshopCatalog.tincture_color(plant_id)
 			if plant_color.is_empty():
@@ -4825,6 +4845,9 @@ func candles_makeable(recipe: String) -> int:
 
 ## Cheapest tincture of `color` currently in the bag, or "".
 func cheapest_tincture_of_color(color: String) -> String:
+	var dye_id := DyeCatalog.id_for(color)
+	if count_item(dye_id) > 0:
+		return dye_id
 	var best := ""
 	var best_index := 9999
 	for i in ForageCatalog.HERBS.size():
@@ -5890,7 +5913,7 @@ func _load_craft_boards(data: Dictionary) -> void:
 			if kind == "dry":
 				product = WorkshopCatalog.dried_id(assigned)
 			elif kind == "tincture":
-				product = WorkshopCatalog.tincture_id(assigned)
+				product = DyeCatalog.output_id(assigned)
 			board["product"] = product
 			board["fills"] = WorkshopRecipes.fills_for_recipe(kind, product)
 			board["armed"] = false
