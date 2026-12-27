@@ -22,6 +22,7 @@ var _build_button: Button
 var _have_label: Label
 var _offers: VBoxContainer
 var _scroll: ScrollContainer
+var _effect_label: Label
 var _next_label: Label
 var _tab_buttons: Array[Button] = []
 var _statue_holding := false
@@ -141,6 +142,14 @@ func _ready() -> void:
 	_offers.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_offers)
 
+	_effect_label = Label.new()
+	_effect_label.name = "BoonEffect"
+	_effect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_effect_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_effect_label.add_theme_font_size_override("font_size", 13)
+	_effect_label.add_theme_color_override("font_color", palette.text)
+	vbox.add_child(_effect_label)
+
 	_next_label = Label.new()
 	_next_label.name = "NextLevel"
 	_next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -212,7 +221,9 @@ func _refresh_tab() -> void:
 	_build_button.visible = not built
 	_have_label.visible = not built
 	_scroll.visible = built
+	_effect_label.visible = built
 	_next_label.visible = built
+	_effect_label.text = BoonCatalog.god_blurb(_tab) if built else ""
 	for child in _offers.get_children():
 		child.queue_free()
 	if not built:

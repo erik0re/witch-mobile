@@ -2,10 +2,10 @@ class_name ItemShopHub
 extends PetJobHubBase
 ## Item shop screen: a wood floorboard floor on the same 6×8 grid as the
 ## workshop. Empty cells are paths, and the pet stocks a table from any of the
-## eight cells around it. Tapping a table pops a square plus Sell;
-## tapping that square opens ShopItemList (a home-menu page laid out like
-## Inventory) with everything this renown can sell, even items the bag
-## doesn't have yet.
+## eight cells around it. Tapping a table opens a menu like the workshop table
+## menu, with the item name, sale price, owned quantity, and a picture square.
+## Tapping that square opens ShopItemList, styled like the workshop ingredient
+## list, with everything this renown can sell, even items the bag doesn't have yet.
 ## Upgrades, above the hotbar, opens Shop Upgrades.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper shows the heart-eyes emote. The Pets list sends that pet home
@@ -35,10 +35,10 @@ func _tutorial_place() -> StringName:
 func _tutorial_targets(step: String) -> Array:
 	match step:
 		Tutorial.SELL:
-			if _home_menu.is_showing_list(ShopItemList.LIST_ID):
+			if _item_list != null and _item_list.visible:
 				var cell := _item_list.first_cell()
 				return [cell] if cell != null else []
-			if _home_menu.is_open():
+			if _home_menu != null and _home_menu.is_open():
 				return []
 			var chip := _floor.shown_chip()
 			return [chip if chip != null else _floor.table_node(0)]
@@ -103,10 +103,16 @@ func _build_job_ui() -> void:
 	_floor.move_changed.connect(_on_move_changed)
 	_build_action_buttons()
 
-	if _home_menu != null:
-		_item_list = ShopItemList.new()
-		_home_menu.add_page_list(ShopItemList.LIST_ID, _item_list, "ShopItemList")
-		_home_menu.list_cell_tapped.connect(_on_item_list_tapped)
+	_item_list = ShopItemList.new()
+	_item_list.name = "ShopItemList"
+	_item_list.visible = false
+	_item_list.pixel_scale = ForestTopHud.HOTBAR_SCALE
+	_item_list.show_back_button = true
+	_item_list.show_filter = true
+	_item_list.back_requested.connect(_close_item_list)
+	_item_list.cell_tapped.connect(_on_item_picked)
+	add_child(_item_list)
+	_place_item_list()
 
 	add_upgrades(ShopUpgradesPanel.new())
 	_upgrades.upgraded.connect(_floor.layout_tables)
@@ -143,6 +149,9 @@ func _on_table_focus(index: int) -> void:
 		_style_sell()
 	_focus_table = index
 	_refresh_actions()
+	## Opening the item list hides the table menu. Keep the table chosen until the list closes.
+	if index < 0 and _item_list != null and _item_list.visible:
+		return
 	if index == _assign_table:
 		return
 	_assign_table = index
@@ -163,7 +172,10 @@ func _open_item_list(index: int) -> void:
 	## Tutorial: the top row is something the player just foraged.
 	if Tutorial.is_at(Tutorial.SELL) and _has_sellable_stock():
 		_item_list.set_owned_only(true)
-	_home_menu.open_list(ShopItemList.LIST_ID, true)
+	_item_list.visible = true
+	_item_list.refresh()
+	_place_item_list()
+	_floor.dismiss_chip()
 
 
 func _has_sellable_stock() -> bool:
@@ -173,8 +185,8 @@ func _has_sellable_stock() -> bool:
 	return false
 
 
-func _on_item_list_tapped(list_id: StringName, key: String) -> void:
-	if list_id != ShopItemList.LIST_ID or _assign_table < 0:
+func _on_item_picked(key: String) -> void:
+	if _assign_table < 0:
 		return
 	if key == ShopItemList.CLEAR_KEY:
 		_floor.clear_table(_assign_table)
@@ -184,8 +196,30 @@ func _on_item_list_tapped(list_id: StringName, key: String) -> void:
 
 
 func _close_item_list() -> void:
-	if _home_menu != null and _home_menu.is_showing_list(ShopItemList.LIST_ID):
-		_home_menu.close()
+	var was_open := _item_list != null and _item_list.visible
+	if _item_list != null:
+		_item_list.visible = false
+	if was_open and _assign_table >= 0 and _floor != null:
+		_floor.reopen_focus(_assign_table)
+
+
+## Same size, shape, and place as the shop table menu.
+func _place_item_list() -> void:
+	if _item_list == null:
+		return
+	var host := _item_list.get_parent() as Control
+	var target := host if host != null and host != self else _item_list
+	if target.get_parent() != null and target.get_parent().name == "ShopItemMenu":
+		target = target.get_parent() as Control
+	var area := size
+	var width := minf(340.0, area.x - 24.0)
+	var height := minf(520.0, area.y - 24.0)
+	target.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	target.anchor_right = 0.0
+	target.anchor_bottom = 0.0
+	target.size = Vector2(width, height)
+	target.position = ((area - target.size) * 0.5).round()
+	target.z_index = 22
 
 
 func _on_item_sold(_table_index: int, _item_id: String, _price: int) -> void:
@@ -205,6 +239,8 @@ func _layout_job_ui() -> void:
 	_floor.layout_tables()
 	place_upgrade_button()
 	_place_action_buttons()
+	if _item_list != null and _item_list.visible:
+		_place_item_list()
 
 
 func _build_action_buttons() -> void:
@@ -213,6 +249,8 @@ func _build_action_buttons() -> void:
 	_sell_button.text = "Sell for %d" % ItemShopCatalog.TABLE_SELL_PRICE
 	_sell_button.focus_mode = Control.FOCUS_NONE
 	_sell_button.visible = false
+	## The table menu draws above the floor, so Sell stays above that menu.
+	_sell_button.z_index = 30
 	_sell_button.add_theme_font_size_override("font_size", 18)
 	_sell_button.pressed.connect(_on_sell_pressed)
 	add_child(_sell_button)

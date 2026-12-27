@@ -108,20 +108,21 @@ static func clamp_statue(offered: int) -> int:
 	return clampi(offered, 0, STATUE_STONE_NEED)
 
 
+## One line for the boon page, above the current and next level chances.
 static func god_blurb(god: int) -> String:
 	match god:
 		GOD_PLANTS:
-			return "Raises the chance of a double plant harvest from farming and foraging."
+			return "Doubles farm and forage plants"
 		GOD_ROCKS:
-			return "Raises the chance of a double rock harvest from foraging."
+			return "Doubles rocks from foraging"
 		GOD_SHOP:
-			return "Raises the chance of a customer paying double price in the shop."
+			return "Doubles gold from a shop sale"
 		GOD_RANCH:
-			return "Raises the chance of ranch animals dropping double the goods."
+			return "Doubles goods from ranch animals"
 		GOD_WORKSHOP:
-			return "Raises the chance of workshop tables making 2x the items."
+			return "Doubles items from workshop tables"
 		GOD_APHRODITE:
-			return "Raises the chance that workshop tables work at 2x speed."
+			return "Workshop tables may run at 2x speed"
 		_:
 			return ""
 

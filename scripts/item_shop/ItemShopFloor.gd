@@ -37,9 +37,7 @@ const THINK_SECONDS := 0.4
 const VISUAL_REFRESH_SECONDS := 0.25
 const REMOVE_FONT_SIZE := 14
 const REMOVE_BUTTON_SIZE := Vector2(120.0, 36.0)
-const CHIP_SIZE := Vector2(96, 112)
-const CHIP_INK := Color8(51, 47, 6)
-const CHIP_PAPER := Color8(214, 196, 140)
+const MENU_DIM := Color(0.0, 0.0, 0.0, 0.55)
 const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const REACH_DIRS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
@@ -62,12 +60,10 @@ var _refresh_left := 0.0
 var _remove_pad: Control
 var _remove_button: Button
 var _remove_table := -1
-## Table whose item square is showing, or -1.
+## Table whose menu is showing, or -1.
 var _focus := -1
-var _chip: Panel
-var _chip_plus: Label
-var _chip_icon: TextureRect
-var _chip_name: Label
+var _menu_dim: ColorRect
+var _table_panel: ShopTablePanel
 var _move_index := -1
 var _dots: Array[Button] = []
 var _pulse := 0.0
@@ -86,7 +82,7 @@ func _ready() -> void:
 	_world.y_sort_enabled = true
 	add_child(_world)
 	_build_remove_popup()
-	_build_chip()
+	_build_table_menu()
 	GameState.shop_item_sold.connect(_on_item_sold)
 	GameState.shop_tables_changed.connect(_on_shop_tables_changed)
 	resized.connect(layout_tables)
@@ -598,71 +594,42 @@ func _gui_input(event: InputEvent) -> void:
 	_hide_chip()
 
 
-func _build_chip() -> void:
-	_chip = Panel.new()
-	_chip.name = "AssignmentChip"
-	_chip.visible = false
-	_chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	_chip.size = CHIP_SIZE
-	_chip.custom_minimum_size = CHIP_SIZE
-	_chip.z_index = 10
-	var style := StyleBoxFlat.new()
-	style.bg_color = CHIP_PAPER
-	style.border_color = CHIP_INK
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 4
-	style.content_margin_right = 4
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
-	_chip.add_theme_stylebox_override("panel", style)
-	_chip.gui_input.connect(_on_chip_input)
-	add_child(_chip)
+func _build_table_menu() -> void:
+	_menu_dim = ColorRect.new()
+	_menu_dim.name = "TableMenuDim"
+	_menu_dim.color = MENU_DIM
+	_menu_dim.visible = false
+	_menu_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_dim.z_index = 20
+	_menu_dim.gui_input.connect(_on_menu_dim_input)
+	add_child(_menu_dim)
 
-	_chip_plus = Label.new()
-	_chip_plus.name = "Plus"
-	_chip_plus.text = "+"
-	_chip_plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chip_plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_chip_plus.add_theme_font_size_override("font_size", 48)
-	_chip_plus.add_theme_color_override("font_color", CHIP_INK)
-	_chip_plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chip_plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_chip.add_child(_chip_plus)
-
-	_chip_icon = TextureRect.new()
-	_chip_icon.name = "Icon"
-	_chip_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_chip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_chip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_chip_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chip_icon.position = Vector2(16, 6)
-	_chip_icon.size = Vector2(64, 64)
-	_chip.add_child(_chip_icon)
-
-	_chip_name = Label.new()
-	_chip_name.name = "Name"
-	_chip_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chip_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_chip_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_chip_name.clip_text = true
-	_chip_name.add_theme_font_size_override("font_size", 14)
-	_chip_name.add_theme_color_override("font_color", CHIP_INK)
-	_chip_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chip_name.position = Vector2(6, 72)
-	_chip_name.size = Vector2(CHIP_SIZE.x - 12, 34)
-	_chip.add_child(_chip_name)
+	_table_panel = ShopTablePanel.new()
+	_table_panel.name = "TableMenu"
+	_table_panel.visible = false
+	_table_panel.z_index = 21
+	_table_panel.square_requested.connect(func(index: int) -> void:
+		assignment_requested.emit(index)
+	)
+	add_child(_table_panel)
 
 
 func _show_chip(index: int) -> void:
 	var changed := _focus != index
 	_focus = index
-	_fill_chip()
-	_chip.visible = true
+	_menu_dim.visible = true
+	_table_panel.show_table(index)
 	_place_chip()
-	move_child(_chip, get_child_count() - 1)
+	move_child(_menu_dim, get_child_count() - 1)
+	move_child(_table_panel, get_child_count() - 1)
 	if changed:
 		focus_changed.emit(index)
+
+
+func reopen_focus(index: int) -> void:
+	if index < 0 or index >= GameState.get_shop_table_count():
+		return
+	_show_chip(index)
 
 
 func table_node(index: int) -> Control:
@@ -800,9 +767,11 @@ func _shake_moving_table() -> void:
 		dot.modulate = Color(1, 1, 1, glow)
 
 
-## The "+" / item square while it's up, else null.
+## The item square while the table menu is up, else null.
 func shown_chip() -> Control:
-	return _chip if _chip != null and _chip.visible else null
+	if _table_panel != null and _table_panel.visible:
+		return _table_panel.first_square()
+	return null
 
 
 func dismiss_chip() -> void:
@@ -810,9 +779,9 @@ func dismiss_chip() -> void:
 
 
 func refresh_assignment_chip() -> void:
-	if _focus < 0 or _chip == null or not _chip.visible:
+	if _focus < 0 or _table_panel == null or not _table_panel.visible:
 		return
-	_fill_chip()
+	_table_panel.refresh()
 
 
 ## Points the table at `item_id`. Anything already on it goes back to the bag
@@ -853,50 +822,32 @@ func clear_table(index: int) -> bool:
 
 
 func _hide_chip() -> void:
-	if _focus < 0 and (_chip == null or not _chip.visible):
+	if _focus < 0 and (_table_panel == null or not _table_panel.visible):
 		return
 	_focus = -1
-	if _chip != null:
-		_chip.visible = false
+	if _table_panel != null:
+		_table_panel.visible = false
+	if _menu_dim != null:
+		_menu_dim.visible = false
 	focus_changed.emit(-1)
 
 
-func _fill_chip() -> void:
-	var item_id := GameState.get_shop_assignment(_focus) if _focus >= 0 else ""
-	var chosen := not item_id.is_empty()
-	_chip_plus.visible = not chosen
-	_chip_icon.visible = chosen
-	_chip_name.visible = chosen
-	if not chosen:
-		return
-	_chip_icon.texture = ItemCatalog.get_icon(item_id)
-	_chip_name.text = ItemCatalog.get_display_name(item_id)
-
-
-## Above the table, or below it when the table is already at the top of the floor.
+## Same size, shape, and place as the workshop table menu.
 func _place_chip() -> void:
-	if _chip == null or not _chip.visible or _focus < 0 or _focus >= _tables.size():
+	if _menu_dim != null:
+		_menu_dim.position = Vector2.ZERO
+		_menu_dim.size = size
+	if _table_panel == null or not _table_panel.visible:
 		return
-	var rect := table_rect(_focus)
-	var pos := Vector2(
-		rect.get_center().x - CHIP_SIZE.x * 0.5,
-		rect.position.y - CHIP_SIZE.y - 6.0
-	)
-	if pos.y < 4.0:
-		pos.y = rect.end.y + 6.0
-	pos.x = clampf(pos.x, 4.0, maxf(4.0, size.x - CHIP_SIZE.x - 4.0))
-	pos.y = clampf(pos.y, 4.0, maxf(4.0, size.y - CHIP_SIZE.y - 4.0))
-	_chip.position = pos.round()
+	_table_panel.layout_panel(size)
 
 
-func _on_chip_input(event: InputEvent) -> void:
+func _on_menu_dim_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if _focus < 0:
-		return
-	_chip.accept_event()
-	assignment_requested.emit(_focus)
+	_menu_dim.accept_event()
+	_hide_chip()
 
 
 func _build_remove_popup() -> void:

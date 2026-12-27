@@ -609,8 +609,10 @@ textures and styleboxes).
   to those 2 tables; items on the bought ones return to the bag. Upgrades,
   a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
   home screen, where each new table costs 1000 gold up to 48. Tapping a table
-  pops the same kind of square (a plus until an item is chosen), plus Sell
-  along the bottom. Edit Mode, beside Upgrades, is where tables move:
+  opens a menu the same size, shape, and color as a workshop table menu, and
+  tints the shop darker. The menu shows the chosen item's name, sale price,
+  owned quantity, and a square with the item picture, or a plus until an item
+  is chosen. Sell stays along the bottom. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
   already there, so the player can leave a path. While a table is shaking, a
@@ -618,9 +620,10 @@ textures and styleboxes).
   sells that table. The dots stay up after the
   move until Edit Mode is pressed again.
   Sell pays 500 gold and puts anything on the table back in the bag. Tapping
-  the square opens `ShopItemList`, a home-menu page built on `InventoryList`
-  (same cells and Filter by, plus Sort by A to Z / Quantity / Price and an
-  "Only items I have" filter) with every item this renown can produce
+  the square opens `ShopItemList`, a paper menu the same size as the table
+  menu. The top cell stays put and holds Filter by and Sort by. Filter by
+  uses the item categories, plus Only items I have. Sort by is A to Z,
+  Quantity, or Price. The list shows every item this renown can produce
   (`ItemShopCatalog.sellable_ids`), including ones the bag has none of. The
   choice is saved on that table (`GameState.shop_assignments`). The pet
   stocks that item there when the table is empty, the bag has one, and a
@@ -646,8 +649,9 @@ textures and styleboxes).
   Selene moonstone, Isis lapis lazuli, Diana jade, Hecate obsidian, and Aphrodite
   amethyst. After the statue is built, the rock count and Build button go away.
   Each favorite item gets its own Offer button that spends a bundle of 100.
-  The line under the statue then shows offering points toward the next level,
-  and small text at the bottom names the next level's chance, such as 1% -> 2%,
+  The line under the statue then shows offering points toward the next level.
+  Above the chance line, one short line names what that boon does. Small text
+  at the bottom names the current and next level chances, such as 1% -> 2%,
   or "fully leveled up!". Levels, leftover XP, statue counts, favorite lists,
   and the XP curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
   God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
