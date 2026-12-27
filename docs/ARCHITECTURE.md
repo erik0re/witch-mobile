@@ -171,7 +171,8 @@ Inventory list picks to the stump décor manager and pet cards.
   (`FACING_KEEP_*_BIAS` keeps the current axis so diagonals don't flicker),
   footsteps, and emote bubbles.
 - **`scenes/cottage/CottagePet.gd`** — pets with follow/wander behavior and a
-  feet shadow. Job pets (`ScriptedPet`) inherit that shadow.
+  feet shadow. Job pets (`ScriptedPet`) inherit that shadow. The oval stays on
+  the pet's draw band so a job-screen backdrop cannot cover it.
 - **`scripts/cottage/GroundShadow2D.gd`** — the single shared ground-shadow
   implementation. `ensure_child(parent)` mounts a soft elliptical shadow;
   `make_texture(...)` is the cached texture generator that *all* shadow

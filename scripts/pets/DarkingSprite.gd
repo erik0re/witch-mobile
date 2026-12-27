@@ -46,6 +46,9 @@ func enable_feet_shadow() -> void:
 func _refresh_feet_shadow() -> void:
 	if _feet_shadow == null:
 		return
+	## Keep the oval on this darking's band so a parent floor cannot cover it.
+	_feet_shadow.z_as_relative = true
+	_feet_shadow.z_index = 0
 	## Unscaled body width: this node's scale enlarges the oval with the darking.
 	var size := GroundShadow2D.pet_size(20.0, _moving)
 	var alpha := GroundShadow2D.walk_alpha() if _moving else GroundShadow2D.idle_alpha()

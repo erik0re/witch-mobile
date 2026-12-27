@@ -263,7 +263,12 @@ func _stand_point(index: int) -> Vector2:
 
 func _finish_work() -> void:
 	if _task == Task.HARVEST:
+		var product := str(GameState.get_ranch_animal(_task_pen).get("product", ""))
+		var amount := GameState.ranch_harvest_count()
+		var center := _pens[_task_pen].get_rect().get_center() if _task_pen >= 0 and _task_pen < _pens.size() else Vector2.ZERO
 		if GameState.finish_apiary_harvest(_task_pen):
+			if not product.is_empty():
+				PickupPopup.spawn(self, product, center, amount)
 			_task = Task.TEND
 			_timer = GameState.apiary_tend_seconds()
 			return

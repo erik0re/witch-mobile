@@ -902,6 +902,8 @@ func _apply_jump_arc_path(clock: float) -> void:
 	var air := clampf((ground_y - position.y) / maxf(ground_y - peak_y, 1.0), 0.0, 1.0)
 	var groundness := 1.0 - air
 	if _feet_shadow != null:
+		_feet_shadow.z_as_relative = true
+		_feet_shadow.z_index = 0
 		var size := GroundShadow2D.pet_size(_pet_body_width_px(), true)
 		size *= lerpf(0.35, 1.0, groundness)
 		var alpha := GroundShadow2D.walk_alpha() * lerpf(0.2, 1.0, groundness)
@@ -1205,6 +1207,11 @@ func _update_shadow(walking: bool) -> void:
 		_feet_shadow = GroundShadow2D.ensure_child(self, "FeetShadow")
 	if _feet_shadow == null:
 		return
+	## GroundShadow2D defaults to z -1. On a job screen that drops the oval
+	## behind the forest backdrop, so the pet's shadow stays on the pet's band
+	## and show_behind_parent keeps it under the body.
+	_feet_shadow.z_as_relative = true
+	_feet_shadow.z_index = 0
 	var size := GroundShadow2D.pet_size(_pet_body_width_px(), walking)
 	var alpha := GroundShadow2D.walk_alpha() if walking else GroundShadow2D.idle_alpha()
 	_feet_shadow.apply_size(size, alpha, GroundShadow2D.PET_CONTACT_NUDGE_FRAC)
