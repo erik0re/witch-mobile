@@ -72,6 +72,8 @@ var _cell_step := Vector2.ZERO
 var _table_size := Vector2.ZERO
 ## Path cell the pet is walking to for the current task. (-1, -1) when none.
 var _stand_cell := Vector2i(-1, -1)
+## One crescent per table, shown while the pet is stocking that table.
+var _moons: Array[WorkMoon] = []
 
 
 func _ready() -> void:
@@ -200,6 +202,7 @@ func layout_tables() -> void:
 		item.size = (_table_size * ITEM_FILL).round()
 		item.position = ((_table_size - item.size) * 0.5).round()
 	_place_dots()
+	_sync_work_moons()
 	if _edit_mode:
 		_show_edit_dots()
 	_place_chip()
@@ -211,10 +214,16 @@ func _sync_tables() -> void:
 	var count := GameState.get_shop_table_count()
 	while _tables.size() < count:
 		_tables.append(_make_table(_tables.size()))
+		var moon := WorkMoon.new()
+		moon.name = "WorkMoon_%d" % (_tables.size() - 1)
+		add_child(moon)
+		_moons.append(moon)
 	while _tables.size() > count:
 		var table: TextureRect = _tables.pop_back()
 		var anchor := table.get_parent()
 		anchor.queue_free()
+		var moon: WorkMoon = _moons.pop_back()
+		moon.queue_free()
 
 
 func _on_shop_tables_changed() -> void:
@@ -283,6 +292,7 @@ func _process(delta: float) -> void:
 		_refresh_left = VISUAL_REFRESH_SECONDS
 		_refresh_tables()
 	if _pet == null:
+		_sync_work_moons()
 		return
 	_pull_onto_grid()
 	match _phase:
@@ -291,6 +301,7 @@ func _process(delta: float) -> void:
 			if _think_left <= 0.0:
 				_think_left = THINK_SECONDS
 				if _pick_task():
+					_sync_work_moons()
 					return
 			var idle_from := _pet.position
 			if _walk_toward_cell(_idle_cell(), delta):
@@ -301,6 +312,7 @@ func _process(delta: float) -> void:
 			var stand := _locked_stand_cell()
 			if stand.x < 0:
 				_finish_task()
+				_sync_work_moons()
 				return
 			var walk_from := _pet.position
 			if _walk_toward_cell(stand, delta):
@@ -313,6 +325,17 @@ func _process(delta: float) -> void:
 			_timer -= delta
 			if _timer <= 0.0:
 				_stock_table()
+	_sync_work_moons()
+
+
+## Crescent on a table only while the pet is stocking it.
+func _sync_work_moons() -> void:
+	for i in _moons.size():
+		var working := _pet != null and _phase == Phase.WORKING and _task_table == i
+		if not working or i >= _tables.size():
+			_moons[i].hide_moon()
+			continue
+		_moons[i].show_on(table_rect(i))
 
 
 ## The pet's shop level speeds up its walk (PetLevels).

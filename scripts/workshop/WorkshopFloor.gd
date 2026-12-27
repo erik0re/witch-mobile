@@ -116,6 +116,8 @@ var _stand_cell := Vector2i(-1, -1)
 ## Each crafter's saved work state.
 var _runners: Array[Dictionary] = []
 var _runner_index := -1
+## Crescent per table, keyed by station kind. Shown while a crafter works that table.
+var _moons: Dictionary = {}
 const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const REACH_DIRS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
@@ -355,6 +357,7 @@ func layout_station() -> void:
 		_place_kind(_recipe_tables[kind], kind)
 	_place_herbs()
 	_place_dots()
+	_sync_work_moons()
 	if _edit_mode:
 		_show_edit_dots()
 	_place_chips()
@@ -380,6 +383,7 @@ func _fit_tables(list: Array[TextureRect], count: int, kind: String) -> void:
 	while list.size() > count:
 		var table: TextureRect = list.pop_back()
 		table.queue_free()
+	_fit_moons(kind, count)
 
 
 func _place_kind(list: Array[TextureRect], kind: String) -> void:
@@ -598,6 +602,7 @@ func _process(delta: float) -> void:
 		_store_runner()
 	_runner_index = -1
 	_pet = get_pet()
+	_sync_work_moons()
 
 
 func _tick_crafter(delta: float) -> void:
@@ -1389,6 +1394,61 @@ func _select_table_at_cell(cell: int) -> void:
 				_focus_table = i
 				begin_move()
 				return
+
+
+func _fit_moons(kind: String, count: int) -> void:
+	var moons: Array = _moons.get(kind, [])
+	while moons.size() < count:
+		var moon := WorkMoon.new()
+		moon.name = "WorkMoon_%s_%d" % [kind, moons.size()]
+		add_child(moon)
+		moons.append(moon)
+	while moons.size() > count:
+		var moon: WorkMoon = moons.pop_back()
+		moon.queue_free()
+	_moons[kind] = moons
+
+
+## Crescent on a table only while a crafter is working that table.
+func _sync_work_moons() -> void:
+	for kind in WorkshopStations.all_kinds():
+		var tables := _tables_for(kind)
+		var moons: Array = _moons.get(kind, [])
+		for i in moons.size():
+			var moon := moons[i] as WorkMoon
+			if moon == null or i >= tables.size() or not _table_worked(kind, i):
+				if moon != null:
+					moon.hide_moon()
+				continue
+			moon.show_on(_visual_rect(tables[i]))
+
+
+func _table_worked(kind: String, index: int) -> bool:
+	for runner in _runners:
+		if int(runner["phase"]) != Phase.WORKING:
+			continue
+		if _runner_table_kind(runner) == kind and _runner_table_index(runner) == index:
+			return true
+	return false
+
+
+func _runner_table_kind(runner: Dictionary) -> String:
+	var task := int(runner["task"])
+	if task == Task.BREW or task == Task.BOTTLE:
+		return "tincture"
+	if task == Task.POUR or task == Task.LIFT:
+		return "candle"
+	if task == Task.SEAL or task == Task.CLAIM:
+		return str(runner["task_kind"])
+	return "dry"
+
+
+func _runner_table_index(runner: Dictionary) -> int:
+	var task := int(runner["task"])
+	var slot := int(runner["task_slot"])
+	if task == Task.HANG or task == Task.COLLECT:
+		return int(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE))
+	return slot
 
 
 ## True while `kind` table `index` still has a craft running.

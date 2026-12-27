@@ -377,7 +377,7 @@ textures and styleboxes).
   wood floorboard floor as the item shop, drawn by `ShopFloorArt` at 2x.
   Above the walkable floor, that art replaces the floorboards with the
   off-white tall wall from `interior_tiles_b.png`, and the blue paneling
-  from that sheet is drawn on top of the wall. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A station starts with one table
+  from that sheet is drawn on top of the wall. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A crescent moon sits on a table only while a pet is working that table. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full, and sells the second and third pet slots for
   1000 gold each after renown 10 and 20 open them. The Pets list sends a pet
@@ -525,7 +525,8 @@ textures and styleboxes).
   renown 8, and cows from renown 15. Each animal is a
   `GameState.apiary_hives` entry with a `kind`. The pet tends an animal for 10
   seconds (`RanchCatalog.TEND_SECONDS`), it waits 20 (`WAIT_SECONDS`), then the
-  pet tends it again. After a wait, 25% of the time there is something to
+  pet tends it again. A crescent moon sits on the pen only while the pet is
+  tending or collecting there. After a wait, 25% of the time there is something to
   collect: a beehive makes honey (25%) or wax (75%), a chicken an egg, a cow milk. The pet
   spends 10 seconds collecting it, then 10 seconds tending. Ranching level
   shortens tend, wait, and collect together. Waits pause while no rancher is
@@ -571,6 +572,7 @@ textures and styleboxes).
   plant's base draws behind that plant, and a pet in front draws over it.
   Each pet walks to the nearest free item,
   harvests that one, then the next nearest (the item shakes while gathered).
+  A crescent moon sits on the item only while a pet is gathering or mining it.
   Holding an item helps harvest it, and a gold star stays under that tap until the item is harvested or the hold ends.
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
@@ -614,6 +616,7 @@ textures and styleboxes).
   table, and a pet behind that edge draws behind it. Tables sit on the same 6×8
   grid as the workshop, with no built-in aisle: empty cells are the pet's
   paths, and the pet stocks a table from any of the eight cells around it.
+  A crescent moon sits on a table only while the pet is stocking it.
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back
   to those 2 tables; items on the bought ones return to the bag. Upgrades,
   a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
@@ -660,6 +663,8 @@ textures and styleboxes).
   growth stage from time since watering (10 s per stage), so crops keep
   growing while the player is away. A short tap opens the plot's square;
   holding a ready flower harvests it, with a gold star under that tap.
+  A crescent moon sits on a plot only while a pet is planting, watering, or
+  harvesting it, clear of that star.
 - **`scripts/ui/GuidePanel.gd`** — home-menu guide. The contents page is a list of
   topic buttons, including Achievements. That page lists each workshop station
   in its own card, with the discovered recipe count. A station with nothing

@@ -81,6 +81,8 @@ var _shakes: Dictionary = {}
 ## Plot the player is holding down on, or -1.
 var _held_plot := -1
 var _help_star: HarvestHelpStar
+## One crescent per plot, shown while a pet is working that plot.
+var _moons: Array[WorkMoon] = []
 ## Plot under the current press, before a hold becomes a harvest.
 var _pressing := false
 var _press_plot := -1
@@ -114,7 +116,13 @@ func _ready() -> void:
 	_build_dots()
 	_help_star = HarvestHelpStar.new()
 	_help_star.name = "HarvestHelpStar"
+	_help_star.z_index = 12
 	add_child(_help_star)
+	for i in FarmCatalog.PLOT_COUNT:
+		var moon := WorkMoon.new()
+		moon.name = "WorkMoon_%d" % i
+		add_child(moon)
+		_moons.append(moon)
 	resized.connect(layout_plots)
 	if not GameState.farm_plots_changed.is_connected(layout_plots):
 		GameState.farm_plots_changed.connect(layout_plots)
@@ -289,6 +297,7 @@ func layout_plots() -> void:
 		_place_plant_anchor(i)
 	_place_chip()
 	_place_dots()
+	_sync_work_moons()
 	if _edit_mode:
 		_show_edit_dots()
 
@@ -415,6 +424,25 @@ func _process(delta: float) -> void:
 		_tick_farmer(delta)
 		_store_runner()
 	_clear_active()
+	_sync_work_moons()
+
+
+## Crescent on a plot only while a farmer is planting, watering, or harvesting it.
+func _sync_work_moons() -> void:
+	var owned := GameState.get_farm_plot_count()
+	for i in _moons.size():
+		var moon := _moons[i]
+		if i >= owned or not _plot_worked(i):
+			moon.hide_moon()
+			continue
+		moon.show_on(plot_rect(i))
+
+
+func _plot_worked(index: int) -> bool:
+	for runner in _runners:
+		if int(runner["phase"]) == Phase.WORKING and int(runner["task_plot"]) == index:
+			return true
+	return false
 
 
 func _tick_farmer(delta: float) -> void:

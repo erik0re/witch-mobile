@@ -68,6 +68,7 @@ func _ready() -> void:
 	add_child(_world_layer)
 	_help_star = HarvestHelpStar.new()
 	_help_star.name = "HarvestHelpStar"
+	_help_star.z_index = 12
 	add_child(_help_star)
 
 
@@ -257,6 +258,7 @@ func _process(delta: float) -> void:
 	_tick_gathers(delta)
 	for runner in _runners:
 		_tick_runner(runner, delta)
+	_sync_work_moons()
 	_maybe_refresh_field()
 
 
@@ -525,6 +527,9 @@ func _finish_gather(item: Dictionary) -> void:
 				runner["state"] = State.SEEKING
 	_items.erase(item)
 	(item["anchor"] as Node).queue_free()
+	var moon := item.get("moon") as WorkMoon
+	if moon != null:
+		moon.queue_free()
 	var item_id := str(item["item_id"])
 	var center: Vector2 = item["center"]
 	var amount := 1
@@ -669,6 +674,7 @@ func _scatter_items() -> void:
 				"center": center,
 				"rect": rect,
 				"claimed": "",
+				"moon": placed["moon"],
 			})
 			break
 
@@ -698,7 +704,29 @@ func _add_item(tex: Texture2D, rect: Rect2) -> Dictionary:
 	var art_pos := Vector2(-rect.size.x * 0.5, -rect.size.y)
 	art.position = art_pos
 	anchor.add_child(art)
-	return {"anchor": anchor, "node": art, "art_pos": art_pos}
+	var moon := WorkMoon.new()
+	moon.name = "WorkMoon"
+	add_child(moon)
+	return {"anchor": anchor, "node": art, "art_pos": art_pos, "moon": moon}
+
+
+## Crescent on a find only while a pet is gathering or mining it.
+func _sync_work_moons() -> void:
+	for item in _items:
+		var moon := item.get("moon") as WorkMoon
+		if moon == null:
+			continue
+		if _item_worked(item):
+			moon.show_on(item["rect"] as Rect2)
+		else:
+			moon.hide_moon()
+
+
+func _item_worked(item: Dictionary) -> bool:
+	for runner in _runners:
+		if int(runner["state"]) == State.GATHERING and is_same(item, runner.get("target", {})):
+			return true
+	return false
 
 
 func _clear_items() -> void:
@@ -706,3 +734,6 @@ func _clear_items() -> void:
 		var anchor := item.get("anchor") as Node
 		if anchor != null:
 			anchor.queue_free()
+		var moon := item.get("moon") as WorkMoon
+		if moon != null:
+			moon.queue_free()

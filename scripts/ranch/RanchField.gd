@@ -36,6 +36,8 @@ var _edit_mode := false
 var _move_index := -1
 var _dots: Array[Button] = []
 var _edit_pulse := 0.0
+## One crescent per pen, shown while the rancher is tending or collecting there.
+var _moons: Array[WorkMoon] = []
 
 
 func _ready() -> void:
@@ -125,6 +127,7 @@ func layout_pens() -> void:
 		pen.set_kind(str(GameState.get_ranch_animal(i).get("kind", RanchCatalog.KIND_HIVE)))
 		_icons[i].size = PRODUCT_SIZE
 	_place_dots()
+	_sync_work_moons()
 	if _edit_mode:
 		_show_edit_dots()
 	if _task_pen >= _pens.size():
@@ -152,12 +155,18 @@ func _ensure_widgets() -> void:
 		icon.z_index = 2
 		add_child(icon)
 		_icons.append(icon)
+		var moon := WorkMoon.new()
+		moon.name = "WorkMoon_%d" % i
+		add_child(moon)
+		_moons.append(moon)
 	while _pens.size() > count:
 		var last := _pens.size() - 1
 		_pens[last].queue_free()
 		_icons[last].queue_free()
 		_pens.remove_at(last)
 		_icons.remove_at(last)
+		_moons[last].queue_free()
+		_moons.remove_at(last)
 	move_child(_pet_layer, get_child_count() - 1)
 	if is_moving() and _move_index >= count:
 		cancel_move()
@@ -172,6 +181,7 @@ func _process(delta: float) -> void:
 	GameState.resolve_apiary_waits(Time.get_unix_time_from_system())
 	_refresh_products()
 	if _pet == null:
+		_sync_work_moons()
 		return
 	match _phase:
 		Phase.IDLE:
@@ -179,6 +189,7 @@ func _process(delta: float) -> void:
 			if _think_left <= 0.0:
 				_think_left = THINK_SECONDS
 				if _pick_task():
+					_sync_work_moons()
 					return
 			var idle_from := _pet.position
 			if _pet.walk_toward(idle_spot(), _walk_speed(), delta):
@@ -198,6 +209,17 @@ func _process(delta: float) -> void:
 			_timer -= delta * GameState.circle_delta_pace(CircleBuffs.APIARY)
 			if _timer <= 0.0:
 				_finish_work()
+	_sync_work_moons()
+
+
+## Crescent on a pen only while the rancher is tending or collecting there.
+func _sync_work_moons() -> void:
+	for i in _moons.size():
+		var working := _pet != null and _phase == Phase.WORKING and _task_pen == i
+		if not working:
+			_moons[i].hide_moon()
+			continue
+		_moons[i].show_on(_pens[i].get_rect())
 
 
 ## A pen with something to collect glows, and the product bobs over it.
