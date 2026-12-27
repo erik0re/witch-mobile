@@ -641,7 +641,7 @@ func _work_seconds() -> float:
 	if _task == Task.HANG:
 		seconds = WorkshopCatalog.HANG_WORK_SECONDS
 	elif _task == Task.BREW:
-		seconds = WorkshopCatalog.BREW_SETUP_SECONDS
+		seconds = WorkshopCatalog.brew_setup_seconds(_task_plant)
 	elif _task == Task.POUR:
 		seconds = WorkshopCatalog.craft_setup_seconds(_task_plant)
 	elif _task == Task.SEAL:

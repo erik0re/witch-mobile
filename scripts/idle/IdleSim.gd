@@ -536,7 +536,7 @@ static func _workshop_task_seconds(gs: Node, task: Dictionary, speed: float) -> 
 		if kind == "dry":
 			base = WorkshopCatalog.HANG_WORK_SECONDS
 		elif kind == "tincture":
-			base = WorkshopCatalog.BREW_SETUP_SECONDS
+			base = WorkshopCatalog.brew_setup_seconds(recipe)
 		elif kind == "candle":
 			base = WorkshopCatalog.craft_setup_seconds(recipe)
 		else:

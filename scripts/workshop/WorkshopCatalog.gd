@@ -1,7 +1,7 @@
 class_name WorkshopCatalog
 extends RefCounted
 ## Workshop stations. Drying hangs up to SLOT_COUNT herbs (four tables, one
-## station). Tinctures are a second row of tables: one dried herb becomes that
+## station). Tinctures are a second row of tables: two dried herbs become that
 ## plant's tincture. Candles are a third row: one wax, plus a tincture of the
 ## candle's color (white uses wax only; rainbow uses one tincture each of red,
 ## orange, yellow, green, blue, and purple). Spell jars take two stones, two
@@ -35,13 +35,18 @@ const CANDLE_TABLE_COUNT := GRID_COUNT
 ## Most common herb. Each step up ForageCatalog.HERBS adds PER_RARITY seconds.
 const BASE_DRY_SECONDS := 20.0
 const PER_RARITY_SECONDS := 5.0
-const BASE_BREW_SECONDS := 15.0
-const PER_RARITY_BREW_SECONDS := 4.0
-## How long the pet stands at the line to hang one plant, at a tincture table
-## to set a bottle going, and at a candle table to pour. The brew and the
-## candle then set on their own timers.
+## Old brew curve, kept only as the rarity scale for the new tea times.
+const OLD_BASE_BREW_SECONDS := 15.0
+const OLD_PER_RARITY_BREW_SECONDS := 4.0
+## Hemp tea brews for 3 minutes. Rarer teas scale by old brew time / 15s.
+const BASE_BREW_SECONDS := 180.0
+## How long the pet stands at the line to hang one plant, and at a candle
+## table to pour. Tea work is per plant. The brew and the candle then set
+## on their own timers.
 const HANG_WORK_SECONDS := 1.0
-const BREW_SETUP_SECONDS := 2.0
+## Level 1 pet work time for hemp tea. Catalog setup divides by the level 1
+## workshop multiplier so that pet actually spends this long.
+const HEMP_BREW_WORK_SECONDS := 30.0
 const POUR_SETUP_SECONDS := 2.0
 const RAINBOW_SETUP_SECONDS := 4.0
 const WHITE_SET_SECONDS := 16.0
@@ -216,12 +221,28 @@ static func is_tincture(item_id: String) -> bool:
 	return not plant_id_from_tincture(item_id).is_empty()
 
 
-## How long a dried `plant_id` brews, before the pet's crafting level.
-static func brew_seconds(plant_id: String) -> float:
+## Old brew length for `plant_id`: 15s for hemp, plus 4s per forage step.
+static func _old_brew_seconds(plant_id: String) -> float:
 	var index := ForageCatalog.HERBS.find(plant_id)
 	if index < 0:
-		return BASE_BREW_SECONDS
-	return BASE_BREW_SECONDS + float(index) * PER_RARITY_BREW_SECONDS
+		return OLD_BASE_BREW_SECONDS
+	return OLD_BASE_BREW_SECONDS + float(index) * OLD_PER_RARITY_BREW_SECONDS
+
+
+## How much longer a tea is than hemp, using the old brew-time ratios.
+static func tea_rarity_scale(plant_id: String) -> float:
+	return _old_brew_seconds(plant_id) / OLD_BASE_BREW_SECONDS
+
+
+## How long a dried `plant_id` brews. Hemp is 3 minutes; rarer teas scale up.
+static func brew_seconds(plant_id: String) -> float:
+	return BASE_BREW_SECONDS * tea_rarity_scale(plant_id)
+
+
+## Catalog seconds to work `plant_id` tea, before pet skill. A level 1 pet
+## spends HEMP_BREW_WORK_SECONDS on hemp, scaled the same way as the brew.
+static func brew_setup_seconds(plant_id: String) -> float:
+	return (HEMP_BREW_WORK_SECONDS / PetLevels.WORK_TIME_BASE) * tea_rarity_scale(plant_id)
 
 
 static func tincture_color(plant_id: String) -> String:

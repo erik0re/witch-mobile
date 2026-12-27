@@ -478,8 +478,10 @@ textures and styleboxes).
   turns dark brown and shrinks, then the pet puts a dried herb in the bag at
   twice the fresh plant's sale price. An assigned tincture brews from two of that
   plant's dried herbs into a bottle worth four times the fresh plant (drying
-  doubles the herb, brewing doubles it again); the pet
-  spends 2 seconds setting the bottle up, then the brew timer runs on its own.
+  doubles the herb, brewing doubles it again); a level 1 pet
+  works hemp tea for 30 seconds, then hemp brews for 3 minutes. Rarer teas
+  scale both times by that plant's old brew time divided by hemp's old 15s.
+  Pet workshop skill still shortens the work time.
   An assigned candle takes one wax plus the cheapest tincture of its color
   (white is wax only; rainbow is one each of red, orange, yellow, green,
   blue, and purple). The pet spends 2 seconds pouring (4 for rainbow), then
