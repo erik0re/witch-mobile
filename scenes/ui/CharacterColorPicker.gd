@@ -36,6 +36,9 @@ var _active_part := "skin_color"
 var _preview_index := 0
 var _saved_index := 0
 var _swatch_size := SWATCH_MIN_SIZE
+## Cap from the character menu. The swatch grid otherwise sizes to the screen
+## and then holds the panel wider than the other overlay menus.
+var _max_width := INF
 
 
 func _ready() -> void:
@@ -132,10 +135,23 @@ func _build_ui() -> void:
 	call_deferred("_update_swatch_layout")
 
 
+## Fit the swatches inside `width` so the character menu can stay the overlay width.
+func fit_to_width(width: float) -> void:
+	_max_width = width
+	_update_swatch_layout()
+
+
+func clear_width_cap() -> void:
+	_max_width = INF
+	_update_swatch_layout()
+
+
 func _update_swatch_layout() -> void:
 	if _swatch_scroll == null:
 		return
 	var available_width := _available_width()
+	if _max_width < INF:
+		available_width = _max_width if available_width <= 0.0 else minf(available_width, _max_width)
 	if available_width <= 0.0:
 		return
 

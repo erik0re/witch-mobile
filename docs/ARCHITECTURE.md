@@ -282,7 +282,8 @@ Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
   same renown sale multiplier the shop uses, so renown 1 keeps the old payout
   and later renown pays more.
 - Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
-  Character / Settings pages. The Character page scrolls, with the emote
+  Character / Settings pages. Character and Settings use the same width and
+  centering as the home menu. The Character page scrolls, with the emote
   buttons under the appearance controls. An open menu pauses the game; place buttons
   travel via `HomeButtonCatalog.scene_for`.
 - There is no Pause button. Leaving the scene any way calls the level's

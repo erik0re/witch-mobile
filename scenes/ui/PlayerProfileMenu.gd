@@ -172,12 +172,14 @@ func _lock_panel_size() -> void:
 		var layout := MenuPanelLayout.layout_size(vp)
 		fixed = layout * s
 		width = layout.x
+		_fit_character_swatches(layout.x)
 		if _panel != null:
 			_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			_panel.position = Vector2.ZERO
 			_panel.size = layout
 			_panel.scale = Vector2(s, s)
 	elif _panel != null:
+		_clear_character_swatch_cap()
 		_panel.scale = Vector2.ONE
 		_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	## Host owns the size; anchored Panel cannot grow/shrink per-tab.
@@ -195,6 +197,30 @@ func _lock_panel_size() -> void:
 			page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			page.custom_minimum_size = Vector2.ZERO
+
+
+func _fit_character_swatches(panel_width: float) -> void:
+	var picker := _color_picker()
+	if picker == null or _panel == null:
+		return
+	var style := _panel.get_theme_stylebox("panel")
+	var frame := 0.0
+	if style != null:
+		frame = style.get_content_margin(SIDE_LEFT) + style.get_content_margin(SIDE_RIGHT)
+	## Witch page margins, plus the scroll gutter and the editor inset.
+	picker.fit_to_width(panel_width - frame - 34.0)
+
+
+func _clear_character_swatch_cap() -> void:
+	var picker := _color_picker()
+	if picker != null:
+		picker.clear_width_cap()
+
+
+func _color_picker() -> CharacterColorPicker:
+	if _character_editor == null:
+		return null
+	return _character_editor.get_node_or_null("EditorVBox/CharacterColorPicker") as CharacterColorPicker
 
 
 func apply_theme_palette(_p: MiniGameTheme.Palette) -> void:
