@@ -18,6 +18,13 @@ const LEGACY_ROWS := 6
 const START_TABLES := 2
 const TABLE_PRICE := 1000
 const TABLE_SELL_PRICE := 500
+static var _sellable_cache: Dictionary = {}
+static var _sellable_cache_key := ""
+## Background rebuild of the sorted sellable list. A lookup finishes any leftover work.
+static var _warm_key := ""
+static var _warm_ids: Array[String] = []
+static var _warm_names: Dictionary = {}
+static var _warm_index := 0
 ## Every this many seconds on a table, an item gets one chance to sell.
 const SALE_INTERVAL_SECONDS := 10.0
 ## Level 1 is 10%. Each renown level after that adds half a percent.
@@ -138,6 +145,50 @@ static func is_sellable(item_id: String, renown_level: int) -> bool:
 ## does not matter; a chosen item is stocked later, once the player has one.
 ## Finished jewelry is the exception: only the pieces the bag can already make are listed.
 static func sellable_ids(renown_level: int) -> Array[String]:
+	var cache_key := _sellable_key(renown_level)
+	if cache_key == _sellable_cache_key and _sellable_cache.has(renown_level):
+		return (_sellable_cache[renown_level] as Array[String]).duplicate()
+	warm_sellable(renown_level, 0)
+	if cache_key == _sellable_cache_key and _sellable_cache.has(renown_level):
+		return (_sellable_cache[renown_level] as Array[String]).duplicate()
+	var ids := _gather_sellable(renown_level)
+	var names := {}
+	for item_id in ids:
+		names[item_id] = ItemCatalog.get_display_name(item_id)
+	_store_sellable(renown_level, cache_key, ids, names)
+	return (_sellable_cache[renown_level] as Array[String]).duplicate()
+
+
+## Unsorted sellable ids, used to warm icons before the sorted cache is built.
+static func sellable_warm_ids(renown_level: int) -> Array[String]:
+	return _gather_sellable(renown_level)
+
+
+## Builds display names for the sellable list until `deadline_usec`.
+## 0 finishes the list. Returns true when the sorted cache is ready.
+static func warm_sellable(renown_level: int, deadline_usec: int) -> bool:
+	var cache_key := _sellable_key(renown_level)
+	if cache_key == _sellable_cache_key and _sellable_cache.has(renown_level):
+		return true
+	if cache_key != _warm_key:
+		_warm_key = cache_key
+		_warm_ids = _gather_sellable(renown_level)
+		_warm_names.clear()
+		_warm_index = 0
+	while _warm_index < _warm_ids.size():
+		var item_id := _warm_ids[_warm_index]
+		_warm_index += 1
+		_warm_names[item_id] = ItemCatalog.get_display_name(item_id)
+		if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+			return false
+	_store_sellable(renown_level, cache_key, _warm_ids, _warm_names)
+	_warm_ids = []
+	_warm_names.clear()
+	_warm_index = 0
+	return true
+
+
+static func _gather_sellable(renown_level: int) -> Array[String]:
 	var ids: Array[String] = []
 	ids.append_array(RenownUnlocks.plants(renown_level))
 	ids.append_array(RenownUnlocks.seeds(renown_level))
@@ -171,10 +222,31 @@ static func sellable_ids(renown_level: int) -> Array[String]:
 			ids.append(RanchCatalog.MILK_ID)
 		for plant in RenownUnlocks.plants(renown_level):
 			ids.append(RanchCatalog.flavored_honey_id(plant))
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		var compared := ItemCatalog.get_display_name(a).nocasecmp_to(ItemCatalog.get_display_name(b))
-		if compared == 0:
-			return a < b
-		return compared < 0
-	)
 	return ids
+
+
+static func _store_sellable(renown_level: int, cache_key: String, ids: Array[String], names: Dictionary) -> void:
+	## Sort precomputed keys so a long sellable list does not hitch the frame.
+	## Order stays A to Z by display name, then item id.
+	var keys: Array[String] = []
+	keys.resize(ids.size())
+	for i in ids.size():
+		var item_id := ids[i]
+		keys[i] = "%s\t%s" % [str(names[item_id]).to_lower(), item_id]
+	keys.sort()
+	var sorted: Array[String] = []
+	sorted.resize(keys.size())
+	for i in keys.size():
+		sorted[i] = keys[i].get_slice("\t", 1)
+	_sellable_cache_key = cache_key
+	_sellable_cache[renown_level] = sorted
+
+
+## Finished jewelry depends on what the bag can make, so the cache follows that set.
+static func _sellable_key(renown_level: int) -> String:
+	var finished: Array[String] = []
+	for item_id in GameState.bag_item_ids():
+		if JewelryCatalog.is_finished(item_id):
+			finished.append(item_id)
+	finished.sort()
+	return "%d|%s" % [renown_level, ",".join(finished)]

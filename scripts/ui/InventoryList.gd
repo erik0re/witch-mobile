@@ -37,6 +37,14 @@ var _locked_filter := ""
 var _filter_before_lock := ""
 var _owned_only := false
 var _sort := Sort.NAME
+## Cell builds stop after this many microseconds so a long list cannot hitch a frame.
+const REFRESH_BUDGET_USEC := 1500
+const REFRESH_CELLS_PER_FRAME := 1
+var _refresh_pending := false
+var _refresh_items: Array[Dictionary] = []
+var _refresh_index := 0
+var _refresh_pinned := false
+var _refresh_scroll := -1
 var _filter_button: Button
 var _sort_button: Button
 var _dropdown: Control
@@ -49,6 +57,7 @@ func _ready() -> void:
 		GameState.bag_changed.connect(_on_bag_changed)
 	_pin_header()
 	visibility_changed.connect(_sync_host_visible)
+	set_process(true)
 
 
 ## Plants, dried plants, tinctures, candles, spell jars, bath bombs, jewelry, animal products
@@ -155,15 +164,48 @@ func _empty_message() -> String:
 func refresh() -> void:
 	_clear()
 	_add_leading_cells()
-	var items := _collect_items()
-	var pinned_count := int(_source_quantities().get(pinned_item, 0)) if not pinned_item.is_empty() else 0
-	if pinned_count > 0:
+	var totals := _source_quantities()
+	_refresh_items = _collect_items_from(totals)
+	_refresh_index = 0
+	var pinned_count := int(totals.get(pinned_item, 0)) if not pinned_item.is_empty() else 0
+	_refresh_pinned = pinned_count > 0
+	if _refresh_pinned:
 		_add_item_cell(pinned_item, pinned_count)
-	elif items.is_empty():
+	elif _refresh_items.is_empty():
 		_add_empty_message(_empty_message())
-	for entry in items:
-		if str(entry["item_id"]) != pinned_item or pinned_count <= 0:
-			_add_item_cell(str(entry["item_id"]), int(entry["quantity"]))
+		_refresh_pending = false
+		return
+	_refresh_pending = true
+	_continue_refresh()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _refresh_pending and is_visible_in_tree():
+		_continue_refresh()
+
+
+## Adds list cells until the frame budget is used. The same items still appear,
+## in the same order; a long list just finishes over the next frames.
+func _continue_refresh() -> void:
+	if not _refresh_pending:
+		return
+	var deadline := Time.get_ticks_usec() + REFRESH_BUDGET_USEC
+	var added := 0
+	while _refresh_index < _refresh_items.size():
+		var entry := _refresh_items[_refresh_index]
+		_refresh_index += 1
+		var item_id := str(entry["item_id"])
+		if item_id != pinned_item or not _refresh_pinned:
+			_add_item_cell(item_id, int(entry["quantity"]))
+			added += 1
+		if added >= REFRESH_CELLS_PER_FRAME or Time.get_ticks_usec() >= deadline:
+			return
+	_refresh_pending = false
+	_refresh_items.clear()
+	if _refresh_scroll >= 0:
+		scroll_vertical = _refresh_scroll
+		_refresh_scroll = -1
 
 
 ## Holds the list to one category (the forest's décor bag) with Filter by
@@ -193,16 +235,26 @@ func set_owned_only(on: bool) -> void:
 
 ## Items come and go while the list is open (a pet stocking a table); stay put.
 func _on_bag_changed() -> void:
-	var scroll := scroll_vertical
+	## A closed list does not rebuild. The shop list holds every sellable item,
+	## including hundreds of incense recipes, and a sale would otherwise hitch.
+	if not is_visible_in_tree():
+		return
+	_refresh_scroll = scroll_vertical
 	refresh()
-	if is_visible_in_tree():
-		set_deferred("scroll_vertical", scroll)
+
+
+## True when `_source_quantities` already walks items A to Z by display name.
+func _source_keeps_name_order() -> bool:
+	return false
 
 
 ## [{ item_id, quantity }], one entry per item that passes the filters, in the
 ## chosen sort order (ties fall back to A to Z by display name).
 func _collect_items() -> Array[Dictionary]:
-	var totals := _source_quantities()
+	return _collect_items_from(_source_quantities())
+
+
+func _collect_items_from(totals: Dictionary) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	for item_id in totals:
 		if not _filter.is_empty() and category_of(str(item_id)) != _filter:
@@ -210,18 +262,22 @@ func _collect_items() -> Array[Dictionary]:
 		if _owned_only and int(totals[item_id]) <= 0:
 			continue
 		items.append({"item_id": item_id, "quantity": totals[item_id]})
+	## Shop lists already arrive A to Z, so the default sort can keep that order.
+	if _sort == Sort.NAME and _source_keeps_name_order():
+		return items
 	var prices := {}
-	if _sort == Sort.PRICE:
-		for entry in items:
-			prices[entry["item_id"]] = _price_of(str(entry["item_id"]))
+	var names := {}
+	for entry in items:
+		var item_id := str(entry["item_id"])
+		names[item_id] = ItemCatalog.get_display_name(item_id)
+		if _sort == Sort.PRICE:
+			prices[item_id] = _price_of(item_id)
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if _sort == Sort.QUANTITY and int(a["quantity"]) != int(b["quantity"]):
 			return int(a["quantity"]) > int(b["quantity"])
 		if _sort == Sort.PRICE and int(prices[a["item_id"]]) != int(prices[b["item_id"]]):
 			return int(prices[a["item_id"]]) > int(prices[b["item_id"]])
-		var compared := ItemCatalog.get_display_name(str(a["item_id"])).nocasecmp_to(
-			ItemCatalog.get_display_name(str(b["item_id"]))
-		)
+		var compared := str(names[a["item_id"]]).nocasecmp_to(str(names[b["item_id"]]))
 		if compared == 0:
 			return str(a["item_id"]) < str(b["item_id"])
 		return compared < 0

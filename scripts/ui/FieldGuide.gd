@@ -5,6 +5,11 @@ extends RefCounted
 ## including ones not collected or made yet.
 
 
+static var _achievement_cache: Array[String] = []
+static var _achievement_found := -1
+static var _category_cache: Array[Dictionary] = []
+
+
 static func kind_of(item_id: String) -> String:
 	if WorkshopCatalog.is_plant(item_id):
 		return "plant"
@@ -71,12 +76,15 @@ static func available_recipes() -> Array[String]:
 
 
 static func recipe_made(recipe_id: String) -> bool:
-	return recipe_id in GameState.discovered_recipes
+	return GameState.has_discovered_recipe(recipe_id)
 
 
 ## One achievements line per workshop station. A category with nothing made
 ## yet hides its name and counts behind question marks.
 static func achievement_lines() -> Array[String]:
+	var found := GameState.discovered_recipes.size()
+	if found == _achievement_found and not _achievement_cache.is_empty():
+		return _achievement_cache.duplicate()
 	var out: Array[String] = []
 	for category in recipe_categories():
 		var recipes: Array = category.get("recipes", [])
@@ -90,11 +98,15 @@ static func achievement_lines() -> Array[String]:
 			name = _question_marks(name)
 			counts = _question_marks("0/%d" % recipes.size())
 		out.append("%s: %s recipes discovered" % [name, counts])
-	return out
+	_achievement_found = found
+	_achievement_cache = out
+	return out.duplicate()
 
 
 ## Station product families, in workshop order. Both incense item types are Incense.
 static func recipe_categories() -> Array[Dictionary]:
+	if not _category_cache.is_empty():
+		return _category_cache.duplicate(true)
 	var out: Array[Dictionary] = []
 	out.append({"name": "Dried plants", "recipes": _dried_recipes()})
 	out.append({"name": "Tea", "recipes": _tea_recipes()})
@@ -108,7 +120,8 @@ static func recipe_categories() -> Array[Dictionary]:
 	out.append({"name": "Oven", "recipes": _oven_recipes()})
 	out.append({"name": "Ingots", "recipes": _ingot_recipes()})
 	out.append({"name": "Jewelry", "recipes": _jewelry_recipes()})
-	return out
+	_category_cache = out
+	return out.duplicate(true)
 
 
 static func _question_marks(text: String) -> String:

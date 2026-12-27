@@ -330,7 +330,14 @@ var _catchup_active := false
 var _catchup_now := 0.0
 var _catchup_gap := 0.0
 var _catchup_report: Variant = null
-const CATCHUP_BUDGET_USEC := 8000
+## Idle catch-up asks for a save, then the next frame writes it.
+var _save_queued := false
+## Generated items, icons, and the shop sellable list, a few per frame.
+const ITEM_WARM_BUDGET_USEC := 800
+var _warm_ids: Array[String] = []
+var _warm_index := 0
+var _warm_level := -1
+const CATCHUP_BUDGET_USEC := 4000
 ## Gaps at least this long are sliced. Shorter ticks finish in the same frame.
 const CATCHUP_SLICE_SECONDS := 2.0
 ## False while a save is loading, so refunds don't record discoveries twice.
@@ -362,6 +369,8 @@ func _process(delta: float) -> void:
 	var now := Time.get_unix_time_from_system()
 	_sync_time_scale(now)
 	_sync_banner(now)
+	if not _save_queued:
+		_warm_generated_items()
 	if _catchup_active:
 		_continue_catchup(CATCHUP_BUDGET_USEC)
 		return
@@ -372,11 +381,16 @@ func _process(delta: float) -> void:
 		if _catchup_active:
 			_continue_catchup(CATCHUP_BUDGET_USEC)
 			return
+	if _save_queued:
+		_save_queued = false
+		save()
+		return
 	_autosave_elapsed += delta
 	if _autosave_elapsed < AUTOSAVE_SECONDS:
 		return
 	_autosave_elapsed = 0.0
-	save()
+	## Write on the next frame so the autosave does not share this one.
+	_save_queued = true
 
 
 func _notification(what: int) -> void:
@@ -432,6 +446,33 @@ func finish_catchup() -> void:
 		_continue_catchup(0)
 
 
+## Builds generated shop items and icons under a small frame budget, then
+## the sorted sellable list. Lookups still finish immediately if asked early.
+func _warm_generated_items() -> void:
+	if _catchup_active:
+		return
+	var level := get_renown_level()
+	if level != _warm_level:
+		_warm_level = level
+		_warm_ids = ItemShopCatalog.sellable_warm_ids(level)
+		_warm_index = 0
+	var deadline := Time.get_ticks_usec() + ITEM_WARM_BUDGET_USEC
+	## Stone colors are read once, before rune icons, so later frames do not stall.
+	if not ForageCatalog.MINERALS.is_empty():
+		JewelryCatalog.stone_color(ForageCatalog.MINERALS[0])
+	## Recipe lookups run first so the first idle tick does not scan every jewelry recipe.
+	if not WorkshopRecipes.continue_warm(level, deadline):
+		return
+	FieldGuide.achievement_lines()
+	while _warm_index < _warm_ids.size():
+		var item_id := _warm_ids[_warm_index]
+		_warm_index += 1
+		ItemCatalog.get_icon(item_id)
+		if Time.get_ticks_usec() >= deadline:
+			return
+	ItemShopCatalog.warm_sellable(level, deadline)
+
+
 func _begin_idle_tick() -> void:
 	if _catchup_active:
 		return
@@ -477,8 +518,10 @@ func _continue_catchup(budget_usec: int) -> void:
 	_catchup_report = null
 	if report != null and (int(report["gold"]) > 0 or not (report["items"] as Dictionary).is_empty()):
 		_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
-	end_save_batch()
-	save()
+	## Close the catch-up batch without writing on this frame.
+	_save_batch_depth = maxi(0, _save_batch_depth - 1)
+	_save_pending = false
+	_save_queued = true
 
 
 func _merge_away_report(report: Dictionary, seconds: float, capped: bool) -> void:
@@ -3891,6 +3934,10 @@ func discover_recipe(recipe_id: String) -> void:
 	discovered_recipes.append(recipe_id)
 
 
+func has_discovered_recipe(recipe_id: String) -> bool:
+	return _discovered_recipes.has(recipe_id)
+
+
 func _after_craft_collect(kind: String, slot: int, recipe_id: String) -> void:
 	discover_recipe(recipe_id)
 	var board := get_craft_board(kind, slot)
@@ -5429,6 +5476,7 @@ func save() -> void:
 	if _catchup_active or _save_batch_depth > 0:
 		_save_pending = true
 		return
+	_save_queued = false
 	var data := {
 		"player_name": player_name,
 		"player_appearance": player_appearance,

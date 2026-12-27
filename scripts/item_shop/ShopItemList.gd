@@ -21,6 +21,10 @@ func _source_quantities() -> Dictionary:
 	return totals
 
 
+func _source_keeps_name_order() -> bool:
+	return true
+
+
 func _has_sort() -> bool:
 	return true
 

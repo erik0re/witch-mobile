@@ -4,6 +4,7 @@ extends RefCounted
 const ITEMS_DIR := "res://data/items/"
 
 static var _items_by_id: Dictionary = {}
+static var _display_names: Dictionary = {}
 static var _loaded := false
 
 
@@ -56,13 +57,19 @@ static func get_item(item_id: String) -> ItemDefinition:
 
 
 static func get_display_name(item_id: String) -> String:
+	if _display_names.has(item_id):
+		return str(_display_names[item_id])
 	var plant := RanchCatalog.plant_from_flavored_honey(item_id)
+	var name := ""
 	if not plant.is_empty():
 		var herb := get_item(plant)
 		var herb_name := herb.display_name if herb != null else plant.capitalize()
-		return "%s Honey" % herb_name
-	var item := get_item(item_id)
-	return item.display_name if item != null else item_id.capitalize()
+		name = "%s Honey" % herb_name
+	else:
+		var item := get_item(item_id)
+		name = item.display_name if item != null else item_id.capitalize()
+	_display_names[item_id] = name
+	return name
 
 
 static func get_icon(item_id: String) -> Texture2D:

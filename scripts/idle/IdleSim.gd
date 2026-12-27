@@ -473,6 +473,11 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, dea
 		speed = 1.0
 	else:
 		speed = (speed / float(crafters.size())) * float(crafters.size())
+	## Recipe squares for jewelry and incense are filled under the same budget.
+	## A cold scan of those lists used to hitch the first workshop tick.
+	if not WorkshopRecipes.continue_warm(gs.get_renown_level(), deadline_usec):
+		_paused = true
+		return t
 	for _guard in 200000:
 		if t >= to:
 			return to

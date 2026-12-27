@@ -485,9 +485,22 @@ static func icon(item_id: String) -> Texture2D:
 
 
 ## The stone's average color, read from its icon.
+## The first read fills every stone at once. Reading a texture image can stall
+## once, and doing that on a later frame hitches. The colors stay the same.
 static func stone_color(stone: String) -> Color:
 	if _stone_colors.has(stone):
 		return _stone_colors[stone]
+	if _stone_colors.is_empty():
+		for mineral in ForageCatalog.MINERALS:
+			_stone_colors[mineral] = _average_stone_color(mineral)
+	if _stone_colors.has(stone):
+		return _stone_colors[stone]
+	var color := _average_stone_color(stone)
+	_stone_colors[stone] = color
+	return color
+
+
+static func _average_stone_color(stone: String) -> Color:
 	var color := Color(0.8, 0.3, 0.5)
 	var tex := ItemCatalog.get_icon(stone)
 	var img := tex.get_image() if tex != null else null
@@ -505,5 +518,4 @@ static func stone_color(stone: String) -> Color:
 				count += 1
 		if count > 0:
 			color = Color(total.r / count, total.g / count, total.b / count)
-	_stone_colors[stone] = color
 	return color

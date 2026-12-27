@@ -10,6 +10,8 @@ signal back_requested
 
 const TITLE_FONT_SIZE := 26
 const BODY_FONT_SIZE := 16
+## Recipe cards added per frame while the guide list is filling.
+const RECIPE_BUDGET_USEC := 3000
 
 var _page := "toc"
 var _topic := ""
@@ -35,6 +37,7 @@ var _source_body: Label
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(true)
 	MiniGameTheme.apply_menu_frame(self, MiniGameTheme.MenuFrameKind.BRANCHES)
 	var palette := ProfileMenuTheme.palette()
 
@@ -350,6 +353,12 @@ func _settle_recipe(recipe_id: String) -> void:
 		_list.modulate.a = 1.0
 		return
 	var card := _list.get_node_or_null("Recipe_%s" % recipe_id) as Control
+	while card == null and _recipe_building:
+		await get_tree().process_frame
+		if _topic != "recipes" or _focus_recipe != recipe_id:
+			_list.modulate.a = 1.0
+			return
+		card = _list.get_node_or_null("Recipe_%s" % recipe_id) as Control
 	if card == null:
 		_list.modulate.a = 1.0
 		return
@@ -405,19 +414,16 @@ func _recipe_cache_ready() -> bool:
 	return _recipe_cache_current() and not _recipe_building and _recipe_list != null and _recipe_list.get_child_count() > 0
 
 
+func _process(_delta: float) -> void:
+	if _recipe_building and is_visible_in_tree():
+		_build_recipe_budget()
+
+
 func _preload_recipes() -> void:
 	if _recipe_cache_ready() or _recipe_building:
 		return
 	_begin_recipe_cache()
-	_continue_recipe_preload()
-
-
-func _continue_recipe_preload() -> void:
-	if not _recipe_building:
-		return
-	_build_recipe_batch(40)
-	if _recipe_building:
-		_continue_recipe_preload.call_deferred()
+	_build_recipe_budget()
 
 
 func _ensure_recipe_cache() -> void:
@@ -425,8 +431,7 @@ func _ensure_recipe_cache() -> void:
 		return
 	if not _recipe_building:
 		_begin_recipe_cache()
-	while _recipe_building:
-		_build_recipe_batch(100000)
+	_build_recipe_budget()
 
 
 func _begin_recipe_cache() -> void:
@@ -466,15 +471,18 @@ func _begin_recipe_cache() -> void:
 	_recipe_building = true
 
 
-func _build_recipe_batch(limit: int) -> void:
-	var built := 0
+func _build_recipe_budget() -> void:
+	if not _recipe_building:
+		return
+	var deadline := Time.get_ticks_usec() + RECIPE_BUDGET_USEC
 	var previous := _list
 	_list = _recipe_list
-	while _recipe_build_index < _recipe_build_ids.size() and built < limit:
+	while _recipe_build_index < _recipe_build_ids.size():
 		var recipe_id := _recipe_build_ids[_recipe_build_index]
 		_add_recipe_row(recipe_id, FieldGuide.recipe_made(recipe_id))
 		_recipe_build_index += 1
-		built += 1
+		if Time.get_ticks_usec() >= deadline:
+			break
 	_list = previous
 	if _recipe_build_index >= _recipe_build_ids.size():
 		_recipe_building = false

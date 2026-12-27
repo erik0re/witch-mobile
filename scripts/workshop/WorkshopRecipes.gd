@@ -7,8 +7,89 @@ extends RefCounted
 ## A tea square stays one dried plant, and the square shows x 2 for that quantity.
 const TINCTURE_DRIED := 2
 
+static var _products_cache: Dictionary = {}
+static var _item_types_cache: Dictionary = {}
+static var _wants_cache: Dictionary = {}
+static var _groups_cache: Dictionary = {}
+static var _type_id_cache: Dictionary = {}
+static var _slots_type_cache: Dictionary = {}
+static var _slots_kind_ready: Dictionary = {}
+static var _want_type_cache: Dictionary = {}
+static var _warm_level := -1
+static var _warm_kind_index := 0
+static var _warm_product_index := 0
+static var _warm_phase := 0
+static var _warm_products: Array[String] = []
+static var _slot_build_key := ""
+static var _slot_build_index := 0
+static var _slot_first_groups := {}
+static var _slot_same_want := {}
+static var _slot_grouped_ok := {}
+static var _product_build_key := ""
+static var _product_build_ids: Array[String] = []
+static var _product_metals: Array[String] = []
+static var _product_stones: Array[String] = []
+static var _product_metal_i := 0
+static var _product_stone_i := 0
+static var _product_piece_i := 0
+
+
+## True when every table's recipe squares for this renown are already cached.
+static func caches_ready(level: int) -> bool:
+	for kind in WorkshopStations.all_kinds():
+		if not bool(_slots_kind_ready.get(_recipe_cache_key(kind, level), false)):
+			return false
+	return true
+
+
+## Fills recipe caches under `deadline_usec`. Returns true when this renown is warm.
+static func continue_warm(level: int, deadline_usec: int) -> bool:
+	if caches_ready(level) and level == _warm_level:
+		return true
+	if level != _warm_level or _warm_kind_index >= WorkshopStations.all_kinds().size():
+		_warm_level = level
+		_warm_kind_index = 0
+		_warm_product_index = 0
+		_warm_phase = 0
+		_warm_products.clear()
+	var kinds := WorkshopStations.all_kinds()
+	while _warm_kind_index < kinds.size():
+		var kind := kinds[_warm_kind_index]
+		if _warm_phase == 0:
+			if not continue_products(kind, level, deadline_usec):
+				return false
+			_warm_products = products(kind, level)
+			_warm_product_index = 0
+			_warm_phase = 1
+			if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+				return false
+		if _warm_phase == 1:
+			while _warm_product_index < _warm_products.size():
+				type_id(kind, _warm_products[_warm_product_index])
+				grouped_wants(kind, _warm_products[_warm_product_index])
+				_warm_product_index += 1
+				if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+					return false
+			item_types(kind, level)
+			_warm_phase = 2
+		if _warm_phase == 2:
+			if not continue_slot_build(kind, level, deadline_usec):
+				return false
+			_warm_kind_index += 1
+			_warm_phase = 0
+			if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+				return false
+	return caches_ready(level)
+
+
+static func _recipe_cache_key(kind: String, level: int) -> String:
+	return "%s|%d" % [kind, level]
+
 
 static func products(kind: String, level: int) -> Array[String]:
+	var cache_key := _recipe_cache_key(kind, level)
+	if _products_cache.has(cache_key):
+		return (_products_cache[cache_key] as Array[String]).duplicate()
 	var ids: Array[String] = []
 	match kind:
 		"dry":
@@ -18,25 +99,68 @@ static func products(kind: String, level: int) -> Array[String]:
 		"candle":
 			ids.append_array(RenownUnlocks.candles(level))
 		"smelt":
-			var pieces := RenownUnlocks.jewelry(level)
-			ids.append_array(pieces)
-			var metals := {}
-			for piece in pieces:
-				metals[str(JewelryCatalog.parse(piece).get("metal", ""))] = true
-			for metal in metals:
-				if str(metal).is_empty():
-					continue
-				for stone in RenownUnlocks.minerals(level):
-					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("ring", str(metal)), stone))
-					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("crown", str(metal)), stone))
-					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("necklace", str(metal)), stone))
-					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("bracelet", str(metal)), stone))
-					ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("pendulum", str(metal)), stone))
+			continue_products(kind, level, 0)
+			ids.append_array(_products_cache[cache_key])
 		_:
 			var station := WorkshopStations.station(kind)
 			if station != null:
 				ids.append_array(station.menu_recipes(level))
-	return ids
+	if kind != "smelt":
+		_products_cache[cache_key] = ids
+	return (_products_cache[cache_key] as Array[String]).duplicate()
+
+
+## Builds one table's recipe list. Jewelry sets are filled under `deadline_usec`.
+static func continue_products(kind: String, level: int, deadline_usec: int) -> bool:
+	var cache_key := _recipe_cache_key(kind, level)
+	if _products_cache.has(cache_key):
+		return true
+	if kind != "smelt":
+		products(kind, level)
+		return deadline_usec <= 0 or Time.get_ticks_usec() < deadline_usec
+	if _product_build_key != cache_key:
+		_product_build_key = cache_key
+		_product_build_ids = []
+		_product_metals = []
+		_product_stones = []
+		_product_metal_i = 0
+		_product_stone_i = 0
+		_product_piece_i = 0
+		var pieces := RenownUnlocks.jewelry(level)
+		_product_build_ids.append_array(pieces)
+		var seen := {}
+		for piece in pieces:
+			var metal := str(JewelryCatalog.parse(piece).get("metal", ""))
+			if metal.is_empty() or seen.has(metal):
+				continue
+			seen[metal] = true
+			_product_metals.append(metal)
+		_product_stones.append_array(RenownUnlocks.minerals(level))
+	while _product_metal_i < _product_metals.size():
+		var metal := _product_metals[_product_metal_i]
+		while _product_stone_i < _product_stones.size():
+			var stone := _product_stones[_product_stone_i]
+			_product_build_ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("ring", metal), stone))
+			_product_build_ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("crown", metal), stone))
+			_product_build_ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("necklace", metal), stone))
+			_product_build_ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("bracelet", metal), stone))
+			_product_build_ids.append(JewelryCatalog.set_id(JewelryCatalog.piece_id("pendulum", metal), stone))
+			_product_stone_i += 1
+			if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+				return false
+		_product_stone_i = 0
+		_product_metal_i += 1
+	_products_cache[cache_key] = _product_build_ids
+	_product_build_key = ""
+	_product_build_ids = []
+	return true
+
+
+static func _products_ref(kind: String, level: int) -> Array[String]:
+	var cache_key := _recipe_cache_key(kind, level)
+	if not _products_cache.has(cache_key):
+		products(kind, level)
+	return _products_cache[cache_key]
 
 
 ## Squares for `product` on `kind`. Each entry is {type, label, want, count}.
@@ -72,37 +196,170 @@ static func _slot_count(kind: String, count: int) -> int:
 
 ## Repeated wants of the same ingredient, in the order that ingredient first appears.
 static func grouped_wants(kind: String, product: String) -> Array[Dictionary]:
+	var cache_key := "%s|%s" % [kind, product]
+	if _groups_cache.has(cache_key):
+		return (_groups_cache[cache_key] as Array[Dictionary]).duplicate(true)
+	var out := _fast_grouped_wants(kind, product)
+	if out.is_empty():
+		var index := {}
+		for want in ingredient_wants(kind, product):
+			if index.has(want):
+				var at := int(index[want])
+				out[at]["count"] = int(out[at].get("count", 1)) + 1
+				continue
+			index[want] = out.size()
+			out.append({"want": want, "count": 1})
+	_stamp_group_types(out)
+	_groups_cache[cache_key] = out
+	return out.duplicate(true)
+
+
+static func _stamp_group_types(groups: Array[Dictionary]) -> void:
+	for group in groups:
+		if not group.has("type"):
+			group["type"] = type_of_want(str(group.get("want", "")))
+
+
+static func _group_type(group: Dictionary) -> String:
+	if group.has("type"):
+		return str(group["type"])
+	return type_of_want(str(group.get("want", "")))
+
+
+static func _groups_ref(kind: String, product: String) -> Array[Dictionary]:
+	var cache_key := "%s|%s" % [kind, product]
+	if not _groups_cache.has(cache_key):
+		grouped_wants(kind, product)
+	return _groups_cache[cache_key]
+
+
+## Grouped squares for incense and jewelry, matching the ingredient list.
+static func _fast_grouped_wants(kind: String, product: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var index := {}
-	for want in ingredient_wants(kind, product):
-		if index.has(want):
-			var at := int(index[want])
-			out[at]["count"] = int(out[at].get("count", 1)) + 1
-			continue
-		index[want] = out.size()
-		out.append({"want": want, "count": 1})
+	if kind == "smudge":
+		var plants := SmudgeCatalog.plants_of(product)
+		if plants.is_empty():
+			return out
+		var each := 1 if plants.size() == 1 and plants[0] == SmudgeCatalog.LEGACY_PLANT else SmudgeCatalog.DRIED_COUNT
+		out.append({"want": SmudgeCatalog.HEMP_ID, "count": 1})
+		for plant in plants:
+			out.append({"want": WorkshopCatalog.dried_id(plant), "count": each})
+		_stamp_group_types(out)
+		return out
+	if kind != "smelt":
+		return out
+	var info := JewelryCatalog.parse(product)
+	if info.is_empty():
+		return out
+	var piece := str(info.get("piece", ""))
+	var metal := str(info.get("metal", ""))
+	var stone := str(info.get("stone", ""))
+	if stone.is_empty():
+		if not JewelryCatalog.ORE_COST.has(piece):
+			return out
+		out.append({"want": JewelryCatalog.ingot_for(metal), "count": int(JewelryCatalog.ORE_COST[piece])})
+		return out
+	if piece in JewelryCatalog.SETTABLE:
+		out.append({"want": JewelryCatalog.piece_id(piece, metal), "count": 1})
+		out.append({"want": stone, "count": 1})
+		return out
+	if piece == "necklace":
+		out.append({"want": JewelryCatalog.piece_id("chain", metal), "count": JewelryCatalog.NECKLACE_CHAINS})
+		out.append({"want": stone, "count": JewelryCatalog.NECKLACE_STONES})
+		return out
+	if piece == "bracelet":
+		out.append({"want": JewelryCatalog.piece_id("chain", metal), "count": JewelryCatalog.BRACELET_CHAINS})
+		out.append({"want": stone, "count": JewelryCatalog.BRACELET_STONES})
+		return out
+	if piece == "pendulum":
+		out.append({"want": JewelryCatalog.piece_id("chain", metal), "count": JewelryCatalog.PENDULUM_CHAINS})
+		out.append({"want": stone, "count": JewelryCatalog.PENDULUM_STONES})
+		_stamp_group_types(out)
+		return out
 	return out
 
 
 ## Slot-type signature. Recipes with the same signature are one item type.
 static func type_id(kind: String, product: String) -> String:
+	var cache_key := "%s|%s" % [kind, product]
+	if _type_id_cache.has(cache_key):
+		return str(_type_id_cache[cache_key])
+	var id := _fast_type_id(kind, product)
+	if id.is_empty():
+		var parts: Array[String] = []
+		for want in ingredient_wants(kind, product):
+			parts.append(type_of_want(want))
+		id = ",".join(parts)
+	_type_id_cache[cache_key] = id
+	return id
+
+
+## Same type signature as the ingredient list, without building that list.
+static func _fast_type_id(kind: String, product: String) -> String:
+	if kind == "smudge":
+		var plants := SmudgeCatalog.plants_of(product)
+		if plants.is_empty():
+			return ""
+		var each := 1 if plants.size() == 1 and plants[0] == SmudgeCatalog.LEGACY_PLANT else SmudgeCatalog.DRIED_COUNT
+		var parts: Array[String] = ["plant"]
+		for _plant in plants:
+			for _n in each:
+				parts.append("dried")
+		return ",".join(parts)
+	if kind != "smelt":
+		return ""
+	var info := JewelryCatalog.parse(product)
+	if info.is_empty():
+		return ""
+	var piece := str(info.get("piece", ""))
+	var stone := str(info.get("stone", ""))
 	var parts: Array[String] = []
-	for want in ingredient_wants(kind, product):
-		parts.append(type_of_want(want))
-	return ",".join(parts)
+	if stone.is_empty():
+		if not JewelryCatalog.ORE_COST.has(piece):
+			return ""
+		for _n in int(JewelryCatalog.ORE_COST[piece]):
+			parts.append("ingot")
+		return ",".join(parts)
+	if piece in JewelryCatalog.SETTABLE:
+		parts.append(piece)
+		parts.append("stone")
+		return ",".join(parts)
+	if piece == "necklace":
+		for _n in JewelryCatalog.NECKLACE_CHAINS:
+			parts.append("chain")
+		for _n in JewelryCatalog.NECKLACE_STONES:
+			parts.append("stone")
+		return ",".join(parts)
+	if piece == "bracelet":
+		for _n in JewelryCatalog.BRACELET_CHAINS:
+			parts.append("chain")
+		for _n in JewelryCatalog.BRACELET_STONES:
+			parts.append("stone")
+		return ",".join(parts)
+	if piece == "pendulum":
+		for _n in JewelryCatalog.PENDULUM_CHAINS:
+			parts.append("chain")
+		for _n in JewelryCatalog.PENDULUM_STONES:
+			parts.append("stone")
+		return ",".join(parts)
+	return ""
 
 
 ## Item types this table can make, in recipe order. Each entry is {id, label}.
 static func item_types(kind: String, level: int) -> Array[Dictionary]:
+	var cache_key := _recipe_cache_key(kind, level)
+	if _item_types_cache.has(cache_key):
+		return (_item_types_cache[cache_key] as Array[Dictionary]).duplicate(true)
 	var out: Array[Dictionary] = []
 	var seen := {}
-	for product in products(kind, level):
+	for product in _products_ref(kind, level):
 		var id := type_id(kind, product)
 		if id.is_empty() or seen.has(id):
 			continue
 		seen[id] = true
 		out.append({"id": id, "label": type_name(kind, product)})
-	return out
+	_item_types_cache[cache_key] = out
+	return out.duplicate(true)
 
 
 static func type_name(kind: String, product: String) -> String:
@@ -160,16 +417,95 @@ static func type_name(kind: String, product: String) -> String:
 ## Squares for a chosen item type before one recipe is known.
 ## A square that is the same item in every recipe of that type keeps the item name.
 static func slots_for_type(kind: String, chosen_type: String, level: int) -> Array[Dictionary]:
-	var recipes: Array[String] = []
-	for product in products(kind, level):
-		if type_id(kind, product) == chosen_type:
-			recipes.append(product)
+	var cache_key := "%s|%s" % [_recipe_cache_key(kind, level), chosen_type]
+	if not _slots_type_cache.has(cache_key):
+		continue_slot_build(kind, level, 0)
+	if _slots_type_cache.has(cache_key):
+		return (_slots_type_cache[cache_key] as Array[Dictionary]).duplicate(true)
+	return []
+
+
+## One pass over the kind's recipes fills every item type's squares.
+## A positive deadline stops between recipes and resumes on the next call.
+static func continue_slot_build(kind: String, level: int, deadline_usec: int) -> bool:
+	var kind_key := _recipe_cache_key(kind, level)
+	if bool(_slots_kind_ready.get(kind_key, false)):
+		return true
+	if _slot_build_key != kind_key:
+		_slot_build_key = kind_key
+		_slot_build_index = 0
+		_slot_first_groups.clear()
+		_slot_same_want.clear()
+		_slot_grouped_ok.clear()
+	var products := _products_ref(kind, level)
+	while _slot_build_index < products.size():
+		var product := products[_slot_build_index]
+		_slot_build_index += 1
+		var type_key := type_id(kind, product)
+		if not type_key.is_empty():
+			var groups := _groups_ref(kind, product)
+			if not _slot_first_groups.has(type_key):
+				_slot_first_groups[type_key] = groups
+				_slot_grouped_ok[type_key] = true
+				var flags: Array[bool] = []
+				for _i in groups.size():
+					flags.append(true)
+				_slot_same_want[type_key] = flags
+			elif bool(_slot_grouped_ok[type_key]):
+				var first: Array = _slot_first_groups[type_key]
+				if groups.size() != first.size():
+					_slot_grouped_ok[type_key] = false
+				else:
+					var flags: Array = _slot_same_want[type_key]
+					for i in first.size():
+						if _group_type(groups[i]) != _group_type(first[i]):
+							_slot_grouped_ok[type_key] = false
+							break
+						if int(groups[i].get("count", 1)) != int(first[i].get("count", 1)):
+							_slot_grouped_ok[type_key] = false
+							break
+						if str(groups[i].get("want", "")) != str(first[i].get("want", "")):
+							flags[i] = false
+					_slot_same_want[type_key] = flags
+		if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+			return false
+	for type_key in _slot_first_groups:
+		var cache_key := "%s|%s" % [kind_key, str(type_key)]
+		if _slots_type_cache.has(cache_key):
+			continue
+		if not bool(_slot_grouped_ok[type_key]):
+			var recipes: Array[String] = []
+			for product in products:
+				if type_id(kind, product) == str(type_key):
+					recipes.append(product)
+			_slots_type_cache[cache_key] = _expanded_slots_for_type(kind, recipes)
+			continue
+		var first: Array = _slot_first_groups[type_key]
+		var flags: Array = _slot_same_want[type_key]
+		var out: Array[Dictionary] = []
+		for i in first.size():
+			var want := str(first[i].get("want", ""))
+			var same := bool(flags[i])
+			var slot_type := _group_type(first[i])
+			var label := slot_label(want) if same else type_label(slot_type)
+			out.append(_slot_entry(kind, slot_type, label, want if same else "", int(first[i].get("count", 1))))
+		_slots_type_cache[cache_key] = out
+	_slots_kind_ready[kind_key] = true
+	_slot_build_key = ""
+	_slot_build_index = 0
+	_slot_first_groups.clear()
+	_slot_same_want.clear()
+	_slot_grouped_ok.clear()
+	return true
+
+
+static func _slots_from_recipes(kind: String, recipes: Array[String]) -> Array[Dictionary]:
 	if recipes.is_empty():
 		return []
-	var first := grouped_wants(kind, recipes[0])
+	var first := _groups_ref(kind, str(recipes[0]))
 	var grouped := true
 	for recipe in recipes:
-		var groups := grouped_wants(kind, recipe)
+		var groups := _groups_ref(kind, recipe)
 		if groups.size() != first.size():
 			grouped = false
 			break
@@ -189,7 +525,7 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 		var want := str(first[i].get("want", ""))
 		var same := true
 		for recipe in recipes:
-			var groups := grouped_wants(kind, recipe)
+			var groups := _groups_ref(kind, recipe)
 			if str(groups[i].get("want", "")) != want:
 				same = false
 				break
@@ -277,6 +613,9 @@ static func want_accepts_type(want: String) -> bool:
 
 ## What the recipe asks for, one entry per square. A candle dye is "dye:<color>".
 static func ingredient_wants(kind: String, product: String) -> Array[String]:
+	var cache_key := "%s|%s" % [kind, product]
+	if _wants_cache.has(cache_key):
+		return (_wants_cache[cache_key] as Array[String]).duplicate()
 	var out: Array[String] = []
 	if product.is_empty():
 		return out
@@ -286,66 +625,75 @@ static func ingredient_wants(kind: String, product: String) -> Array[String]:
 			plant = product
 		if not plant.is_empty():
 			out.append(plant)
-		return out
+		_wants_cache[cache_key] = out
+		return out.duplicate()
 	if kind == "tincture":
 		var tea_plant := WorkshopCatalog.plant_id_from_tincture(product)
 		if tea_plant.is_empty() and WorkshopCatalog.is_plant(product):
 			tea_plant = product
 		if not tea_plant.is_empty():
 			out.append(WorkshopCatalog.dried_id(tea_plant))
-		return out
+		_wants_cache[cache_key] = out
+		return out.duplicate()
 	if kind == "candle":
 		var color := WorkshopCatalog.color_from_candle(product)
 		if color.is_empty():
 			color = product
 		if not WorkshopCatalog.is_craft_candle_color(color):
-			return out
+			_wants_cache[cache_key] = out
+			return out.duplicate()
 		for _n in WorkshopCatalog.CANDLE_WAX:
 			out.append(WorkshopCatalog.WAX_ID)
 		if color != WorkshopCatalog.COLOR_WHITE:
 			out.append("dye:candle")
-		return out
+		_wants_cache[cache_key] = out
+		return out.duplicate()
 	var station := WorkshopStations.station(kind)
 	if station != null:
 		for item_id in station.ingredients(product):
 			out.append(str(item_id))
-	return out
+	_wants_cache[cache_key] = out
+	return out.duplicate()
 
 
 static func type_of_want(want: String) -> String:
+	if _want_type_cache.has(want):
+		return str(_want_type_cache[want])
+	var slot_type := "item"
 	if want == "dye:candle":
-		return "tea:candle"
-	if want.begins_with("dye:"):
-		return "tea:%s" % want.substr(4)
-	if WorkshopCatalog.is_plant(want):
-		return "plant"
-	if WorkshopCatalog.is_dried(want):
-		return "dried"
-	if WorkshopCatalog.is_tincture(want):
-		return "tea"
-	if not WorkshopCatalog.color_from_candle(want).is_empty():
-		return "candle"
-	if want in MineCatalog.ORES:
-		return "ore"
-	if IngotCatalog.is_ingot(want):
-		return "ingot"
-	if ForageCatalog.is_mineral(want):
-		return "stone"
-	if want == WorkshopCatalog.WAX_ID:
-		return "wax"
-	if want == RanchCatalog.HONEY_ID:
-		return "honey"
-	if want == RanchCatalog.EGG_ID:
-		return "egg"
-	if want == RanchCatalog.MILK_ID:
-		return "milk"
-	if SmudgeCatalog.is_smudge(want):
-		return "incense"
-	if OilCatalog.is_oil(want):
-		return "oil"
-	if JewelryCatalog.is_piece(want):
-		return str(JewelryCatalog.parse(want).get("piece", "piece"))
-	return "item"
+		slot_type = "tea:candle"
+	elif want.begins_with("dye:"):
+		slot_type = "tea:%s" % want.substr(4)
+	elif WorkshopCatalog.is_plant(want):
+		slot_type = "plant"
+	elif WorkshopCatalog.is_dried(want):
+		slot_type = "dried"
+	elif WorkshopCatalog.is_tincture(want):
+		slot_type = "tea"
+	elif not WorkshopCatalog.color_from_candle(want).is_empty():
+		slot_type = "candle"
+	elif want in MineCatalog.ORES:
+		slot_type = "ore"
+	elif IngotCatalog.is_ingot(want):
+		slot_type = "ingot"
+	elif ForageCatalog.is_mineral(want):
+		slot_type = "stone"
+	elif want == WorkshopCatalog.WAX_ID:
+		slot_type = "wax"
+	elif want == RanchCatalog.HONEY_ID:
+		slot_type = "honey"
+	elif want == RanchCatalog.EGG_ID:
+		slot_type = "egg"
+	elif want == RanchCatalog.MILK_ID:
+		slot_type = "milk"
+	elif SmudgeCatalog.is_smudge(want):
+		slot_type = "incense"
+	elif OilCatalog.is_oil(want):
+		slot_type = "oil"
+	elif JewelryCatalog.is_piece(want):
+		slot_type = str(JewelryCatalog.parse(want).get("piece", "piece"))
+	_want_type_cache[want] = slot_type
+	return slot_type
 
 
 static func type_label(slot_type: String) -> String:
@@ -453,6 +801,9 @@ static func match_board(kind: String, board: Dictionary) -> String:
 ## Product made by these fills on `kind`, or "" when they match no recipe.
 ## `product` limits the match to the chosen product when it is set.
 static func match_product(kind: String, fills: Array, product: String = "", item_type: String = "") -> String:
+	## Incomplete squares cannot match a recipe, so skip the full recipe scan.
+	if not _fills_complete(fills):
+		return ""
 	var level := GameState.get_renown_level()
 	var choices: Array[String] = []
 	if not product.is_empty():
