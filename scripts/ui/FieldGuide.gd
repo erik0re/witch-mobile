@@ -137,7 +137,7 @@ static func recipe_categories() -> Array[Dictionary]:
 	out.append({"name": "Spell jars", "recipes": WorkshopCatalog.JAR_IDS.duplicate()})
 	out.append({"name": "Bath bombs", "recipes": _bath_recipes()})
 	out.append({"name": "Incense", "recipes": SmudgeCatalog.recipe_ids()})
-	out.append({"name": "Oils", "recipes": OilCatalog.IDS.duplicate()})
+	out.append({"name": "Oils", "recipes": OilCatalog.ids()})
 	out.append({"name": "Poultices", "recipes": PoulticeCatalog.IDS.duplicate()})
 	out.append({"name": "Rune sets", "recipes": _rune_recipes()})
 	out.append({"name": "Oven", "recipes": _oven_recipes()})
@@ -352,6 +352,8 @@ static func source_of(item_id: String) -> String:
 		return "Incense table. Tie fresh hemp and three of one dried plant."
 	if item_id == OilCatalog.PLAIN_ID:
 		return "Oil table. Press ten fresh hemp plants."
+	if OilCatalog.is_scent_oil(item_id):
+		return "Oil table. Blend one plain oil and five of one dried plant."
 	if OilCatalog.is_oil(item_id):
 		return "Oil table. Blend one plain oil and three herbs."
 	if PoulticeCatalog.is_poultice(item_id):

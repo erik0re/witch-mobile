@@ -179,6 +179,10 @@ static func _slot_entry(kind: String, slot_type: String, label: String, want: St
 		slot_type = "scent"
 		if want.is_empty():
 			label = type_label(slot_type)
+	elif kind == "oil" and slot_type == "dried":
+		slot_type = "oil_scent"
+		if want.is_empty():
+			label = type_label(slot_type)
 	return {
 		"type": slot_type,
 		"label": label,
@@ -386,7 +390,11 @@ static func type_name(kind: String, product: String) -> String:
 		"poultice":
 			return "Tea poultice" if not PoulticeCatalog.tincture_plant(product).is_empty() else "Poultice"
 		"oil":
-			return "Plain oil" if product == OilCatalog.PLAIN_ID else "Infused oil"
+			if product == OilCatalog.PLAIN_ID:
+				return "Plain oil"
+			if OilCatalog.is_scent_oil(product):
+				return "Scented oil"
+			return "Infused oil"
 		"oven":
 			var baked := "Oven"
 			if OvenCatalog.is_bread(product):
@@ -704,7 +712,7 @@ static func type_label(slot_type: String) -> String:
 	match slot_type:
 		"plant":
 			return "Plant"
-		"dried", "scent":
+		"dried", "scent", "oil_scent":
 			return "Dried plant"
 		"tea":
 			return "Tea"
@@ -752,6 +760,8 @@ static func item_fits_type(item_id: String, slot_type: String) -> bool:
 			return WorkshopCatalog.is_dried(item_id)
 		"scent":
 			return SmudgeCatalog.is_scent_dried(item_id)
+		"oil_scent":
+			return OilCatalog.is_scent_dried(item_id)
 		"tea":
 			return WorkshopCatalog.is_tincture(item_id)
 		"candle":

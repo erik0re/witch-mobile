@@ -1,20 +1,25 @@
 class_name OilCatalog
 extends RefCounted
 ## Oils blended on the oil table. Plain oil takes ten fresh hemp plants
-## (item id "wheat"). Each infused oil takes one plain oil and that oil's
-## three herbs, and sells for twice those. Icons are drawn here, so there
-## is no item file.
+## (item id "wheat"). Each elemental infused oil takes one plain oil and that
+## oil's three herbs. Each scented oil takes one plain oil and five of one
+## dried scent plant. Both sell for twice those ingredients. Icons are drawn
+## here, so there is no item file.
 
 const HEMP_ID := "wheat"
 const PLAIN_ID := "oil_plain"
 const PLAIN_HEMP := 10
+const SCENT_DRIED := 5
 const MARKUP := 2
 const SETUP_SECONDS := 4.0
 const SET_SECONDS := 30.0
-## Plain oil first, then the infused oils as foraging grows.
-const IDS: Array[String] = [
-	"oil_plain", "oil_air", "oil_water", "oil_earth", "oil_fire", "oil_spirit",
+## Scent plants beyond the incense list. Each has a dried form.
+const EXTRA_SCENTS: Array[String] = [
+	"catnip", "garlic", "turmeric", "cayenne", "lantana", "hibiscus", "vervain",
 ]
+## Plain oil, the elemental infused oils, then one scented oil per scent plant.
+static var IDS: Array[String] = []
+static var _scent_plants: Array[String] = []
 const HERBS := {
 	"oil_air": ["lavender", "peppermint", "lemongrass"],
 	"oil_water": ["jasmine", "chamomile", "rose"],
@@ -61,6 +66,45 @@ const PATTERN: Array[String] = [
 static var _icons: Dictionary = {}
 
 
+static func ids() -> Array[String]:
+	_ensure_ids()
+	return IDS.duplicate()
+
+
+static func scent_plants() -> Array[String]:
+	_ensure_ids()
+	return _scent_plants.duplicate()
+
+
+static func id_for_plant(plant_id: String) -> String:
+	return "oil_%s" % plant_id
+
+
+static func scent_plant_of(item_id: String) -> String:
+	if not item_id.begins_with("oil_"):
+		return ""
+	var plant := item_id.substr(4)
+	return plant if plant in scent_plants() else ""
+
+
+static func is_scent_oil(item_id: String) -> bool:
+	return not scent_plant_of(item_id).is_empty()
+
+
+static func is_scent_dried(item_id: String) -> bool:
+	return WorkshopCatalog.plant_id_from_dried(item_id) in scent_plants()
+
+
+static func _ensure_ids() -> void:
+	if not IDS.is_empty():
+		return
+	IDS = ["oil_plain", "oil_air", "oil_water", "oil_earth", "oil_fire", "oil_spirit"]
+	for plant in ForageCatalog.HERBS:
+		if plant in SmudgeCatalog.PLANTS or plant in EXTRA_SCENTS:
+			_scent_plants.append(plant)
+			IDS.append(id_for_plant(plant))
+
+
 static func herbs_of(item_id: String) -> Array[String]:
 	var out: Array[String] = []
 	if not HERBS.has(item_id):
@@ -72,7 +116,7 @@ static func herbs_of(item_id: String) -> Array[String]:
 
 
 static func is_oil(item_id: String) -> bool:
-	return item_id == PLAIN_ID or HERBS.has(item_id)
+	return item_id == PLAIN_ID or HERBS.has(item_id) or is_scent_oil(item_id)
 
 
 static func ingredients(item_id: String) -> Array[String]:
@@ -80,6 +124,12 @@ static func ingredients(item_id: String) -> Array[String]:
 	if item_id == PLAIN_ID:
 		for _hemp in PLAIN_HEMP:
 			out.append(HEMP_ID)
+		return out
+	var scent := scent_plant_of(item_id)
+	if not scent.is_empty():
+		out.append(PLAIN_ID)
+		for _n in SCENT_DRIED:
+			out.append(WorkshopCatalog.dried_id(scent))
 		return out
 	var herbs := herbs_of(item_id)
 	if herbs.is_empty():
@@ -91,12 +141,24 @@ static func ingredients(item_id: String) -> Array[String]:
 
 
 static func display_name(item_id: String) -> String:
-	return str(NAME.get(item_id, ""))
+	if NAME.has(item_id):
+		return str(NAME[item_id])
+	var plant := scent_plant_of(item_id)
+	if plant.is_empty():
+		return ""
+	var herb_name := ItemCatalog.get_display_name(plant)
+	## catnip.tres is labeled Wheat; the oil still uses the plant's name.
+	if plant == "catnip":
+		herb_name = "Catnip"
+	return "%s Oil" % herb_name
 
 
 static func sale(item_id: String) -> int:
 	if item_id == PLAIN_ID:
 		return ForageCatalog.plant_sale(HEMP_ID) * PLAIN_HEMP * MARKUP
+	var scent := scent_plant_of(item_id)
+	if not scent.is_empty():
+		return (sale(PLAIN_ID) + WorkshopCatalog.dried_sale(scent) * SCENT_DRIED) * MARKUP
 	var herbs := herbs_of(item_id)
 	if herbs.is_empty():
 		return 0
@@ -123,7 +185,7 @@ static func icon(item_id: String) -> Texture2D:
 		return _icons[item_id]
 	if not is_oil(item_id):
 		return null
-	var body: Color = COLOR.get(item_id, Color.WHITE)
+	var body: Color = COLOR.get(item_id, _scent_color(item_id))
 	var colors := {
 		"o": body.darkened(0.55),
 		"b": body,
@@ -138,3 +200,13 @@ static func icon(item_id: String) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	_icons[item_id] = tex
 	return tex
+
+
+static func _scent_color(item_id: String) -> Color:
+	var plant := scent_plant_of(item_id)
+	if plant.is_empty():
+		return Color.WHITE
+	if SmudgeCatalog.COLOR.has(plant):
+		return SmudgeCatalog.COLOR[plant]
+	var hue := float(ForageCatalog.HERBS.find(plant) % 12) / 12.0
+	return Color.from_hsv(hue, 0.45, 0.82)

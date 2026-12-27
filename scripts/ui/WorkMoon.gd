@@ -2,9 +2,9 @@ class_name WorkMoon
 extends TextureRect
 ## Crescent shown on a station while a pet is working there.
 
-const MOON_SIZE := 16.0
-const FILL := Color(0.93, 0.86, 0.58)
-const EDGE := Color(0.42, 0.32, 0.16)
+const MOON_SIZE := 24.0
+const FILL := Color(1.0, 0.86, 0.12)
+const TEX_PX := 24
 
 static var _texture: ImageTexture
 
@@ -39,18 +39,14 @@ func hide_moon() -> void:
 static func crescent_texture() -> ImageTexture:
 	if _texture != null:
 		return _texture
-	var image := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	var image := Image.create(TEX_PX, TEX_PX, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
-	var outer := Vector2(7.2, 8.0)
-	var inner := Vector2(10.4, 7.2)
-	for y in 16:
-		for x in 16:
+	var outer := Vector2(10.8, 12.0)
+	var inner := Vector2(15.6, 10.8)
+	for y in TEX_PX:
+		for x in TEX_PX:
 			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
-			var in_outer := point.distance_to(outer) <= 6.1
-			var in_inner := point.distance_to(inner) <= 5.0
-			if not in_outer or in_inner:
-				continue
-			var edge := point.distance_to(outer) > 5.1 or point.distance_to(inner) < 5.8
-			image.set_pixel(x, y, EDGE if edge else FILL)
+			if point.distance_to(outer) <= 9.15 and point.distance_to(inner) > 7.5:
+				image.set_pixel(x, y, FILL)
 	_texture = ImageTexture.create_from_image(image)
 	return _texture
