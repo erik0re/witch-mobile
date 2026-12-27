@@ -28,7 +28,7 @@ const BUTTONS: Array[Dictionary] = [
 	{"id": GO_HOME, "label": "Home"},
 	{"id": INVENTORY, "label": "Inventory"},
 	{"id": MY_PETS, "label": "My Pets"},
-	{"id": SHOP, "label": "Shop"},
+	{"id": GUIDE, "label": "Guide"},
 	{"id": REQUESTS, "label": "Requests"},
 	## Opens the mini game list.
 	{"id": ADVENTURE, "label": "Adventure"},
@@ -40,7 +40,7 @@ const BUTTONS: Array[Dictionary] = [
 	{"id": APIARY, "label": "Ranch"},
 	{"id": FASHION, "label": "Fashion"},
 	{"id": MINING, "label": "Mining"},
-	{"id": GUIDE, "label": "Guide"},
+	{"id": SHOP, "label": "Shop"},
 	{"id": BOONS, "label": "Boons"},
 	## Opens the witch's name/appearance.
 	{"id": CHARACTER, "label": "Character"},
