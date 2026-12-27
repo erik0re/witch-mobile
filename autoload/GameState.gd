@@ -3680,6 +3680,8 @@ func get_craft_board(kind: String, slot: int) -> Dictionary:
 		craft_boards[key] = {"product": "", "fills": [], "repeat": false, "armed": false, "count": 1}
 	var board: Dictionary = craft_boards[key]
 	WorkshopRecipes.collapse_fills(kind, board, get_renown_level())
+	if kind == "smudge":
+		WorkshopRecipes.align_smudge_fills(board)
 	return board
 
 

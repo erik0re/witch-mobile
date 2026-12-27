@@ -192,7 +192,9 @@ static func source_of(item_id: String) -> String:
 	if BathCatalog.is_bath(item_id):
 		return "Bath table. Press one dried herb and salt."
 	if SmudgeCatalog.is_smudge(item_id):
-		return "Incense table. Tie fresh hemp and one dried herb."
+		if SmudgeCatalog.plants_of(item_id).size() > 1:
+			return "Incense table. Tie fresh hemp and three each of two dried plants."
+		return "Incense table. Tie fresh hemp and three of one dried plant."
 	if item_id == OilCatalog.PLAIN_ID:
 		return "Oil table. Press ten fresh hemp plants."
 	if OilCatalog.is_oil(item_id):

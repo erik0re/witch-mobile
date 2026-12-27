@@ -303,8 +303,16 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 		for bath_id in _added(baths(level), baths(prev)):
 			lines.append(ItemCatalog.get_display_name(bath_id))
 	if level > SMUDGE_LEVEL:
+		var new_pairs := 0
 		for smudge_id in _added(smudges(level), smudges(prev)):
-			lines.append(ItemCatalog.get_display_name(smudge_id))
+			if SmudgeCatalog.plants_of(smudge_id).size() > 1:
+				new_pairs += 1
+			else:
+				lines.append(ItemCatalog.get_display_name(smudge_id))
+		if new_pairs == 1:
+			lines.append("1 two-scent incense")
+		elif new_pairs > 1:
+			lines.append("%d two-scent incense" % new_pairs)
 	if level > OIL_LEVEL:
 		for oil_id in _added(oils(level), oils(prev)):
 			lines.append(ItemCatalog.get_display_name(oil_id))
@@ -435,6 +443,10 @@ static func _build(level: int) -> Dictionary:
 		for plant in SmudgeCatalog.PLANTS:
 			if plant_set.has(plant):
 				smudge_list.append(SmudgeCatalog.id_for(plant))
+		for recipe in SmudgeCatalog.pair_ids():
+			var pair := SmudgeCatalog.plants_of(recipe)
+			if pair.size() == 2 and plant_set.has(pair[0]) and plant_set.has(pair[1]):
+				smudge_list.append(recipe)
 
 	var oil_list: Array[String] = []
 	if oil_unlocked(level) and plant_set.has(OilCatalog.HEMP_ID):

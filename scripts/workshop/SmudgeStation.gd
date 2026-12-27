@@ -1,6 +1,7 @@
 class_name SmudgeStation
 extends RecipeStation
-## Incense: fresh hemp and one dried herb. Save kind stays "smudge".
+## Incense: 1 scent or 2 scent bundles of fresh hemp and dried plants.
+## Save kind stays "smudge".
 
 
 func _init() -> void:
@@ -18,7 +19,7 @@ func menu_recipes(level: int) -> Array[String]:
 
 
 func recipe_unlocked(level: int, recipe: String) -> bool:
-	return SmudgeCatalog.is_smudge(recipe) and RenownUnlocks.has_item(level, recipe)
+	return SmudgeCatalog.is_recipe(recipe) and RenownUnlocks.has_item(level, recipe)
 
 
 func ingredients(recipe: String) -> Array[String]:

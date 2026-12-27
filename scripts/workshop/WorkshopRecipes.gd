@@ -46,13 +46,21 @@ static func slots_for(kind: String, product: String) -> Array[Dictionary]:
 	for group in grouped_wants(kind, product):
 		var want := str(group.get("want", ""))
 		var slot_type := type_of_want(want)
-		out.append({
-			"type": slot_type,
-			"label": slot_label(want),
-			"want": want,
-			"count": _slot_count(kind, int(group.get("count", 1))),
-		})
+		out.append(_slot_entry(kind, slot_type, slot_label(want), want, int(group.get("count", 1))))
 	return out
+
+
+static func _slot_entry(kind: String, slot_type: String, label: String, want: String, count: int) -> Dictionary:
+	if kind == "smudge" and slot_type == "dried":
+		slot_type = "scent"
+		if want.is_empty():
+			label = type_label(slot_type)
+	return {
+		"type": slot_type,
+		"label": label,
+		"want": want,
+		"count": _slot_count(kind, count),
+	}
 
 
 ## Tea squares show and spend TINCTURE_DRIED dried plants.
@@ -111,7 +119,9 @@ static func type_name(kind: String, product: String) -> String:
 				return "Plain candle"
 			return "%s candle" % WorkshopCatalog.color_name(color)
 		"smudge":
-			return "Incense"
+			if SmudgeCatalog.plants_of(product).size() > 1:
+				return "2 scent incense"
+			return "1 scent incense"
 		"jar":
 			return "Spell jar"
 		"bath":
@@ -185,12 +195,7 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 				break
 		var slot_type := type_of_want(want)
 		var label := slot_label(want) if same else type_label(slot_type)
-		out.append({
-			"type": slot_type,
-			"label": label,
-			"want": want if same else "",
-			"count": _slot_count(kind, int(first[i].get("count", 1))),
-		})
+		out.append(_slot_entry(kind, slot_type, label, want if same else "", int(first[i].get("count", 1))))
 	return out
 
 
@@ -208,7 +213,7 @@ static func _expanded_slots_for_type(kind: String, recipes: Array[String]) -> Ar
 				break
 		var slot_type := type_of_want(want)
 		var label := slot_label(want) if same else type_label(slot_type)
-		out.append({"type": slot_type, "label": label, "want": want if same else "", "count": _slot_count(kind, 1)})
+		out.append(_slot_entry(kind, slot_type, label, want if same else "", 1))
 	return out
 
 
@@ -346,7 +351,7 @@ static func type_label(slot_type: String) -> String:
 	match slot_type:
 		"plant":
 			return "Plant"
-		"dried":
+		"dried", "scent":
 			return "Dried plant"
 		"tea":
 			return "Tea"
@@ -390,6 +395,8 @@ static func item_fits_type(item_id: String, slot_type: String) -> bool:
 			return WorkshopCatalog.is_plant(item_id)
 		"dried":
 			return WorkshopCatalog.is_dried(item_id)
+		"scent":
+			return SmudgeCatalog.is_scent_dried(item_id)
 		"tea":
 			return WorkshopCatalog.is_tincture(item_id)
 		"candle":
@@ -454,6 +461,8 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 
 
 static func fills_match(kind: String, product: String, fills: Array) -> bool:
+	if kind == "smudge" and SmudgeCatalog.plants_of(product).size() == 2:
+		return _smudge_pair_matches(product, fills)
 	var wants := ingredient_wants(kind, product)
 	var groups := grouped_wants(kind, product)
 	## Older boards stored one fill per repeated ingredient.
@@ -466,6 +475,40 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		if filled.is_empty() or not item_fits_want(filled, str(groups[i].get("want", ""))):
 			return false
 	return true
+
+
+## 2 scent incense matches either order of the two dried squares, and rejects the same plant twice.
+static func _smudge_pair_matches(product: String, fills: Array) -> bool:
+	var plants := SmudgeCatalog.plants_of(product)
+	if plants.size() != 2 or fills.size() != 3:
+		return false
+	if str(fills[0]) != SmudgeCatalog.HEMP_ID:
+		return false
+	var first := WorkshopCatalog.plant_id_from_dried(str(fills[1]))
+	var second := WorkshopCatalog.plant_id_from_dried(str(fills[2]))
+	if first.is_empty() or second.is_empty() or first == second:
+		return false
+	if not SmudgeCatalog.is_scent_plant(first) or not SmudgeCatalog.is_scent_plant(second):
+		return false
+	return (first == plants[0] and second == plants[1]) or (first == plants[1] and second == plants[0])
+
+
+## Puts a matched 2 scent pair into the recipe's plant order so the squares line up.
+static func align_smudge_fills(board: Dictionary) -> void:
+	var fills: Array = board.get("fills", [])
+	if fills.size() != 3:
+		return
+	var matched := match_product("smudge", fills, "", str(board.get("item_type", "")))
+	var plants := SmudgeCatalog.plants_of(matched)
+	if plants.size() != 2:
+		return
+	var first := WorkshopCatalog.plant_id_from_dried(str(fills[1]))
+	var second := WorkshopCatalog.plant_id_from_dried(str(fills[2]))
+	if first == plants[1] and second == plants[0]:
+		var swap: Variant = fills[1]
+		fills[1] = fills[2]
+		fills[2] = swap
+		board["fills"] = fills
 
 
 static func _expanded_fills_match(wants: Array[String], fills: Array) -> bool:

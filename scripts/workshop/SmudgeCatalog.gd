@@ -1,19 +1,27 @@
 class_name SmudgeCatalog
 extends RefCounted
-## Incense tied on the incense table. Each one takes fresh hemp (item id
-## "wheat") and one dried herb, and sells for twice those. Item ids stay
-## "smudge_<plant>". The five herbs beyond the usual list (dandelion, ginger,
-## eucalyptus, juniper, frankincense) sit in the price gaps. Icons are drawn here.
+## Incense tied on the incense table. A 1 scent bundle takes fresh hemp
+## (item id "wheat") and three of one dried plant from PLANTS. A 2 scent
+## bundle takes hemp and three each of two different plants from that list.
+## Item ids stay "smudge_<plant>" for 1 scent. A 2 scent id is
+## "smudge_<plant>__<plant>" with the plants in PLANTS order. Dandelion
+## incense is no longer a recipe, but "smudge_dandelion" stays a valid item
+## for saves and jars. Combinations and icons are generated here.
 
 const HEMP_ID := "wheat"
 const MARKUP := 2
+const DRIED_COUNT := 3
 const SETUP_SECONDS := 3.0
 const SET_SECONDS := 20.0
-## Common herbs first, so the list grows as foraging does.
+const LEGACY_PLANT := "dandelion"
+## The 34 incense plants, in the same order as the forage list.
 const PLANTS: Array[String] = [
-	"dandelion", "lavender", "ginger", "bay_leaf", "sage",
-	"rosemary", "eucalyptus", "rose", "juniper", "mugwort", "sweet_grass",
-	"frankincense",
+	"lavender", "thyme", "basil", "peppermint", "lemon_balm", "lemongrass",
+	"black_pepper", "ginger", "chamomile", "marjoram", "bay_leaf", "sage",
+	"rosemary", "marigold", "eucalyptus", "honeysuckle", "jasmine", "rose",
+	"yarrow", "elderflower", "bergamot", "lily_of_the_valley", "juniper",
+	"clove", "cinnamon", "star_anise", "patchouli", "mugwort", "sweet_grass",
+	"angelica", "frankincense", "myrrh", "rue", "lotus",
 ]
 const COLOR := {
 	"dandelion": Color(0.95, 0.82, 0.2),
@@ -50,42 +58,113 @@ const PATTERN: Array[String] = [
 ]
 
 static var _icons: Dictionary = {}
+static var _pair_ids: Array[String] = []
+static var _recipe_ids: Array[String] = []
 
 
 static func id_for(plant_id: String) -> String:
 	return "smudge_%s" % plant_id
 
 
-static func plant_of(item_id: String) -> String:
-	if not item_id.begins_with("smudge_"):
+static func pair_id(plant_a: String, plant_b: String) -> String:
+	var ordered := _ordered_pair(plant_a, plant_b)
+	if ordered.is_empty():
 		return ""
-	var plant := item_id.substr("smudge_".length())
-	return plant if plant in PLANTS else ""
+	return "smudge_%s__%s" % [ordered[0], ordered[1]]
+
+
+static func plant_of(item_id: String) -> String:
+	var plants := plants_of(item_id)
+	if plants.size() != 1:
+		return ""
+	return plants[0]
+
+
+static func plants_of(item_id: String) -> Array[String]:
+	var out: Array[String] = []
+	if not item_id.begins_with("smudge_"):
+		return out
+	var rest := item_id.substr("smudge_".length())
+	if rest.contains("__"):
+		var parts := rest.split("__")
+		if parts.size() != 2:
+			return out
+		var ordered := _ordered_pair(parts[0], parts[1])
+		if ordered.is_empty() or parts[0] != ordered[0] or parts[1] != ordered[1]:
+			return out
+		out.append(ordered[0])
+		out.append(ordered[1])
+		return out
+	if rest in PLANTS or rest == LEGACY_PLANT:
+		out.append(rest)
+	return out
 
 
 static func is_smudge(item_id: String) -> bool:
-	return not plant_of(item_id).is_empty()
+	return not plants_of(item_id).is_empty()
+
+
+static func is_recipe(item_id: String) -> bool:
+	var plants := plants_of(item_id)
+	if plants.is_empty():
+		return false
+	for plant in plants:
+		if plant not in PLANTS:
+			return false
+	return true
+
+
+static func is_scent_plant(plant_id: String) -> bool:
+	return plant_id in PLANTS
+
+
+static func is_scent_dried(item_id: String) -> bool:
+	return is_scent_plant(WorkshopCatalog.plant_id_from_dried(item_id))
+
+
+static func recipe_ids() -> Array[String]:
+	_ensure_recipes()
+	return _recipe_ids.duplicate()
+
+
+static func pair_ids() -> Array[String]:
+	_ensure_recipes()
+	return _pair_ids.duplicate()
 
 
 static func ingredients(item_id: String) -> Array[String]:
-	var plant := plant_of(item_id)
-	if plant.is_empty():
+	var plants := plants_of(item_id)
+	if plants.is_empty():
 		return []
-	return [HEMP_ID, WorkshopCatalog.dried_id(plant)]
+	var out: Array[String] = [HEMP_ID]
+	var each := 1 if plants.size() == 1 and plants[0] == LEGACY_PLANT else DRIED_COUNT
+	for plant in plants:
+		var dried := WorkshopCatalog.dried_id(plant)
+		for _n in each:
+			out.append(dried)
+	return out
 
 
 static func display_name(item_id: String) -> String:
-	var plant := plant_of(item_id)
-	if plant.is_empty():
+	var plants := plants_of(item_id)
+	if plants.is_empty():
 		return ""
-	return "%s Incense" % ItemCatalog.get_display_name(plant)
+	if plants.size() == 1:
+		return "%s Incense" % ItemCatalog.get_display_name(plants[0])
+	return "%s and %s Incense" % [
+		ItemCatalog.get_display_name(plants[0]),
+		ItemCatalog.get_display_name(plants[1]),
+	]
 
 
 static func sale(item_id: String) -> int:
-	var plant := plant_of(item_id)
-	if plant.is_empty():
+	var plants := plants_of(item_id)
+	if plants.is_empty():
 		return 0
-	var total := ForageCatalog.plant_sale(HEMP_ID) + WorkshopCatalog.dried_sale(plant)
+	var total := ForageCatalog.plant_sale(HEMP_ID)
+	var each := 1 if plants.size() == 1 and plants[0] == LEGACY_PLANT else DRIED_COUNT
+	for plant in plants:
+		total += WorkshopCatalog.dried_sale(plant) * each
 	return total * MARKUP
 
 
@@ -104,10 +183,12 @@ static func make_item(item_id: String) -> ItemDefinition:
 static func icon(item_id: String) -> Texture2D:
 	if _icons.has(item_id):
 		return _icons[item_id]
-	var plant := plant_of(item_id)
-	if plant.is_empty():
+	var plants := plants_of(item_id)
+	if plants.is_empty():
 		return null
-	var body: Color = COLOR.get(plant, Color.WHITE)
+	var body := _plant_color(plants[0])
+	if plants.size() > 1:
+		body = body.lerp(_plant_color(plants[1]), 0.5)
 	var colors := {
 		"o": body.darkened(0.55),
 		"b": body,
@@ -123,3 +204,35 @@ static func icon(item_id: String) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	_icons[item_id] = tex
 	return tex
+
+
+static func _ordered_pair(plant_a: String, plant_b: String) -> Array[String]:
+	var out: Array[String] = []
+	if plant_a == plant_b or plant_a not in PLANTS or plant_b not in PLANTS:
+		return out
+	if PLANTS.find(plant_a) < PLANTS.find(plant_b):
+		out.append(plant_a)
+		out.append(plant_b)
+	else:
+		out.append(plant_b)
+		out.append(plant_a)
+	return out
+
+
+static func _plant_color(plant_id: String) -> Color:
+	if COLOR.has(plant_id):
+		return COLOR[plant_id]
+	var hue := float(absi(plant_id.hash()) % 360) / 360.0
+	return Color.from_hsv(hue, 0.45, 0.78)
+
+
+static func _ensure_recipes() -> void:
+	if not _recipe_ids.is_empty():
+		return
+	for plant in PLANTS:
+		_recipe_ids.append(id_for(plant))
+	for i in PLANTS.size():
+		for j in range(i + 1, PLANTS.size()):
+			var recipe := pair_id(PLANTS[i], PLANTS[j])
+			_pair_ids.append(recipe)
+			_recipe_ids.append(recipe)

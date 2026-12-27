@@ -435,11 +435,14 @@ textures and styleboxes).
   herb (lavender, peppermint, lemon balm, chamomile, rosemary, eucalyptus,
   jasmine, rose, hibiscus, yarrow) plus salt. A bomb takes 3 seconds to press
   and 20 to set, and sells for twice the herb and salt. It joins the menu once
-  that herb can be dried. Incense tables tie twelve kinds of incense, each one fresh
-  hemp plus one dried herb (dandelion, lavender, ginger, bay leaf, sage,
-  rosemary, eucalyptus, rose, juniper, mugwort, sweet grass, frankincense). A
-  bundle takes 3 seconds to tie and 20 to set, sells for twice the hemp and the
-  dried herb, and joins the menu once that herb can be dried.   Oil tables press plain oil from ten fresh hemp plants, then blend five
+  that herb can be dried. Incense tables make two item types. 1 scent incense
+  is fresh hemp plus three of one dried plant from a list of 34. 2 scent
+  incense is fresh hemp plus three each of two different plants from that
+  list, one recipe per unordered pair. Each dried plant is one square with an
+  x 3 label. A bundle takes 3 seconds to tie and 20 to set, sells for twice
+  its ingredients, and joins the menu once hemp and its plants can be
+  gathered. Dandelion incense is no longer a recipe, but a saved Dandelion
+  Incense stays a valid item. Oil tables press plain oil from ten fresh hemp plants, then blend five
   infused oils from one plain oil and three herbs: air (lavender, peppermint,
   lemongrass), water (jasmine, chamomile, rose), earth (sage, patchouli,
   rosemary), fire (cinnamon, clove, cayenne), and spirit (frankincense, myrrh,
