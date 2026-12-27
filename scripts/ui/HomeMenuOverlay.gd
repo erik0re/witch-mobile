@@ -106,6 +106,7 @@ func _ready() -> void:
 
 	var inventory := InventoryList.new()
 	inventory.show_back_button = true
+	inventory.paper_menu = true
 	inventory.back_requested.connect(_on_list_back)
 	_add_list(HomeButtonCatalog.INVENTORY, inventory, "InventoryList")
 	var pets := PetList.new()
@@ -156,6 +157,25 @@ func _place_panels() -> void:
 	var boons := _lists.get(HomeButtonCatalog.BOONS) as Control
 	if boons != null:
 		MenuPanelLayout.place(boons, vp)
+	_place_inventory_menu(vp)
+
+
+## Same size, shape, and place as the shop table item list.
+func _place_inventory_menu(area: Vector2) -> void:
+	var list := _lists.get(HomeButtonCatalog.INVENTORY) as Control
+	if list == null:
+		return
+	var host := list.get_parent() as Control
+	var menu := host.get_parent() as Control if host != null else null
+	if menu == null or menu.name != "InventoryMenu":
+		return
+	var width := minf(340.0, area.x - 24.0)
+	var height := minf(520.0, area.y - 24.0)
+	menu.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	menu.anchor_right = 0.0
+	menu.anchor_bottom = 0.0
+	menu.size = Vector2(width, height)
+	menu.position = ((area - menu.size) * 0.5).round()
 
 
 func _add_list(id: StringName, list: CellList, list_name: String) -> void:

@@ -311,12 +311,17 @@ textures and styleboxes).
 - **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
   centered HomeMenu button grid; closes on home again or a tap outside the
   panel. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
-  are picked. Inventory and My Pets swap the panel for a cell list page.
+  are picked. Inventory and My Pets swap the panel for a list page. Inventory
+  uses the same paper panel, cells, and top cell as the shop table item list:
+  Sort by and Filter by stay in that top cell, and the item rows scroll under
+  it. Sort by is A to Z, Quantity, or Price. Filter by still uses the item
+  categories. Place, dress-up, and the décor-only bag keep working as before.
   A page opened from the home menu goes back to that menu. A page opened
   from the scene, including the job Pets list and a hotbar list, goes back
   to the scene.
 - **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
-  rows; `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
+  rows. The home Inventory restyles those rows as the shop item list's paper
+  cells. `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
   `PetStatsPanel` with per-job level, XP bar and bonus, plus a `PetDressStrip`
   whose Dress up opens the Inventory to pick a hat) fill it. Tapping a pet at
   home or on a job shows the heart-eyes emote beside that pet. Home pet stats

@@ -15,6 +15,12 @@ const OWNED_ONLY_LABEL := "Only items I have"
 enum Sort { NAME, QUANTITY, PRICE }
 const SORT_LABELS: Array[String] = ["A to Z", "Quantity", "Price"]
 const SORT_BUTTON_TEXT := "Sort by"
+const INK := Color(0.22, 0.16, 0.08)
+const PAPER := Color(0.96, 0.91, 0.78)
+const CELL_H := 56.0
+## Home inventory uses the shop item list's paper menu. Shop and workshop lists
+## mount their own menus, so this stays off unless the home menu turns it on.
+var paper_menu := false
 
 ## Place buttons on decor rows. Home turns this on; other screens leave it off.
 signal place_requested(item_id: String)
@@ -65,6 +71,8 @@ func _ready() -> void:
 	if not GameState.bag_changed.is_connected(_on_bag_changed):
 		GameState.bag_changed.connect(_on_bag_changed)
 	_pin_header()
+	if paper_menu:
+		_mount_paper_menu()
 	visibility_changed.connect(_sync_host_visible)
 	set_process(true)
 
@@ -124,7 +132,7 @@ func _source_quantities() -> Dictionary:
 
 
 func _has_sort() -> bool:
-	return false
+	return true
 
 
 ## Adds "Only items I have" to the filter list (pointless for the bag itself).
@@ -144,13 +152,57 @@ func _add_leading_cells() -> void:
 
 
 func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text: String, third_text: Variant = null) -> Control:
-	var cell := super._add_cell(key, icon_tex, name_text, detail_text, third_text)
+	if not paper_menu:
+		var cell := super._add_cell(key, icon_tex, name_text, detail_text, third_text)
+		_seat_cell(cell)
+		return cell
+	var cell := Panel.new()
+	cell.name = "Cell_%s" % key
+	cell.set_meta("key", key)
+	cell.custom_minimum_size = Vector2(0, CELL_H)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.add_theme_stylebox_override("panel", _cell_style())
+	var icon := TextureRect.new()
+	icon.texture = icon_tex
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = Vector2(8, 8)
+	icon.size = Vector2(40, 40)
+	cell.add_child(icon)
+	var name_label := Label.new()
+	name_label.name = "Name"
+	name_label.text = name_text
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.position = Vector2(56, 6)
+	name_label.size = Vector2(220, 24)
+	name_label.anchor_right = 1.0
+	name_label.offset_right = -8
+	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_color_override("font_color", INK)
+	cell.add_child(name_label)
+	var detail := Label.new()
+	detail.name = "Detail"
+	detail.text = detail_text
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail.position = Vector2(56, 28)
+	detail.size = Vector2(220, 22)
+	detail.anchor_right = 1.0
+	detail.offset_right = -8
+	detail.add_theme_font_size_override("font_size", 16)
+	detail.add_theme_color_override("font_color", INK)
+	cell.add_child(detail)
+	_column.add_child(cell)
 	_seat_cell(cell)
 	return cell
 
 
 ## Height of one item row, used to size the scroll range of a long list.
 func _item_row_height() -> float:
+	if paper_menu:
+		return CELL_H
 	return cell_size().y
 
 
@@ -397,6 +449,7 @@ func lock_filter(filter_id: String) -> void:
 	_filter = filter_id if not filter_id.is_empty() else _filter_before_lock
 	if _filter_button != null:
 		_filter_button.visible = filter_id.is_empty()
+	_fit_top_cell()
 	_close_dropdown()
 	_refresh_filter_text()
 	refresh()
@@ -474,7 +527,22 @@ func _add_place_button(item_id: String) -> void:
 	place.mouse_filter = Control.MOUSE_FILTER_STOP
 	place.custom_minimum_size = Vector2(72, 32)
 	place.size = place.custom_minimum_size
-	place.position = Vector2(cell.size.x - place.size.x - 8.0, (cell.size.y - place.size.y) * 0.5)
+	if paper_menu:
+		place.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		place.anchor_left = 1.0
+		place.anchor_right = 1.0
+		place.offset_left = -80.0
+		place.offset_right = -8.0
+		place.offset_top = -16.0
+		place.offset_bottom = 16.0
+		var name_label := cell.get_node_or_null("Name") as Label
+		var detail := cell.get_node_or_null("Detail") as Label
+		if name_label != null:
+			name_label.offset_right = -88.0
+		if detail != null:
+			detail.offset_right = -88.0
+	else:
+		place.position = Vector2(cell.size.x - place.size.x - 8.0, (cell.size.y - place.size.y) * 0.5)
 	MiniGameTheme.style_wood_button(place, ProfileMenuTheme.palette())
 	place.add_theme_font_size_override("font_size", 14)
 	place.pressed.connect(_on_place_pressed.bind(item_id))
@@ -541,6 +609,10 @@ func _pin_header() -> void:
 
 
 func _sync_host_visible() -> void:
+	if paper_menu:
+		var host := get_parent() as Control
+		if host != null and host.name == "InventoryHost":
+			host.visible = true
 	if _host != null:
 		_host.visible = visible
 	if not visible:
@@ -650,6 +722,9 @@ func _open_dropdown(anchor: Button, options: Array[Dictionary]) -> void:
 		pos.y = maxf(8.0, origin.position.y - panel_size.y - 4.0)
 	panel.global_position = pos
 	panel.size = panel_size
+	if paper_menu and _dropdown != null:
+		_dropdown.z_index = 24
+		_fit_dropdown_to_menu(anchor)
 
 
 func _on_dismiss_input(event: InputEvent) -> void:
@@ -719,3 +794,172 @@ func _close_dropdown() -> void:
 	var drop := _dropdown
 	_dropdown = null
 	drop.queue_free()
+
+
+## Same paper panel as the shop table item list. Filter by and Sort by stay in the top cell.
+func _mount_paper_menu() -> void:
+	var host := get_parent() as Control
+	var hub := host.get_parent() if host != null else null
+	if host == null or hub == null or host.name == "InventoryMenu":
+		return
+	var panel := Panel.new()
+	panel.name = "InventoryMenu"
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.clip_contents = true
+	panel.add_theme_stylebox_override("panel", _menu_style())
+	var index := host.get_index()
+	hub.remove_child(host)
+	hub.add_child(panel)
+	hub.move_child(panel, index)
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.offset_left = 8
+	host.offset_top = 8
+	host.offset_right = -8
+	host.offset_bottom = -8
+	panel.add_child(host)
+	## The list starts hidden, so the pinned host is hidden too. The paper
+	## menu is what opens and closes; the host inside it stays shown.
+	host.visible = true
+	panel.visible = visible
+	_host = panel
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var top := host.get_node_or_null("TopRow") as Control
+	var filter := host.get_node_or_null("FilterButton") as Control
+	var top_cell := Panel.new()
+	top_cell.name = "TopCell"
+	top_cell.custom_minimum_size = Vector2(0, 112)
+	top_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_cell.add_theme_stylebox_override("panel", _cell_style())
+	host.add_child(top_cell)
+	host.move_child(top_cell, 0)
+	var column := VBoxContainer.new()
+	column.name = "TopControls"
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.offset_left = 8
+	column.offset_top = 8
+	column.offset_right = -8
+	column.offset_bottom = -8
+	column.add_theme_constant_override("separation", 6)
+	top_cell.add_child(column)
+	if top != null:
+		host.remove_child(top)
+		column.add_child(top)
+	if filter != null:
+		host.remove_child(filter)
+		column.add_child(filter)
+	_column.add_theme_constant_override("separation", 6)
+	_fit_top_cell()
+
+
+func _fit_top_cell() -> void:
+	if not paper_menu or _host == null:
+		return
+	var top_cell := _host.find_child("TopCell", true, false) as Control
+	if top_cell == null:
+		return
+	var filter_shown := _filter_button != null and _filter_button.visible
+	top_cell.custom_minimum_size = Vector2(0, 112.0 if filter_shown else 64.0)
+
+
+func _add_empty_message(text: String) -> void:
+	if not paper_menu:
+		super._add_empty_message(text)
+		return
+	var empty := Label.new()
+	empty.name = "Empty"
+	empty.text = text
+	empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	empty.add_theme_font_size_override("font_size", 16)
+	empty.add_theme_color_override("font_color", INK)
+	_column.add_child(empty)
+
+
+func _menu_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = PAPER
+	style.border_color = INK
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(6)
+	return style
+
+
+func _cell_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = PAPER
+	style.border_color = INK
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	return style
+
+
+## Filter and sort stay inside the paper menu. A long Filter by list scrolls.
+func _fit_dropdown_to_menu(anchor: Button) -> void:
+	var menu := _host as Control
+	var panel := _dropdown.get_child(0) as PanelContainer if _dropdown.get_child_count() > 0 else null
+	if menu == null or anchor == null or panel == null or panel.get_child_count() == 0:
+		return
+	var box := panel.get_child(0) as Control
+	if box == null or box is ScrollContainer:
+		return
+	panel.remove_child(box)
+	var scroll := DragScrollContainer.new()
+	scroll.name = "FilterScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_guard_filter_taps(box, scroll)
+	scroll.add_child(box)
+	panel.add_child(scroll)
+
+	var pad := 8.0
+	var menu_rect := menu.get_global_rect()
+	var inner := Rect2(menu_rect.position + Vector2(pad, pad), menu_rect.size - Vector2(pad, pad) * 2.0)
+	var anchor_rect := anchor.get_global_rect()
+	var width := minf(anchor_rect.size.x, inner.size.x)
+	var content_h := box.get_combined_minimum_size().y + 16.0
+	var below := inner.end.y - (anchor_rect.end.y + 4.0)
+	var above := anchor_rect.position.y - 4.0 - inner.position.y
+	var max_h := minf(inner.size.y, maxf(below, above))
+	max_h = maxf(max_h, 80.0)
+	var height := minf(content_h, max_h)
+	scroll.custom_minimum_size = Vector2(maxf(0.0, width - 16.0), maxf(0.0, height - 16.0))
+	panel.custom_minimum_size = Vector2(width, height)
+	panel.size = Vector2(width, height)
+	var pos := Vector2(anchor_rect.position.x, anchor_rect.end.y + 4.0)
+	if pos.y + height > inner.end.y:
+		pos.y = anchor_rect.position.y - height - 4.0
+	pos.x = clampf(pos.x, inner.position.x, maxf(inner.position.x, inner.end.x - width))
+	pos.y = clampf(pos.y, inner.position.y, maxf(inner.position.y, inner.end.y - height))
+	panel.global_position = pos
+
+
+func _guard_filter_taps(box: Control, scroll: DragScrollContainer) -> void:
+	for child in box.get_children():
+		var option := child as Button
+		if option == null:
+			continue
+		for connection in option.pressed.get_connections():
+			option.pressed.disconnect(connection["callable"])
+		option.pressed.connect(_run_filter_tap.bind(scroll, option))
+
+
+func _run_filter_tap(scroll: DragScrollContainer, option: Button) -> void:
+	if scroll != null and scroll.took_drag():
+		return
+	if option == null:
+		return
+	## The original press handlers were disconnected so a drag can cancel the tap.
+	## Sort options and filter options share this path; the button text picks the action.
+	if option.text == OWNED_ONLY_LABEL:
+		_toggle_owned_only()
+		return
+	for i in SORT_LABELS.size():
+		if SORT_LABELS[i] == option.text:
+			_set_sort(i)
+			return
+	for i in FILTER_IDS.size():
+		if FILTER_LABELS[i] == option.text:
+			_set_filter(FILTER_IDS[i])
+			return
