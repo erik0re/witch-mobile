@@ -21,7 +21,7 @@ var _progress: Label
 var _build_button: Button
 var _have_label: Label
 var _offers: VBoxContainer
-var _scroll: ScrollContainer
+var _scroll: DragScrollContainer
 var _effect_label: Label
 var _next_label: Label
 var _tab_buttons: Array[Button] = []
@@ -129,7 +129,7 @@ func _ready() -> void:
 	_have_label.add_theme_color_override("font_color", palette.muted)
 	vbox.add_child(_have_label)
 
-	_scroll = ScrollContainer.new()
+	_scroll = DragScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -308,7 +308,11 @@ func _make_offer_row(item_id: String) -> Control:
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = have < BoonCatalog.OFFERING_QTY or GameState.get_boon_level(_tab) >= BoonCatalog.MAX_LEVEL
 	MiniGameTheme.style_wood_button(button, MiniGameTheme.map_palette())
-	button.pressed.connect(_on_offer_pressed.bind(item_id))
+	button.pressed.connect(func() -> void:
+		if _scroll != null and _scroll.took_drag():
+			return
+		_on_offer_pressed(item_id)
+	)
 	row.add_child(button)
 	return row
 

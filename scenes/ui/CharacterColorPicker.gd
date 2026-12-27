@@ -30,7 +30,7 @@ var _part_buttons: Dictionary[String, Button] = {}
 var _swatch_buttons: Array[Button] = []
 ## Palette index of each swatch button (same order as _swatch_buttons).
 var _swatch_indices: Array[int] = []
-var _swatch_scroll: ScrollContainer
+var _swatch_scroll: DragScrollContainer
 var _swatch_grid: GridContainer
 var _active_part := "skin_color"
 var _preview_index := 0
@@ -100,11 +100,15 @@ func _build_ui() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(0, 28)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(func() -> void: _on_part_pressed(key))
+		button.pressed.connect(func() -> void:
+			if DragScrollContainer.blocks_click(button):
+				return
+			_on_part_pressed(key)
+		)
 		parts_grid.add_child(button)
 		_part_buttons[key] = button
 
-	_swatch_scroll = ScrollContainer.new()
+	_swatch_scroll = DragScrollContainer.new()
 	_swatch_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_swatch_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_swatch_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -166,7 +170,11 @@ func _make_swatch_button(color_index: int) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(_swatch_size, _swatch_size)
 	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(func() -> void: color_selected.emit(color_index))
+	button.pressed.connect(func() -> void:
+		if _swatch_scroll != null and _swatch_scroll.took_drag():
+			return
+		color_selected.emit(color_index)
+	)
 	_apply_swatch_style(button, color_index, false, false)
 	return button
 

@@ -24,7 +24,7 @@ var _focus_recipe := ""
 var _recipes_from_table := false
 var _from_table_menu := false
 var _title: Label
-var _scroll: ScrollContainer
+var _scroll: DragScrollContainer
 var _list: VBoxContainer
 var _page_list: VBoxContainer
 var _recipe_list: VBoxContainer
@@ -91,7 +91,7 @@ func _ready() -> void:
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(balance)
 
-	_scroll = ScrollContainer.new()
+	_scroll = DragScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -822,7 +822,11 @@ func _add_recipe_row(recipe_id: String, made: bool) -> void:
 	name.add_theme_stylebox_override("hover", bare)
 	name.add_theme_stylebox_override("pressed", bare)
 	name.add_theme_stylebox_override("focus", bare)
-	name.pressed.connect(_toggle_recipe.bind(recipe_id))
+	name.pressed.connect(func() -> void:
+		if _scroll != null and _scroll.took_drag():
+			return
+		_toggle_recipe(recipe_id)
+	)
 	name_row.add_child(name)
 	if made:
 		## Keep the wrapped name clear of the corner star.
@@ -886,7 +890,11 @@ func _fill_recipe_detail(detail: VBoxContainer, recipe_id: String) -> void:
 		button.add_theme_color_override("font_pressed_color", Color(0.28, 0.1, 0.42))
 		MiniGameTheme.style_paper_button(button, palette)
 		_fit_ingredient_button(button, detail)
-		button.pressed.connect(_show_source.bind(item_id))
+		button.pressed.connect(func() -> void:
+			if _scroll != null and _scroll.took_drag():
+				return
+			_show_source(item_id)
+		)
 		flow.add_child(button)
 
 
@@ -1031,7 +1039,11 @@ func _add_link(text: String, on_press: Callable) -> void:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
-	button.pressed.connect(on_press)
+	button.pressed.connect(func() -> void:
+		if _scroll != null and _scroll.took_drag():
+			return
+		on_press.call()
+	)
 	_list.add_child(button)
 
 

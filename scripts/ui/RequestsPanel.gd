@@ -53,7 +53,7 @@ func _ready() -> void:
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(balance)
 
-	var scroll := ScrollContainer.new()
+	var scroll := DragScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	## Show-never (not disabled) so a wide line cannot raise this panel's
@@ -145,7 +145,11 @@ func _make_card(index: int, request: Dictionary) -> Control:
 	button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
 	button.add_theme_font_size_override("font_size", 18)
 	var slot := index
-	button.pressed.connect(func() -> void: _turn_in(slot))
+	button.pressed.connect(func() -> void:
+		if DragScrollContainer.blocks_click(button):
+			return
+		_turn_in(slot)
+	)
 	box.add_child(button)
 	return card
 

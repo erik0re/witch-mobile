@@ -52,7 +52,7 @@ func _ready() -> void:
 	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(balance)
 
-	var scroll := ScrollContainer.new()
+	var scroll := DragScrollContainer.new()
 	scroll.name = "ChallengeScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -43,6 +43,8 @@ var _hold_slot := -1
 var _hold_dir := 0
 var _hold_elapsed := 0.0
 var _hold_wait := 0.0
+## Count when the step press began, restored if that press becomes a scroll.
+var _hold_start_count := 0
 var _start: Button
 var _status: Label
 var _hooks: HBoxContainer
@@ -192,7 +194,11 @@ func _build() -> void:
 		hook.toggle_mode = true
 		hook.button_pressed = i == 0
 		MiniGameTheme.style_wood_button(hook, ProfileMenuTheme.palette())
-		hook.pressed.connect(_on_hook.bind(i))
+		hook.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			_on_hook(i)
+		)
 		_hooks.add_child(hook)
 		_hook_buttons.append(hook)
 
@@ -211,7 +217,11 @@ func _build() -> void:
 	_product_pick.focus_mode = Control.FOCUS_NONE
 	_product_pick.clip_text = true
 	MiniGameTheme.style_wood_button(_product_pick, ProfileMenuTheme.palette())
-	_product_pick.pressed.connect(_toggle_product_list)
+	_product_pick.pressed.connect(func() -> void:
+		if _scroll_dragged():
+			return
+		_toggle_product_list()
+	)
 	_body.add_child(_product_pick)
 
 	_product_list = VBoxContainer.new()
@@ -226,13 +236,25 @@ func _build() -> void:
 	_recipes.text = "Recipes"
 	_recipes.focus_mode = Control.FOCUS_NONE
 	MiniGameTheme.style_wood_button(_recipes, ProfileMenuTheme.palette())
-	_recipes.pressed.connect(func() -> void: recipes_requested.emit(kind))
+	_recipes.pressed.connect(func() -> void:
+		if _scroll_dragged():
+			return
+		recipes_requested.emit(kind)
+	)
 	_body.add_child(_recipes)
 
 	_once = _toggle_button("Once", "1")
 	_forever = _toggle_button("Forever", "∞")
-	_once.pressed.connect(_choose_repeat.bind(false))
-	_forever.pressed.connect(_choose_repeat.bind(true))
+	_once.pressed.connect(func() -> void:
+		if _scroll_dragged():
+			return
+		_choose_repeat(false)
+	)
+	_forever.pressed.connect(func() -> void:
+		if _scroll_dragged():
+			return
+		_choose_repeat(true)
+	)
 	_body.add_child(_once)
 	_body.add_child(_forever)
 	_minus = _step_button("Minus", "-")
@@ -249,7 +271,11 @@ func _build() -> void:
 	_start.text = "Start"
 	_start.focus_mode = Control.FOCUS_NONE
 	MiniGameTheme.style_wood_button(_start, ProfileMenuTheme.palette())
-	_start.pressed.connect(_on_start)
+	_start.pressed.connect(func() -> void:
+		if _scroll_dragged():
+			return
+		_on_start()
+	)
 	_body.add_child(_start)
 
 	_status = _label("Status", 14)
@@ -530,7 +556,12 @@ func _toggle_product_list() -> void:
 		row.focus_mode = Control.FOCUS_NONE
 		row.clip_text = true
 		MiniGameTheme.style_wood_button(row, ProfileMenuTheme.palette())
-		row.pressed.connect(_choose_item_type.bind(str(item_type.get("id", ""))))
+		var type_id := str(item_type.get("id", ""))
+		row.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			_choose_item_type(type_id)
+		)
 		_product_list.add_child(row)
 	_raise_product_list()
 
@@ -552,9 +583,15 @@ func _set_product_name(text: String) -> void:
 	_product_name.text = "[center][u]%s[/u][/center]" % text
 
 
+func _scroll_dragged() -> bool:
+	return _scroll != null and _scroll.took_drag()
+
+
 func _on_square_input(event: InputEvent, index: int) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _scroll_dragged():
 		return
 	accept_event()
 	var board := GameState.get_craft_board(kind, slot)
@@ -566,7 +603,9 @@ func _on_square_input(event: InputEvent, index: int) -> void:
 
 func _on_product_square_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _scroll_dragged():
 		return
 	if _shown_product.is_empty():
 		return
@@ -638,6 +677,7 @@ func _begin_hold(kind_name: String, slot_index: int, dir: int) -> void:
 	_hold_dir = dir
 	_hold_elapsed = 0.0
 	_hold_wait = 0.45
+	_hold_start_count = GameState.craft_count(use_kind, use_slot)
 	_nudge_count(1)
 
 
@@ -656,6 +696,14 @@ func _nudge_count(step: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _hold_dir != 0 and _scroll_dragged():
+		var kind_name := _hold_kind
+		var slot_index := _hold_slot
+		var start_count := _hold_start_count
+		_end_hold()
+		GameState.set_craft_count(kind_name, slot_index, start_count)
+		refresh()
+		return
 	if _hold_dir == 0:
 		return
 	_hold_elapsed += delta
@@ -807,14 +855,26 @@ func _build_dry_columns() -> void:
 		recipes.text = "Recipes"
 		recipes.focus_mode = Control.FOCUS_NONE
 		MiniGameTheme.style_wood_button(recipes, ProfileMenuTheme.palette())
-		recipes.pressed.connect(func() -> void: recipes_requested.emit(kind))
+		recipes.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			recipes_requested.emit(kind)
+		)
 		_body.add_child(recipes)
 		column["recipes"] = recipes
 
 		var once := _toggle_button("DryOnce%d" % hook, "1")
 		var forever := _toggle_button("DryForever%d" % hook, "∞")
-		once.pressed.connect(_choose_dry_repeat.bind(hook, false))
-		forever.pressed.connect(_choose_dry_repeat.bind(hook, true))
+		once.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			_choose_dry_repeat(hook, false)
+		)
+		forever.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			_choose_dry_repeat(hook, true)
+		)
 		_body.add_child(once)
 		_body.add_child(forever)
 		column["once"] = once
@@ -835,7 +895,11 @@ func _build_dry_columns() -> void:
 		start.text = "Start"
 		start.focus_mode = Control.FOCUS_NONE
 		MiniGameTheme.style_wood_button(start, ProfileMenuTheme.palette())
-		start.pressed.connect(_on_dry_start.bind(hook))
+		start.pressed.connect(func() -> void:
+			if _scroll_dragged():
+				return
+			_on_dry_start(hook)
+		)
 		_body.add_child(start)
 		column["start"] = start
 
@@ -1027,7 +1091,9 @@ func _choose_dry_repeat(hook: int, repeat: bool) -> void:
 
 func _on_dry_square_input(event: InputEvent, hook: int) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _scroll_dragged():
 		return
 	accept_event()
 	var hook_slot := _dry_slot(hook)
@@ -1040,7 +1106,9 @@ func _on_dry_square_input(event: InputEvent, hook: int) -> void:
 
 func _on_dry_product_input(event: InputEvent, hook: int) -> void:
 	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if button == null or button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _scroll_dragged():
 		return
 	var shown := str(_dry_columns[hook].get("shown_product", ""))
 	if shown.is_empty():

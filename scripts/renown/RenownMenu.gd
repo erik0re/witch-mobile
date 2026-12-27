@@ -153,7 +153,11 @@ func refresh() -> void:
 
 
 func _on_dim_input(event: InputEvent) -> void:
-	var button := event as InputEventMouseButton
-	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if tap:
 		_root.accept_event()
 		close()

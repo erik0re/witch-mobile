@@ -133,7 +133,8 @@ Inventory list picks to the stump décor manager and pet cards.
   pencil button above the hotbar (`CottageHub`) toggles decorate mode: the
   player stands still and tapping a piece offers Pick up / Move / Decorate
   (decorations come from the Inventory list); outside decorate mode pieces
-  ignore taps. In decorate mode a small inventory button above the pencil
+  ignore taps. A tap outside that piece menu closes it and does not select
+  another piece. In decorate mode a small inventory button above the pencil
   opens the Inventory held to décor (`InventoryList.lock_filter`, lifted when
   the menu closes). While a piece moves, the camera looks at it between drags.
   Persisted in `GameState.placed_decor` with scene `"forest_home"`.
@@ -310,17 +311,21 @@ textures and styleboxes).
   the pressed base while it is held.
 - **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
   centered HomeMenu button grid; closes on home again or a tap outside the
-  panel. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
+  panel. A tap outside a list page opened from the menu closes the whole
+  overlay and returns to the scene. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
   are picked. Inventory and My Pets swap the panel for a list page. Inventory
   uses the same paper panel, cells, and top cell as the shop table item list:
   Sort by and Filter by stay in that top cell, and the item rows scroll under
   it. Sort by is A to Z, Quantity, or Price. Filter by still uses the item
-  categories. Place, dress-up, and the décor-only bag keep working as before.
+  categories. A tap outside an open Filter by or Sort by list closes that
+  list; a tap outside the inventory panel closes the overlay and returns to
+  the scene. Place, dress-up, and the décor-only bag keep working as before.
   A page opened from the home menu goes back to that menu. A page opened
   from the scene, including the job Pets list and a hotbar list, goes back
   to the scene.
 - **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
-  rows. The home Inventory restyles those rows as the shop item list's paper
+  rows. A press and drag scrolls even when it starts on a button in the row,
+  and that drag does not press the button. The home Inventory restyles those rows as the shop item list's paper
   cells. `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
   `PetStatsPanel` with per-job level, XP bar and bonus, plus a `PetDressStrip`
   whose Dress up opens the Inventory to pick a hat) fill it. Tapping a pet at
@@ -343,11 +348,12 @@ textures and styleboxes).
   square and an Add pet button in the same place as Send home. Add pet
   opens My Pets so another pet can take that job. `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground. The Levels control is a
-  small paper rectangle on the same row as Edit Mode and Upgrades. The mining
+  small paper rectangle on the same row as Upgrades. The mining
   Levels list shows each floor's rocks and fossil, the same way the foraging
   Levels list shows that level's herbs and stone. The open list is a paper
   menu like the workshop ingredient list. Each row has a Go button. Go stops
-  any harvest on that screen, and the pets walk out the exit and come back
+  any harvest on that screen and leaves the current finds on screen while the
+  pets walk out the exit. The finds are replaced when the next scatter appears
   on the chosen level.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
@@ -430,7 +436,8 @@ textures and styleboxes).
   The output picture and the recipe name follow that match, so a cleared square leaves the output blank.
   If the crafter cannot reach that table, a red "station unreachable" alert
   shows under the station name. A back arrow like the item lists sits on the
-  menu, and that arrow or a tap on the dark background closes the menu. Edit Mode and Upgrades are small
+  menu, and that arrow returns to the table menu. A tap on the dark background
+  closes the open menus and returns to the workshop. Edit Mode and Upgrades are small
   rectangles just above the hotbar. Edit Mode is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, and a table already there trades
@@ -575,9 +582,11 @@ textures and styleboxes).
   for 1000 gold each, and the Upgrades button shows only while a slot can
   be bought. One pet forages until a slot is bought. The Pets list has one
   cell per bought slot: Send home on a filled cell, and Add pet on an empty
-  cell to choose another pet. Levels is the same small paper rectangle as Edit Mode,
-  on that same row. Opening it darkens the field and shows one paper row per
-  unlocked level, each with a Go button.
+  cell to choose another pet. Foraging and mining have no Edit Mode button.
+  Levels is a small paper rectangle on that same row. Opening it darkens the
+  field and shows one paper row per unlocked level, each with a Go button.
+  A tap outside an open overlay closes that overlay stack and returns to the
+  scene. The tap does not also act on the scene.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
   right, and scattered forage items. The entrance and exit are not drawn.
   Plants and pets share one Y-sorted layer: a pet whose feet are above a
@@ -586,6 +595,7 @@ textures and styleboxes).
   harvests that one, then the next nearest (the item shakes while gathered).
   A crescent moon sits on the item only while a pet is gathering or mining it.
   Holding an item helps harvest it, and a gold star stays under that tap until the item is harvested or the hold ends.
+  Each gain shows the item name with no outline, and successive labels cycle pastel yellow, blue, red, and purple.
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
   When the field is empty the pets leave at the exit and wait there. A pet
@@ -640,7 +650,8 @@ textures and styleboxes).
   Each tier tints the table a different color. Tapping a table
   opens a menu the same size, shape, and color as a workshop table menu, and
   tints the shop darker. A back arrow like the item lists sits on the menu,
-  and that arrow or a tap outside the menu closes it. The menu shows the table
+  and that arrow returns to the table menu. A tap outside the item list closes
+  the list and the table menu and returns to the shop. The menu shows the table
   tier, the chosen item's name, the boosted sale price, owned quantity, and a
   square with the item picture, or a plus until an item is chosen. A table
   keeps the tier it was bought at. Edit Mode, beside Upgrades, is where tables move:

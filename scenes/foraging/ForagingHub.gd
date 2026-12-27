@@ -15,7 +15,6 @@ const FIELD_MARGIN_TOP := 120.0
 var _field: ForagingField
 var _level_menu: LevelSelectMenu
 var _swap_uid := ""
-var _edit_mode := false
 
 
 func _background_color() -> Color:
@@ -152,9 +151,6 @@ func _build_job_ui() -> void:
 	if _uses_extra_slots():
 		add_upgrades(_make_slot_upgrades())
 		_upgrades.upgraded.connect(_on_slots_changed)
-		add_edit_mode_button()
-		_edit_button.pressed.connect(_on_edit_mode_pressed)
-		add_job_pet_controls()
 		_refresh_upgrade_button()
 	_layout_field()
 	_layout_field.call_deferred()
@@ -188,22 +184,9 @@ func _refresh_upgrade_button() -> void:
 	place_upgrade_button()
 
 
-func _on_edit_mode_pressed() -> void:
-	_set_edit_mode(_edit_button.button_pressed)
-
-
-func _set_edit_mode(on: bool) -> void:
-	_edit_mode = on
-	set_edit_mode_button(on)
-	set_job_edit_mode(on)
-	if _level_menu != null and _level_menu.is_open():
-		_level_menu.set_open(false)
-
-
 func _before_upgrades_open() -> void:
 	if _level_menu != null and _level_menu.is_open():
 		_level_menu.set_open(false)
-	_set_edit_mode(false)
 
 
 func _refresh_job_pets() -> void:
@@ -249,7 +232,7 @@ func _layout_field() -> void:
 	_place_level_menu()
 
 
-## Levels sits on the same row as Edit Mode and Upgrades. The open list is a
+## Levels sits on the same row as Upgrades. The open list is a
 ## centered paper menu, like the workshop ingredient list.
 func _place_level_menu() -> void:
 	if _level_menu == null or size.x <= 0.0:
@@ -259,8 +242,8 @@ func _place_level_menu() -> void:
 		_level_menu.refresh()
 
 
-## Go leaves the current finds and walks the pets out, then the next screen
-## uses the chosen level.
+## Go stops harvesting, leaves the current finds on screen, and walks the pets
+## out. The next scatter uses the chosen level.
 func _on_level_go(level_id: String) -> void:
 	var before := _current_level_id()
 	_apply_level(level_id)

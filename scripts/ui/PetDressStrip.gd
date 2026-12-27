@@ -73,7 +73,11 @@ func _build() -> void:
 	dress_button.flat = true
 	dress_button.focus_mode = Control.FOCUS_NONE
 	dress_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	dress_button.pressed.connect(func() -> void: dress_up_pressed.emit())
+	dress_button.pressed.connect(func() -> void:
+		if DragScrollContainer.blocks_click(dress_button):
+			return
+		dress_up_pressed.emit()
+	)
 	_place(dress_button, DRESS_HIT_RECT)
 	add_child(dress_button)
 
@@ -135,7 +139,11 @@ func _make_small_button(text: String, on_pressed: Callable) -> Button:
 	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(color_name, INK)
 	button.add_theme_font_size_override("font_size", SMALL_FONT_SIZE)
-	button.pressed.connect(on_pressed)
+	button.pressed.connect(func() -> void:
+		if DragScrollContainer.blocks_click(button):
+			return
+		on_pressed.call()
+	)
 	return button
 
 

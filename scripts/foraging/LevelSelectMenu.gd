@@ -21,7 +21,7 @@ var _dim: ColorRect
 var _panel: Panel
 var _title: Label
 var _back: Button
-var _scroll: ScrollContainer
+var _scroll: DragScrollContainer
 var _list: VBoxContainer
 
 
@@ -144,7 +144,7 @@ func _build_panel() -> void:
 	_title.add_theme_color_override("font_color", INK)
 	_panel.add_child(_title)
 
-	_scroll = ScrollContainer.new()
+	_scroll = DragScrollContainer.new()
 	_scroll.name = "Rows"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -196,6 +196,8 @@ func _make_row(level_id: String, current: bool) -> Panel:
 
 
 func _on_go(level_id: String) -> void:
+	if _scroll != null and _scroll.took_drag():
+		return
 	set_open(false)
 	go_requested.emit(level_id)
 

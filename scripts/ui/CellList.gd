@@ -44,12 +44,17 @@ var _column: VBoxContainer
 var _pressing := false
 ## The press became a scroll (moved past TAP_SLOP_PX or was held); it won't tap.
 var _scrolling := false
+## Stays true after a drag until the next press, so a button release can ignore the swipe.
+var _drag_latched := false
 var _held := 0.0
 var _press_pos := Vector2.ZERO
 var _press_scroll := 0
 ## Finger driving the current press (-1 = none / mouse).
 var _touch_index := -1
 var _touch_seen := false
+## Eat the real release after a drag canceled the button under the finger.
+var _eat_mouse := false
+var _eat_touch := false
 
 
 func _ready() -> void:
@@ -70,52 +75,87 @@ func _ready() -> void:
 	add_child(content)
 	var back := PlayerProfileMenu.make_back_arrow()
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	back.pressed.connect(func() -> void: back_requested.emit())
+	back.pressed.connect(func() -> void:
+		if took_drag():
+			return
+		back_requested.emit()
+	)
 	content.add_child(back)
 	content.add_child(_column)
 
 
-## Touches drive the list directly (finger down / drag / up); a real mouse does
-## the same on desktop. Once a touch has been seen, the mouse events Godot
-## emulates from touches are ignored so a drag doesn't scroll twice. Everything
-## is accepted so ScrollContainer's own touch drag stays out of it.
+## Presses are followed in `_input` so a drag that starts on a button inside a
+## cell still scrolls. The list accepts the same events so ScrollContainer's
+## own touch drag stays out of it.
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag \
+			or event is InputEventMouseButton or event is InputEventMouseMotion:
+		accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if event.has_meta(DragScrollContainer.CANCEL_META):
+		return
 	var touch := event as InputEventScreenTouch
 	if touch != null:
 		_touch_seen = true
-		if touch.pressed and _touch_index < 0:
-			_touch_index = touch.index
-			_begin_press(touch.position)
-		elif not touch.pressed and touch.index == _touch_index:
+		if touch.pressed:
+			if _touch_index < 0 and _hits(touch.position):
+				_touch_index = touch.index
+				_begin_press(touch.position)
+		elif touch.index == _touch_index:
 			_touch_index = -1
+			var dragged := _drag_latched or _eat_touch
+			_eat_touch = false
 			_end_press(touch.position, touch.canceled)
-		accept_event()
+			if dragged:
+				get_viewport().set_input_as_handled()
 		return
 	var drag := event as InputEventScreenDrag
 	if drag != null:
 		if drag.index == _touch_index:
 			_move_press(drag.position)
-		accept_event()
-		return
-	if (event is InputEventMouseButton or event is InputEventMouseMotion) \
-			and event.device == InputEvent.DEVICE_ID_EMULATION and _touch_seen:
-		accept_event()
+			if _scrolling:
+				get_viewport().set_input_as_handled()
 		return
 	var button := event as InputEventMouseButton
-	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
-		if button.pressed:
-			_begin_press(button.position)
-		else:
-			_end_press(button.position, false)
-		accept_event()
-		return
 	var motion := event as InputEventMouseMotion
-	if motion != null and _pressing:
+	if button == null and motion == null:
+		return
+	if _eat_mouse:
+		if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+			_eat_mouse = false
+			if _touch_index < 0:
+				_end_press(button.position, false)
+		elif motion != null and _touch_index < 0:
+			_move_press(motion.position)
+		get_viewport().set_input_as_handled()
+		return
+	if _touch_seen and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+		if button.pressed and _hits(button.position):
+			_begin_press(button.position)
+		elif not button.pressed and _pressing:
+			var dragged := _drag_latched
+			_end_press(button.position, false)
+			if dragged:
+				get_viewport().set_input_as_handled()
+	elif motion != null and _pressing:
 		if not (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			_end_press(motion.position, true)
 			return
 		_move_press(motion.position)
-		accept_event()
+		if _scrolling:
+			get_viewport().set_input_as_handled()
+
+
+func _hits(screen_pos: Vector2) -> bool:
+	return is_visible_in_tree() and get_global_rect().has_point(screen_pos)
+
+
+func took_drag() -> bool:
+	return _drag_latched
 
 
 ## Holding still past HOLD_TO_SCROLL_SECONDS turns the press into a scroll (no tap).
@@ -125,37 +165,49 @@ func _process(delta: float) -> void:
 	_held += delta
 	if _held >= HOLD_TO_SCROLL_SECONDS:
 		_scrolling = true
+		_drag_latched = true
+		_cancel_press()
 
 
-func _begin_press(local_pos: Vector2) -> void:
+func _begin_press(screen_pos: Vector2) -> void:
 	_pressing = true
 	_scrolling = false
+	_drag_latched = false
 	_held = 0.0
-	_press_pos = local_pos
+	_press_pos = screen_pos
 	_press_scroll = scroll_vertical
 
 
-func _move_press(local_pos: Vector2) -> void:
+func _move_press(screen_pos: Vector2) -> void:
 	if not _pressing:
 		return
-	if not _scrolling and local_pos.distance_to(_press_pos) > TAP_SLOP_PX:
+	if not _scrolling and screen_pos.distance_to(_press_pos) > TAP_SLOP_PX:
 		_scrolling = true
+		_drag_latched = true
+		_cancel_press()
 	if _scrolling:
-		scroll_vertical = _press_scroll - roundi(local_pos.y - _press_pos.y)
+		scroll_vertical = _press_scroll - roundi(screen_pos.y - _press_pos.y)
 
 
 ## A press released quickly without moving is a tap on the cell under it.
-func _end_press(local_pos: Vector2, canceled: bool) -> void:
+func _end_press(screen_pos: Vector2, canceled: bool) -> void:
 	if not _pressing:
 		return
 	_pressing = false
-	if not canceled and not _scrolling and local_pos.distance_to(_press_pos) <= TAP_SLOP_PX:
-		_emit_tap(local_pos)
+	if not canceled and not _scrolling and screen_pos.distance_to(_press_pos) <= TAP_SLOP_PX:
+		_emit_tap(screen_pos)
 	_scrolling = false
 
 
-func _emit_tap(local_pos: Vector2) -> void:
-	var point := get_global_transform() * local_pos
+func _cancel_press() -> void:
+	DragScrollContainer.cancel_press(get_viewport(), _touch_index)
+	_eat_mouse = true
+	if _touch_index >= 0:
+		_eat_touch = true
+
+
+func _emit_tap(screen_pos: Vector2) -> void:
+	var point := screen_pos
 	for cell in _column.get_children():
 		var control := cell as Control
 		if control != null and control.has_meta("key") and control.get_global_rect().has_point(point):

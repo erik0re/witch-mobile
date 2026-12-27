@@ -142,7 +142,11 @@ func _send_home_button(uid: String) -> Button:
 	)
 	button.add_theme_font_size_override("font_size", 11)
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
-	button.pressed.connect(func() -> void: send_home_requested.emit(uid))
+	button.pressed.connect(func() -> void:
+		if took_drag():
+			return
+		send_home_requested.emit(uid)
+	)
 	return button
 
 
@@ -161,7 +165,11 @@ func _add_pet_button() -> Button:
 	)
 	button.add_theme_font_size_override("font_size", 11)
 	MiniGameTheme.style_paper_button(button, ProfileMenuTheme.palette())
-	button.pressed.connect(func() -> void: empty_slot_requested.emit())
+	button.pressed.connect(func() -> void:
+		if took_drag():
+			return
+		empty_slot_requested.emit()
+	)
 	return button
 
 

@@ -97,7 +97,11 @@ static func make_challenge_card(
 	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	play.size_flags_horizontal = Control.SIZE_SHRINK_END
 	MiniGameTheme.style_wood_button(play, palette)
-	play.pressed.connect(func() -> void: on_play.call(challenge))
+	play.pressed.connect(func() -> void:
+		if DragScrollContainer.blocks_click(play):
+			return
+		on_play.call(challenge)
+	)
 	row.add_child(play)
 	return card
 

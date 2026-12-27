@@ -16,7 +16,7 @@ const SCROLL_GUTTER := 16.0
 
 var _report: Dictionary = {}
 var _panel: PanelContainer
-var _scroll: ScrollContainer
+var _scroll: DragScrollContainer
 var _list: VBoxContainer
 
 
@@ -74,7 +74,7 @@ func _ready() -> void:
 	duration_label.custom_minimum_size.x = inner
 	box.add_child(duration_label)
 
-	_scroll = ScrollContainer.new()
+	_scroll = DragScrollContainer.new()
 	_scroll.name = "ListScroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO

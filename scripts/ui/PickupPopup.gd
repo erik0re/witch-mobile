@@ -13,6 +13,14 @@ const RISE_PX := 24.0
 ## Extra popups at the same spot (e.g. a bonus seed) stack this far above.
 const STACK_PX := 22.0
 const EDGE_PAD := 4.0
+## Foraging and mining pickup labels cycle these pastels, with no outline.
+const GAIN_COLORS: Array[Color] = [
+	Color(1.0, 0.90, 0.47),
+	Color(0.59, 0.78, 1.0),
+	Color(1.0, 0.62, 0.62),
+	Color(0.82, 0.68, 0.98),
+]
+static var _gain_color_i := 0
 
 
 ## Shows "<item name> +<amount>" centered on `center` (in `parent`'s local px).
@@ -23,14 +31,48 @@ static func spawn(parent: Control, item_id: String, center: Vector2, amount: int
 
 ## Same rise-and-fade popup with arbitrary text (e.g. "Sold! +100g").
 static func spawn_text(parent: Control, text: String, center: Vector2, stack: int = 0, z: int = 40) -> void:
+	_spawn_label(parent, text, center, stack, z, true, Color.TRANSPARENT)
+
+
+## Foraging and mining gain text: no outline, next pastel in the cycle.
+static func spawn_gain(parent: Control, item_id: String, center: Vector2, amount: int = 1, stack: int = 0, z: int = 40) -> void:
+	var color := GAIN_COLORS[_gain_color_i]
+	_gain_color_i = (_gain_color_i + 1) % GAIN_COLORS.size()
+	_spawn_label(
+		parent,
+		"%s +%d" % [ItemCatalog.get_display_name(item_id), amount],
+		center,
+		stack,
+		z,
+		false,
+		color,
+	)
+
+
+static func _spawn_label(
+	parent: Control,
+	text: String,
+	center: Vector2,
+	stack: int,
+	z: int,
+	outlined: bool,
+	font_color: Color,
+) -> void:
 	var label := Label.new()
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ForestTopHud.style_cream_label(label)
 	label.add_theme_font_size_override("font_size", FONT_SIZE)
-	## Thick dark outline so it reads over pale plots and grass.
-	label.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
-	label.add_theme_constant_override("outline_size", OUTLINE_SIZE)
+	if font_color.a > 0.0:
+		label.add_theme_color_override("font_color", font_color)
+	var outline_px := 0.0
+	if outlined:
+		## Thick dark outline so it reads over pale plots and grass.
+		label.add_theme_color_override("font_outline_color", OUTLINE_COLOR)
+		label.add_theme_constant_override("outline_size", OUTLINE_SIZE)
+		outline_px = float(OUTLINE_SIZE)
+	else:
+		label.add_theme_constant_override("outline_size", 0)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.z_index = z
 	parent.add_child(label)
@@ -38,7 +80,7 @@ static func spawn_text(parent: Control, text: String, center: Vector2, stack: in
 		label,
 		center - Vector2(0.0, STACK_PX * float(stack)),
 		Vector2(0.0, -RISE_PX),
-		float(OUTLINE_SIZE),
+		outline_px,
 	)
 
 	var tween := label.create_tween()

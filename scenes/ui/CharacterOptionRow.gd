@@ -41,6 +41,8 @@ func _apply_labels() -> void:
 
 
 func _on_arrow_pressed(direction: int) -> void:
+	if DragScrollContainer.blocks_click(self):
+		return
 	var button := _left_button if direction < 0 else _right_button
 	_flash_button(button)
 	arrow_pressed.emit(direction)

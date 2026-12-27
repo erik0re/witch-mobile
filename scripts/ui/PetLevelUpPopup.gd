@@ -12,7 +12,7 @@ const PORTRAIT_SIZE := 96.0
 
 var _notice: Dictionary = {}
 var _panel: PanelContainer
-var _scroll: ScrollContainer
+var _scroll: DragScrollContainer
 var _list: VBoxContainer
 
 
@@ -81,7 +81,7 @@ func _ready() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(heading)
 
-	_scroll = ScrollContainer.new()
+	_scroll = DragScrollContainer.new()
 	_scroll.name = "ListScroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO

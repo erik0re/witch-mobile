@@ -120,7 +120,7 @@ func _add_tab(row: HBoxContainer, text: String, index: int) -> void:
 
 
 func _make_decor_page() -> Control:
-	var scroll := ScrollContainer.new()
+	var scroll := DragScrollContainer.new()
 	scroll.name = "DecorPage"
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -221,7 +221,11 @@ func _make_row(item_id: String) -> Control:
 		buy.disabled = true
 		buy.modulate = Color(0.55, 0.55, 0.55)
 		row.modulate = Color(0.7, 0.7, 0.7)
-	buy.pressed.connect(_on_buy.bind(item_id))
+	buy.pressed.connect(func() -> void:
+		if DragScrollContainer.blocks_click(buy):
+			return
+		_on_buy(item_id)
+	)
 	row.add_child(buy)
 	_buy_buttons[item_id] = buy
 	return row

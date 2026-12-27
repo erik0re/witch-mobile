@@ -39,7 +39,7 @@ static func topic_body(id: String) -> String:
 				+ "Higher levels add new herbs. Every five levels, one stone can turn up as well: "
 				+ "salt, then quartz, agate, and so on through obsidian. "
 				+ "You can gather alongside your pet. What you pick up goes straight into your bag. "
-				+ "A second pet slot opens at renown 10, and a third at renown 20. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
+				+ "A second pet slot opens at renown 10, and a third at renown 20. Buy each one from Upgrades for 1000 gold, then add the pet from the Pets list. Send home on that list sends a pet home."
 			)
 		"mining":
 			return (
@@ -47,7 +47,7 @@ static func topic_body(id: String) -> String:
 				+ "Your pet comes in at the top of the mine, digs the nearest find, then the next, one at a time, and leaves at the bottom. "
 				+ "Common ores show up first; rarer metals wait in the deeper levels. "
 				+ "A fossil can also turn up, and which fossil it is changes every five levels. "
-				+ "The second and third pet slots open with mining, at renown 25. Buy each one from Upgrades for 1000 gold, then add the pet in Edit Mode. Removing a pet there sends it home."
+				+ "The second and third pet slots open with mining, at renown 25. Buy each one from Upgrades for 1000 gold, then add the pet from the Pets list. Send home on that list sends a pet home."
 			)
 		"farming":
 			return (

@@ -58,6 +58,7 @@ var _editing_name := false
 var _name_before_edit := ""
 var _item_action_panel: PanelContainer
 var _item_action_buttons: VBoxContainer
+var _item_action_pad: Control
 var _pending_item_id := ""
 var _decorate_mode := false
 ## A single-page view is open (MenuPanelLayout); false for the full Grimoire.
@@ -397,7 +398,7 @@ func _build_show_fps_check() -> void:
 	_show_fps_check.name = "ShowFpsCheck"
 	_show_fps_check.focus_mode = Control.FOCUS_NONE
 	_show_fps_check.text = "Show FPS"
-	_show_fps_check.toggled.connect(GameState.set_show_fps)
+	_show_fps_check.toggled.connect(_on_show_fps_toggled)
 	settings_box.add_child(_show_fps_check)
 	settings_box.move_child(_show_fps_check, 1)
 
@@ -417,7 +418,11 @@ func _build_cheat_rows() -> void:
 	var renown_row := _make_labeled_row("Renown", _renown_edit)
 	settings_box.add_child(renown_row)
 	var set_renown := _make_settings_button("Set renown")
-	set_renown.pressed.connect(_apply_renown)
+	set_renown.pressed.connect(func() -> void:
+		if _settings_dragged():
+			return
+		_apply_renown()
+	)
 	settings_box.add_child(set_renown)
 
 	var clear_bag := _make_settings_button("Clear inventory")
@@ -486,7 +491,17 @@ func _apply_money(text: String) -> void:
 		_money_edit.text = str(GameState.gold)
 
 
+func _on_show_fps_toggled(pressed: bool) -> void:
+	if _settings_dragged():
+		if _show_fps_check != null:
+			_show_fps_check.set_pressed_no_signal(not pressed)
+		return
+	GameState.set_show_fps(pressed)
+
+
 func _apply_renown() -> void:
+	if _settings_dragged():
+		return
 	if _renown_edit == null:
 		return
 	var trimmed := _renown_edit.text.strip_edges()
@@ -497,7 +512,13 @@ func _apply_renown() -> void:
 	_renown_edit.text = str(GameState.get_renown_level())
 
 
+func _settings_dragged() -> bool:
+	return _everything_free_check != null and DragScrollContainer.blocks_click(_everything_free_check)
+
+
 func _on_clear_bag_pressed() -> void:
+	if _settings_dragged():
+		return
 	GameState.clear_bag()
 	_bag_capacity_label.text = "%d / %d charms stowed" % [
 		GameState.count_used_bag_slots(),
@@ -507,18 +528,26 @@ func _on_clear_bag_pressed() -> void:
 
 
 func _on_reset_pet_levels_pressed() -> void:
+	if _settings_dragged():
+		return
 	GameState.reset_pet_levels()
 
 
 func _on_reset_shop_tables_pressed() -> void:
+	if _settings_dragged():
+		return
 	GameState.reset_shop_tables()
 
 
 func _on_reset_farm_plots_pressed() -> void:
+	if _settings_dragged():
+		return
 	GameState.reset_farm_plots()
 
 
 func _on_reset_workshop_tables_pressed() -> void:
+	if _settings_dragged():
+		return
 	GameState.reset_workshop_tables()
 
 
@@ -584,6 +613,8 @@ func _home_zoom_index() -> int:
 
 
 func _on_home_zoom_pressed() -> void:
+	if _settings_dragged():
+		return
 	var next := (_home_zoom_index() + 1) % CottagePlayer.CAMERA_ZOOM_LEVELS.size()
 	GameState.cottage_camera_zoom_index = next
 	_refresh_settings_tab()
@@ -591,11 +622,16 @@ func _on_home_zoom_pressed() -> void:
 
 
 func _on_everything_free_toggled(pressed: bool) -> void:
+	if _settings_dragged():
+		_everything_free_check.set_pressed_no_signal(not pressed)
+		return
 	GameState.set_everything_free(pressed)
 
 
 ## Deletes this save and starts a new one from character creation.
 func _on_restart_pressed() -> void:
+	if _settings_dragged():
+		return
 	if not _restart_armed:
 		_restart_armed = true
 		_restart_arm_id += 1
@@ -617,6 +653,8 @@ func _disarm_restart(arm_id: int) -> void:
 
 
 func _on_save_quit_pressed() -> void:
+	if _settings_dragged():
+		return
 	close_menu()
 	GameState.save()
 	get_tree().quit()
@@ -663,6 +701,8 @@ func _build_emotes_tab() -> void:
 
 
 func _on_emote_pressed(emote_id: String) -> void:
+	if DragScrollContainer.blocks_click(_emotes_grid):
+		return
 	close_menu()
 	emote_requested.emit(emote_id)
 
@@ -691,10 +731,19 @@ func _on_bag_slot_pressed(
 
 
 func _build_item_action_panel() -> void:
+	_item_action_pad = Control.new()
+	_item_action_pad.name = "ItemActionPad"
+	_item_action_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_item_action_pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	_item_action_pad.visible = false
+	_item_action_pad.z_index = 19
+	_item_action_pad.gui_input.connect(_on_item_action_pad_input)
+	_root.add_child(_item_action_pad)
 	_item_action_panel = PanelContainer.new()
 	_item_action_panel.name = "ItemActionPanel"
 	_item_action_panel.visible = false
 	_item_action_panel.z_index = 20
+	_item_action_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_item_action_panel)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 8)
@@ -732,6 +781,10 @@ func _show_item_actions(item_id: String, display_name: String, anchor_global_pos
 	close_btn.pressed.connect(_hide_item_actions)
 	_item_action_buttons.add_child(close_btn)
 	_item_action_panel.visible = true
+	if _item_action_pad != null:
+		_item_action_pad.visible = true
+		_root.move_child(_item_action_pad, _root.get_child_count() - 1)
+		_root.move_child(_item_action_panel, _root.get_child_count() - 1)
 	_item_action_panel.size = Vector2.ZERO
 	await get_tree().process_frame
 	var panel_size := _item_action_panel.get_combined_minimum_size()
@@ -756,6 +809,27 @@ func _hide_item_actions() -> void:
 	_pending_item_id = ""
 	if _item_action_panel != null:
 		_item_action_panel.visible = false
+	if _item_action_pad != null:
+		_item_action_pad.visible = false
+
+
+func _on_item_action_pad_input(event: InputEvent) -> void:
+	var tap := false
+	var screen := Vector2.INF
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+		screen = (event as InputEventMouseButton).global_position
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+		screen = (event as InputEventScreenTouch).position
+	if not tap:
+		return
+	_item_action_pad.accept_event()
+	if _item_action_panel != null and _item_action_panel.get_global_rect().has_point(screen):
+		return
+	_hide_item_actions()
+	if _panel != null and not _panel.get_global_rect().has_point(screen):
+		close_menu()
 
 
 func _hide_item_tooltip() -> void:
@@ -763,7 +837,13 @@ func _hide_item_tooltip() -> void:
 
 
 func _on_dimmer_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if tap:
+		_dimmer.accept_event()
 		close_menu()
 
 

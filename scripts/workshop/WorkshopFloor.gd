@@ -1711,8 +1711,12 @@ func _show_mismatch(message: String = "Try different ingredients") -> void:
 
 
 func _on_menu_dim_input(event: InputEvent) -> void:
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if not tap:
 		return
 	_menu_dim.accept_event()
 	_hide_focus()

@@ -550,6 +550,8 @@ func _add_place_button(item_id: String) -> void:
 
 
 func _on_place_pressed(item_id: String) -> void:
+	if took_drag():
+		return
 	place_requested.emit(item_id)
 
 
@@ -738,7 +740,36 @@ func _on_dismiss_input(event: InputEvent) -> void:
 		return
 	if _dropdown != null:
 		_dropdown.accept_event()
+	var screen := _dismiss_screen_pos(event)
+	var outside_menu := _host != null and screen != Vector2.INF and not _host.get_global_rect().has_point(screen)
 	_close_dropdown()
+	if outside_menu:
+		_close_overlay_stack()
+
+
+func _dismiss_screen_pos(event: InputEvent) -> Vector2:
+	if event is InputEventMouseButton:
+		return (event as InputEventMouseButton).global_position
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).position
+	return Vector2.INF
+
+
+## A tap outside the list closes the overlay stack and returns to the scene.
+func _close_overlay_stack() -> void:
+	var node: Node = self
+	while node != null:
+		var home := node as HomeMenuOverlay
+		if home != null:
+			home.close()
+			return
+		if node.has_method("_dismiss_ingredient_to_scene"):
+			node.call("_dismiss_ingredient_to_scene")
+			return
+		if node.has_method("_dismiss_item_list_to_scene"):
+			node.call("_dismiss_item_list_to_scene")
+			return
+		node = node.get_parent()
 
 
 func _set_filter(filter_id: String) -> void:

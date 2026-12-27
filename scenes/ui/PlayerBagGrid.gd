@@ -140,6 +140,8 @@ func _update_slot(index: int) -> void:
 
 
 func _on_slot_pressed(index: int) -> void:
+	if DragScrollContainer.blocks_click(self):
+		return
 	var slot := GameState.get_bag_slot(index)
 	var item_id: String = slot.get("item_id", "")
 	if item_id.is_empty() or int(slot.get("quantity", 0)) <= 0:

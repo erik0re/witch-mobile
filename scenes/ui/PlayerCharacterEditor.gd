@@ -172,6 +172,8 @@ func _update_save_state() -> void:
 
 
 func _on_save_pressed() -> void:
+	if DragScrollContainer.blocks_click(_save_button):
+		return
 	if not has_unsaved_changes():
 		return
 	GameState.set_character_appearance(_draft)

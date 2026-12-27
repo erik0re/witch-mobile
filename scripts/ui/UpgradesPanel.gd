@@ -208,6 +208,8 @@ func _place() -> void:
 
 
 func _on_buy_pressed(row: BuyRow, buy: Callable) -> void:
+	if row != null and DragScrollContainer.blocks_click(row.button):
+		return
 	if not bool(buy.call()):
 		_play_denied(row)
 		PickupPopup.spawn_text(row.cell, "Not enough gold", row.cell.size * 0.5)
@@ -240,7 +242,11 @@ func _play_denied(row: BuyRow) -> void:
 
 
 func _on_dim_input(event: InputEvent) -> void:
-	var button := event as InputEventMouseButton
-	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if tap:
 		accept_event()
 		close()

@@ -524,9 +524,6 @@ func _on_menu_dismiss_pad_gui_input(event: InputEvent) -> void:
 		return
 	_hide_actions()
 	_menu_dismiss_pad.accept_event()
-	## Tapping another piece switches straight to its menu.
-	if screen != Vector2.INF:
-		try_tap_at_screen(screen)
 
 
 func _on_edit_pad_gui_input(event: InputEvent) -> void:

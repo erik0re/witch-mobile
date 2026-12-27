@@ -54,6 +54,8 @@ var _held_item: Dictionary = {}
 ## Item lit up by show_hold_hint() ({} when none).
 var _hint_item: Dictionary = {}
 var _field_live := false
+## Go was pressed: finds stay on screen, nobody harvests, pets walk to the exit.
+var _leaving_level := false
 var _help_star: HarvestHelpStar
 const PATH_PART_PX := 16
 const PATH_ART_SCALE := 2
@@ -309,6 +311,12 @@ func _inward() -> Vector2:
 
 func _seek(runner: Dictionary, delta: float) -> void:
 	var pet := runner["pet"] as ScriptedPet
+	if _leaving_level:
+		if int(runner["state"]) == State.WAITING:
+			pet.stand()
+			return
+		runner["state"] = State.LEAVING
+		return
 	var target: Dictionary = runner["target"]
 	if target.is_empty() or not _items.has(target):
 		_release_claim(runner)
@@ -386,6 +394,22 @@ func _release_claim(runner: Dictionary) -> void:
 
 
 func _maybe_refresh_field() -> void:
+	if _leaving_level:
+		if not _field_live or _runners.is_empty():
+			return
+		for runner in _runners:
+			if int(runner["state"]) != State.WAITING:
+				return
+		_leaving_level = false
+		_scatter_items()
+		_world_layer.visible = true
+		for runner in _runners:
+			var pet := runner["pet"] as ScriptedPet
+			pet.position = entrance_point()
+			runner["state"] = State.ENTERING
+			runner["target"] = {}
+		path_shown.emit()
+		return
 	if not _field_live or not _items.is_empty() or not _held_item.is_empty():
 		return
 	if _runners.is_empty():
@@ -407,13 +431,15 @@ func _maybe_refresh_field() -> void:
 
 
 ## Stops every harvest on this screen and sends the pets out the exit.
-## The next scatter uses the level chosen before this call.
+## The current finds stay visible until the pets have left and the next
+## scatter, on the level chosen before this call, replaces them.
 func leave_for_new_level() -> void:
 	_end_hold_hint()
 	_held_item = {}
 	_hide_help_star()
-	_clear_items()
-	_items.clear()
+	_leaving_level = true
+	for item in _items:
+		_update_shake(item)
 	for runner in _runners:
 		_release_claim(runner)
 		var pet := runner["pet"] as ScriptedPet
@@ -421,6 +447,7 @@ func leave_for_new_level() -> void:
 			pet.stand()
 		runner["state"] = State.LEAVING
 	if _runners.is_empty() and _field_live:
+		_leaving_level = false
 		_scatter_items()
 		_world_layer.visible = true
 
@@ -490,6 +517,8 @@ func _begin_gather(item: Dictionary) -> void:
 ## Seconds of harvest time removed per second: the player's rises with renown,
 ## each pet's as its farming level cuts its harvest time; 0 when nobody's on it.
 func _gather_rate(item: Dictionary) -> float:
+	if _leaving_level:
+		return 0.0
 	var rate := 0.0
 	for runner in _runners:
 		if int(runner["state"]) == State.GATHERING and is_same(item, runner["target"]):
@@ -555,12 +584,12 @@ func _finish_gather(item: Dictionary) -> void:
 	if _circle_job() == CircleBuffs.FORAGE:
 		amount = GameState.forage_harvest_count(item_id)
 	GameState.add_item(item_id, amount)
-	PickupPopup.spawn(self, item_id, center, amount)
+	PickupPopup.spawn_gain(self, item_id, center, amount)
 	item_gathered.emit(item_id)
 	var seed_id := str(item["seed_item_id"])
 	if not seed_id.is_empty() and _rng.randf() < float(item["seed_chance"]):
 		GameState.add_item(seed_id, 1)
-		PickupPopup.spawn(self, seed_id, center, 1, 1)
+		PickupPopup.spawn_gain(self, seed_id, center, 1, 1)
 		item_gathered.emit(seed_id)
 	for runner in _runners:
 		if int(runner["state"]) == State.WAITING:
@@ -620,6 +649,8 @@ func _gui_input(event: InputEvent) -> void:
 		_end_hold_hint()
 		set_paused(false)
 		hint_item_held.emit()
+	if _leaving_level:
+		return
 	if not item.is_empty():
 		accept_event()
 		_held_item = item

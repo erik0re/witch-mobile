@@ -200,6 +200,16 @@ func _close_item_list() -> void:
 		_floor.reopen_focus(_assign_table)
 
 
+## Outside click closes the item list and the table menu under it.
+func _dismiss_item_list_to_scene() -> void:
+	if _item_list != null:
+		_item_list.visible = false
+	_assign_table = -1
+	_sync_item_dim()
+	if _floor != null:
+		_floor.dismiss_chip()
+
+
 ## Same size, shape, and place as the shop table menu.
 func _place_item_list() -> void:
 	if _item_list == null:
@@ -243,7 +253,7 @@ func _on_item_dim(event: InputEvent) -> void:
 		tap = true
 	if not tap:
 		return
-	_close_item_list()
+	_dismiss_item_list_to_scene()
 	_item_dim.accept_event()
 
 

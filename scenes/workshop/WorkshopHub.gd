@@ -158,7 +158,7 @@ func _build_job_ui() -> void:
 	_ingredient_list.back_requested.connect(_close_ingredient)
 	_ingredient_list.cell_tapped.connect(_on_ingredient_picked)
 	add_child(_ingredient_list)
-	_ingredient_dim = _make_overlay_dim("IngredientDim", _close_ingredient)
+	_ingredient_dim = _make_overlay_dim("IngredientDim", _dismiss_ingredient_to_scene)
 	add_child(_ingredient_dim)
 	_place_ingredient_list()
 
@@ -275,13 +275,26 @@ func _on_ingredient_picked(item_id: String) -> void:
 
 func _close_ingredient() -> void:
 	var was_open := _ingredient_list != null and _ingredient_list.visible
+	_hide_ingredient_list()
+	if was_open:
+		_restore_table_menu()
+
+
+## Outside click closes the ingredient list and the table menu under it.
+func _dismiss_ingredient_to_scene() -> void:
+	_hide_ingredient_list()
+	_return_kind = ""
+	_return_table = -1
+	if _floor != null:
+		_floor.dismiss_chip()
+
+
+func _hide_ingredient_list() -> void:
 	if _ingredient_list != null:
 		_ingredient_list.visible = false
 	_ingredient_slot = -1
 	_ingredient_index = -1
 	_sync_ingredient_dim()
-	if was_open:
-		_restore_table_menu()
 
 
 func _open_table_recipes(kind: String) -> void:
@@ -305,12 +318,25 @@ func _show_guide() -> void:
 
 func _close_guide() -> void:
 	var was_open := _guide != null and _guide.visible
+	_hide_guide()
+	if was_open:
+		_restore_table_menu()
+
+
+## Outside click closes the guide and the table menu under it.
+func _dismiss_guide_to_scene() -> void:
+	_hide_guide()
+	_return_kind = ""
+	_return_table = -1
+	if _floor != null:
+		_floor.dismiss_chip()
+
+
+func _hide_guide() -> void:
 	if _guide != null:
 		_guide.visible = false
 	if _guide_dim != null:
 		_guide_dim.visible = false
-	if was_open:
-		_restore_table_menu()
 
 
 func _remember_table_menu() -> void:
@@ -330,10 +356,15 @@ func _restore_table_menu() -> void:
 
 
 func _on_guide_dim(event: InputEvent) -> void:
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if not tap:
 		return
-	_close_guide()
+	_guide_dim.accept_event()
+	_dismiss_guide_to_scene()
 
 
 ## Same size, shape, and place as the table menu.
