@@ -3,10 +3,6 @@ extends InventoryList
 ## Bag items that can go in one workshop square.
 ## Sort by A to Z, Quantity, or Price. No filter button.
 
-const INK := Color(0.22, 0.16, 0.08)
-const PAPER := Color(0.96, 0.91, 0.78)
-const CELL_H := 56.0
-
 var slot_type := ""
 ## Specific item this square wants. Empty when any item of the type fits.
 var slot_want := ""

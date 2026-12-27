@@ -8,9 +8,6 @@ extends InventoryList
 const LIST_ID := &"shop_items"
 ## Key of the top row that empties the table.
 const CLEAR_KEY := "__clear__"
-const INK := Color(0.22, 0.16, 0.08)
-const PAPER := Color(0.96, 0.91, 0.78)
-const CELL_H := 56.0
 
 ## Set before opening: the table already has an item, so offer Clear.
 var show_clear := false
@@ -253,26 +250,3 @@ func _fit_dropdown_to_menu(anchor: Button) -> void:
 	pos.x = clampf(pos.x, inner.position.x, maxf(inner.position.x, inner.end.x - width))
 	pos.y = clampf(pos.y, inner.position.y, maxf(inner.position.y, inner.end.y - height))
 	panel.global_position = pos
-
-
-## A press that moves picks no filter, even if the button still reports a click.
-func _guard_filter_taps(box: Control, scroll: DragScrollContainer) -> void:
-	for child in box.get_children():
-		var option := child as Button
-		if option == null:
-			continue
-		for connection in option.pressed.get_connections():
-			option.pressed.disconnect(connection["callable"])
-		option.pressed.connect(_run_filter_tap.bind(scroll, option.text))
-
-
-func _run_filter_tap(scroll: DragScrollContainer, label: String) -> void:
-	if scroll != null and scroll.took_drag():
-		return
-	if label == OWNED_ONLY_LABEL:
-		_toggle_owned_only()
-		return
-	for i in FILTER_IDS.size():
-		if FILTER_LABELS[i] == label:
-			_set_filter(FILTER_IDS[i])
-			return
