@@ -546,6 +546,8 @@ func place_drop_up(menu: SeedMenu, refresh_open: bool = true) -> void:
 	)
 	if refresh_open and menu.is_open():
 		menu.refresh()
+	if menu.is_open():
+		menu.call("_sync_dim")
 
 
 static func make_wood_button(text: String, font_size: int) -> Button:

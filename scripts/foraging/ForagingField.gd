@@ -406,6 +406,25 @@ func _maybe_refresh_field() -> void:
 	path_shown.emit()
 
 
+## Stops every harvest on this screen and sends the pets out the exit.
+## The next scatter uses the level chosen before this call.
+func leave_for_new_level() -> void:
+	_end_hold_hint()
+	_held_item = {}
+	_hide_help_star()
+	_clear_items()
+	_items.clear()
+	for runner in _runners:
+		_release_claim(runner)
+		var pet := runner["pet"] as ScriptedPet
+		if pet != null:
+			pet.stand()
+		runner["state"] = State.LEAVING
+	if _runners.is_empty() and _field_live:
+		_scatter_items()
+		_world_layer.visible = true
+
+
 ## Puts a walking-in pet a short step inside the entrance.
 func bring_pet_in() -> void:
 	for runner in _runners:

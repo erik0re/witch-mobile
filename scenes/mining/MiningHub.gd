@@ -84,8 +84,16 @@ func _make_field() -> ForagingField:
 	return MiningField.new()
 
 
-func _make_level_menu() -> SeedMenu:
+func _make_level_menu() -> LevelSelectMenu:
 	return MineLevelMenu.new()
+
+
+func _current_level_id() -> String:
+	return GameState.mine_level
+
+
+func _apply_level(level_id: String) -> void:
+	GameState.set_mine_level(level_id)
 
 
 func _build_job_ui() -> void:

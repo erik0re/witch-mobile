@@ -22,6 +22,7 @@ var _ingredient_slot := -1
 var _ingredient_index := -1
 var _guide: GuidePanel
 var _guide_dim: ColorRect
+var _ingredient_dim: ColorRect
 ## Table menu to put back when the ingredient list or table guide closes.
 var _return_kind := ""
 var _return_table := -1
@@ -157,6 +158,8 @@ func _build_job_ui() -> void:
 	_ingredient_list.back_requested.connect(_close_ingredient)
 	_ingredient_list.cell_tapped.connect(_on_ingredient_picked)
 	add_child(_ingredient_list)
+	_ingredient_dim = _make_overlay_dim("IngredientDim", _close_ingredient)
+	add_child(_ingredient_dim)
 	_place_ingredient_list()
 
 	_guide_dim = ColorRect.new()
@@ -232,6 +235,7 @@ func _open_ingredient(kind: String, slot: int, index: int, slot_type: String) ->
 	_ingredient_list.refresh()
 	_layout_overlays()
 	_floor.dismiss_chip()
+	_sync_ingredient_dim()
 
 
 ## The item this square names, or "" when any item of its type fits.
@@ -275,6 +279,7 @@ func _close_ingredient() -> void:
 		_ingredient_list.visible = false
 	_ingredient_slot = -1
 	_ingredient_index = -1
+	_sync_ingredient_dim()
 	if was_open:
 		_restore_table_menu()
 
@@ -332,6 +337,41 @@ func _on_guide_dim(event: InputEvent) -> void:
 
 
 ## Same size, shape, and place as the table menu.
+func _make_overlay_dim(dim_name: String, closer: Callable) -> ColorRect:
+	var dim := ColorRect.new()
+	dim.name = dim_name
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.visible = false
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.z_index = 21
+	dim.gui_input.connect(func(event: InputEvent) -> void:
+		var tap := false
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			tap = true
+		elif event is InputEventScreenTouch and event.pressed:
+			tap = true
+		if tap:
+			closer.call()
+			dim.accept_event()
+	)
+	return dim
+
+
+func _sync_ingredient_dim() -> void:
+	if _ingredient_dim == null:
+		return
+	_ingredient_dim.position = Vector2.ZERO
+	_ingredient_dim.size = size
+	_ingredient_dim.visible = _ingredient_list != null and _ingredient_list.visible
+	if _ingredient_dim.visible:
+		move_child(_ingredient_dim, get_child_count() - 1)
+		var host := _ingredient_list.get_parent() as Control
+		if host != null and host.name == "IngredientMenu":
+			move_child(host, get_child_count() - 1)
+		else:
+			move_child(_ingredient_list, get_child_count() - 1)
+
+
 func _place_ingredient_list() -> void:
 	if _ingredient_list == null:
 		return
@@ -353,6 +393,7 @@ func _place_ingredient_list() -> void:
 func _layout_overlays() -> void:
 	if _ingredient_list != null and _ingredient_list.visible:
 		_place_ingredient_list()
+	_sync_ingredient_dim()
 	if _guide != null and _guide.visible:
 		MenuPanelLayout.place(_guide, get_viewport_rect().size)
 		_guide_dim.position = Vector2.ZERO

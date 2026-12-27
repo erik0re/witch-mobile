@@ -13,7 +13,7 @@ const BG_COLOR := Color(0.47, 0.62, 0.38, 1.0)
 const FIELD_MARGIN_TOP := 120.0
 
 var _field: ForagingField
-var _level_menu: SeedMenu
+var _level_menu: LevelSelectMenu
 var _swap_uid := ""
 var _edit_mode := false
 
@@ -48,7 +48,7 @@ func _make_field() -> ForagingField:
 	return ForagingField.new()
 
 
-func _make_level_menu() -> SeedMenu:
+func _make_level_menu() -> LevelSelectMenu:
 	return ForageLevelMenu.new()
 
 
@@ -146,6 +146,7 @@ func _build_job_ui() -> void:
 	_level_menu = _make_level_menu()
 	_level_menu.name = "LevelMenu"
 	add_child(_level_menu)
+	_level_menu.go_requested.connect(_on_level_go)
 	GameState.renown_changed.connect(_on_renown_changed)
 	GameState.job_slots_changed.connect(_on_slots_changed)
 	if _uses_extra_slots():
@@ -248,17 +249,30 @@ func _layout_field() -> void:
 	_place_level_menu()
 
 
-## Levels sits on the same row as Edit Mode and Upgrades. The open list stays
-## as wide as the level rows and centered over the hotbar.
+## Levels sits on the same row as Edit Mode and Upgrades. The open list is a
+## centered paper menu, like the workshop ingredient list.
 func _place_level_menu() -> void:
-	if _level_menu == null or not _level_menu.visible or size.x <= 0.0:
+	if _level_menu == null or size.x <= 0.0:
 		return
-	_level_menu.position = Vector2(
-		(size.x - _level_menu.size.x) * 0.5,
-		job_button_row_y()
-	)
-	## Left of the row, so Levels stays clear of Edit Mode and Upgrades.
-	var header := _level_menu.header()
-	header.position = Vector2(10.0 - _level_menu.position.x, 0.0)
+	_level_menu.place_on_row(size, job_button_row_y())
 	if _level_menu.is_open():
 		_level_menu.refresh()
+
+
+## Go leaves the current finds and walks the pets out, then the next screen
+## uses the chosen level.
+func _on_level_go(level_id: String) -> void:
+	var before := _current_level_id()
+	_apply_level(level_id)
+	if _current_level_id() == before:
+		return
+	if _field != null:
+		_field.leave_for_new_level()
+
+
+func _current_level_id() -> String:
+	return GameState.forage_level
+
+
+func _apply_level(level_id: String) -> void:
+	GameState.set_forage_level(level_id)

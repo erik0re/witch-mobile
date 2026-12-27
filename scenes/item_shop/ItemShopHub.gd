@@ -14,6 +14,7 @@ extends PetJobHubBase
 var _floor_art: ShopFloorArt
 var _floor: ItemShopFloor
 var _item_list: ShopItemList
+var _item_dim: ColorRect
 var _assign_table := -1
 var _edit_mode := false
 
@@ -102,6 +103,14 @@ func _build_job_ui() -> void:
 	_item_list.back_requested.connect(_close_item_list)
 	_item_list.cell_tapped.connect(_on_item_picked)
 	add_child(_item_list)
+	_item_dim = ColorRect.new()
+	_item_dim.name = "ItemListDim"
+	_item_dim.color = Color(0, 0, 0, 0.55)
+	_item_dim.visible = false
+	_item_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_item_dim.z_index = 21
+	_item_dim.gui_input.connect(_on_item_dim)
+	add_child(_item_dim)
 	_place_item_list()
 
 	add_upgrades(ShopUpgradesPanel.new())
@@ -162,6 +171,7 @@ func _open_item_list(index: int) -> void:
 	_item_list.refresh()
 	_place_item_list()
 	_floor.dismiss_chip()
+	_sync_item_dim()
 
 
 func _has_sellable_stock() -> bool:
@@ -185,6 +195,7 @@ func _close_item_list() -> void:
 	var was_open := _item_list != null and _item_list.visible
 	if _item_list != null:
 		_item_list.visible = false
+	_sync_item_dim()
 	if was_open and _assign_table >= 0 and _floor != null:
 		_floor.reopen_focus(_assign_table)
 
@@ -206,6 +217,34 @@ func _place_item_list() -> void:
 	target.size = Vector2(width, height)
 	target.position = ((area - target.size) * 0.5).round()
 	target.z_index = 22
+	_sync_item_dim()
+
+
+func _sync_item_dim() -> void:
+	if _item_dim == null:
+		return
+	_item_dim.position = Vector2.ZERO
+	_item_dim.size = size
+	_item_dim.visible = _item_list != null and _item_list.visible
+	if _item_dim.visible:
+		move_child(_item_dim, get_child_count() - 1)
+		var host := _item_list.get_parent() as Control
+		if host != null and host.name == "ShopItemMenu":
+			move_child(host, get_child_count() - 1)
+		else:
+			move_child(_item_list, get_child_count() - 1)
+
+
+func _on_item_dim(event: InputEvent) -> void:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if not tap:
+		return
+	_close_item_list()
+	_item_dim.accept_event()
 
 
 func _on_item_sold(_table_index: int, _item_id: String, _price: int) -> void:

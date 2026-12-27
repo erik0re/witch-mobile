@@ -77,6 +77,7 @@ var _press_id := ""
 var _press_global := Vector2.ZERO
 var _press_scroll := 0
 var _press_time := 0.0
+var _dim: ColorRect
 var _touch_index := -1
 var _touch_seen := false
 var _drag_cell: Control
@@ -224,6 +225,39 @@ func _ready() -> void:
 		GameState.bag_changed.connect(_on_bag_changed)
 
 
+## Darkens the scene behind an open drop-up, under the menu and above the work moons.
+func _sync_dim() -> void:
+	var host := get_parent() as Control
+	if host == null:
+		return
+	if _dim == null or not is_instance_valid(_dim):
+		_dim = ColorRect.new()
+		_dim.name = "%sDim" % name
+		_dim.color = Color(0.0, 0.0, 0.0, 0.55)
+		_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+		_dim.gui_input.connect(_on_dim_input)
+		host.add_child(_dim)
+	_dim.z_index = z_index - 1
+	_dim.position = Vector2.ZERO
+	_dim.size = host.size
+	_dim.visible = _open
+	if _open:
+		host.move_child(_dim, host.get_child_count() - 1)
+		move_to_front()
+
+
+func _on_dim_input(event: InputEvent) -> void:
+	var tap := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap = true
+	elif event is InputEventScreenTouch and event.pressed:
+		tap = true
+	if not tap:
+		return
+	set_open(false)
+	_dim.accept_event()
+
+
 func is_open() -> bool:
 	return _open
 
@@ -271,6 +305,7 @@ func set_open(open: bool) -> void:
 		art.texture = OPEN_TEX if open else CLOSED_TEX
 	_scroll.visible = open
 	_priority_button.visible = open and _has_priority_toggle()
+	_sync_dim()
 	if open:
 		refresh()
 	elif was_open:

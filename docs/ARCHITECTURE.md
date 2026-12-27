@@ -345,7 +345,10 @@ textures and styleboxes).
   and only swaps the field, level list, and ground. The Levels control is a
   small paper rectangle on the same row as Edit Mode and Upgrades. The mining
   Levels list shows each floor's rocks and fossil, the same way the foraging
-  Levels list shows that level's herbs and stone.
+  Levels list shows that level's herbs and stone. The open list is a paper
+  menu like the workshop ingredient list. Each row has a Go button. Go stops
+  any harvest on that screen, and the pets walk out the exit and come back
+  on the chosen level.
   Pets whose location is `home` wander outside the stump house in Forest One.
   `scripts/pets/ScriptedPet.gd` is a CottagePet without the wander AI.
   A save can own 20 pets. The first adoption is free; each later pet costs
@@ -573,7 +576,8 @@ textures and styleboxes).
   be bought. One pet forages until a slot is bought. The Pets list has one
   cell per bought slot: Send home on a filled cell, and Add pet on an empty
   cell to choose another pet. Levels is the same small paper rectangle as Edit Mode,
-  on that same row.
+  on that same row. Opening it darkens the field and shows one paper row per
+  unlocked level, each with a Go button.
 - **`scripts/foraging/ForagingField.gd`** — entrance on the left, exit on the
   right, and scattered forage items. The entrance and exit are not drawn.
   Plants and pets share one Y-sorted layer: a pet whose feet are above a
