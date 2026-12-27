@@ -109,6 +109,17 @@ func _before_upgrades_open() -> void:
 	pass
 
 
+## Close this scene's overlay menus so their dims do not stack under the home menu.
+func _close_scene_overlays() -> void:
+	pass
+
+
+func _on_home_menu_opened() -> void:
+	if _upgrades != null and _upgrades.is_open():
+		_upgrades.close()
+	_close_scene_overlays()
+
+
 ## --- Shared ---------------------------------------------------------------------
 
 
@@ -165,6 +176,7 @@ func _hub_ready() -> void:
 
 	if _home_menu != null:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
+		_home_menu.opened.connect(_on_home_menu_opened)
 		_home_menu.closed.connect(_on_home_menu_closed)
 		_home_menu.returned_to_menu.connect(_on_home_menu_closed)
 		var pets := _home_menu.get_list(HomeButtonCatalog.MY_PETS) as PetList

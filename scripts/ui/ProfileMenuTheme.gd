@@ -7,7 +7,7 @@ extends RefCounted
 static func palette() -> MiniGameTheme.Palette:
 	var p := MiniGameTheme.spell_palette()
 	p.id = "profile"
-	p.background = Color(0.05, 0.07, 0.11, 0.68)
+	p.background = Color(0.05, 0.07, 0.11, 0.34)
 	p.panel_fill = Color(0.93, 0.88, 0.78, 0.98)
 	p.panel_border = Color(0.38, 0.24, 0.48)
 	p.title = Color(0.26, 0.12, 0.36)

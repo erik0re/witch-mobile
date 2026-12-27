@@ -28,10 +28,13 @@ static var _art: Texture2D
 
 var pet_uid := ""
 var pixel_scale := 1
+## Paper list width in screen px. 0 keeps the cell-art layout used on the pet card.
+var paper_width := 0.0
 var _item_icon: TextureRect
 var _item_label: Label
 var _take_off: Button
 var _swap: Button
+var _paper_panel: Panel
 
 
 static func create(uid: String, scale: int, with_swap := false) -> PetDressStrip:
@@ -92,6 +95,50 @@ func _build() -> void:
 
 func set_swap_visible(on: bool) -> void:
 	_swap.visible = on
+
+
+## Stretch this strip to the paper pet row and use the inventory paper colors.
+func fit_paper(width: float) -> void:
+	paper_width = width
+	texture = null
+	custom_minimum_size = Vector2(width, 48)
+	size = custom_minimum_size
+	if _paper_panel == null:
+		_paper_panel = Panel.new()
+		_paper_panel.name = "Paper"
+		_paper_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_paper_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.96, 0.91, 0.78)
+		style.border_color = Color(0.22, 0.16, 0.08)
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(4)
+		_paper_panel.add_theme_stylebox_override("panel", style)
+		add_child(_paper_panel)
+		move_child(_paper_panel, 0)
+	_item_icon.position = Vector2(8, 8)
+	_item_icon.size = Vector2(32, 32)
+	var dress_label := get_node_or_null("DressLabel") as Label
+	if dress_label != null:
+		dress_label.add_theme_color_override("font_color", Color(0.22, 0.16, 0.08))
+		dress_label.add_theme_constant_override("outline_size", 0)
+		dress_label.add_theme_font_size_override("font_size", 14)
+		dress_label.position = Vector2(48, 6)
+		dress_label.size = Vector2(width - 140.0, 18)
+	_item_label.add_theme_color_override("font_color", Color(0.22, 0.16, 0.08))
+	_item_label.add_theme_constant_override("outline_size", 0)
+	_item_label.add_theme_font_size_override("font_size", 13)
+	_item_label.position = Vector2(48, 24)
+	_item_label.size = Vector2(width - 140.0, 18)
+	var dress_button := get_node_or_null("DressUp") as Button
+	if dress_button != null:
+		dress_button.position = Vector2(4, 4)
+		dress_button.size = Vector2(width - 88.0, 40)
+	_take_off.position = Vector2(width - 80.0, 8)
+	_take_off.size = Vector2(72, 32)
+	_swap.position = Vector2(width - 80.0, 8)
+	_swap.size = Vector2(72, 32)
+	refresh()
 
 
 func refresh() -> void:

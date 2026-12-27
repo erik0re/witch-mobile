@@ -24,7 +24,7 @@ func _ready() -> void:
 
 	var dim := ColorRect.new()
 	dim.name = "Dim"
-	dim.color = Color(0, 0, 0, 0.45)
+	dim.color = HomeMenuOverlay.POPUP_DIM
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(_on_dim_gui_input)

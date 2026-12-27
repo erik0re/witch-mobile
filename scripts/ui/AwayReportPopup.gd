@@ -40,7 +40,7 @@ func _ready() -> void:
 	var palette := ProfileMenuTheme.palette()
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
+	dim.color = HomeMenuOverlay.POPUP_DIM
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)

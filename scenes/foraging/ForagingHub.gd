@@ -185,6 +185,10 @@ func _refresh_upgrade_button() -> void:
 
 
 func _before_upgrades_open() -> void:
+	_close_scene_overlays()
+
+
+func _close_scene_overlays() -> void:
 	if _level_menu != null and _level_menu.is_open():
 		_level_menu.set_open(false)
 

@@ -105,7 +105,7 @@ func _build_job_ui() -> void:
 	add_child(_item_list)
 	_item_dim = ColorRect.new()
 	_item_dim.name = "ItemListDim"
-	_item_dim.color = Color(0, 0, 0, 0.55)
+	_item_dim.color = HomeMenuOverlay.MENU_DIM
 	_item_dim.visible = false
 	_item_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_item_dim.z_index = 21
@@ -153,9 +153,14 @@ func _on_table_focus(index: int) -> void:
 
 
 func _before_upgrades_open() -> void:
-	_close_item_list()
-	_floor.dismiss_chip()
+	_close_scene_overlays()
 	_set_edit_mode(false)
+
+
+func _close_scene_overlays() -> void:
+	_close_item_list()
+	if _floor != null:
+		_floor.dismiss_chip()
 
 
 func _open_item_list(index: int) -> void:

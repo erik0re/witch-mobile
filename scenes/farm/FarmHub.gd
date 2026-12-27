@@ -186,9 +186,14 @@ func _on_plot_cleared() -> void:
 
 
 func _before_upgrades_open() -> void:
-	_close_seed_list()
-	_field.dismiss_chip()
+	_close_scene_overlays()
 	_set_edit_mode(false)
+
+
+func _close_scene_overlays() -> void:
+	_close_seed_list()
+	if _field != null:
+		_field.dismiss_chip()
 
 
 func _on_edit_mode_pressed() -> void:

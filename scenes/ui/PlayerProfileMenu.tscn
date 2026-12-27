@@ -27,7 +27,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-color = Color(0.05, 0.07, 0.11, 0.68)
+color = Color(0.05, 0.07, 0.11, 0.34)
 
 [node name="Shell" type="MarginContainer" parent="Root"]
 layout_mode = 1

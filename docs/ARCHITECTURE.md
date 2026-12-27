@@ -311,10 +311,11 @@ textures and styleboxes).
   the pressed base while it is held.
 - **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
   centered HomeMenu button grid; closes on home again or a tap outside the
-  panel. A tap outside a list page opened from the menu closes the whole
+  panel. Overlay dims are half their old opacity. Opening this overlay closes
+  any job menu under it so two dims do not stack. A tap outside a list page opened from the menu closes the whole
   overlay and returns to the scene. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
   are picked. Inventory and My Pets swap the panel for a list page. Inventory
-  uses the same paper panel, cells, and top cell as the shop table item list:
+  and My Pets use the same paper panel, cells, and top cell as the shop table item list:
   Sort by and Filter by stay in that top cell, and the item rows scroll under
   it. Sort by is A to Z, Quantity, or Price. Filter by still uses the item
   categories. A tap outside an open Filter by or Sort by list closes that
@@ -325,7 +326,7 @@ textures and styleboxes).
   to the scene.
 - **`scripts/ui/CellList.gd`** — drag-scrolled column of `inventory_cell`
   rows. A press and drag scrolls even when it starts on a button in the row,
-  and that drag does not press the button. The home Inventory restyles those rows as the shop item list's paper
+  and that drag does not press the button. The home Inventory and My Pets lists restyle those rows as the shop item list's paper
   cells. `InventoryList` (items + quantities) and `PetList` (owned pets: name, species, location; tapping one unfolds a
   `PetStatsPanel` with per-job level, XP bar and bonus, plus a `PetDressStrip`
   whose Dress up opens the Inventory to pick a hat) fill it. Tapping a pet at
@@ -342,9 +343,9 @@ textures and styleboxes).
   hotbar (`job_play_rect`), drop-up menus centered over the hotbar
   (`add_drop_up` / `place_drop_up`), and the small Upgrades rectangle above the
   hotbar that opens the job's `UpgradesPanel` (`add_upgrades`). A Pets button
-  on that same bottom row opens one cell per unlocked pet job slot in that
-  scene. Back on that list returns to the job screen. A filled cell shows the pet and a small two-line Send home button
-  on the card. After Send home the cell stays and shows + in the picture
+  on that same bottom row opens one paper cell per unlocked pet job slot in that
+  scene, in the same paper menu as My Pets. Back on that list returns to the job screen. A filled cell shows the pet and a Send home button
+  on the right. After Send home the cell stays and shows + in the picture
   square and an Add pet button in the same place as Send home. Add pet
   opens My Pets so another pet can take that job. `MiningHub` extends `ForagingHub`
   and only swaps the field, level list, and ground. The Levels control is a

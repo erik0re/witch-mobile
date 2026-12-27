@@ -20,7 +20,11 @@ signal returned_to_menu
 ## Place was tapped on a decor row in the inventory list.
 signal inventory_place_requested(item_id: String)
 
-const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
+const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.25)
+## Job menus that used a slightly darker tint. Half of the old 0.55.
+const MENU_DIM := Color(0.0, 0.0, 0.0, 0.275)
+## Popups that used a lighter tint. Half of the old 0.45.
+const POPUP_DIM := Color(0.0, 0.0, 0.0, 0.225)
 const OPEN_LAYER := 35
 const GRID_COLUMNS := 3
 ## Home-menu buttons match the hotbar so the names fit on the button face.
@@ -111,6 +115,7 @@ func _ready() -> void:
 	_add_list(HomeButtonCatalog.INVENTORY, inventory, "InventoryList")
 	var pets := PetList.new()
 	pets.show_back_button = true
+	pets.paper_menu = true
 	pets.back_requested.connect(_on_list_back)
 	pets.dress_up_requested.connect(_start_pet_dress_up)
 	_add_list(HomeButtonCatalog.MY_PETS, pets, "PetList")
@@ -157,17 +162,22 @@ func _place_panels() -> void:
 	var boons := _lists.get(HomeButtonCatalog.BOONS) as Control
 	if boons != null:
 		MenuPanelLayout.place(boons, vp)
-	_place_inventory_menu(vp)
+	_place_paper_menu(HomeButtonCatalog.INVENTORY, "InventoryMenu", vp)
+	_place_paper_menu(HomeButtonCatalog.MY_PETS, "PetsMenu", vp)
 
 
 ## Same size, shape, and place as the shop table item list.
 func _place_inventory_menu(area: Vector2) -> void:
-	var list := _lists.get(HomeButtonCatalog.INVENTORY) as Control
+	_place_paper_menu(HomeButtonCatalog.INVENTORY, "InventoryMenu", area)
+
+
+func _place_paper_menu(id: StringName, menu_name: String, area: Vector2) -> void:
+	var list := _lists.get(id) as Control
 	if list == null:
 		return
 	var host := list.get_parent() as Control
 	var menu := host.get_parent() as Control if host != null else null
-	if menu == null or menu.name != "InventoryMenu":
+	if menu == null or menu.name != menu_name:
 		return
 	var width := minf(340.0, area.x - 24.0)
 	var height := minf(520.0, area.y - 24.0)

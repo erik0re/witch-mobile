@@ -8,7 +8,7 @@ extends Control
 
 signal upgraded
 
-const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.5)
+const DIM_COLOR := HomeMenuOverlay.DIM_COLOR
 const CAPTION_FONT_SIZE := 16
 const TITLE_FONT_SIZE := 22
 const BUY_FONT_SIZE := 18

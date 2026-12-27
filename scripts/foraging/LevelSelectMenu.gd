@@ -9,7 +9,7 @@ signal closed
 
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
-const DIM := Color(0.0, 0.0, 0.0, 0.55)
+const DIM := HomeMenuOverlay.MENU_DIM
 const HEADER_SIZE := Vector2(92, 32)
 const ROW_H := 64.0
 const GO_SIZE := Vector2(64, 40)

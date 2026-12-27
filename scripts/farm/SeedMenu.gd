@@ -233,7 +233,7 @@ func _sync_dim() -> void:
 	if _dim == null or not is_instance_valid(_dim):
 		_dim = ColorRect.new()
 		_dim.name = "%sDim" % name
-		_dim.color = Color(0.0, 0.0, 0.0, 0.55)
+		_dim.color = HomeMenuOverlay.MENU_DIM
 		_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 		_dim.gui_input.connect(_on_dim_input)
 		host.add_child(_dim)

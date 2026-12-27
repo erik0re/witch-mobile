@@ -37,7 +37,7 @@ const THINK_SECONDS := 0.4
 const VISUAL_REFRESH_SECONDS := 0.25
 const REMOVE_FONT_SIZE := 14
 const REMOVE_BUTTON_SIZE := Vector2(120.0, 36.0)
-const MENU_DIM := Color(0.0, 0.0, 0.0, 0.55)
+const MENU_DIM := HomeMenuOverlay.MENU_DIM
 const WALK_DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const REACH_DIRS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),

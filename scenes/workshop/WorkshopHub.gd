@@ -164,7 +164,7 @@ func _build_job_ui() -> void:
 
 	_guide_dim = ColorRect.new()
 	_guide_dim.name = "GuideDim"
-	_guide_dim.color = Color(0, 0, 0, 0.55)
+	_guide_dim.color = HomeMenuOverlay.MENU_DIM
 	_guide_dim.visible = false
 	_guide_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_guide_dim.z_index = 22
@@ -371,7 +371,7 @@ func _on_guide_dim(event: InputEvent) -> void:
 func _make_overlay_dim(dim_name: String, closer: Callable) -> ColorRect:
 	var dim := ColorRect.new()
 	dim.name = dim_name
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = HomeMenuOverlay.MENU_DIM
 	dim.visible = false
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.z_index = 21
@@ -488,11 +488,16 @@ func _layout_job_ui() -> void:
 
 
 func _before_upgrades_open() -> void:
+	_close_scene_overlays()
+	_set_edit_mode(false)
+
+
+func _close_scene_overlays() -> void:
 	_close_menus()
 	_close_ingredient()
 	_close_guide()
-	_floor.dismiss_chip()
-	_set_edit_mode(false)
+	if _floor != null:
+		_floor.dismiss_chip()
 
 
 func _on_move_changed(active: bool) -> void:

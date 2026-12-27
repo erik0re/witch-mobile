@@ -30,7 +30,7 @@ static func attach_loading_overlay(
 static func elevate_result_panel(
 	root: Control,
 	panel: Control,
-	dim_color: Color = Color(0.0, 0.0, 0.0, 0.55),
+	dim_color: Color = HomeMenuOverlay.MENU_DIM,
 	layer_num: int = 90,
 ) -> ColorRect:
 	if panel.get_parent() is CanvasLayer:
@@ -56,6 +56,10 @@ static func elevate_result_panel(
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.visible = false
+	## The result panel may already carry its own dim. Keep only ResultDimmer.
+	var inner := panel.get_node_or_null("Dimmer") as CanvasItem
+	if inner != null:
+		inner.visible = false
 	return dimmer
 
 
