@@ -48,8 +48,9 @@ Declared in `project.godot`, available by name from any script:
   after the save has loaded, without holding the loading screen. The save that
   follows a catch-up waits until the next frame. Generated shop items, the
   sorted sellable list, workshop recipe squares, long item lists, and guide
-  recipe cards fill under a small per-frame budget. Closed item lists skip
-  rebuilds until they open.
+  recipe cards fill under a small per-frame budget. A long item list or recipe
+  list builds the rows near the visible area and keeps the rest as scroll
+  space. Closed item lists skip rebuilds until they open.
   `idle_sim_at` and the save file stay unchanged until that catch-up finishes,
   so quitting mid-catch-up replays the same gap instead of paying twice.
   Bag counts are kept in a map. The workshop queue schedules a collect when

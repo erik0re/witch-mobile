@@ -38,13 +38,22 @@ var _filter_before_lock := ""
 var _owned_only := false
 var _sort := Sort.NAME
 ## Cell builds stop after this many microseconds so a long list cannot hitch a frame.
-const REFRESH_BUDGET_USEC := 1500
-const REFRESH_CELLS_PER_FRAME := 1
+const REFRESH_BUDGET_USEC := 4000
+## Lists longer than this keep only the rows near the visible area.
+const VIRTUAL_AFTER := 32
+const VIRTUAL_BUFFER := 8
 var _refresh_pending := false
 var _refresh_items: Array[Dictionary] = []
 var _refresh_index := 0
 var _refresh_pinned := false
 var _refresh_scroll := -1
+var _virtual := false
+var _top_pad: Control
+var _bot_pad: Control
+var _win_start := 0
+var _win_end := 0
+var _virt_scroll := -1
+var _virt_view := -1.0
 var _filter_button: Button
 var _sort_button: Button
 var _dropdown: Control
@@ -134,8 +143,27 @@ func _add_leading_cells() -> void:
 	pass
 
 
+func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text: String, third_text: Variant = null) -> Control:
+	var cell := super._add_cell(key, icon_tex, name_text, detail_text, third_text)
+	_seat_cell(cell)
+	return cell
+
+
+## Height of one item row, used to size the scroll range of a long list.
+func _item_row_height() -> float:
+	return cell_size().y
+
+
+func _seat_cell(cell: Control) -> void:
+	if cell == null or not _virtual or _bot_pad == null:
+		return
+	if _bot_pad.get_parent() != _column:
+		return
+	_column.move_child(cell, _bot_pad.get_index())
+
+
 func _add_item_cell(item_id: String, quantity: int) -> void:
-	_add_cell(
+	var cell := _add_cell(
 		item_id,
 		ItemCatalog.get_icon(item_id),
 		ItemCatalog.get_display_name(item_id),
@@ -146,6 +174,8 @@ func _add_item_cell(item_id: String, quantity: int) -> void:
 			_add_place_button(item_id)
 	elif place_enabled and _filter == "decor" and DecorCatalog.is_outdoor_placeable(item_id):
 		_add_place_button(item_id)
+	if cell != null and _refresh_index > 0:
+		cell.set_meta("row", _refresh_index - 1)
 
 
 func _empty_message() -> String:
@@ -162,50 +192,198 @@ func _empty_message() -> String:
 
 
 func refresh() -> void:
+	var keep_scroll := _refresh_scroll
 	_clear()
+	_virtual = false
+	_top_pad = null
+	_bot_pad = null
+	_win_start = 0
+	_win_end = 0
+	_virt_scroll = -1
+	_virt_view = -1.0
 	_add_leading_cells()
 	var totals := _source_quantities()
-	_refresh_items = _collect_items_from(totals)
+	_refresh_items = _display_rows(totals)
 	_refresh_index = 0
-	var pinned_count := int(totals.get(pinned_item, 0)) if not pinned_item.is_empty() else 0
-	_refresh_pinned = pinned_count > 0
-	if _refresh_pinned:
-		_add_item_cell(pinned_item, pinned_count)
-	elif _refresh_items.is_empty():
+	if _refresh_items.is_empty():
 		_add_empty_message(_empty_message())
 		_refresh_pending = false
 		return
+	if keep_scroll >= 0:
+		scroll_vertical = keep_scroll
+		_refresh_scroll = -1
+	if _refresh_items.size() > VIRTUAL_AFTER:
+		_begin_virtual()
 	_refresh_pending = true
 	_continue_refresh()
 
 
+func _display_rows(totals: Dictionary) -> Array[Dictionary]:
+	var items := _collect_items_from(totals)
+	var pinned_count := int(totals.get(pinned_item, 0)) if not pinned_item.is_empty() else 0
+	_refresh_pinned = pinned_count > 0
+	if not _refresh_pinned:
+		return items
+	var rows: Array[Dictionary] = [{"item_id": pinned_item, "quantity": pinned_count}]
+	for entry in items:
+		if str(entry["item_id"]) != pinned_item:
+			rows.append(entry)
+	return rows
+
+
+func _begin_virtual() -> void:
+	_virtual = true
+	_top_pad = _make_pad("TopPad")
+	_bot_pad = _make_pad("BotPad")
+	_column.add_child(_top_pad)
+	_column.add_child(_bot_pad)
+	_win_start = -1
+	_win_end = -1
+
+
+func _make_pad(pad_name: String) -> Control:
+	var pad := Control.new()
+	pad.name = pad_name
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.visible = false
+	return pad
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
-	if _refresh_pending and is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	if _virtual:
+		if _refresh_pending or scroll_vertical != _virt_scroll or not is_equal_approx(size.y, _virt_view):
+			_refresh_pending = true
+			_continue_refresh()
+	elif _refresh_pending:
 		_continue_refresh()
 
 
 ## Adds list cells until the frame budget is used. The same items still appear,
-## in the same order; a long list just finishes over the next frames.
+## in the same order. A short list finishes over the next frames; a long list
+## builds the rows near the visible area and leaves the rest as scroll space.
 func _continue_refresh() -> void:
 	if not _refresh_pending:
 		return
 	var deadline := Time.get_ticks_usec() + REFRESH_BUDGET_USEC
-	var added := 0
+	if _virtual:
+		_sync_virtual(deadline)
+		return
 	while _refresh_index < _refresh_items.size():
 		var entry := _refresh_items[_refresh_index]
 		_refresh_index += 1
-		var item_id := str(entry["item_id"])
-		if item_id != pinned_item or not _refresh_pinned:
-			_add_item_cell(item_id, int(entry["quantity"]))
-			added += 1
-		if added >= REFRESH_CELLS_PER_FRAME or Time.get_ticks_usec() >= deadline:
+		_add_item_cell(str(entry["item_id"]), int(entry["quantity"]))
+		if Time.get_ticks_usec() >= deadline:
 			return
 	_refresh_pending = false
 	_refresh_items.clear()
 	if _refresh_scroll >= 0:
 		scroll_vertical = _refresh_scroll
 		_refresh_scroll = -1
+
+
+func _sync_virtual(deadline: int) -> void:
+	var span := _visible_span()
+	if span.x != _win_start or span.y != _win_end:
+		_win_start = span.x
+		_win_end = span.y
+		_apply_pads()
+		_drop_outside_window()
+	_virt_scroll = scroll_vertical
+	_virt_view = size.y
+	for row in range(_win_start, _win_end):
+		if _cell_for_row(row) != null:
+			continue
+		var entry := _refresh_items[row]
+		_refresh_index = row + 1
+		_add_item_cell(str(entry["item_id"]), int(entry["quantity"]))
+		var cell := cell_for(str(entry["item_id"]))
+		if cell != null:
+			cell.set_meta("row", row)
+		if Time.get_ticks_usec() >= deadline:
+			return
+	_refresh_pending = false
+
+
+func _visible_span() -> Vector2i:
+	var count := _refresh_items.size()
+	if count <= 0:
+		return Vector2i(0, 0)
+	var sep := float(_column.get_theme_constant("separation"))
+	var stride := _item_row_height() + sep
+	if stride < 1.0:
+		stride = 1.0
+	var view := size.y
+	if view < 8.0:
+		view = 640.0
+	var y := float(scroll_vertical) - _leading_height()
+	var first := 0
+	if y > 0.0:
+		first = int(floor(y / stride))
+	first = maxi(0, first - VIRTUAL_BUFFER)
+	var visible_rows := int(ceil(view / stride)) + 1
+	var last := mini(count, first + visible_rows + VIRTUAL_BUFFER * 2)
+	var need := visible_rows + VIRTUAL_BUFFER * 2
+	if last - first < need:
+		first = maxi(0, last - need)
+	return Vector2i(first, last)
+
+
+func _leading_height() -> float:
+	var sep := float(_column.get_theme_constant("separation"))
+	var height := 0.0
+	for child in _column.get_children():
+		if child == _top_pad:
+			break
+		var control := child as Control
+		if control == null or not control.visible:
+			continue
+		var row_h := control.size.y
+		if row_h <= 1.0:
+			row_h = control.get_combined_minimum_size().y
+		height += row_h + sep
+	return height
+
+
+func _apply_pads() -> void:
+	if _top_pad == null or _bot_pad == null:
+		return
+	var sep := float(_column.get_theme_constant("separation"))
+	var stride := _item_row_height() + sep
+	var count := _refresh_items.size()
+	if _win_start <= 0:
+		_top_pad.visible = false
+		_top_pad.custom_minimum_size.y = 0.0
+	else:
+		_top_pad.visible = true
+		_top_pad.custom_minimum_size.y = maxf(0.0, float(_win_start) * stride - sep)
+	var below := count - _win_end
+	if below <= 0:
+		_bot_pad.visible = false
+		_bot_pad.custom_minimum_size.y = 0.0
+	else:
+		_bot_pad.visible = true
+		_bot_pad.custom_minimum_size.y = maxf(0.0, float(below) * stride - sep)
+
+
+func _drop_outside_window() -> void:
+	for child in _column.get_children():
+		if not child.has_meta("row"):
+			continue
+		var row := int(child.get_meta("row"))
+		if row < _win_start or row >= _win_end:
+			_column.remove_child(child)
+			child.queue_free()
+
+
+func _cell_for_row(row: int) -> Control:
+	for child in _column.get_children():
+		if int(child.get_meta("row", -1)) == row and not child.is_queued_for_deletion():
+			return child as Control
+	return null
 
 
 ## Holds the list to one category (the forest's décor bag) with Filter by
@@ -286,7 +464,7 @@ func _collect_items_from(totals: Dictionary) -> Array[Dictionary]:
 
 
 func _add_place_button(item_id: String) -> void:
-	var cell := _column.get_child(_column.get_child_count() - 1) as Control
+	var cell := cell_for(item_id)
 	if cell == null:
 		return
 	var place := Button.new()

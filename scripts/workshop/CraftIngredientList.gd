@@ -37,6 +37,10 @@ func _empty_message() -> String:
 	return "Nothing of this type in the bag"
 
 
+func _item_row_height() -> float:
+	return CELL_H
+
+
 func _add_leading_cells() -> void:
 	_add_cell("__clear__", null, "Clear square", "Take this ingredient off")
 
@@ -126,6 +130,7 @@ func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text:
 	detail.add_theme_color_override("font_color", INK)
 	cell.add_child(detail)
 	_column.add_child(cell)
+	_seat_cell(cell)
 	return cell
 
 

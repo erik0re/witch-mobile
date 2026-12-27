@@ -8,6 +8,8 @@ extends RefCounted
 static var _achievement_cache: Array[String] = []
 static var _achievement_found := -1
 static var _category_cache: Array[Dictionary] = []
+static var _found_recipe_cache: Array[String] = []
+static var _found_recipe_count := -1
 
 
 static func kind_of(item_id: String) -> String:
@@ -39,7 +41,12 @@ static func available_stones() -> Array[String]:
 
 
 static func found_recipes() -> Array[String]:
-	return _by_name(GameState.discovered_recipes)
+	var found := GameState.discovered_recipes.size()
+	if found == _found_recipe_count and _found_recipe_cache.size() == found:
+		return _found_recipe_cache.duplicate()
+	_found_recipe_cache = _by_name(GameState.discovered_recipes)
+	_found_recipe_count = found
+	return _found_recipe_cache.duplicate()
 
 
 ## Every workshop recipe this renown can make, including ones not made yet.

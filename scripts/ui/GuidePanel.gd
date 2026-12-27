@@ -11,7 +11,10 @@ signal back_requested
 const TITLE_FONT_SIZE := 26
 const BODY_FONT_SIZE := 16
 ## Recipe cards added per frame while the guide list is filling.
-const RECIPE_BUDGET_USEC := 3000
+const RECIPE_BUDGET_USEC := 4000
+## Long recipe lists keep only the cards near the visible area.
+const RECIPE_VIRTUAL_AFTER := 20
+const RECIPE_BUFFER := 6
 
 var _page := "toc"
 var _topic := ""
@@ -30,6 +33,21 @@ var _recipe_cache_found := -1
 var _recipe_build_ids: Array[String] = []
 var _recipe_build_index := 0
 var _recipe_building := false
+var _recipe_sorting := false
+var _recipe_sort_ids: Array[String] = []
+var _recipe_sort_keys: Array = []
+var _recipe_sort_index := 0
+var _recipe_made_count := 0
+var _recipe_sort_task := -1
+var _recipe_virtual := false
+var _recipe_top: Control
+var _recipe_bot: Control
+var _recipe_win_start := 0
+var _recipe_win_end := 0
+var _recipe_scroll := -1
+var _recipe_view := -1.0
+var _recipe_row_h := 56.0
+var _recipe_header_h := 0.0
 var _source_card: PanelContainer
 var _source_title: Label
 var _source_body: Label
@@ -383,6 +401,13 @@ func _collapse_recipe_details() -> void:
 func _scroll_recipe_into_view(card: Control) -> void:
 	if _scroll == null or card == null:
 		return
+	if _recipe_virtual:
+		var recipe_id := str(card.name).trim_prefix("Recipe_")
+		var index := _recipe_build_ids.find(recipe_id)
+		if index >= 0:
+			_scroll.scroll_horizontal = 0
+			_scroll.scroll_vertical = int(_recipe_header_h + float(index) * _recipe_stride())
+			return
 	var y := 0.0
 	var separation := float(_list.get_theme_constant("separation"))
 	for child in _list.get_children():
@@ -415,7 +440,13 @@ func _recipe_cache_ready() -> bool:
 
 
 func _process(_delta: float) -> void:
-	if _recipe_building and is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	if _recipe_virtual and _recipe_list != null and _recipe_list.visible:
+		if _recipe_building or _scroll.scroll_vertical != _recipe_scroll or not is_equal_approx(_scroll.size.y, _recipe_view):
+			_recipe_building = true
+			_build_recipe_budget()
+	elif _recipe_building:
 		_build_recipe_budget()
 
 
@@ -435,13 +466,29 @@ func _ensure_recipe_cache() -> void:
 
 
 func _begin_recipe_cache() -> void:
+	if _recipe_sort_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_recipe_sort_task)
+		_recipe_sort_task = -1
 	_recipe_building = false
+	_recipe_virtual = false
+	_recipe_top = null
+	_recipe_bot = null
+	_recipe_win_start = 0
+	_recipe_win_end = 0
+	_recipe_scroll = -1
+	_recipe_view = -1.0
 	_recipe_build_ids.clear()
 	_recipe_build_index = 0
+	_recipe_sorting = false
+	_recipe_sort_ids.clear()
+	_recipe_sort_keys.clear()
+	_recipe_sort_index = 0
+	_recipe_made_count = 0
+	_recipe_sort_task = -1
 	for child in _recipe_list.get_children():
 		_recipe_list.remove_child(child)
 		child.queue_free()
-	var ids := FieldGuide.found_recipes()
+	var ids: Array[String] = GameState.discovered_recipes.duplicate()
 	if not _focus_recipe.is_empty() and _focus_recipe not in ids:
 		ids.append(_focus_recipe)
 	_recipe_cache_level = GameState.get_renown_level()
@@ -459,22 +506,131 @@ func _begin_recipe_cache() -> void:
 		body.text = "No recipes discovered yet. Make one at a workshop table."
 		_recipe_list.add_child(body)
 		return
-	var made := 0
-	for recipe_id in ids:
-		if FieldGuide.recipe_made(recipe_id):
-			made += 1
+	_recipe_sort_ids = ids
+	_recipe_sorting = true
+	_recipe_building = true
+
+
+func _sort_recipe_keys() -> void:
+	_recipe_sort_keys.sort_custom(func(a: Array, b: Array) -> bool:
+		var compared := str(a[0]).nocasecmp_to(str(b[0]))
+		if compared == 0:
+			return str(a[1]) < str(b[1])
+		return compared < 0
+	)
+
+
+func _finish_recipe_sort() -> void:
+	var ids: Array[String] = []
+	for pair in _recipe_sort_keys:
+		ids.append(str(pair[1]))
+	_recipe_sort_keys.clear()
+	_recipe_sort_ids.clear()
+	_recipe_sorting = false
 	var previous := _list
 	_list = _recipe_list
-	_add_recipe_progress(made, ids.size())
+	_add_recipe_progress(_recipe_made_count, ids.size())
 	_list = previous
 	_recipe_build_ids = ids
-	_recipe_building = true
+	if ids.size() > RECIPE_VIRTUAL_AFTER:
+		_begin_recipe_virtual()
+
+
+func _begin_recipe_virtual() -> void:
+	_recipe_virtual = true
+	_recipe_top = _make_recipe_pad("RecipeTopPad")
+	_recipe_bot = _make_recipe_pad("RecipeBotPad")
+	_recipe_list.add_child(_recipe_top)
+	_recipe_list.add_child(_recipe_bot)
+	_recipe_win_start = -1
+	_recipe_win_end = -1
+	_measure_recipe_header()
+	if not _focus_recipe.is_empty() and _scroll != null:
+		var index := _recipe_build_ids.find(_focus_recipe)
+		if index >= 0:
+			_scroll.scroll_vertical = int(_recipe_header_h + float(index) * _recipe_stride())
+
+
+func _make_recipe_pad(pad_name: String) -> Control:
+	var pad := Control.new()
+	pad.name = pad_name
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.visible = false
+	return pad
+
+
+func _recipe_stride() -> float:
+	var separation := 8.0
+	if _recipe_list != null:
+		separation = float(_recipe_list.get_theme_constant("separation"))
+	return _recipe_row_h + separation
+
+
+func _measure_recipe_header() -> void:
+	var separation := 8.0
+	if _recipe_list != null:
+		separation = float(_recipe_list.get_theme_constant("separation"))
+	var height := 0.0
+	for child in _recipe_list.get_children():
+		if child == _recipe_top:
+			break
+		var row := child as Control
+		if row == null or not row.visible:
+			continue
+		var row_h := row.size.y
+		if row_h <= 1.0:
+			row_h = row.get_combined_minimum_size().y
+		height += row_h + separation
+	_recipe_header_h = height
+
+
+func _measure_recipe_row() -> void:
+	if _recipe_list == null:
+		return
+	for child in _recipe_list.get_children():
+		if not str(child.name).begins_with("Recipe_"):
+			continue
+		var row := child as Control
+		if row == null:
+			continue
+		var detail := row.find_child("RecipeDetail", true, false) as CanvasItem
+		if detail != null and detail.visible:
+			continue
+		var row_h := row.size.y
+		if row_h <= 1.0:
+			row_h = row.get_combined_minimum_size().y
+		if row_h > 1.0:
+			_recipe_row_h = row_h
+			return
 
 
 func _build_recipe_budget() -> void:
 	if not _recipe_building:
 		return
 	var deadline := Time.get_ticks_usec() + RECIPE_BUDGET_USEC
+	if _recipe_sorting:
+		while _recipe_sort_index < _recipe_sort_ids.size():
+			var recipe_id := _recipe_sort_ids[_recipe_sort_index]
+			_recipe_sort_index += 1
+			_recipe_sort_keys.append([ItemCatalog.get_display_name(recipe_id), recipe_id])
+			if FieldGuide.recipe_made(recipe_id):
+				_recipe_made_count += 1
+			if Time.get_ticks_usec() >= deadline:
+				return
+		if _recipe_sort_task < 0:
+			_recipe_sort_task = WorkerThreadPool.add_task(_sort_recipe_keys)
+			return
+		if not WorkerThreadPool.is_task_completed(_recipe_sort_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_recipe_sort_task)
+		_recipe_sort_task = -1
+		_finish_recipe_sort()
+		if Time.get_ticks_usec() >= deadline:
+			return
+	if _recipe_virtual:
+		_sync_recipe_window(deadline)
+		return
 	var previous := _list
 	_list = _recipe_list
 	while _recipe_build_index < _recipe_build_ids.size():
@@ -486,7 +642,94 @@ func _build_recipe_budget() -> void:
 	_list = previous
 	if _recipe_build_index >= _recipe_build_ids.size():
 		_recipe_building = false
-		_recipe_build_ids.clear()
+
+
+func _sync_recipe_window(deadline: int) -> void:
+	_measure_recipe_header()
+	_measure_recipe_row()
+	var span := _recipe_visible_span()
+	if span.x != _recipe_win_start or span.y != _recipe_win_end:
+		_recipe_win_start = span.x
+		_recipe_win_end = span.y
+		_apply_recipe_pads()
+		_drop_recipe_outside()
+	if _scroll != null:
+		_recipe_scroll = _scroll.scroll_vertical
+		_recipe_view = _scroll.size.y
+	var previous := _list
+	_list = _recipe_list
+	for index in range(_recipe_win_start, _recipe_win_end):
+		var recipe_id := _recipe_build_ids[index]
+		if _recipe_list.get_node_or_null("Recipe_%s" % recipe_id) != null:
+			continue
+		_add_recipe_row(recipe_id, FieldGuide.recipe_made(recipe_id))
+		var card := _recipe_list.get_node_or_null("Recipe_%s" % recipe_id) as Control
+		if card != null and _recipe_bot != null:
+			_recipe_list.move_child(card, _recipe_bot.get_index())
+		if Time.get_ticks_usec() >= deadline:
+			_list = previous
+			return
+	_list = previous
+	_recipe_building = false
+
+
+func _recipe_visible_span() -> Vector2i:
+	var count := _recipe_build_ids.size()
+	if count <= 0:
+		return Vector2i(0, 0)
+	var stride := _recipe_stride()
+	if stride < 1.0:
+		stride = 1.0
+	var view := 640.0
+	var scroll_y := 0.0
+	if _scroll != null:
+		if _scroll.size.y >= 8.0:
+			view = _scroll.size.y
+		scroll_y = float(_scroll.scroll_vertical)
+	var y := scroll_y - _recipe_header_h
+	var first := 0
+	if y > 0.0:
+		first = int(floor(y / stride))
+	first = maxi(0, first - RECIPE_BUFFER)
+	var visible_rows := int(ceil(view / stride)) + 1
+	var last := mini(count, first + visible_rows + RECIPE_BUFFER * 2)
+	var need := visible_rows + RECIPE_BUFFER * 2
+	if last - first < need:
+		first = maxi(0, last - need)
+	return Vector2i(first, last)
+
+
+func _apply_recipe_pads() -> void:
+	if _recipe_top == null or _recipe_bot == null:
+		return
+	var separation := float(_recipe_list.get_theme_constant("separation"))
+	var stride := _recipe_stride()
+	var count := _recipe_build_ids.size()
+	if _recipe_win_start <= 0:
+		_recipe_top.visible = false
+		_recipe_top.custom_minimum_size.y = 0.0
+	else:
+		_recipe_top.visible = true
+		_recipe_top.custom_minimum_size.y = maxf(0.0, float(_recipe_win_start) * stride - separation)
+	var below := count - _recipe_win_end
+	if below <= 0:
+		_recipe_bot.visible = false
+		_recipe_bot.custom_minimum_size.y = 0.0
+	else:
+		_recipe_bot.visible = true
+		_recipe_bot.custom_minimum_size.y = maxf(0.0, float(below) * stride - separation)
+
+
+func _drop_recipe_outside() -> void:
+	for child in _recipe_list.get_children():
+		var node_name := str(child.name)
+		if not node_name.begins_with("Recipe_"):
+			continue
+		var recipe_id := node_name.trim_prefix("Recipe_")
+		var index := _recipe_build_ids.find(recipe_id)
+		if index < _recipe_win_start or index >= _recipe_win_end:
+			_recipe_list.remove_child(child)
+			child.queue_free()
 
 
 ## Share of the recipes this renown can make that have been made at least once.
@@ -605,12 +848,16 @@ func _toggle_recipe(recipe_id: String) -> void:
 		return
 	if detail.visible:
 		detail.visible = false
+		if _recipe_virtual:
+			_recipe_building = true
 		return
 	if detail.get_child_count() == 0:
 		_fill_recipe_detail(detail, recipe_id)
 	else:
 		_refit_recipe_detail(detail)
 	detail.visible = true
+	if _recipe_virtual:
+		_recipe_building = true
 
 
 func _fill_recipe_detail(detail: VBoxContainer, recipe_id: String) -> void:
