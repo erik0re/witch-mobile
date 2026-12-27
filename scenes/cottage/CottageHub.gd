@@ -43,6 +43,9 @@ func _hub_ready() -> void:
 	if _home_menu != null:
 		_home_menu.opened.connect(_sync_decorate_button)
 		_home_menu.closed.connect(_on_home_menu_closed)
+	if _profile_menu != null:
+		_profile_menu.menu_opened.connect(_sync_decorate_button)
+		_profile_menu.menu_closed.connect(_sync_decorate_button)
 		_home_menu.enable_inventory_place()
 		_home_menu.inventory_place_requested.connect(_on_inventory_place)
 		## Back from buying the tutorial stump: straight to the menu to place it.
@@ -172,7 +175,8 @@ func _on_home_menu_closed() -> void:
 ## The pencil hides behind open menus and while a piece is being moved.
 func _sync_decorate_button() -> void:
 	if _decorate_layer != null:
-		_decorate_layer.visible = not _busy and not (_home_menu != null and _home_menu.is_open())
+		var menu_open := (_home_menu != null and _home_menu.is_open()) or (_profile_menu != null and _profile_menu.is_open())
+		_decorate_layer.visible = not _busy and not menu_open
 
 
 func _on_decor_placement_started() -> void:

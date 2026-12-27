@@ -10,6 +10,8 @@ signal emote_requested(emote_id: String)
 signal home_zoom_changed(index: int)
 ## A back arrow (Character or Settings page) was tapped.
 signal back_requested
+signal menu_opened
+signal menu_closed
 
 ## Same W×H on every page (content scrolls inside). Nearly full phone width.
 ## Single-page views (Character / Settings) use MenuPanelLayout's
@@ -286,6 +288,7 @@ func open_menu(filter_tag: String = "") -> void:
 	_root.visible = true
 	if not was_open:
 		_play_grimoire_sfx()
+		menu_opened.emit()
 
 
 ## Just the Witch page (name, appearance, and emotes).
@@ -326,6 +329,7 @@ func close_menu() -> void:
 	_root.visible = false
 	if was_open:
 		_play_grimoire_sfx()
+		menu_closed.emit()
 	if was_decorate:
 		decorate_mode_closed.emit()
 

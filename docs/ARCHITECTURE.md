@@ -130,7 +130,7 @@ Inventory list picks to the stump décor manager and pet cards.
   player's décor trees.
 - **`scenes/cottage/ForestDecorManager.gd`** — player-placed hangout stumps
   in Forest Home: tap a `decor_stump` in the Inventory list to place it. The
-  pencil button above the hotbar (`CottageHub`) toggles decorate mode: the
+  pencil button above the hotbar (`CottageHub`) toggles decorate mode and hides while the home menu or the character menu is open: the
   player stands still and tapping a piece offers Pick up / Move / Decorate
   (decorations come from the Inventory list); outside decorate mode pieces
   ignore taps. A tap outside that piece menu closes it and does not select
