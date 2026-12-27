@@ -200,8 +200,55 @@ func _sync_host_visible() -> void:
 	super._sync_host_visible()
 
 
-## Filter and sort open above the paper menu.
+## Filter and sort stay inside the paper menu. A long Filter by list scrolls.
 func _open_dropdown(anchor: Button, options: Array[Dictionary]) -> void:
 	super._open_dropdown(anchor, options)
-	if _dropdown != null:
-		_dropdown.z_index = 24
+	if _dropdown == null:
+		return
+	_dropdown.z_index = 24
+	_fit_dropdown_to_menu(anchor)
+
+
+## Keep the open list inside the shop menu and scroll it when it is taller.
+func _fit_dropdown_to_menu(anchor: Button) -> void:
+	var menu := _host as Control
+	var panel := _dropdown.get_child(0) as PanelContainer if _dropdown.get_child_count() > 0 else null
+	if menu == null or anchor == null or panel == null or panel.get_child_count() == 0:
+		return
+	var box := panel.get_child(0) as Control
+	if box == null or box is ScrollContainer:
+		return
+	panel.remove_child(box)
+	var scroll := ScrollContainer.new()
+	scroll.name = "FilterScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for child in box.get_children():
+		var option := child as Button
+		if option != null:
+			option.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(box)
+	panel.add_child(scroll)
+
+	var pad := 8.0
+	var menu_rect := menu.get_global_rect()
+	var inner := Rect2(menu_rect.position + Vector2(pad, pad), menu_rect.size - Vector2(pad, pad) * 2.0)
+	var anchor_rect := anchor.get_global_rect()
+	var width := minf(anchor_rect.size.x, inner.size.x)
+	var content_h := box.get_combined_minimum_size().y + 16.0
+	var below := inner.end.y - (anchor_rect.end.y + 4.0)
+	var above := anchor_rect.position.y - 4.0 - inner.position.y
+	var max_h := minf(inner.size.y, maxf(below, above))
+	max_h = maxf(max_h, 80.0)
+	var height := minf(content_h, max_h)
+	scroll.custom_minimum_size = Vector2(maxf(0.0, width - 16.0), maxf(0.0, height - 16.0))
+	panel.custom_minimum_size = Vector2(width, height)
+	panel.size = Vector2(width, height)
+	var pos := Vector2(anchor_rect.position.x, anchor_rect.end.y + 4.0)
+	if pos.y + height > inner.end.y:
+		pos.y = anchor_rect.position.y - height - 4.0
+	pos.x = clampf(pos.x, inner.position.x, maxf(inner.position.x, inner.end.x - width))
+	pos.y = clampf(pos.y, inner.position.y, maxf(inner.position.y, inner.end.y - height))
+	panel.global_position = pos

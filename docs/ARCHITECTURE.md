@@ -622,7 +622,8 @@ textures and styleboxes).
   Sell pays 500 gold and puts anything on the table back in the bag. Tapping
   the square opens `ShopItemList`, a paper menu the same size as the table
   menu. The top cell stays put and holds Filter by and Sort by. Filter by
-  uses the item categories, plus Only items I have. Sort by is A to Z,
+  uses the item categories, plus Only items I have. That list stays inside
+  the menu and scrolls when it is taller than the space left. Sort by is A to Z,
   Quantity, or Price. The list shows every item this renown can produce
   (`ItemShopCatalog.sellable_ids`), including ones the bag has none of. The
   choice is saved on that table (`GameState.shop_assignments`). The pet
