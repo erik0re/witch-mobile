@@ -310,8 +310,8 @@ textures and styleboxes).
   is the shared base with its name centered on top, a shadow outline, and
   the pressed base while it is held.
 - **`scripts/ui/HomeMenuOverlay.gd`** — home button's dimmed overlay with the
-  centered HomeMenu button grid; closes on home again or a tap outside the
-  panel. Overlay dims are half their old opacity. Opening this overlay closes
+  centered HomeMenu button grid in the paper textbox outline; closes on home again or a tap outside the
+  panel. Overlay menus and popups use that same paper textbox outline, with dark text on the cream fill. Overlay dims are half their old opacity. Opening this overlay closes
   any job menu under it so two dims do not stack. A tap outside a list page opened from the menu closes the whole
   overlay and returns to the scene. Edit Hotbar resets the hotbar and pulses choosable buttons until 4
   are picked. Inventory and My Pets swap the panel for a list page. Inventory
@@ -364,7 +364,7 @@ textures and styleboxes).
   The adoption card shows that next price even when the player cannot afford it.
   Pets already owned are not charged again.
 - **`scripts/ui/UpgradesPanel.gd`** — base for the Farm, Shop, Ranch,
-  Workshop, Foraging, and Mining upgrades panels: dimmer, branch frame, title, and a list of buy
+  Workshop, Foraging, and Mining upgrades panels: dimmer, paper textbox outline, title, and a list of buy
   cells (picture, name, price, owned count, and a Buy button that pops on a
   buy and wobbles when you can't pay; `add_buy_row` / `set_row`). Subclasses fill in `_title`, `_build_rows`, and
   `_refresh`.
@@ -562,7 +562,7 @@ textures and styleboxes).
   common plant's (a dandelion is 1, a love jar 10, a diamond 18; added in
   `IdleSim._sim_shop`). It's a log scale so pricey stones can't skip levels.
   A request pays twice the sum of those. `RenownBadge` (level + bar pinned top-left
-  by `ForestTopHud.setup`), and `RenownMenu` (branch-framed page the badge
+  by `ForestTopHud.setup`), and `RenownMenu` (paper-framed page the badge
   opens: level, XP bar, XP until next level, sale multiplier, foraging
   level unlocked, total earned). Renown N unlocks foraging levels 1..N.
   Each level past 1 adds x0.1 to shop sale prices: a sale pays
@@ -642,7 +642,7 @@ textures and styleboxes).
   A crescent moon sits on a table only while the pet is stocking it.
   The shop starts with 2 (`shop_table_count`). Settings can put the shop back
   to those 2 tables; items on the bought ones return to the bag. Upgrades,
-  a small rectangle above the hotbar, opens Shop Upgrades, the same branch-framed menu as the
+  a small rectangle above the hotbar, opens Shop Upgrades, the same paper-framed menu as the
   home screen, where each new table is bought by tier, up to 48. The original
   Shop Table costs 1000 gold. Polished, Carved, Gilded, Crystal, and Royal
   tables cost 2500, 4500, 7000, 10000, and 15000 gold, and unlock at renown

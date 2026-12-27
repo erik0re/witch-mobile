@@ -44,8 +44,9 @@ func _ready() -> void:
 	_label.text = "Loading..."
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.add_theme_font_size_override("font_size", 20)
+	_label.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
 	panel.add_child(_label)
-	MiniGameTheme.apply_menu_frame(panel)
+	MiniGameTheme.style_paper_outline(panel, 8.0)
 
 	_apply_palette_if_ready()
 
@@ -100,7 +101,8 @@ func _apply_palette_if_ready() -> void:
 	var dim_color := _pending_palette.background.darkened(0.72)
 	dim_color.a = 0.88
 	_dim.color = dim_color
-	_label.add_theme_color_override("font_color", _pending_palette.text)
+	## Paper fill stays cream, so the label stays dark ink.
+	_label.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
 
 
 func _kill_fade_tween() -> void:

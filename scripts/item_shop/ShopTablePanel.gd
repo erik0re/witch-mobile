@@ -27,12 +27,8 @@ var _bonus: Label
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = PAPER
-	style.border_color = INK
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(6)
-	add_theme_stylebox_override("panel", style)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_theme_stylebox_override("panel", MiniGameTheme.paper_menu_style())
 	_build()
 	if not GameState.bag_changed.is_connected(_on_bag_changed):
 		GameState.bag_changed.connect(_on_bag_changed)

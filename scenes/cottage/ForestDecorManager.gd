@@ -450,13 +450,7 @@ func _build_action_ui() -> void:
 	_action_panel = PanelContainer.new()
 	_action_panel.visible = false
 	_action_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.16, 0.12, 0.1, 0.92)
-	panel_style.border_color = Color(0.72, 0.58, 0.38, 1.0)
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(8)
-	panel_style.set_content_margin_all(4)
-	_action_panel.add_theme_stylebox_override("panel", panel_style)
+	MiniGameTheme.style_paper_outline(_action_panel, 4.0)
 	_action_layer.add_child(_action_panel)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 8)

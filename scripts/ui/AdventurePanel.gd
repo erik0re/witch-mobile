@@ -1,6 +1,6 @@
 class_name AdventurePanel
 extends PanelContainer
-## Adventure page of the home menu: the mini game list in the branch frame.
+## Adventure page of the home menu: the mini game list in the paper textbox outline.
 ## Pressing Play starts that mini game (MiniGameLauncher).
 
 ## The back arrow was tapped.
@@ -15,7 +15,7 @@ var _list: VBoxContainer
 func _ready() -> void:
 	## Taps on the panel must not reach the home menu's dimmer.
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	MiniGameTheme.apply_menu_frame(self, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(self, 8.0)
 	var palette := MiniGameTheme.map_palette()
 
 	var margin := MarginContainer.new()

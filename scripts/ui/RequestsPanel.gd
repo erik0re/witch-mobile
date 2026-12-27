@@ -19,7 +19,7 @@ var _countdowns: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	MiniGameTheme.apply_menu_frame(self, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(self, 8.0)
 	var palette := ProfileMenuTheme.palette()
 
 	var margin := MarginContainer.new()
@@ -58,7 +58,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	## Show-never (not disabled) so a wide line cannot raise this panel's
 	## minimum width. Disabled would adopt the child's width and push the
-	## branch frame past the home menu, off the screen.
+	## paper outline past the home menu, off the screen.
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vbox.add_child(scroll)

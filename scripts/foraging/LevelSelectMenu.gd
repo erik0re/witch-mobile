@@ -131,7 +131,7 @@ func _build_panel() -> void:
 	_back.name = "Back"
 	_back.text = "<"
 	_back.focus_mode = Control.FOCUS_NONE
-	_back.position = Vector2(8, 8)
+	_back.position = Vector2(12, 12)
 	_back.size = Vector2(36, 32)
 	_back.pressed.connect(func() -> void: set_open(false))
 	_panel.add_child(_back)
@@ -211,11 +211,11 @@ func _place_panel() -> void:
 	var height := minf(520.0, area.y - 24.0)
 	_panel.size = Vector2(width, height)
 	_panel.position = ((area - _panel.size) * 0.5).round() - position
-	_title.position = Vector2(44, 8)
-	_title.size = Vector2(width - 52, 32)
-	_scroll.position = Vector2(8, 48)
-	_scroll.size = Vector2(width - 16, height - 56)
-	_list.custom_minimum_size = Vector2(width - 16, 0)
+	_title.position = Vector2(48, 12)
+	_title.size = Vector2(width - 60, 32)
+	_scroll.position = Vector2(12, 52)
+	_scroll.size = Vector2(width - 24, height - 64)
+	_list.custom_minimum_size = Vector2(width - 24, 0)
 
 
 func _sync_dim() -> void:
@@ -247,13 +247,8 @@ func _on_dim_input(event: InputEvent) -> void:
 		_dim.accept_event()
 
 
-func _menu_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = PAPER
-	style.border_color = INK
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(6)
-	return style
+func _menu_style() -> StyleBox:
+	return MiniGameTheme.paper_menu_style()
 
 
 func _cell_style() -> StyleBoxFlat:

@@ -79,13 +79,13 @@ func _ready() -> void:
 	dim.gui_input.connect(_on_dim_gui_input)
 	add_child(dim)
 
-	## Same branch frame, paper, size and place as the Character / Settings pages.
+	## Same paper textbox outline, size, and place as the Character / Settings pages.
 	var menu := PanelContainer.new()
 	menu.name = "HomeMenu"
 	## Taps on the panel itself must not reach the dimmer.
 	menu.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(menu)
-	MiniGameTheme.apply_menu_frame(menu, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(menu, 8.0)
 
 	var center := CenterContainer.new()
 	center.name = "Center"

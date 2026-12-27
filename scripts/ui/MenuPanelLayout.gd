@@ -1,6 +1,6 @@
 class_name MenuPanelLayout
 extends RefCounted
-## The one size and place for the branch-framed menu panels (Character,
+## The one size and place for the paper menu panels (Character,
 ## Settings, home menu, Adventure). The panel is laid out at
 ## LAYOUT_SIZE, scaled down only as far as needed to fit the screen width,
 ## shortened if the screen is too short, and centered between the top bar and

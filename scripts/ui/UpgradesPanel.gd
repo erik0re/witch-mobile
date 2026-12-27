@@ -1,7 +1,7 @@
 class_name UpgradesPanel
 extends Control
 ## Shared shell for the hub upgrade menus opened from Upgrades: a dimmer
-## that closes on tap, the home-menu branch frame, a title, and a list of buy
+## that closes on tap, the paper textbox outline, a title, and a list of buy
 ## cells. Each cell is an inventory_cell (picture, name, price, owned count)
 ## with a Buy button beside it. Subclasses add cells in _build_rows() and fill
 ## them in _refresh().
@@ -63,7 +63,7 @@ func _ready() -> void:
 	_panel.name = "Frame"
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
-	MiniGameTheme.apply_menu_frame(_panel, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(_panel, 8.0)
 
 	var margin := MarginContainer.new()
 	margin.name = "Margin"

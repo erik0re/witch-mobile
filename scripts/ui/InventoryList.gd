@@ -843,10 +843,10 @@ func _mount_paper_menu() -> void:
 	hub.add_child(panel)
 	hub.move_child(panel, index)
 	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.offset_left = 8
-	host.offset_top = 8
-	host.offset_right = -8
-	host.offset_bottom = -8
+	host.offset_left = 10
+	host.offset_top = 10
+	host.offset_right = -10
+	host.offset_bottom = -10
 	panel.add_child(host)
 	## The list starts hidden, so the pinned host is hidden too. The paper
 	## menu is what opens and closes; the host inside it stays shown.
@@ -906,13 +906,8 @@ func _add_empty_message(text: String) -> void:
 	_column.add_child(empty)
 
 
-func _menu_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = PAPER
-	style.border_color = INK
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(6)
-	return style
+func _menu_style() -> StyleBox:
+	return MiniGameTheme.paper_menu_style()
 
 
 func _cell_style() -> StyleBoxFlat:

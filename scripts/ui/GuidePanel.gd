@@ -56,7 +56,7 @@ var _source_body: Label
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_process(true)
-	MiniGameTheme.apply_menu_frame(self, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(self, 8.0)
 	var palette := ProfileMenuTheme.palette()
 
 	var margin := MarginContainer.new()

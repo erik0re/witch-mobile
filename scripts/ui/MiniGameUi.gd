@@ -293,7 +293,7 @@ static func decorate_result_panel(panel: Control, palette: MiniGameTheme.Palette
 			card = panel as PanelContainer
 	if card == null:
 		return
-	MiniGameTheme.apply_menu_frame(card, MiniGameTheme.MenuFrameKind.RESULT)
+	MiniGameTheme.style_paper_outline(card, 4.0)
 	card.custom_minimum_size.x = maxf(card.custom_minimum_size.x, 260.0)
 	for child in panel.find_children("*", "Label", true, false):
 		var label := child as Label

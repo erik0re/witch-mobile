@@ -570,18 +570,34 @@ static func style_paper_hud_bar(panel: PanelContainer) -> void:
 	panel.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(tex, 0.0, Color.WHITE, 0.0))
 
 
+## Paper textbox outline for overlay menus. Falls back to a cream panel if the art is missing.
+static func paper_menu_style(extra_pad: float = 0.0) -> StyleBox:
+	var tex := WoodlandUi.paper_textbox_large()
+	if tex == null:
+		tex = WoodlandUi.paper_textbox_medium()
+	if tex != null:
+		return WoodlandUi.paper_textbox_style(tex, 0.0, Color.WHITE, extra_pad)
+	var flat := StyleBoxFlat.new()
+	flat.bg_color = Color(0.96, 0.91, 0.78)
+	flat.border_color = Color(0.22, 0.16, 0.08)
+	flat.set_border_width_all(4)
+	flat.set_corner_radius_all(6)
+	flat.set_content_margin_all(10.0 + extra_pad)
+	return flat
+
+
+static func style_paper_outline(control: Control, extra_pad: float = 0.0) -> void:
+	if control == null:
+		return
+	control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	control.add_theme_stylebox_override("panel", paper_menu_style(extra_pad))
+
+
 static func style_paper_page(panel: PanelContainer, extra_pad: float = 8.0) -> void:
 	if panel == null:
 		return
-	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	panel.clip_contents = false
-	var tex := WoodlandUi.paper_textbox_large()
-	if tex == null:
-		return
-	panel.add_theme_stylebox_override(
-		"panel",
-		WoodlandUi.paper_textbox_style(tex, 0.0, Color.WHITE, extra_pad)
-	)
+	style_paper_outline(panel, extra_pad)
 
 
 static func style_paper_card(panel: PanelContainer, palette: Palette) -> void:

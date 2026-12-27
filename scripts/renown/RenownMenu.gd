@@ -2,7 +2,7 @@ class_name RenownMenu
 extends CanvasLayer
 ## Renown page: the player's renown level, a bar through the current level,
 ## the sale price multiplier, and the foraging and mining unlocks, in the
-## character page's branch frame. Opened from the top-left RenownBadge; the back arrow or
+## character page's paper textbox outline. Opened from the top-left RenownBadge; the back arrow or
 ## a tap on the dim closes it.
 
 ## Above the profile menu (20), below the top bar (30) so the badge stays tappable.
@@ -43,7 +43,7 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	MiniGameTheme.apply_menu_frame(_panel, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(_panel, 8.0)
 	_root.add_child(_panel)
 	_build_content()
 	_place_panel()

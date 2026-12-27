@@ -89,7 +89,7 @@ static func apply_to_menu_nodes(
 ) -> void:
 	var p := palette()
 	dimmer.color = p.background
-	MiniGameTheme.apply_menu_frame(panel, MiniGameTheme.MenuFrameKind.BRANCHES)
+	MiniGameTheme.style_paper_outline(panel, 8.0)
 	if stat_card:
 		stat_card.add_theme_stylebox_override("panel", stat_card_style(p))
 
@@ -108,7 +108,7 @@ static func apply_to_menu_nodes(
 		button.add_theme_font_size_override("font_size", 18)
 	_style_tab_container(tab_container, p)
 
-	MiniGameTheme.apply_menu_frame(item_tooltip, MiniGameTheme.MenuFrameKind.PANEL)
+	MiniGameTheme.style_paper_outline(item_tooltip, 4.0)
 	tooltip_label.add_theme_color_override("font_color", p.title)
 	tooltip_label.add_theme_font_size_override("font_size", 14)
 

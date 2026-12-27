@@ -62,7 +62,6 @@ const MENU_DIM := HomeMenuOverlay.MENU_DIM
 const CHIP_SIZE := Vector2(112, 112)
 const CHIP_ICON := 40.0
 const CHIP_NAME_FONT := 13
-const CHIP_PAPER := Color(0.96, 0.91, 0.78)
 const CHIP_INK := Color(0.22, 0.16, 0.08)
 
 var play_rect := Rect2()
@@ -1140,12 +1139,8 @@ func _build_chips() -> void:
 	_menu_panel.visible = false
 	_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_menu_panel.z_index = 21
-	var menu_style := StyleBoxFlat.new()
-	menu_style.bg_color = CHIP_PAPER
-	menu_style.border_color = CHIP_INK
-	menu_style.set_border_width_all(4)
-	menu_style.set_corner_radius_all(6)
-	_menu_panel.add_theme_stylebox_override("panel", menu_style)
+	_menu_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_menu_panel.add_theme_stylebox_override("panel", MiniGameTheme.paper_menu_style())
 	add_child(_menu_panel)
 
 	_menu_title = Label.new()
