@@ -2642,26 +2642,6 @@ func get_shop_table_tier(index: int) -> int:
 	return ItemShopCatalog.clamp_tier(shop_table_tiers[index])
 
 
-## Raises one table to the next tier. Pays the difference between the two tier prices.
-func try_upgrade_shop_table(index: int) -> bool:
-	_repair_shop_cells()
-	if index < 0 or index >= get_shop_table_count():
-		return false
-	var current := get_shop_table_tier(index)
-	var goal := current + 1
-	if goal >= ItemShopCatalog.TIER_COUNT:
-		return false
-	if not ItemShopCatalog.tier_unlocked(goal, get_renown_level()):
-		return false
-	var cost := ItemShopCatalog.upgrade_price(current, goal)
-	if cost <= 0 or not try_spend_gold(cost):
-		return false
-	shop_table_tiers[index] = goal
-	save()
-	shop_tables_changed.emit()
-	return true
-
-
 ## Removes one table and pays half that tier's price. Anything on it goes back to the bag.
 func try_sell_shop_table(index: int) -> bool:
 	_repair_shop_cells()

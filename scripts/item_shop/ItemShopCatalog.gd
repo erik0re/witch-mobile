@@ -24,7 +24,7 @@ const TIER_NAMES: Array[String] = [
 	"Shop Table", "Polished Table", "Carved Table", "Gilded Table", "Crystal Table", "Royal Table",
 ]
 const TIER_PRICES: Array[int] = [1000, 2500, 4500, 7000, 10000, 15000]
-## Renown that unlocks buying or upgrading to that tier. Tier 0 is always open.
+## Renown that unlocks buying that tier. Tier 0 is always open.
 const TIER_UNLOCKS: Array[int] = [1, 6, 12, 18, 26, 36]
 const TIER_TINTS: Array[Color] = [
 	Color(1, 1, 1),
@@ -179,15 +179,6 @@ static func tier_unlocked(tier: int, renown_level: int) -> bool:
 
 static func tier_tint(tier: int) -> Color:
 	return TIER_TINTS[clamp_tier(tier)]
-
-
-## Gold to raise a table from `from_tier` to `to_tier`. 0 when that is not an upgrade.
-static func upgrade_price(from_tier: int, to_tier: int) -> int:
-	var start := clamp_tier(from_tier)
-	var goal := clamp_tier(to_tier)
-	if goal <= start:
-		return 0
-	return tier_price(goal) - tier_price(start)
 
 
 ## Half the tier's buy price, at least the old table refund.

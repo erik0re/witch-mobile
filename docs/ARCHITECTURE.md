@@ -627,9 +627,8 @@ textures and styleboxes).
   tints the shop darker. A back arrow like the item lists sits on the menu,
   and that arrow or a tap outside the menu closes it. The menu shows the table
   tier, the chosen item's name, the boosted sale price, owned quantity, and a
-  square with the item picture, or a plus until an item is chosen. Upgrade
-  raises that table to the next tier and charges the difference between the
-  two tier prices, once that tier's renown is reached. Edit Mode, beside Upgrades, is where tables move:
+  square with the item picture, or a plus until an item is chosen. A table
+  keeps the tier it was bought at. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
   already there, so the player can leave a path. While a table is shaking, a
