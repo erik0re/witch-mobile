@@ -2,16 +2,16 @@ class_name WorkshopCatalog
 extends RefCounted
 ## Workshop stations. Drying hangs up to SLOT_COUNT herbs (four tables, one
 ## station). Tinctures are a second row of tables: two dried herbs become that
-## plant's tincture. Candles are a third row: one wax, plus a tincture of the
-## candle's color (white uses wax only; rainbow uses one tincture each of red,
-## orange, yellow, green, blue, and purple). Spell jars take two stones, two
+## plant's tincture. Candles are a third row: three wax for a plain candle, or
+## three wax plus one tea for a colored candle. Rainbow candles stay valid
+## items, but they are no longer a recipe. Spell jars take two stones, two
 ## dried plants, one candle, and one incense. Jars, baths, incense, oils, poultices,
 ## and jewelry are each their own table (WorkshopStations).
 ##
 ## Sale prices (in data/items) follow the fresh plant's exponential price.
 ## Drying doubles it. Brewing doubles that again (a tincture is four times
-## the fresh plant). A candle sells for twice the wax and tinctures it
-## consumes, so a rare dye is worth more than a rainbow of common dyes.
+## the fresh plant). A candle sells for twice the wax and tea it
+## consumes, so a rare dye is worth more than a common one.
 ## A spell jar sells for twice its ingredients. Wax matches a dried common
 ## herb; honey is three times wax.
 
@@ -66,10 +66,16 @@ const HONEY_MARKUP := 3
 
 const COLOR_WHITE := "white"
 const COLOR_RAINBOW := "rainbow"
-## Menu order. White is wax only. Rainbow is the six dyes below.
+const CANDLE_WAX := 3
+## Every candle id, including rainbow items kept for saves.
 const CANDLE_COLORS: Array[String] = [
 	"black", "white", "blue", "green", "pink", "red", "purple",
 	"gold", "orange", "yellow", "brown", "silver", "rainbow",
+]
+## Candles the table can still pour. White is plain. The other eleven are colored.
+const CRAFT_CANDLE_COLORS: Array[String] = [
+	"black", "white", "blue", "green", "pink", "red", "purple",
+	"gold", "orange", "yellow", "brown", "silver",
 ]
 const RAINBOW_DYES: Array[String] = ["red", "orange", "yellow", "green", "blue", "purple"]
 ## Dye each tincture pours. White and rainbow are candle recipes, not dyes.
@@ -259,6 +265,18 @@ static func is_candle_color(color: String) -> bool:
 	return color in CANDLE_COLORS
 
 
+static func is_craft_candle_color(color: String) -> bool:
+	return color in CRAFT_CANDLE_COLORS
+
+
+## A tea can dye a colored candle when its color is one of the eleven dyes.
+static func is_candle_tea(item_id: String) -> bool:
+	if not is_tincture(item_id):
+		return false
+	var color := tincture_color(plant_id_from_tincture(item_id))
+	return is_craft_candle_color(color) and color != COLOR_WHITE
+
+
 ## Dye colors a candle consumes. White is none. Rainbow is the six dyes.
 static func dyes_for(color: String) -> Array[String]:
 	var dyes: Array[String] = []
@@ -324,10 +342,18 @@ static func honey_sale() -> int:
 	return wax_sale() * HONEY_MARKUP
 
 
-## Gold a candle sells for before renown. Twice the wax and the cheapest
-## tincture of each dye it needs.
+## Gold a candle sells for before renown. Crafted candles use three wax, plus
+## the cheapest tea of that color. Rainbow keeps its old six-tea price.
 static func candle_sale(color: String) -> int:
-	var total := wax_sale()
+	if color == COLOR_RAINBOW:
+		var rainbow := wax_sale()
+		for dye in RAINBOW_DYES:
+			var dye_index := cheapest_dye_index(dye)
+			if dye_index < 0:
+				continue
+			rainbow += tincture_sale(ForageCatalog.HERBS[dye_index])
+		return rainbow * CANDLE_MARKUP
+	var total := wax_sale() * CANDLE_WAX
 	for dye in dyes_for(color):
 		var index := cheapest_dye_index(dye)
 		if index < 0:

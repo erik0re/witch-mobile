@@ -3379,6 +3379,11 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 		if candle_ready_at(index, now):
 			ids.append(recipe)
 			return ids
+		var spent: Variant = get_candle_slot(index).get("spent", [])
+		if spent is Array and not (spent as Array).is_empty():
+			for item_id in spent:
+				ids.append(str(item_id))
+			return ids
 		ids.append(WorkshopCatalog.WAX_ID)
 		var color := WorkshopCatalog.color_from_candle(recipe)
 		for dye in WorkshopCatalog.dyes_for(color):
@@ -4201,11 +4206,14 @@ func _craft_ingredient_ids(kind: String, recipe: String) -> Array[String]:
 		for _n in WorkshopRecipes.TINCTURE_DRIED:
 			ids.append(WorkshopCatalog.dried_id(recipe))
 	elif kind == "candle":
-		ids.append(WorkshopCatalog.WAX_ID)
-		for color in WorkshopCatalog.dyes_for(WorkshopCatalog.color_from_candle(recipe)):
+		for _n in WorkshopCatalog.CANDLE_WAX:
+			ids.append(WorkshopCatalog.WAX_ID)
+		var dye := WorkshopCatalog.color_from_candle(recipe)
+		if dye != WorkshopCatalog.COLOR_WHITE:
 			for plant_id in ForageCatalog.HERBS:
-				if WorkshopCatalog.tincture_color(plant_id) == color:
+				if WorkshopCatalog.tincture_color(plant_id) == dye:
 					ids.append(WorkshopCatalog.tincture_id(plant_id))
+					break
 	else:
 		var station: RecipeStation = WorkshopStations.station(kind)
 		if station != null:
@@ -4730,9 +4738,9 @@ func candles_makeable(recipe: String) -> int:
 	if _makeable_cache.has(cache_key):
 		return int(_makeable_cache[cache_key])
 	var color := WorkshopCatalog.color_from_candle(recipe)
-	var wax_count := count_item(WorkshopCatalog.WAX_ID)
-	for dye in WorkshopCatalog.dyes_for(color):
-		wax_count = mini(wax_count, tincture_count_of_color(dye))
+	var wax_count := int(count_item(WorkshopCatalog.WAX_ID) / WorkshopCatalog.CANDLE_WAX)
+	if color != WorkshopCatalog.COLOR_WHITE:
+		wax_count = mini(wax_count, tincture_count_of_color(color))
 	_makeable_cache[cache_key] = wax_count
 	return wax_count
 

@@ -391,7 +391,7 @@ static func _build(level: int) -> Dictionary:
 	var candle_list: Array[String] = []
 	var candle_set := {}
 	if candle_unlocked(level):
-		for color in WorkshopCatalog.CANDLE_COLORS:
+		for color in WorkshopCatalog.CRAFT_CANDLE_COLORS:
 			var ready := true
 			for dye in WorkshopCatalog.dyes_for(color):
 				if not dye_colors.has(dye):

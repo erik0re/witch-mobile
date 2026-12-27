@@ -418,9 +418,10 @@ textures and styleboxes).
   places. While a table is shaking, a red Sell button sits beside Edit Mode.
   The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again. The pet only starts a table after Start, and only for the recipe those ingredient squares match. Tincture tables brew dried herbs.
   Each tincture has a dye color (`WorkshopCatalog.TINCTURE_COLOR`), shown on its
-  bottle. Candle tables pour
-  (black, white, blue, green, pink, red, purple, gold, orange, yellow, brown,
-  silver, rainbow). Jar tables seal spell jars
+  bottle. Candle tables pour a plain candle and eleven colored candles
+  (black, blue, green, pink, red, purple, gold, orange, yellow, brown,
+  silver). Rainbow candles stay valid items, but they are no longer a recipe.
+  Jar tables seal spell jars
   (prosperity, love, healing, happiness, insight, success, protection,
   banishing, dreams, clarity, then strength, calm, creativity, catharsis,
   chaos, misfortune, illness, courage, fear, grounding, harmony, confidence,
@@ -485,12 +486,11 @@ textures and styleboxes).
   works hemp tea for 30 seconds, then hemp brews for 3 minutes. Rarer teas
   scale both times by that plant's old brew time divided by hemp's old 15s.
   Pet workshop skill still shortens the work time.
-  An assigned candle takes one wax plus the cheapest tincture of its color
-  (white is wax only; rainbow is one each of red, orange, yellow, green,
-  blue, and purple). The pet spends 2 seconds pouring (4 for rainbow), then
-  the candle sets (16s white, 24s other colors, 40s rainbow). It sells for
-  twice the wax and tinctures it used, so a rare dye makes a more valuable
-  candle than a rainbow poured from common ones. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
+  A plain candle takes three wax. A colored candle takes three wax plus one
+  tea, and the tea's color picks which of the eleven colored candles is made.
+  The pet spends 2 seconds pouring, then the candle sets (16s plain, 24s
+  colored). It sells for twice the wax and tea it used, so a rare dye makes a
+  more valuable candle. Tapping a herb, bottle, candle, or jar that is still waiting shows a bar
   with the time left; tapping anywhere else closes it. Crafting level
   shortens the drying, brew, candle, jar, and smelting timers. Adding a table
   that makes one recipe at a time: subclass `scripts/workshop/RecipeStation.gd`

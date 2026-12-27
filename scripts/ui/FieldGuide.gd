@@ -138,7 +138,7 @@ static func _tea_recipes() -> Array[String]:
 
 static func _candle_recipes() -> Array[String]:
 	var out: Array[String] = []
-	for color in WorkshopCatalog.CANDLE_COLORS:
+	for color in WorkshopCatalog.CRAFT_CANDLE_COLORS:
 		out.append(WorkshopCatalog.candle_id(color))
 	return out
 
@@ -284,7 +284,11 @@ static func source_of(item_id: String) -> String:
 		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
 		return "Tea table. Brew dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
-		return "Candle table. Pour it from wax, plus a tea for each dye color. Wax comes from a ranch beehive."
+		if WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_WHITE:
+			return "Candle table. Pour it from three wax. Wax comes from a ranch beehive."
+		if WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_RAINBOW:
+			return "Rainbow candles are no longer poured. Wax comes from a ranch beehive."
+		return "Candle table. Pour it from three wax and one tea of that color. Wax comes from a ranch beehive."
 	if item_id == WorkshopCatalog.WAX_ID:
 		return "Ranch. A beehive can make wax."
 	if item_id == RanchCatalog.HONEY_ID or RanchCatalog.is_flavored_honey(item_id):
@@ -362,9 +366,13 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 		return out
 	var color := WorkshopCatalog.color_from_candle(recipe_id)
 	if not color.is_empty():
-		out.append(WorkshopCatalog.WAX_ID)
-		for dye in WorkshopCatalog.dyes_for(color):
-			out.append("dye:%s" % dye)
+		for _n in WorkshopCatalog.CANDLE_WAX:
+			out.append(WorkshopCatalog.WAX_ID)
+		if color == WorkshopCatalog.COLOR_RAINBOW:
+			for dye in WorkshopCatalog.dyes_for(color):
+				out.append("dye:%s" % dye)
+		elif color != WorkshopCatalog.COLOR_WHITE:
+			out.append("dye:%s" % color)
 		return out
 	if WorkshopCatalog.is_jar(recipe_id):
 		return WorkshopCatalog.jar_ingredients(recipe_id)

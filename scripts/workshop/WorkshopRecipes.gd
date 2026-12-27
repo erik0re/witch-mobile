@@ -117,7 +117,7 @@ static func type_name(kind: String, product: String) -> String:
 				color = product
 			if color == WorkshopCatalog.COLOR_WHITE:
 				return "Plain candle"
-			return "%s candle" % WorkshopCatalog.color_name(color)
+			return "Colored candle"
 		"smudge":
 			if SmudgeCatalog.plants_of(product).size() > 1:
 				return "2 scent incense"
@@ -298,11 +298,12 @@ static func ingredient_wants(kind: String, product: String) -> Array[String]:
 		var color := WorkshopCatalog.color_from_candle(product)
 		if color.is_empty():
 			color = product
-		if not WorkshopCatalog.is_candle_color(color):
+		if not WorkshopCatalog.is_craft_candle_color(color):
 			return out
-		out.append(WorkshopCatalog.WAX_ID)
-		for dye in WorkshopCatalog.dyes_for(color):
-			out.append("dye:%s" % dye)
+		for _n in WorkshopCatalog.CANDLE_WAX:
+			out.append(WorkshopCatalog.WAX_ID)
+		if color != WorkshopCatalog.COLOR_WHITE:
+			out.append("dye:candle")
 		return out
 	var station := WorkshopStations.station(kind)
 	if station != null:
@@ -312,6 +313,8 @@ static func ingredient_wants(kind: String, product: String) -> Array[String]:
 
 
 static func type_of_want(want: String) -> String:
+	if want == "dye:candle":
+		return "tea:candle"
 	if want.begins_with("dye:"):
 		return "tea:%s" % want.substr(4)
 	if WorkshopCatalog.is_plant(want):
@@ -346,6 +349,8 @@ static func type_of_want(want: String) -> String:
 
 
 static func type_label(slot_type: String) -> String:
+	if slot_type == "tea:candle":
+		return "Tea"
 	if slot_type.begins_with("tea:"):
 		return "%s tea" % WorkshopCatalog.color_name(slot_type.substr(4))
 	match slot_type:
@@ -388,6 +393,8 @@ static func type_label(slot_type: String) -> String:
 static func item_fits_type(item_id: String, slot_type: String) -> bool:
 	if item_id.is_empty():
 		return false
+	if slot_type == "tea:candle":
+		return WorkshopCatalog.is_candle_tea(item_id)
 	if slot_type.begins_with("tea:"):
 		return WorkshopCatalog.is_tincture(item_id) and WorkshopCatalog.tincture_color(item_id.trim_prefix("tincture_")) == slot_type.substr(4)
 	match slot_type:
@@ -461,6 +468,8 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 
 
 static func fills_match(kind: String, product: String, fills: Array) -> bool:
+	if kind == "candle":
+		return _candle_fills_match(product, fills)
 	if kind == "smudge" and SmudgeCatalog.plants_of(product).size() == 2:
 		return _smudge_pair_matches(product, fills)
 	var wants := ingredient_wants(kind, product)
@@ -475,6 +484,19 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		if filled.is_empty() or not item_fits_want(filled, str(groups[i].get("want", ""))):
 			return false
 	return true
+
+
+## Plain candles need wax. A colored candle's tea color picks the candle.
+static func _candle_fills_match(product: String, fills: Array) -> bool:
+	var color := WorkshopCatalog.color_from_candle(product)
+	if not WorkshopCatalog.is_craft_candle_color(color):
+		return false
+	if color == WorkshopCatalog.COLOR_WHITE:
+		return fills.size() == 1 and str(fills[0]) == WorkshopCatalog.WAX_ID
+	if fills.size() != 2 or str(fills[0]) != WorkshopCatalog.WAX_ID:
+		return false
+	var tea := str(fills[1])
+	return WorkshopCatalog.is_candle_tea(tea) and WorkshopCatalog.tincture_color(WorkshopCatalog.plant_id_from_tincture(tea)) == color
 
 
 ## 2 scent incense matches either order of the two dried squares, and rejects the same plant twice.
