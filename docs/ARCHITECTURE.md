@@ -612,7 +612,7 @@ textures and styleboxes).
   opens a menu the same size, shape, and color as a workshop table menu, and
   tints the shop darker. The menu shows the chosen item's name, sale price,
   owned quantity, and a square with the item picture, or a plus until an item
-  is chosen. Sell stays along the bottom. Edit Mode, beside Upgrades, is where tables move:
+  is chosen. Edit Mode, beside Upgrades, is where tables move:
   the yellow dots come up as soon as edit mode starts, tapping a table shakes
   it, and choosing a different cell moves it, or trades places with the table
   already there, so the player can leave a path. While a table is shaking, a
