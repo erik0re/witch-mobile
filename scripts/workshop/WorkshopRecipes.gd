@@ -4,6 +4,8 @@ extends RefCounted
 ## A square names a specific item and its type, or the type when any item of
 ## that type fits. The player fills it with one bag item of that type.
 ## Start succeeds only when the filled items match one recipe on that table.
+## A tea square stays one dried plant, and the square shows x 2 for that quantity.
+const TINCTURE_DRIED := 2
 
 
 static func products(kind: String, level: int) -> Array[String]:
@@ -48,9 +50,16 @@ static func slots_for(kind: String, product: String) -> Array[Dictionary]:
 			"type": slot_type,
 			"label": slot_label(want),
 			"want": want,
-			"count": int(group.get("count", 1)),
+			"count": _slot_count(kind, int(group.get("count", 1))),
 		})
 	return out
+
+
+## Tea squares show and spend TINCTURE_DRIED dried plants.
+static func _slot_count(kind: String, count: int) -> int:
+	if kind == "tincture":
+		return count * TINCTURE_DRIED
+	return count
 
 
 ## Repeated wants of the same ingredient, in the order that ingredient first appears.
@@ -180,7 +189,7 @@ static func slots_for_type(kind: String, chosen_type: String, level: int) -> Arr
 			"type": slot_type,
 			"label": label,
 			"want": want if same else "",
-			"count": int(first[i].get("count", 1)),
+			"count": _slot_count(kind, int(first[i].get("count", 1))),
 		})
 	return out
 
@@ -199,7 +208,7 @@ static func _expanded_slots_for_type(kind: String, recipes: Array[String]) -> Ar
 				break
 		var slot_type := type_of_want(want)
 		var label := slot_label(want) if same else type_label(slot_type)
-		out.append({"type": slot_type, "label": label, "want": want if same else "", "count": 1})
+		out.append({"type": slot_type, "label": label, "want": want if same else "", "count": _slot_count(kind, 1)})
 	return out
 
 

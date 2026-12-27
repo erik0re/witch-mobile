@@ -476,7 +476,7 @@ textures and styleboxes).
   half of the table (1 second at the line per plant). Rarer plants take longer
   (`WorkshopCatalog.drying_seconds`). When the time is up the herb
   turns dark brown and shrinks, then the pet puts a dried herb in the bag at
-  twice the fresh plant's sale price. An assigned tincture brews from one of that
+  twice the fresh plant's sale price. An assigned tincture brews from two of that
   plant's dried herbs into a bottle worth four times the fresh plant (drying
   doubles the herb, brewing doubles it again); the pet
   spends 2 seconds setting the bottle up, then the brew timer runs on its own.

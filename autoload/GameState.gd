@@ -3365,7 +3365,12 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 		if tincture_ready_at(index, now):
 			ids.append(WorkshopCatalog.tincture_id(plant))
 		else:
-			ids.append(WorkshopCatalog.dried_id(plant))
+			var spent: Variant = brew.get("spent", [])
+			if spent is Array and not (spent as Array).is_empty():
+				for item_id in spent:
+					ids.append(str(item_id))
+			else:
+				ids.append(WorkshopCatalog.dried_id(plant))
 		return ids
 	if kind == "candle":
 		var recipe := get_candle_recipe(index)
@@ -4191,7 +4196,8 @@ func _craft_ingredient_ids(kind: String, recipe: String) -> Array[String]:
 	if kind == "dry":
 		ids.append(recipe)
 	elif kind == "tincture":
-		ids.append(WorkshopCatalog.dried_id(recipe))
+		for _n in WorkshopRecipes.TINCTURE_DRIED:
+			ids.append(WorkshopCatalog.dried_id(recipe))
 	elif kind == "candle":
 		ids.append(WorkshopCatalog.WAX_ID)
 		for color in WorkshopCatalog.dyes_for(WorkshopCatalog.color_from_candle(recipe)):
@@ -4506,7 +4512,7 @@ func next_tincture_ready_time() -> float:
 	return _next_cached_ready("tincture", get_workshop_table_count("tincture"))
 
 
-## Spends one dried herb and starts that tincture on table `index`.
+## Spends the dried herbs for one tea and starts that tincture on table `index`.
 func try_start_tincture(index: int, plant_id: String, started_at: float = -1.0) -> bool:
 	if not RenownUnlocks.tincture_unlocked(get_renown_level()):
 		return false
