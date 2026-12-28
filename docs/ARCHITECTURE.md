@@ -398,10 +398,9 @@ textures and styleboxes).
   the workshop darker. Pickup labels, such as Purple Dye +1, wrap onto two
   lines when they would cross the screen edge and shift inward if they still
   would clip. Those labels draw behind that menu. A line sits under the station name. An item-type choice
-  sits above the product name when the table makes more than one item type.
+  sits above the ingredient squares when the table makes more than one item type.
   The list that opens from that choice draws above the rest of the table menu.
-  The product name is underlined and a little larger, or ??? when no recipe is
-  known, and one square for each ingredient that
+  One square is shown for each ingredient that
   product needs. The same ingredient more than once is still one square, with
   the quantity beside it in large letters, such as x 10. The square shows the item picture. Under it, a square that
   wants one item names that item and its type, such as Hemp (plant). A square
@@ -425,14 +424,15 @@ textures and styleboxes).
   and Recipes and Start are narrower than the product choice. Under the
   ingredient squares, an arrow points to the output square. That square shows
   the matched product when it is known, shows a question mark otherwise, and tapping a
-  known product opens that recipe in the guide. Recipes start unknown and are
+  known product opens that recipe in the guide. The product name sits under
+  that picture, underlined, or ??? when no recipe is known. Recipes start unknown and are
   discovered by making them once.
   Under Start, a status line reads "Status:" and then Idle, Waiting, In progress,
   or Finished. The jar table lays its six ingredient squares out as two rows of
   three. When the menu content is taller than the panel, the area under the
   station name scrolls so Start and Status stay reachable. A drying table still
   has two hooks. Its menu shows both hooks side
-  by side, and each hook has its own squares, Recipes, repeat toggle, Start, and status.
+  by side, and each hook has its own squares, product name under the output picture, Recipes, repeat toggle, Start, and status.
   The drying menu leaves extra space under Recipes.
   An empty drying square shows a + so it is clear the square opens the ingredient list.
   Changing a square, or clearing it, drops the old recipe until the squares match one again.

@@ -201,8 +201,9 @@ func _build() -> void:
 	_product_name = RichTextLabel.new()
 	_product_name.name = "ProductName"
 	_product_name.bbcode_enabled = true
-	_product_name.fit_content = true
+	_product_name.fit_content = false
 	_product_name.scroll_active = false
+	_product_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_product_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_product_name.add_theme_color_override("default_color", INK)
 	_product_name.add_theme_font_size_override("normal_font_size", 22)
@@ -316,11 +317,8 @@ func layout_panel(area: Vector2) -> void:
 	_product_pick.size = Vector2(body_w - 24, 32)
 	if _product_pick.visible:
 		y += 44.0
-	_product_name.position = Vector2(12, y)
-	_product_name.size = Vector2(body_w - 24, 30)
-	y += 36.0
-	if not _product_pick.visible:
-		y += 16.0
+	else:
+		y += 8.0
 	_product_list.position = Vector2(12, y)
 	_product_list.size = Vector2(body_w - 24, 120)
 	var gap := 6.0
@@ -383,7 +381,11 @@ func layout_panel(area: Vector2) -> void:
 	_output_arrow.queue_redraw()
 	_product_square.position = Vector2(output_x + arrow_w + output_gap, y)
 	_product_square.size = Vector2(SQUARE, SQUARE)
-	y += SQUARE + 12.0
+	y += SQUARE + 4.0
+	## The product name sits under the output picture.
+	_product_name.position = Vector2(12, y)
+	_product_name.size = Vector2(body_w - 24, 40)
+	y += 48.0
 	var action_w := 160.0
 	var action_x := roundf((body_w - action_w) * 0.5)
 	_recipes.position = Vector2(action_x, y)
@@ -785,8 +787,9 @@ func _build_dry_columns() -> void:
 		var name := RichTextLabel.new()
 		name.name = "DryName%d" % hook
 		name.bbcode_enabled = true
-		name.fit_content = true
+		name.fit_content = false
 		name.scroll_active = false
+		name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name.add_theme_color_override("default_color", INK)
 		name.add_theme_font_size_override("normal_font_size", 18)
@@ -1000,10 +1003,6 @@ func _layout_dry(width: float, y: float) -> void:
 		var column := _dry_columns[hook]
 		var x := 12.0 + float(hook) * (column_w + gap)
 		var column_y := y
-		var name := column.get("name") as RichTextLabel
-		name.position = Vector2(x, column_y)
-		name.size = Vector2(column_w, 26)
-		column_y += 30.0
 		var square := column.get("square") as Panel
 		square.position = Vector2(x + roundf((column_w - SQUARE) * 0.5), column_y)
 		square.size = Vector2(SQUARE, SQUARE)
@@ -1022,7 +1021,12 @@ func _layout_dry(width: float, y: float) -> void:
 		var product_square := column.get("product_square") as Panel
 		product_square.position = Vector2(output_x + arrow_w + output_gap, column_y)
 		product_square.size = Vector2(SQUARE, SQUARE)
-		column_y += SQUARE + 12.0
+		column_y += SQUARE + 4.0
+		## The dried product name sits under that hook's output picture.
+		var name := column.get("name") as RichTextLabel
+		name.position = Vector2(x, column_y)
+		name.size = Vector2(column_w, 40)
+		column_y += 44.0
 		var action_w := minf(132.0, column_w)
 		var action_x := x + roundf((column_w - action_w) * 0.5)
 		var recipes := column.get("recipes") as Button
