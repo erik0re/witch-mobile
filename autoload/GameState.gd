@@ -6237,6 +6237,7 @@ func _load_craft_boards(data: Dictionary) -> void:
 			var entry: Variant = raw[key]
 			if entry is Dictionary:
 				craft_boards[str(key)] = (entry as Dictionary).duplicate(true)
+	_migrate_craft_board_items()
 	## Older saves only stored the chosen recipe. Put those ingredients in the squares.
 	## A board that already has squares keeps them, even when the recipe no longer matches.
 	for kind in WorkshopStations.all_kinds():
@@ -6643,6 +6644,7 @@ func _migrate_workshop_tables(data: Dictionary) -> void:
 	_gift_workshop_tables(false)
 	_split_jar_table()
 	_migrate_base_chains()
+	_migrate_outdated_items()
 
 
 ## Plain necklaces from before base chains keep their metal and become chains.
@@ -6678,6 +6680,82 @@ func _migrate_base_chains() -> void:
 		if recipe.is_empty():
 			continue
 		smelt.slots[i]["recipe"] = JewelryCatalog.migrated_id(recipe)
+
+
+## Converts leftover teas, elemental oils, dandelion incense, rainbow candles,
+## and flavored honey into the closest current item.
+func _migrate_outdated_items() -> void:
+	ensure_bag_initialized()
+	var totals := {}
+	for i in bag_slots.size():
+		var item_id := str(bag_slots[i].get("item_id", ""))
+		var quantity := int(bag_slots[i].get("quantity", 0))
+		bag_slots[i] = _empty_slot()
+		if item_id.is_empty() or quantity <= 0:
+			continue
+		var kept := OutdatedItems.migrated_id(item_id)
+		if kept.is_empty():
+			continue
+		totals[kept] = int(totals.get(kept, 0)) + quantity
+	for item_id in totals:
+		_put_in_bag(str(item_id), int(totals[item_id]))
+	_bag_counts_ready = false
+	for i in shop_tables.size():
+		var stocked := str(shop_tables[i].get("item_id", ""))
+		if not stocked.is_empty():
+			shop_tables[i]["item_id"] = OutdatedItems.migrated_id(stocked)
+	for i in shop_assignments.size():
+		shop_assignments[i] = OutdatedItems.migrated_id(shop_assignments[i])
+	for i in shop_item_checks.size():
+		shop_item_checks[i] = OutdatedItems.migrated_id(shop_item_checks[i])
+	for i in shop_item_order.size():
+		shop_item_order[i] = OutdatedItems.migrated_id(shop_item_order[i])
+	for req in requests:
+		var lines: Variant = req.get("lines", [])
+		if lines is Array:
+			for line in lines:
+				if line is Dictionary:
+					var asked := str(line.get("item_id", ""))
+					if not asked.is_empty():
+						line["item_id"] = OutdatedItems.migrated_id(asked)
+	for key in craft_boards:
+		var board: Variant = craft_boards[key]
+		if not (board is Dictionary):
+			continue
+		board["product"] = OutdatedItems.migrated_id(str(board.get("product", "")))
+		var fills: Variant = board.get("fills", [])
+		if fills is Array:
+			for i in fills.size():
+				fills[i] = OutdatedItems.migrated_id(str(fills[i]))
+	for kind in WorkshopStations.all_kinds():
+		var list := _assignment_list(kind)
+		for i in list.size():
+			list[i] = OutdatedItems.migrated_id(str(list[i]))
+	_migrate_discovered_recipes()
+
+
+func _migrate_craft_board_items() -> void:
+	for key in craft_boards:
+		var board: Variant = craft_boards[key]
+		if not (board is Dictionary):
+			continue
+		board["product"] = OutdatedItems.migrated_id(str(board.get("product", "")))
+		var fills: Variant = board.get("fills", [])
+		if fills is Array:
+			for i in fills.size():
+				fills[i] = OutdatedItems.migrated_id(str(fills[i]))
+
+
+func _migrate_discovered_recipes() -> void:
+	var kept: Array[String] = []
+	for recipe_id in discovered_recipes:
+		var migrated := OutdatedItems.migrated_id(recipe_id)
+		if migrated.is_empty() or migrated in kept:
+			continue
+		if FieldGuide.kind_of(migrated) == "recipe":
+			kept.append(migrated)
+	discovered_recipes = kept
+	_rebuild_discovery_sets()
 
 
 ## The old floor was 4 columns by 3 rows. Cells count down a column, so a wider

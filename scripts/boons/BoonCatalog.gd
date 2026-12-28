@@ -137,7 +137,7 @@ static func god_blurb(god: int) -> String:
 static func favorites(god: int) -> Array[String]:
 	match god:
 		GOD_PLANTS:
-			return ["wheat", "lavender", "dried_lavender", "tincture_rose", "mandrake"]
+			return ["wheat", "lavender", "dried_lavender", "dye_pink", "mandrake"]
 		GOD_ROCKS:
 			return ["salt", "quartz", "ore_copper", "ingot_copper", "diamond"]
 		GOD_SHOP:
@@ -145,7 +145,7 @@ static func favorites(god: int) -> Array[String]:
 		GOD_RANCH:
 			return ["wax", "egg", "milk", "honey", "pancake"]
 		GOD_WORKSHOP:
-			return ["wheat", "dried_wheat", "tincture_lavender", "ingot_copper", "jar_love"]
+			return ["wheat", "dried_wheat", "dye_purple", "ingot_copper", "jar_love"]
 		GOD_APHRODITE:
 			return ["wheat", "rose", "dried_rose", "candle_pink", "jar_love"]
 		_:

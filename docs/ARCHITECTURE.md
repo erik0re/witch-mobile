@@ -452,11 +452,12 @@ textures and styleboxes).
   The first tap arms it and the second sells that table. The dots stay up after the move until Edit Mode is pressed again.   The pet only starts a table after Start, and only for the recipe those ingredient squares match. Dye tables brew dried herbs.
   Only plants that can make one of the eleven candle colors are listed. Two
   dried plants make that color's dye, such as Blue Dye, and several plants
-  can make the same dye. Saved plant teas stay valid items. Candle is one
+  can make the same dye. A saved plant tea loads as the matching color dye.
+  Candle is one
   item type: three wax are required, and a dye square and an infused oil
   square are optional with dashed borders. Empty optionals make a plain
-  candle. A dye picks the color, and an oil adds that scent. Rainbow candles
-  stay valid items, but they are no longer a recipe.
+  candle. A dye picks the color, and an oil adds that scent. A saved Rainbow
+  Candle loads as a Purple Candle. Chaos Jar uses a Purple Candle.
   Jar tables seal spell jars
   (prosperity, love, healing, happiness, insight, success, protection,
   banishing, dreams, clarity, then strength, calm, creativity, catharsis,
@@ -478,16 +479,16 @@ textures and styleboxes).
   incense, and the two dried squares cannot hold the same plant. Each dried
   plant is one square with an x 3 label. A bundle takes 3 seconds to tie and
   20 to set, sells for twice its ingredients, and joins the menu once hemp
-  and its plants can be gathered. Dandelion incense is no longer a recipe, but a saved Dandelion
-  Incense stays a valid item. Oil tables press plain oil from ten fresh hemp plants, then blend an
+  and its plants can be gathered. A saved Dandelion Incense loads as Thyme
+  Incense, and Scarcity Jar uses Thyme Incense. Oil tables press plain oil from ten fresh hemp plants, then blend an
   infused oil for each scent plant: one plain oil and five of that dried plant,
   shown as one square with an x 5 label. The dried square lists only scent
   plants: the 34 incense plants, plus catnip, garlic, turmeric, cayenne,
   lantana, hibiscus, and vervain. An oil takes 4 seconds to mix and 30 to set,
   and sells for twice those ingredients. Plain oil joins once hemp can be
-  gathered. An infused oil joins once its plant can be gathered. Air, Water,
-  Earth, Fire, and Spirit Oil are no longer recipes, but a saved one stays a
-  valid item. Poultice tables press ten herb poultices, which take
+  gathered. An infused oil joins once its plant can be gathered. A saved Air,
+  Water, Earth, Fire, or Spirit Oil loads as Lavender, Jasmine, Sage,
+  Cinnamon, or Frankincense Oil. Poultice tables press ten herb poultices, which take
   4 seconds to mix and 30 to set, and sell for twice their ingredients. The
   original is dried lavender, chamomile, and yarrow plus honey. The other nine
   are two dried herbs, one dye, and honey, named for that plant: peppermint,

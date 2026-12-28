@@ -566,8 +566,6 @@ static func _build(level: int) -> Dictionary:
 			ids[RanchCatalog.EGG_ID] = true
 		if cow_unlocked(level):
 			ids[RanchCatalog.MILK_ID] = true
-		for plant in plant_list:
-			ids[RanchCatalog.flavored_honey_id(plant)] = true
 
 	return {
 		"plants": plant_list,

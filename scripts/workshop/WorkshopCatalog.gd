@@ -180,7 +180,7 @@ const JAR_INGREDIENTS := {
 	"jar_calm": ["dried_aloe", "dried_yarrow", "fluorite", "blue_lace_agate", "candle_blue", "smudge_lavender"],
 	"jar_creativity": ["dried_marigold", "dried_lantana", "sunstone", "amber", "candle_red", "smudge_rose"],
 	"jar_catharsis": ["dried_mugwort", "dried_foxglove", "iolite", "moonstone", "candle_brown", "smudge_mugwort"],
-	"jar_chaos": ["dried_fly_agaric", "dried_nightshade", "sugilite", "opal", "candle_rainbow", "smudge_mugwort"],
+	"jar_chaos": ["dried_fly_agaric", "dried_nightshade", "sugilite", "opal", "candle_purple", "smudge_mugwort"],
 	"jar_misfortune": ["dried_mandrake", "dried_belladonna", "sapphire", "onyx", "candle_brown", "smudge_mugwort"],
 	"jar_illness": ["dried_hemlock", "dried_nightshade", "hematite", "onyx", "candle_black", "smudge_sage"],
 	"jar_courage": ["dried_wolfsbane", "dried_myrrh", "kunzite", "ruby", "candle_pink", "smudge_frankincense"],
@@ -192,7 +192,7 @@ const JAR_INGREDIENTS := {
 	"jar_renewal": ["dried_elderflower", "dried_lily_of_the_valley", "chrysocolla", "turquoise", "candle_pink", "smudge_lavender"],
 	"jar_boundaries": ["dried_star_anise", "dried_vervain", "peridot", "azurite", "candle_silver", "smudge_sage"],
 	"jar_abundance": ["dried_frankincense", "dried_cinnamon", "diamond", "citrine", "candle_gold", "smudge_frankincense"],
-	"jar_scarcity": ["dried_dandelion", "dried_thyme", "agate", "jasper", "candle_white", "smudge_dandelion"],
+	"jar_scarcity": ["dried_dandelion", "dried_thyme", "agate", "jasper", "candle_white", "smudge_thyme"],
 	"jar_focus": ["dried_sage", "dried_rosemary", "sodalite", "ametrine", "candle_yellow", "smudge_sage"],
 	"jar_trickery": ["dried_lotus", "dried_mugwort", "emerald", "opal", "candle_purple", "smudge_mugwort"],
 }

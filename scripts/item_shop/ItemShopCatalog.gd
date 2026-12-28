@@ -307,8 +307,6 @@ static func _gather_sellable(renown_level: int) -> Array[String]:
 			ids.append(RanchCatalog.EGG_ID)
 		if RenownUnlocks.has_item(renown_level, RanchCatalog.MILK_ID):
 			ids.append(RanchCatalog.MILK_ID)
-		for plant in RenownUnlocks.plants(renown_level):
-			ids.append(RanchCatalog.flavored_honey_id(plant))
 	return ids
 
 

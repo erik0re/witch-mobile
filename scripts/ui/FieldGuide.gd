@@ -316,8 +316,6 @@ static func source_of(item_id: String) -> String:
 		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
 		return "Saved plant dye from dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
-		if WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_RAINBOW:
-			return "Rainbow candles are no longer poured. Wax comes from a ranch beehive."
 		if CandleCatalog.oil_plant_of(item_id).is_empty() and WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_WHITE:
 			return "Candle table. Pour it from three wax. Wax comes from a ranch beehive."
 		return "Candle table. Pour three wax, and optionally a dye and an infused oil. Wax comes from a ranch beehive."
