@@ -238,8 +238,8 @@ func _load_runner(index: int) -> void:
 	_runner_index = index
 	var runner := _runners[index]
 	_pet = runner["pet"] as ScriptedPet
-	_phase = int(runner["phase"])
-	_task = int(runner["task"])
+	_phase = int(runner["phase"]) as Phase
+	_task = int(runner["task"]) as Task
 	_task_slot = int(runner["task_slot"])
 	_task_plant = str(runner["task_plant"])
 	_task_kind = str(runner["task_kind"])
@@ -290,10 +290,10 @@ func _measure_grid() -> void:
 	_grid_origin = area.position
 	var art := float(TABLE_TEX.get_width())
 	var fit := floorf(minf(_cell_step.x, _cell_step.y) / art)
-	var scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
-	if TABLE_TEX.get_width() * scale > minf(_cell_step.x, _cell_step.y):
-		scale = maxf(1.0, fit)
-	_table_size = TABLE_TEX.get_size() * scale
+	var table_scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+	if TABLE_TEX.get_width() * table_scale > minf(_cell_step.x, _cell_step.y):
+		table_scale = maxf(1.0, fit)
+	_table_size = TABLE_TEX.get_size() * table_scale
 
 
 func _cell_table_pos(cell: int, table_size: Vector2 = Vector2.ZERO) -> Vector2:
@@ -1476,9 +1476,9 @@ func _pulse_working_stations() -> void:
 func _pulse_kind(list: Array[TextureRect], kind: String, pulse: float) -> void:
 	for i in list.size():
 		var table := list[i]
-		var scale := pulse if _station_working(kind, i) else 1.0
+		var pulse_scale := pulse if _station_working(kind, i) else 1.0
 		table.pivot_offset = table.size * 0.5
-		table.scale = Vector2(scale, scale)
+		table.scale = Vector2(pulse_scale, pulse_scale)
 
 
 ## Herbs sit on the floor, so they follow the drying rack's pulse by hand.
@@ -1491,13 +1491,13 @@ func _pulse_herbs() -> void:
 		if table_index < 0 or table_index >= _tables.size():
 			continue
 		var table := _tables[table_index]
-		var scale := table.scale.x
-		if is_equal_approx(scale, 1.0):
+		var table_scale := table.scale.x
+		if is_equal_approx(table_scale, 1.0):
 			continue
 		var table_center := table.position + table.size * 0.5
 		var herb_center := herb.position + herb.size * 0.5
-		herb.size = (herb.size * scale).round()
-		herb.position = (table_center + (herb_center - table_center) * scale - herb.size * 0.5).round()
+		herb.size = (herb.size * table_scale).round()
+		herb.position = (table_center + (herb_center - table_center) * table_scale - herb.size * 0.5).round()
 
 
 ## Drawn rect of a station, including its working pulse.
@@ -1572,10 +1572,10 @@ func _fill_chips() -> void:
 	for i in _chip_panels.size():
 		var panel := _chip_panels[i]
 		var status := _status_labels[i]
-		var show := open and i < count
-		panel.visible = show
-		status.visible = show
-		if not show:
+		var show_chip := open and i < count
+		panel.visible = show_chip
+		status.visible = show_chip
+		if not show_chip:
 			continue
 		var slot := _focus_slot(i)
 		panel.set_meta("slot", slot)

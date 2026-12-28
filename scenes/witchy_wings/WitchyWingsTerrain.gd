@@ -410,9 +410,9 @@ func _insert_cloud_tile_seams(pts: PackedVector2Array, world_tile_w: float) -> P
 func _fill_cloud_band_polys(
 	bucket: Array[Polygon2D],
 	texture: Texture2D,
-	z_index: int,
+	draw_z: int,
 	parent: Node,
-	modulate: Color
+	tint: Color
 ) -> int:
 	var tex_w := float(texture.get_width())
 	var tex_h := float(texture.get_height())
@@ -446,8 +446,8 @@ func _fill_cloud_band_polys(
 		var vis := _poly_at(bucket, seg_index, texture, parent)
 		vis.material = null
 		vis.texture = texture
-		vis.color = modulate
-		vis.z_index = z_index
+		vis.color = tint
+		vis.z_index = draw_z
 		vis.polygon = poly
 		vis.uv = uvs
 		vis.visible = true
@@ -461,7 +461,7 @@ func _fill_layer_polys(
 	y_offset: float,
 	floor_y: float,
 	params: Dictionary,
-	z_index: int
+	draw_z: int
 ) -> int:
 	var tex_w := float(texture.get_width())
 	var tex_h := float(texture.get_height())
@@ -507,7 +507,7 @@ func _fill_layer_polys(
 		vis.material = null
 		vis.texture = texture
 		vis.color = Color.WHITE
-		vis.z_index = z_index
+		vis.z_index = draw_z
 		vis.polygon = poly
 		vis.uv = uvs
 		vis.visible = true

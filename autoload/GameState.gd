@@ -2533,10 +2533,10 @@ func complete_request(index: int) -> bool:
 		end_save_batch()
 		return false
 	var req: Dictionary = requests[index]
-	var gold := RequestBoard.gold_for_request(req)
+	var reward := RequestBoard.gold_for_request(req)
 	for line in req.get("lines", []):
 		remove_item(str(line.get("item_id", "")), int(line.get("count", 0)))
-	add_gold(gold)
+	add_gold(reward)
 	add_renown_xp(RequestBoard.xp_for_request(req))
 	requests[index] = RequestBoard.waiting(
 		str(req.get("difficulty", "")), Time.get_unix_time_from_system() + RequestBoard.REFILL_SECONDS
@@ -4836,7 +4836,7 @@ func candles_makeable(recipe: String) -> int:
 	if _makeable_cache.has(cache_key):
 		return int(_makeable_cache[cache_key])
 	var color := WorkshopCatalog.color_from_candle(recipe)
-	var wax_count := int(count_item(WorkshopCatalog.WAX_ID) / WorkshopCatalog.CANDLE_WAX)
+	var wax_count := int(count_item(WorkshopCatalog.WAX_ID) / float(WorkshopCatalog.CANDLE_WAX))
 	if color != WorkshopCatalog.COLOR_WHITE:
 		wax_count = mini(wax_count, tincture_count_of_color(color))
 	_makeable_cache[cache_key] = wax_count
@@ -6256,7 +6256,7 @@ func _migrate_workshop_tables(data: Dictionary) -> void:
 		_load_cell_list(data, "tincture_cells", tincture_cells)
 		_load_cell_list(data, "candle_cells", candle_cells)
 	else:
-		drying_table_count = mini(4, drying_slots.size() / WorkshopCatalog.SLOTS_PER_TABLE)
+		drying_table_count = mini(4, int(drying_slots.size() / float(WorkshopCatalog.SLOTS_PER_TABLE)))
 		tincture_table_count = mini(4, tincture_slots.size())
 		candle_table_count = mini(4, candle_slots.size())
 		var jars := _recipe_table("jar")

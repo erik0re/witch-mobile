@@ -130,7 +130,7 @@ static func sale(item_id: String) -> int:
 		total += WorkshopCatalog.dried_sale(plant_id)
 	var tea_plant := tincture_plant(item_id)
 	if not tea_plant.is_empty():
-		total += DyeCatalog.sale(DyeCatalog.id_for(DyeCatalog.plant_color(tea_plant))) / MARKUP
+		total += int(DyeCatalog.sale(DyeCatalog.id_for(DyeCatalog.plant_color(tea_plant))) / float(MARKUP))
 	return total * MARKUP
 
 

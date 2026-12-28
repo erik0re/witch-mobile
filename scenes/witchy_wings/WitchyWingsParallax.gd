@@ -324,10 +324,10 @@ func _update_hills_scroll(camera_x: float) -> void:
 func _update_fireflies_scroll(camera_x: float, motion_scale: float = 1.0) -> void:
 	if _fireflies_stride <= 0.0 or _fireflies_tiles.is_empty():
 		return
-	var scale := clampf(motion_scale, 0.0, 1.0)
+	var motion := clampf(motion_scale, 0.0, 1.0)
 	var scroll_drive := (
-		camera_x * SPEED_FIREFLIES * scale
-		+ _cloud_anim_time * FIREFLY_IDLE_DRIFT * scale
+		camera_x * SPEED_FIREFLIES * motion
+		+ _cloud_anim_time * FIREFLY_IDLE_DRIFT * motion
 	)
 	var bob := sin(_cloud_anim_time * FIREFLY_BOB_SPEED) * FIREFLY_BOB_AMP
 	bob += sin(_cloud_anim_time * FIREFLY_BOB_SPEED * 1.7 + 1.1) * (FIREFLY_BOB_AMP * 0.35)
@@ -343,9 +343,9 @@ func _update_fireflies_scroll(camera_x: float, motion_scale: float = 1.0) -> voi
 
 
 func _update_cloud_scroll(camera_x: float, motion_scale: float = 1.0) -> void:
-	var scale := clampf(motion_scale, 0.0, 1.0)
+	var motion := clampf(motion_scale, 0.0, 1.0)
 	## Half speed at the start; time drift keeps bob/scroll alive before the witch moves.
-	var scroll_drive := camera_x * scale + _cloud_anim_time * CLOUD_IDLE_DRIFT * scale
+	var scroll_drive := camera_x * motion + _cloud_anim_time * CLOUD_IDLE_DRIFT * motion
 	for cloud in _clouds:
 		var spr: TextureRect = cloud["node"]
 		var speed: float = cloud["speed"]

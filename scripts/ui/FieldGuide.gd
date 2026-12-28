@@ -170,7 +170,6 @@ static func _tea_recipes() -> Array[String]:
 
 
 static func _candle_recipes() -> Array[String]:
-	var out: Array[String] = []
 	return CandleCatalog.recipe_ids()
 
 
@@ -402,8 +401,8 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 		out.append(WorkshopCatalog.plant_id_from_dried(recipe_id))
 		return out
 	if item_id_is_dye_recipe(recipe_id):
-		var color := DyeCatalog.color_of(recipe_id)
-		for plant in DyeCatalog.plants_of(color):
+		var dye_color := DyeCatalog.color_of(recipe_id)
+		for plant in DyeCatalog.plants_of(dye_color):
 			for _n in WorkshopRecipes.TINCTURE_DRIED:
 				out.append(WorkshopCatalog.dried_id(plant))
 			break

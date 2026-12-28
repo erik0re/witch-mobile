@@ -119,13 +119,13 @@ func _make_card(index: int, request: Dictionary) -> Control:
 		_countdowns[index] = wait
 		return card
 
-	var ready := true
+	var can_turn_in := true
 	for line in request.get("lines", []):
 		var item_id := str(line.get("item_id", ""))
 		var need := int(line.get("count", 0))
 		var have := GameState.count_item(item_id)
 		if have < need:
-			ready = false
+			can_turn_in = false
 		box.add_child(_make_line(item_id, have, need, palette))
 
 	var reward := Label.new()
@@ -139,7 +139,7 @@ func _make_card(index: int, request: Dictionary) -> Control:
 	var button := Button.new()
 	button.text = "Turn in"
 	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = not ready
+	button.disabled = not can_turn_in
 	button.custom_minimum_size = Vector2(0, 40)
 	MiniGameTheme.style_wood_button(button, palette)
 	button.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
@@ -166,14 +166,14 @@ func _make_line(item_id: String, have: int, need: int, palette: MiniGameTheme.Pa
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	var name := Label.new()
-	name.text = ItemCatalog.get_display_name(item_id)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	name.add_theme_color_override("font_color", palette.text)
-	row.add_child(name)
+	var item_name := Label.new()
+	item_name.text = ItemCatalog.get_display_name(item_id)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	item_name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	item_name.add_theme_color_override("font_color", palette.text)
+	row.add_child(item_name)
 	var count := Label.new()
 	count.text = "%d / %d" % [have, need]
 	count.size_flags_horizontal = Control.SIZE_SHRINK_END

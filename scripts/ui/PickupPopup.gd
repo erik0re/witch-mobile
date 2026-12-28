@@ -125,7 +125,7 @@ static func two_line_text(label: Label) -> String:
 	var font := label.get_theme_font("font")
 	var font_size := label.get_theme_font_size("font_size")
 	if font == null:
-		var mid := int(words.size() / 2)
+		var mid := int(words.size() / 2.0)
 		return " ".join(words.slice(0, mid)) + "\n" + " ".join(words.slice(mid))
 	var best_at := 1
 	var best_diff := INF

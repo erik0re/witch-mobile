@@ -227,10 +227,10 @@ func _refresh_products() -> void:
 	for i in _icons.size():
 		var animal := GameState.get_ranch_animal(i)
 		var product := str(animal.get("product", ""))
-		var ready := str(animal.get("phase", "")) == RanchCatalog.PHASE_HARVEST and not product.is_empty()
-		_pens[i].set_ready(ready)
+		var product_ready := str(animal.get("phase", "")) == RanchCatalog.PHASE_HARVEST and not product.is_empty()
+		_pens[i].set_ready(product_ready)
 		var icon := _icons[i]
-		if not ready:
+		if not product_ready:
 			icon.visible = false
 			continue
 		var tex := ItemCatalog.get_icon(product)
@@ -487,10 +487,10 @@ class AnimalPen:
 		_kind = kind
 		queue_redraw()
 
-	func set_ready(ready: bool) -> void:
-		if ready == _ready_product:
+	func set_ready(product_ready: bool) -> void:
+		if product_ready == _ready_product:
 			return
-		_ready_product = ready
+		_ready_product = product_ready
 		queue_redraw()
 
 	func _process(delta: float) -> void:

@@ -2492,10 +2492,10 @@ func _position_shuffle_label() -> void:
 	_shuffle_label.set_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _set_shuffle_label_visible(is_visible: bool) -> void:
+func _set_shuffle_label_visible(shown: bool) -> void:
 	if _shuffle_label == null or not is_instance_valid(_shuffle_label):
 		return
-	_shuffle_label.visible = is_visible
+	_shuffle_label.visible = shown
 
 
 func _random_gem_type() -> int:

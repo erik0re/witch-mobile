@@ -815,12 +815,12 @@ func _wish_flash_color(wish: Dictionary) -> Color:
 	return Color(1.0 + hot * 8.0, 1.0 + hot * 8.0, 1.0 + hot * 8.0)
 
 
-func _paint_sprite(tex: Texture2D, center: Vector2, height: float, modulate := Color.WHITE) -> void:
+func _paint_sprite(tex: Texture2D, center: Vector2, height: float, tint := Color.WHITE) -> void:
 	if tex == null or tex.get_height() <= 0:
 		return
-	var scale := height / float(tex.get_height())
-	var sz := tex.get_size() * scale
-	_arena.draw_texture_rect(tex, Rect2(center - sz * 0.5, sz), false, modulate)
+	var art_scale := height / float(tex.get_height())
+	var sz := tex.get_size() * art_scale
+	_arena.draw_texture_rect(tex, Rect2(center - sz * 0.5, sz), false, tint)
 
 
 func _paint_order(rect: Rect2) -> void:

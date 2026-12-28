@@ -70,7 +70,7 @@ func start_level() -> void:
 	_chase.reset_chase()
 	_reset_board_to_fit()
 	await get_tree().process_frame
-	await _chase.setup_start()
+	_chase.setup_start()
 	await _loading.finish_loading()
 	_match3_board.ensure_starting_playability_silent()
 	if not _round_active:

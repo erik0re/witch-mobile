@@ -65,10 +65,10 @@ func _ready() -> void:
 	var pet_name := str(_notice.get("name", "")).strip_edges()
 	if pet_name.is_empty():
 		pet_name = PetCatalog.display_name(str(_notice.get("pet_type", "")))
-	var name := _label(pet_name, 22, palette.title)
-	name.name = "PetName"
-	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(name)
+	var name_label := _label(pet_name, 22, palette.title)
+	name_label.name = "PetName"
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(name_label)
 
 	var job := str(_notice.get("job", ""))
 	var level := _label("%s Lv %d" % [PetLevels.job_name(job), int(_notice.get("level", 1))], 20, palette.title)

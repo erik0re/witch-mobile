@@ -139,20 +139,20 @@ func _draw_walk_arrow() -> void:
 	## Leave room for the cream label under/over the arrow art.
 	var label_band := 18.0
 	avail.y = maxf(8.0, avail.y - label_band)
-	var scale := minf(avail.x / tex_size.x, avail.y / tex_size.y)
-	var draw_size := tex_size * scale
+	var art_scale := minf(avail.x / tex_size.x, avail.y / tex_size.y)
+	var draw_size := tex_size * art_scale
 	var dest := Rect2(
 		Vector2((size.x - draw_size.x) * 0.5, pad + (avail.y - draw_size.y) * 0.35),
 		draw_size
 	)
-	var modulate := Color.WHITE
+	var arrow_tint := Color.WHITE
 	if disabled:
-		modulate = Color(1.0, 1.0, 1.0, 0.45)
+		arrow_tint = Color(1.0, 1.0, 1.0, 0.45)
 	elif _pressing:
-		modulate = Color(0.88, 0.88, 0.86, 1.0)
+		arrow_tint = Color(0.88, 0.88, 0.86, 1.0)
 	elif _hover:
-		modulate = Color(1.06, 1.06, 1.04, 1.0)
-	draw_texture_rect(_arrow_tex, dest, false, modulate)
+		arrow_tint = Color(1.06, 1.06, 1.04, 1.0)
+	draw_texture_rect(_arrow_tex, dest, false, arrow_tint)
 	_draw_walk_label()
 
 

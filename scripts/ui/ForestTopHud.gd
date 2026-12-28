@@ -378,13 +378,13 @@ static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> Pane
 		chip.offset_left = chip.offset_right - chip.custom_minimum_size.x
 		chip.offset_bottom = chip.offset_top + chip.custom_minimum_size.y
 		host.add_child(chip)
-		var row := HBoxContainer.new()
-		row.name = "GoldRow"
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 6)
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(make_currency_icon(Vector2(16, 20)))
-		chip.add_child(row)
+		var gold_row := HBoxContainer.new()
+		gold_row.name = "GoldRow"
+		gold_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gold_row.add_theme_constant_override("separation", 6)
+		gold_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		gold_row.add_child(make_currency_icon(Vector2(16, 20)))
+		chip.add_child(gold_row)
 		chip.resized.connect(_reserve_gold_counter_space.bind(top_bar, chip))
 	var row := chip.get_node("GoldRow") as HBoxContainer
 	if label.get_parent() != row:

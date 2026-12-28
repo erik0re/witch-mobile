@@ -101,14 +101,14 @@ func _layout_card() -> void:
 
 ## Keep a long adoption price inside the card, including 1000000g.
 func _fit_price_font() -> void:
-	var size := FONT_SIZE
-	_price_label.add_theme_font_size_override("font_size", size)
+	var font_px := FONT_SIZE
+	_price_label.add_theme_font_size_override("font_size", font_px)
 	var font := _price_label.get_theme_font("font")
 	if font == null:
 		return
-	while size > 9 and font.get_string_size(_price_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > _price_label.size.x:
-		size -= 1
-		_price_label.add_theme_font_size_override("font_size", size)
+	while font_px > 9 and font.get_string_size(_price_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x > _price_label.size.x:
+		font_px -= 1
+		_price_label.add_theme_font_size_override("font_size", font_px)
 
 
 func _place_label(label: Label, x: float, y: float, w: float, h: float) -> void:

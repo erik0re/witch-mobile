@@ -46,16 +46,16 @@ func _is_input_blocked() -> bool:
 
 
 func _hub_ready() -> void:
-	var floor := TextureRect.new()
-	floor.name = "FloorArt"
-	floor.texture = FLOOR_TEX
-	floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	floor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	floor.stretch_mode = TextureRect.STRETCH_SCALE
-	floor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	floor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	floor.modulate = Color(0.55, 0.5, 0.46)
-	add_child(floor)
+	var floor_art := TextureRect.new()
+	floor_art.name = "FloorArt"
+	floor_art.texture = FLOOR_TEX
+	floor_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	floor_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	floor_art.stretch_mode = TextureRect.STRETCH_SCALE
+	floor_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	floor_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	floor_art.modulate = Color(0.55, 0.5, 0.46)
+	add_child(floor_art)
 	var shade := ColorRect.new()
 	shade.name = "Shade"
 	shade.color = Color(0.0, 0.0, 0.0, 0.42)
@@ -183,13 +183,13 @@ func _make_row(item_id: String) -> Control:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var name := Label.new()
-	name.text = ItemCatalog.get_display_name(item_id)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.add_theme_color_override("font_color", Color(0.22, 0.16, 0.08))
-	name.add_theme_font_size_override("font_size", 15)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_child(name)
+	var item_name := Label.new()
+	item_name.text = ItemCatalog.get_display_name(item_id)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_name.add_theme_color_override("font_color", Color(0.22, 0.16, 0.08))
+	item_name.add_theme_font_size_override("font_size", 15)
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_child(item_name)
 	var owned := Label.new()
 	## The circle never sells out. Extra copies are decoration; one placed
 	## circle in the home forest is what runs the buffs.

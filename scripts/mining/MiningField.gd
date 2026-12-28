@@ -31,7 +31,7 @@ func _inward() -> Vector2:
 	return Vector2(0.0, SPOT_RADIUS + 8.0)
 
 
-func _reach_mult(uid: String) -> float:
+func _reach_mult(_uid: String) -> float:
 	return PetLevels.mining_gather_radius_mult()
 
 

@@ -98,7 +98,7 @@ static func xp_into_level(xp: float) -> int:
 
 
 ## Gather radius multiplier. The same for every pet.
-static func gather_radius_at(_level: int = 1) -> float:
+static func gather_radius_at(_at_level: int = 1) -> float:
 	return GATHER_RADIUS
 
 

@@ -153,9 +153,9 @@ func _add_leading_cells() -> void:
 
 func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text: String, third_text: Variant = null) -> Control:
 	if not paper_menu:
-		var cell := super._add_cell(key, icon_tex, name_text, detail_text, third_text)
-		_seat_cell(cell)
-		return cell
+		var plain_cell := super._add_cell(key, icon_tex, name_text, detail_text, third_text)
+		_seat_cell(plain_cell)
+		return plain_cell
 	var cell := Panel.new()
 	cell.name = "Cell_%s" % key
 	cell.set_meta("key", key)

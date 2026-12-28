@@ -361,7 +361,7 @@ func layout_panel(area: Vector2) -> void:
 			square.position = Vector2(cell_x, cell_y)
 			square.size = Vector2(SQUARE, SQUARE)
 			qty.position = Vector2(cell_x + SQUARE + 4.0, cell_y)
-			qty.size = Vector2(maxi(0.0, cell_w - SQUARE - 4.0), SQUARE)
+			qty.size = Vector2(maxf(0.0, cell_w - SQUARE - 4.0), SQUARE)
 			qty.visible = square.visible and not qty.text.is_empty()
 			label.position = Vector2(cell_x, cell_y + SQUARE + 2.0)
 			label.size = Vector2(cell_w, LABEL_H)
@@ -446,11 +446,11 @@ func _rebuild_squares(for_kind: String, board: Dictionary, fills: Array) -> void
 		_squares.append(square)
 	for i in _squares.size():
 		var square := _squares[i]
-		var show := i < slots.size()
-		square.visible = show
-		_square_labels[i].visible = show
-		_square_qtys[i].visible = show
-		if not show:
+		var show_square := i < slots.size()
+		square.visible = show_square
+		_square_labels[i].visible = show_square
+		_square_qtys[i].visible = show_square
+		if not show_square:
 			continue
 		_square_labels[i].text = str(slots[i].get("label", ""))
 		var count := int(slots[i].get("count", 1))
@@ -784,17 +784,17 @@ func _dash_line(dash: Control, from: Vector2, to: Vector2, dash_len: float, gap:
 func _build_dry_columns() -> void:
 	for hook in 2:
 		var column := {}
-		var name := RichTextLabel.new()
-		name.name = "DryName%d" % hook
-		name.bbcode_enabled = true
-		name.fit_content = false
-		name.scroll_active = false
-		name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name.add_theme_color_override("default_color", INK)
-		name.add_theme_font_size_override("normal_font_size", 18)
-		_body.add_child(name)
-		column["name"] = name
+		var product_name := RichTextLabel.new()
+		product_name.name = "DryName%d" % hook
+		product_name.bbcode_enabled = true
+		product_name.fit_content = false
+		product_name.scroll_active = false
+		product_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		product_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		product_name.add_theme_color_override("default_color", INK)
+		product_name.add_theme_font_size_override("normal_font_size", 18)
+		_body.add_child(product_name)
+		column["name"] = product_name
 
 		var square := _square_panel("DryIngredient%d" % hook)
 		square.gui_input.connect(_on_dry_square_input.bind(hook))
@@ -951,8 +951,8 @@ func _refresh_dry_column(hook: int) -> void:
 	var board := GameState.get_craft_board("dry", hook_slot)
 	var fills: Array = board.get("fills", [])
 	var matched := WorkshopRecipes.match_board("dry", board)
-	var name := column.get("name") as RichTextLabel
-	name.text = "[center][u]%s[/u][/center]" % ("???" if matched.is_empty() else ItemCatalog.get_display_name(matched))
+	var product_name := column.get("name") as RichTextLabel
+	product_name.text = "[center][u]%s[/u][/center]" % ("???" if matched.is_empty() else ItemCatalog.get_display_name(matched))
 	var slots := WorkshopRecipes.slots_for_board("dry", board, GameState.get_renown_level())
 	if not matched.is_empty():
 		slots = WorkshopRecipes.slots_for("dry", matched)
@@ -1023,9 +1023,9 @@ func _layout_dry(width: float, y: float) -> void:
 		product_square.size = Vector2(SQUARE, SQUARE)
 		column_y += SQUARE + 4.0
 		## The dried product name sits under that hook's output picture.
-		var name := column.get("name") as RichTextLabel
-		name.position = Vector2(x, column_y)
-		name.size = Vector2(column_w, 40)
+		var product_name := column.get("name") as RichTextLabel
+		product_name.position = Vector2(x, column_y)
+		product_name.size = Vector2(column_w, 40)
 		column_y += 44.0
 		var action_w := minf(132.0, column_w)
 		var action_x := x + roundf((column_w - action_w) * 0.5)

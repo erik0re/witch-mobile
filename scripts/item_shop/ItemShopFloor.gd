@@ -159,10 +159,10 @@ func _measure_grid() -> void:
 	_grid_origin = area.position
 	var art := float(TABLE_TEX.get_width())
 	var fit := floorf(minf(_cell_step.x, _cell_step.y) / art)
-	var scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
-	if TABLE_TEX.get_width() * scale > minf(_cell_step.x, _cell_step.y):
-		scale = maxf(1.0, fit)
-	_table_size = TABLE_TEX.get_size() * scale
+	var table_scale := clampf(fit, MIN_TABLE_SCALE, MAX_TABLE_SCALE)
+	if TABLE_TEX.get_width() * table_scale > minf(_cell_step.x, _cell_step.y):
+		table_scale = maxf(1.0, fit)
+	_table_size = TABLE_TEX.get_size() * table_scale
 
 
 func _cell_origin(cell: int) -> Vector2:

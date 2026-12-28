@@ -37,10 +37,10 @@ var _swap: Button
 var _paper_panel: Panel
 
 
-static func create(uid: String, scale: int, with_swap := false) -> PetDressStrip:
+static func create(uid: String, scale_px: int, with_swap := false) -> PetDressStrip:
 	var strip := PetDressStrip.new()
 	strip.pet_uid = uid
-	strip.pixel_scale = scale
+	strip.pixel_scale = scale_px
 	strip._build()
 	strip.set_swap_visible(with_swap)
 	return strip

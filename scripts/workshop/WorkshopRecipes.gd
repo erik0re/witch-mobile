@@ -445,9 +445,9 @@ static func continue_slot_build(kind: String, level: int, deadline_usec: int) ->
 		_slot_first_groups.clear()
 		_slot_same_want.clear()
 		_slot_grouped_ok.clear()
-	var products := _products_ref(kind, level)
-	while _slot_build_index < products.size():
-		var product := products[_slot_build_index]
+	var product_ids := _products_ref(kind, level)
+	while _slot_build_index < product_ids.size():
+		var product := product_ids[_slot_build_index]
 		_slot_build_index += 1
 		var type_key := type_id(kind, product)
 		if not type_key.is_empty():
@@ -483,7 +483,7 @@ static func continue_slot_build(kind: String, level: int, deadline_usec: int) ->
 			continue
 		if not bool(_slot_grouped_ok[type_key]):
 			var recipes: Array[String] = []
-			for product in products:
+			for product in product_ids:
 				if type_id(kind, product) == str(type_key):
 					recipes.append(product)
 			_slots_type_cache[cache_key] = _expanded_slots_for_type(kind, recipes)

@@ -269,7 +269,7 @@ func _reset_hill_steepness() -> void:
 
 
 func _update_hill_steepness_for_distance() -> void:
-	var interval := maxi(1, _distance_m / STEEPNESS_INTERVAL_M)
+	var interval := maxi(1, int(_distance_m / float(STEEPNESS_INTERVAL_M)))
 	if interval <= _steepness_interval_index:
 		return
 	while _steepness_interval_index < interval:

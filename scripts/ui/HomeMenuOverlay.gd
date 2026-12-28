@@ -263,9 +263,9 @@ func _apply_inventory_place() -> void:
 	var list := _lists.get(HomeButtonCatalog.INVENTORY) as InventoryList
 	if list == null:
 		return
-	var show := _inventory_place and _dress_up_uid.is_empty()
-	list.place_enabled = show
-	if show and not list.place_requested.is_connected(_on_inventory_place):
+	var show_place := _inventory_place and _dress_up_uid.is_empty()
+	list.place_enabled = show_place
+	if show_place and not list.place_requested.is_connected(_on_inventory_place):
 		list.place_requested.connect(_on_inventory_place)
 
 

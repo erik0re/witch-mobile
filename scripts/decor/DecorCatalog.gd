@@ -243,7 +243,7 @@ static func make_item(item_id: String) -> ItemDefinition:
 	item.display_name = "%s P%d" % [source_name, int(parsed["prestige"])]
 	item.icon = source.icon if source != null else null
 	item.tags = source.tags.duplicate() if source != null else PackedStringArray([TAG_PLACEABLE])
-	item.sale_cost = maxi(1, placeholder_price(int(parsed["prestige"]), int(parsed["slot"])) / 2)
+	item.sale_cost = maxi(1, int(placeholder_price(int(parsed["prestige"]), int(parsed["slot"])) / 2.0))
 	return item
 
 

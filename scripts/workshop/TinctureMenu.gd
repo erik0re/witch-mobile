@@ -33,8 +33,8 @@ func _set_checked(plant_id: String, checked: bool) -> void:
 
 func _cell_text(plant_id: String) -> String:
 	var dried := WorkshopCatalog.dried_id(plant_id)
-	var name := ItemCatalog.get_display_name(DyeCatalog.id_for(DyeCatalog.plant_color(plant_id)))
-	return "%s x%d" % [name, GameState.count_item(dried)]
+	var dye_name := ItemCatalog.get_display_name(DyeCatalog.id_for(DyeCatalog.plant_color(plant_id)))
+	return "%s x%d" % [dye_name, GameState.count_item(dried)]
 
 
 func _is_priority_random() -> bool:

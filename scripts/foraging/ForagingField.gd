@@ -498,7 +498,7 @@ func _circle_job() -> String:
 	return CircleBuffs.FORAGE
 
 
-func _reach_mult(uid: String) -> float:
+func _reach_mult(_uid: String) -> float:
 	return PetLevels.gather_radius_mult()
 
 

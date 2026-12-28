@@ -183,7 +183,7 @@ static func tier_tint(tier: int) -> Color:
 
 ## Half the tier's buy price, at least the old table refund.
 static func tier_sell_price(tier: int) -> int:
-	return maxi(TABLE_SELL_PRICE, int(tier_price(tier) / 2))
+	return maxi(TABLE_SELL_PRICE, int(tier_price(tier) / 2.0))
 
 
 ## Sale gold on a table of `tier`, before circle and boon doubles.

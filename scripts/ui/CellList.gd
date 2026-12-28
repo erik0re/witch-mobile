@@ -280,13 +280,13 @@ func _add_cell(key: String, icon_tex: Texture2D, name_text: String, detail_text:
 ## One inventory_cell row (icon, name, detail) at `scale` screen px per art px;
 ## also used outside lists (the pet card). A `third_text` String switches to the
 ## three-line layout with a "Line3" label under the detail.
-static func make_cell(icon_tex: Texture2D, name_text: String, detail_text: String, scale: int, third_text: Variant = null) -> TextureRect:
+static func make_cell(icon_tex: Texture2D, name_text: String, detail_text: String, scale_px: int, third_text: Variant = null) -> TextureRect:
 	var cell := TextureRect.new()
 	cell.texture = CELL_TEX
 	cell.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cell.stretch_mode = TextureRect.STRETCH_SCALE
-	cell.custom_minimum_size = CELL_TEX.get_size() * scale
+	cell.custom_minimum_size = CELL_TEX.get_size() * scale_px
 	cell.size = cell.custom_minimum_size
 
 	var icon := TextureRect.new()
@@ -296,24 +296,24 @@ static func make_cell(icon_tex: Texture2D, name_text: String, detail_text: Strin
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place_scaled(icon, ICON_RECT, scale)
+	_place_scaled(icon, ICON_RECT, scale_px)
 	cell.add_child(icon)
 
 	var name_label := make_label("Name", name_text, NAME_FONT_SIZE)
-	_place_scaled(name_label, NAME_RECT, scale)
+	_place_scaled(name_label, NAME_RECT, scale_px)
 	cell.add_child(name_label)
 
 	var detail_label := make_label("Detail", detail_text, DETAIL_FONT_SIZE)
-	_place_scaled(detail_label, DETAIL_RECT, scale)
+	_place_scaled(detail_label, DETAIL_RECT, scale_px)
 	cell.add_child(detail_label)
 
 	if third_text is String:
 		name_label.add_theme_font_size_override("font_size", LINE1_FONT_SIZE)
-		_place_scaled(name_label, LINE1_RECT, scale)
+		_place_scaled(name_label, LINE1_RECT, scale_px)
 		detail_label.add_theme_font_size_override("font_size", LINE_FONT_SIZE)
-		_place_scaled(detail_label, LINE2_RECT, scale)
+		_place_scaled(detail_label, LINE2_RECT, scale_px)
 		var third_label := make_label("Line3", third_text, LINE_FONT_SIZE)
-		_place_scaled(third_label, LINE3_RECT, scale)
+		_place_scaled(third_label, LINE3_RECT, scale_px)
 		cell.add_child(third_label)
 	return cell
 
@@ -347,7 +347,7 @@ static func make_label(label_name: String, text: String, font_size: int) -> Labe
 	return label
 
 
-static func _place_scaled(control: Control, art_rect: Rect2i, scale: int) -> void:
-	control.position = Vector2(art_rect.position * scale)
-	control.size = Vector2(art_rect.size * scale)
+static func _place_scaled(control: Control, art_rect: Rect2i, scale_px: int) -> void:
+	control.position = Vector2(art_rect.position * scale_px)
+	control.size = Vector2(art_rect.size * scale_px)
 

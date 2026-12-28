@@ -457,8 +457,8 @@ static func _band(items: Array[String], difficulty: String) -> Array[String]:
 		return items.slice(0, take)
 	if count <= 2:
 		return items.duplicate()
-	var start := maxi(0, count / 2 - 1)
-	var end := mini(count, start + maxi(1, count / 2))
+	var start := maxi(0, int(count / 2.0) - 1)
+	var end := mini(count, start + maxi(1, int(count / 2.0)))
 	return items.slice(start, end)
 
 

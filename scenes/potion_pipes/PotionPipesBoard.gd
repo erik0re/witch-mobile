@@ -299,9 +299,9 @@ func _layout_cells() -> void:
 	var fit_h := (view.y - gap * float(ROWS - 1)) / float(ROWS)
 	var side := floorf(minf(fit_w, fit_h))
 	var pipe_px := float(PotionPipeCell.PIPE_PX)
-	var snapped := floorf(side / pipe_px) * pipe_px
-	if snapped >= pipe_px:
-		side = snapped
+	var snapped_side := floorf(side / pipe_px) * pipe_px
+	if snapped_side >= pipe_px:
+		side = snapped_side
 	if side < 8.0:
 		_laying_out = false
 		return
@@ -646,7 +646,7 @@ func ensure_colors_solvable() -> void:
 		_stamp_color_path(cell.grid_pos.x, cell.bottle_color, solution)
 	for key_v in solution.keys():
 		var key := int(key_v)
-		var pos := Vector2i(key % COLS, key / COLS)
+		var pos := Vector2i(key % COLS, int(key / float(COLS)))
 		var cell := get_cell(pos.x, pos.y)
 		if cell == null or not _in_play(pos):
 			continue

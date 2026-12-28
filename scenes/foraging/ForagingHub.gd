@@ -177,9 +177,9 @@ func _on_slots_changed() -> void:
 func _refresh_upgrade_button() -> void:
 	if _upgrade_button == null:
 		return
-	var show := GameState.job_has_buyable_slot(_slot_job())
-	_upgrade_button.visible = show
-	if not show and _upgrades != null and _upgrades.is_open():
+	var show_upgrade := GameState.job_has_buyable_slot(_slot_job())
+	_upgrade_button.visible = show_upgrade
+	if not show_upgrade and _upgrades != null and _upgrades.is_open():
 		_upgrades.close()
 	place_upgrade_button()
 

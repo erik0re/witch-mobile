@@ -132,7 +132,7 @@ func _draw_nine_slice(
 	tex: Texture2D,
 	dest: Vector2,
 	src_m: Vector4,
-	scale: int,
+	pixel_scale: int,
 	tint: Color,
 ) -> void:
 	var tex_w := float(tex.get_width())
@@ -141,7 +141,7 @@ func _draw_nine_slice(
 	var st := clampf(src_m.y, 0.0, tex_h)
 	var sr := clampf(src_m.z, 0.0, tex_w - sl)
 	var sb := clampf(src_m.w, 0.0, tex_h - st)
-	var sc := float(maxi(1, scale))
+	var sc := float(maxi(1, pixel_scale))
 	var dl := sl * sc
 	var dt := st * sc
 	var dr := sr * sc

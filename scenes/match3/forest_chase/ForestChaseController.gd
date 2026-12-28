@@ -94,9 +94,9 @@ func _setup_scroll_root() -> void:
 	_set_playfield_visible(false)
 
 
-func _set_playfield_visible(visible: bool) -> void:
+func _set_playfield_visible(shown: bool) -> void:
 	if _scroll_root != null:
-		_scroll_root.visible = visible
+		_scroll_root.visible = shown
 
 
 func configure_chase(config: WolfChaseConfig) -> void:
@@ -548,7 +548,7 @@ func _scroll_x_for_scroll_col(col: int) -> float:
 	var stride := _board_stride()
 	var board_w := _board_width_px()
 	var target := -float(col) * stride
-	var min_x := mini(0.0, size.x - board_w)
+	var min_x := minf(0.0, size.x - board_w)
 	return clampf(target, min_x, 0.0)
 
 
@@ -720,7 +720,7 @@ func _advance_one_turn(generation: int) -> void:
 	await _match3_board.process_mushroom_turn()
 	if generation != _chase_generation or not _round_active:
 		return
-	await _match3_board.process_bramble_turn()
+	_match3_board.process_bramble_turn()
 	if generation != _chase_generation or not _round_active:
 		return
 	_chase_turn += 1
@@ -792,16 +792,16 @@ func _pulse_countdown_label() -> void:
 		label, "modulate", Color(1.5, 1.25, 1.2, 1.0), 0.16
 	).set_ease(Tween.EASE_OUT)
 	_countdown_pulse_tween.parallel().tween_method(
-		func(size: float) -> void:
-			label.add_theme_font_size_override("font_size", int(size)),
+		func(font_px: float) -> void:
+			label.add_theme_font_size_override("font_size", int(font_px)),
 		float(_COUNTDOWN_BASE_FONT_SIZE),
 		float(_COUNTDOWN_PULSE_FONT_SIZE),
 		0.18
 	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_countdown_pulse_tween.chain().tween_property(label, "modulate", Color.WHITE, 0.2).set_ease(Tween.EASE_IN)
 	_countdown_pulse_tween.parallel().tween_method(
-		func(size: float) -> void:
-			label.add_theme_font_size_override("font_size", int(size)),
+		func(font_px: float) -> void:
+			label.add_theme_font_size_override("font_size", int(font_px)),
 		float(_COUNTDOWN_PULSE_FONT_SIZE),
 		float(_COUNTDOWN_BASE_FONT_SIZE),
 		0.2
@@ -1112,19 +1112,19 @@ func _settle_actor_visual_to_grid(is_witch: bool, generation: int) -> void:
 	var pos := _actor_grid_pos(is_witch)
 	var expected: Vector2 = _actor_world_pos(pos)
 	if is_witch:
-		var facing := ChaseActor.Facing.FORWARD
+		var witch_facing := ChaseActor.Facing.FORWARD
 		if expected.y < _witch.position.y:
-			facing = ChaseActor.Facing.BACKWARD
+			witch_facing = ChaseActor.Facing.BACKWARD
 		elif absf(expected.x - _witch.position.x) > 0.5:
-			facing = ChaseActor.Facing.RIGHT if expected.x > _witch.position.x else ChaseActor.Facing.LEFT
-		await _tween_witch_move(expected, _scroll_root.position, facing)
+			witch_facing = ChaseActor.Facing.RIGHT if expected.x > _witch.position.x else ChaseActor.Facing.LEFT
+		await _tween_witch_move(expected, _scroll_root.position, witch_facing)
 		return
-	var facing := ChaseActor.Facing.FORWARD
+	var wolf_facing := ChaseActor.Facing.FORWARD
 	if expected.y < _wolf.position.y:
-		facing = ChaseActor.Facing.BACKWARD
+		wolf_facing = ChaseActor.Facing.BACKWARD
 	elif absf(expected.x - _wolf.position.x) > 0.5:
-		facing = ChaseActor.Facing.RIGHT if expected.x > _wolf.position.x else ChaseActor.Facing.LEFT
-	await _wolf.walk_to(expected, facing)
+		wolf_facing = ChaseActor.Facing.RIGHT if expected.x > _wolf.position.x else ChaseActor.Facing.LEFT
+	await _wolf.walk_to(expected, wolf_facing)
 
 
 func _pick_right_step(from_pos: Vector2i, is_witch: bool) -> Vector2i:

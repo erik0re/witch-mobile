@@ -22,7 +22,7 @@ var _list: VBoxContainer
 
 static func format_duration(seconds: float) -> String:
 	var total_min := int(seconds / 60.0)
-	var hours := total_min / 60
+	var hours := int(total_min / 60.0)
 	var minutes := total_min % 60
 	if hours <= 0:
 		return "%dm" % maxi(1, minutes)
@@ -152,12 +152,12 @@ func _item_row(item_id: String, count: int, palette: MiniGameTheme.Palette, text
 	icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	var name := _label("%s x%d" % [ItemCatalog.get_display_name(item_id), count], 18, palette.text)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.custom_minimum_size.x = text_w
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(name)
+	var item_name := _label("%s x%d" % [ItemCatalog.get_display_name(item_id), count], 18, palette.text)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_name.custom_minimum_size.x = text_w
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(item_name)
 	return row
 
 

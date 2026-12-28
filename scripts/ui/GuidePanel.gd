@@ -776,12 +776,12 @@ func _add_found_row(item_id: String) -> void:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 2)
 	row.add_child(text)
-	var name := Label.new()
-	name.text = ItemCatalog.get_display_name(item_id)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
-	text.add_child(name)
+	var item_name := Label.new()
+	item_name.text = ItemCatalog.get_display_name(item_id)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	item_name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	text.add_child(item_name)
 	var where := Label.new()
 	where.name = "Where"
 	where.text = FieldGuide.source_of(item_id)
@@ -801,33 +801,33 @@ func _add_recipe_row(recipe_id: String, made: bool) -> void:
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 6)
 	column.add_child(name_row)
-	var name := Button.new()
-	name.name = "RecipeName"
-	name.text = ItemCatalog.get_display_name(recipe_id)
-	name.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name.focus_mode = Control.FOCUS_NONE
-	name.flat = true
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.clip_text = true
-	name.custom_minimum_size = Vector2(0, 32)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	var recipe_name := Button.new()
+	recipe_name.name = "RecipeName"
+	recipe_name.text = ItemCatalog.get_display_name(recipe_id)
+	recipe_name.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	recipe_name.focus_mode = Control.FOCUS_NONE
+	recipe_name.flat = true
+	recipe_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	recipe_name.clip_text = true
+	recipe_name.custom_minimum_size = Vector2(0, 32)
+	recipe_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recipe_name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
 	var ink := ProfileMenuTheme.palette().title
-	name.add_theme_color_override("font_color", ink)
-	name.add_theme_color_override("font_hover_color", ink)
-	name.add_theme_color_override("font_pressed_color", ink)
-	name.add_theme_color_override("font_focus_color", ink)
+	recipe_name.add_theme_color_override("font_color", ink)
+	recipe_name.add_theme_color_override("font_hover_color", ink)
+	recipe_name.add_theme_color_override("font_pressed_color", ink)
+	recipe_name.add_theme_color_override("font_focus_color", ink)
 	var bare := StyleBoxEmpty.new()
-	name.add_theme_stylebox_override("normal", bare)
-	name.add_theme_stylebox_override("hover", bare)
-	name.add_theme_stylebox_override("pressed", bare)
-	name.add_theme_stylebox_override("focus", bare)
-	name.pressed.connect(func() -> void:
+	recipe_name.add_theme_stylebox_override("normal", bare)
+	recipe_name.add_theme_stylebox_override("hover", bare)
+	recipe_name.add_theme_stylebox_override("pressed", bare)
+	recipe_name.add_theme_stylebox_override("focus", bare)
+	recipe_name.pressed.connect(func() -> void:
 		if _scroll != null and _scroll.took_drag():
 			return
 		_toggle_recipe(recipe_id)
 	)
-	name_row.add_child(name)
+	name_row.add_child(recipe_name)
 	if made:
 		## Keep the wrapped name clear of the corner star.
 		var star_gap := Control.new()
@@ -1060,12 +1060,12 @@ func _add_achievement_row(entry: Dictionary, index: int) -> void:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 2)
 	box.add_child(text)
-	var name := Label.new()
-	name.text = str(entry.get("name", ""))
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
-	name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
-	text.add_child(name)
+	var achievement_name := Label.new()
+	achievement_name.text = str(entry.get("name", ""))
+	achievement_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	achievement_name.add_theme_font_size_override("font_size", BODY_FONT_SIZE)
+	achievement_name.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	text.add_child(achievement_name)
 	var detail := Label.new()
 	detail.name = "Where"
 	detail.text = "%s recipes discovered" % str(entry.get("counts", ""))

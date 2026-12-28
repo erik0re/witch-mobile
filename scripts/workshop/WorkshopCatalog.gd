@@ -355,7 +355,7 @@ static func candle_sale(color: String) -> int:
 		var index := cheapest_dye_index(dye)
 		if index < 0:
 			continue
-		total += DyeCatalog.sale(DyeCatalog.id_for(dye)) / CANDLE_MARKUP
+		total += int(DyeCatalog.sale(DyeCatalog.id_for(dye)) / float(CANDLE_MARKUP))
 	return total * CANDLE_MARKUP
 
 

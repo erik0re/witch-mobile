@@ -220,8 +220,8 @@ func _load_runner(index: int) -> void:
 	_runner_index = index
 	var runner := _runners[index]
 	_pet = runner["pet"] as ScriptedPet
-	_phase = int(runner["phase"])
-	_task = int(runner["task"])
+	_phase = int(runner["phase"]) as Phase
+	_task = int(runner["task"]) as Task
 	_task_plot = int(runner["task_plot"])
 	_task_seed = str(runner["task_seed"])
 	_step = int(runner["step"])
@@ -890,11 +890,11 @@ func _gui_input(event: InputEvent) -> void:
 			_update_shake(released)
 			accept_event()
 		elif _pressing:
-			var plot := _press_plot
+			var released_plot := _press_plot
 			_pressing = false
 			_press_plot = -1
-			if plot >= 0:
-				_show_chip(plot)
+			if released_plot >= 0:
+				_show_chip(released_plot)
 			accept_event()
 		return
 	var point := get_global_transform_with_canvas() * button.position

@@ -414,7 +414,7 @@ func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 	return dx <= 1 and dy <= 1 and (dx + dy) > 0
 
 
-func _is_valid_step(from_cell: Vector2i, to_cell: Vector2i) -> bool:
+func _is_valid_step(_from_cell: Vector2i, to_cell: Vector2i) -> bool:
 	var chain := get_selection_values()
 	chain.append(_get_cell(to_cell.x, to_cell.y))
 	return _follows_step_rules(chain)
@@ -465,10 +465,10 @@ func _next_prime_after(pool: Array[int]) -> int:
 
 func _get_tile_values() -> Array[int]:
 	if uses_symbol_tiles():
-		var values: Array[int] = []
+		var symbol_values: Array[int] = []
 		for i in _tile_symbols.size():
-			values.append(i)
-		return values
+			symbol_values.append(i)
+		return symbol_values
 	if _scales_primes() and not _prime_pool.is_empty():
 		return _prime_pool
 	if not _tile_values.is_empty():
@@ -1010,7 +1010,7 @@ func _tile_display_text(x: int, y: int, selected: bool) -> String:
 	return label
 
 
-func _format_tile_text(value: int, cursed: bool, _gold: bool = false) -> String:
+func _format_tile_text(value: int, cursed: bool, _gold_tile: bool = false) -> String:
 	if value < 0:
 		return ""
 	var label := _value_label(value)
@@ -1029,7 +1029,7 @@ func _tile_option_count() -> int:
 
 func _spawn_cap_for_turn() -> int:
 	var period := 1 + _tile_option_count()
-	return (_turn_count - 1) / period + 1
+	return int((_turn_count - 1) / float(period)) + 1
 
 
 func _spawn_special_tiles_after_reset() -> void:

@@ -29,10 +29,10 @@ var _fills: Array[ColorRect] = []
 var _paper_panel: Panel
 
 
-static func create(uid: String, scale: int) -> PetStatsPanel:
+static func create(uid: String, scale_px: int) -> PetStatsPanel:
 	var panel := PetStatsPanel.new()
 	panel.pet_uid = uid
-	panel.pixel_scale = scale
+	panel.pixel_scale = scale_px
 	panel._build()
 	return panel
 
