@@ -135,10 +135,12 @@ static func _circle_pace(gs: Node, kind: String, at: float) -> float:
 	return float(gs.circle_pace(kind, at))
 
 
-static func _credit(gs: Node, report: Variant, item_id: String, amount: int = 1) -> void:
+static func _credit(gs: Node, report: Variant, item_id: String, amount: int = 1, kind: String = "") -> void:
 	if item_id.is_empty() or amount <= 0:
 		return
 	gs.add_item(item_id, amount)
+	if not kind.is_empty():
+		gs.note_challenge_gain(kind, item_id, amount)
 	if report != null:
 		var items: Dictionary = report["items"]
 		items[item_id] = int(items.get(item_id, 0)) + amount
@@ -173,10 +175,10 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 			t += per
 			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, t)
 			gs.award_pet_skill_xp(uid, PetLevels.gather_skill_for(forage_id), harvest_sec, t)
-			_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id))
+			_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id), "forage")
 			var seed_id := str(find.get("seed_item_id", ""))
 			if not seed_id.is_empty() and _rng.randf() < float(find.get("seed_chance", 0.0)):
-				_credit(gs, report, seed_id)
+				_credit(gs, report, seed_id, 1, "forage")
 		gs.set_forage_sim_cursor(uid, t)
 	return true
 
@@ -205,7 +207,7 @@ static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadl
 			t += per
 			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, t)
 			gs.award_pet_skill_xp(uid, PetLevels.SKILL_MINING, harvest_sec, t)
-			_credit(gs, report, str(find["item_id"]))
+			_credit(gs, report, str(find["item_id"]), 1, "mine")
 		gs.set_mine_sim_cursor(uid, t)
 	return true
 
@@ -248,7 +250,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 				gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_MOVE, walk / pace, done)
 				gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_HARVEST, harvest / pace, done)
 			gs.set_farm_plot(ready, {})
-			_credit(gs, report, FarmCatalog.crop_for(seed_id), gs.farm_harvest_count())
+			_credit(gs, report, FarmCatalog.crop_for(seed_id), gs.farm_harvest_count(), "farm")
 			if _rng.randf() < FarmCatalog.seed_chance(seed_id):
 				_credit(gs, report, seed_id)
 			t = done
@@ -392,6 +394,7 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		if gs.boon_doubled(BoonCatalog.GOD_SHOP):
 			price *= 2
 		gs.gold += price
+		gs.note_challenge_gain("gold", "", price)
 		gs.grant_shop_sale_renown(best, sold_id, false, cur)
 		sold_any = true
 		if report != null:

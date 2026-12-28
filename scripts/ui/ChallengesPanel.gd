@@ -19,10 +19,10 @@ func _ready() -> void:
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
@@ -78,7 +78,7 @@ func refresh() -> void:
 func _challenge_card() -> Control:
 	var palette := ProfileMenuTheme.palette()
 	var card := _card()
-	var box := card.get_child(0) as VBoxContainer
+	var box := _card_body(card)
 	box.add_child(_label("Challenge points: %d" % GameState.challenge_points, BODY_FONT_SIZE, palette.title))
 	var challenge := ChallengeCatalog.challenge_at(GameState.challenge_index)
 	if challenge.is_empty():
@@ -100,11 +100,14 @@ func _benefit_card(benefit: Dictionary) -> Control:
 	var id := str(benefit.get("id", ""))
 	var level := GameState.challenge_benefit_level(id)
 	var now := ChallengeCatalog.benefit_percent(level)
-	var card := _card()
-	var box := card.get_child(0) as VBoxContainer
+	var card := VBoxContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_constant_override("separation", 4)
+	var box := card
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 15)
+	button.custom_minimum_size.y = 44
+	button.add_theme_font_size_override("font_size", 16)
 	MiniGameTheme.style_paper_button(button, palette)
 	if level >= ChallengeCatalog.BENEFIT_CAP:
 		button.text = "%s %d%%" % [str(benefit.get("name", "")), now]
@@ -128,11 +131,23 @@ func _benefit_card(benefit: Dictionary) -> Control:
 func _card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(WoodlandUi.paper_textbox_medium()))
+	card.add_theme_stylebox_override("panel", WoodlandUi.paper_textbox_style(WoodlandUi.paper_textbox_medium(), 0.0, Color.WHITE, 6.0))
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_bottom", 8)
+	card.add_child(pad)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	card.add_child(box)
+	box.name = "CardBody"
+	box.add_theme_constant_override("separation", 6)
+	pad.add_child(box)
 	return card
+
+
+func _card_body(card: PanelContainer) -> VBoxContainer:
+	return card.find_child("CardBody", true, false) as VBoxContainer
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

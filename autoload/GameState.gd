@@ -180,6 +180,8 @@ var challenge_benefits: Dictionary = {}
 var challenge_renown_carry: float = 0.0
 ## Fractional boon XP left over after the challenge offering bonus.
 var challenge_boon_carry: float = 0.0
+## Fractional pet skill XP left over while a training challenge is active.
+var challenge_skill_carry: float = 0.0
 
 # Item shop
 ## True once a pet has been assigned to the item shop (see start_shop).
@@ -895,6 +897,7 @@ func try_buy_workshop_speed(kind: String, table: int) -> bool:
 	if not try_spend_gold(cost):
 		return false
 	workshop_speed_levels["%s|%d" % [kind, table]] = workshop_speed_level(kind, table) + 1
+	note_challenge_gain("workshop_upgrade", "", 1)
 	_workshop_ready_at.clear()
 	_workshop_ready_order.clear()
 	_workshop_full_scan = true
@@ -970,6 +973,7 @@ func try_offer_boon(god: int, item_id: String) -> bool:
 	var whole := int(floor(raw))
 	challenge_boon_carry = raw - float(whole)
 	_add_boon_xp(god, whole)
+	note_challenge_gain("boon", "", 1)
 	end_save_batch()
 	boons_changed.emit()
 	return true
@@ -991,6 +995,8 @@ func _add_boon_xp(god: int, amount: int) -> void:
 
 func add_gold(amount: int) -> void:
 	gold += amount
+	if amount > 0:
+		note_challenge_gain("gold", "", amount)
 	save()
 
 
@@ -1090,7 +1096,6 @@ func add_item(item_id: String, amount: int) -> void:
 	_ensure_bag_counts()
 	_put_in_bag(item_id, amount)
 	_workshop_full_scan = true
-	_note_challenge_collect(item_id, amount)
 	save()
 
 
@@ -1393,6 +1398,7 @@ func record_jelly_blobs_run(run_score: int) -> bool:
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1411,6 +1417,7 @@ func record_magic_pop_run(run_score: int) -> bool:
 	var gold_earned := gold_for_magic_pop_score(run_score)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1429,6 +1436,7 @@ func record_wish_maker_run(run_score: int) -> bool:
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1450,6 +1458,7 @@ func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1472,6 +1481,7 @@ func record_broom_endless_run(obstacles: int, distance_m: int) -> bool:
 	var gold_earned := gold_for_distance_m(distance_m)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1490,6 +1500,7 @@ func record_witchy_wings_endless_run(distance_m: int) -> bool:
 	var gold_earned := gold_for_witchy_wings_distance_m(distance_m)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1508,6 +1519,7 @@ func record_wolf_chase_endless_run(distance_m: int) -> bool:
 	var gold_earned := gold_for_wolf_chase_distance_m(distance_m)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1567,6 +1579,7 @@ func record_spell_seeker_run(level_id: String, run_score: int) -> bool:
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
 		gold += gold_earned
+		note_challenge_gain("gold", "", gold_earned)
 	var best := get_spell_seeker_best_score(level_id)
 	if run_score <= best:
 		if gold_earned > 0:
@@ -1679,6 +1692,7 @@ func award_pet_skill_xp(uid: String, skill: String, seconds: float, at := -1.0) 
 	xp[skill] = after_xp
 	entry["xp"] = xp
 	owned_pets[idx] = entry
+	_note_challenge_skill_xp(after_xp - before_xp)
 	var before_level := PetLevels.level_for(before_xp)
 	var after_level := PetLevels.level_for(after_xp)
 	var when := at if at >= 0.0 else Time.get_unix_time_from_system()
@@ -2465,6 +2479,7 @@ func try_buy_farm_plot() -> bool:
 	if not try_spend_gold(FarmCatalog.PLOT_PRICE):
 		return false
 	farm_plot_count = get_farm_plot_count() + 1
+	refresh_challenges()
 	save()
 	farm_plots_changed.emit()
 	return true
@@ -2621,6 +2636,14 @@ func challenge_progress_value() -> int:
 			return owned_pets.size()
 		"shop_tables":
 			return get_shop_table_count()
+		"workshop_tables":
+			return _challenge_workshop_tables()
+		"farm_plots":
+			return get_farm_plot_count()
+		"ranch_animals":
+			return get_ranch_animal_count()
+		"renown":
+			return get_renown_level()
 		_:
 			return challenge_progress
 
@@ -2666,11 +2689,18 @@ func try_buy_challenge_benefit(id: String) -> bool:
 	return true
 
 
-func _note_challenge_collect(item_id: String, amount: int) -> void:
+## Counts production, sales, gold, upgrades, offerings, and skill XP toward
+## the active challenge. `item_id` is empty when the goal is not item-specific.
+func note_challenge_gain(kind: String, item_id: String, amount: int) -> void:
+	if amount <= 0:
+		return
 	var challenge := ChallengeCatalog.challenge_at(challenge_index)
 	if challenge.is_empty() or challenge_waiting():
 		return
-	if str(challenge.get("kind", "")) != "collect" or str(challenge.get("item", "")) != item_id:
+	if str(challenge.get("kind", "")) != kind:
+		return
+	var want := str(challenge.get("item", ""))
+	if not want.is_empty() and want != item_id:
 		return
 	challenge_progress += amount
 	refresh_challenges()
@@ -2678,14 +2708,24 @@ func _note_challenge_collect(item_id: String, amount: int) -> void:
 
 
 func _note_challenge_count(kind: String, amount: int = 1) -> void:
-	var challenge := ChallengeCatalog.challenge_at(challenge_index)
-	if challenge.is_empty() or challenge_waiting():
+	note_challenge_gain(kind, "", amount)
+
+
+func _note_challenge_skill_xp(gained: float) -> void:
+	if gained <= 0.0:
 		return
-	if str(challenge.get("kind", "")) != kind:
-		return
-	challenge_progress += amount
-	refresh_challenges()
-	challenges_changed.emit()
+	var raw := gained + challenge_skill_carry
+	var whole := int(floor(raw))
+	challenge_skill_carry = raw - float(whole)
+	if whole > 0:
+		note_challenge_gain("pet_skill", "", whole)
+
+
+func _challenge_workshop_tables() -> int:
+	var total := 0
+	for kind in WorkshopStations.all_kinds():
+		total += get_workshop_table_count(str(kind))
+	return total
 
 
 ## --- Item shop ---------------------------------------------------------------
@@ -3236,6 +3276,7 @@ func try_buy_ranch_animal(kind: String) -> bool:
 	if not try_spend_gold(RanchCatalog.animal_price(kind)):
 		return false
 	apiary_hives.append(_blank_animal(kind))
+	refresh_challenges()
 	save()
 	apiary_upgrades_changed.emit()
 	return true
@@ -3391,6 +3432,7 @@ func finish_apiary_harvest(index: int) -> bool:
 	if product.is_empty():
 		return false
 	add_item(product, ranch_harvest_count())
+	note_challenge_gain("ranch", product, ranch_harvest_count())
 	animal["product"] = ""
 	animal["phase"] = RanchCatalog.PHASE_TEND
 	apiary_hives[index] = animal
@@ -3545,6 +3587,7 @@ func try_buy_workshop_table(kind: String) -> bool:
 	_append_workshop_table(kind, cell)
 	_set_workshop_gifted(kind, true)
 	_workshop_full_scan = true
+	refresh_challenges()
 	save()
 	workshop_tables_changed.emit()
 	return true
@@ -4016,6 +4059,7 @@ func try_collect_dried(index: int, at: float) -> bool:
 	var plant := str(get_drying_slot(index).get("plant_id", ""))
 	var dried := WorkshopCatalog.dried_id(plant)
 	add_item(dried, workshop_harvest_count())
+	note_challenge_gain("craft", dried, workshop_harvest_count())
 	drying_slots[index] = {}
 	_after_craft_collect("dry", index, dried)
 	_workshop_mark_slot("dry", index)
@@ -5017,6 +5061,7 @@ func try_collect_tincture(index: int, at: float) -> bool:
 	var plant := str(get_tincture_slot(index).get("plant_id", ""))
 	var dye := DyeCatalog.output_id(plant)
 	add_item(dye, workshop_harvest_count())
+	note_challenge_gain("craft", dye, workshop_harvest_count())
 	tincture_slots[index] = {}
 	_after_craft_collect("tincture", index, dye)
 	_workshop_mark_slot("tincture", index)
@@ -5246,6 +5291,7 @@ func try_collect_candle(index: int, at: float) -> bool:
 	if recipe.is_empty():
 		return false
 	add_item(recipe, workshop_harvest_count())
+	note_challenge_gain("craft", recipe, workshop_harvest_count())
 	candle_slots[index] = {}
 	_after_craft_collect("candle", index, recipe)
 	_workshop_mark_slot("candle", index)
@@ -5379,6 +5425,7 @@ func try_collect_table_recipe(kind: String, index: int, at: float) -> bool:
 		return false
 	var made := get_table_recipe(kind, index)
 	add_item(made, workshop_harvest_count())
+	note_challenge_gain("craft", made, workshop_harvest_count())
 	_recipe_table(kind).slots[index] = {}
 	_after_craft_collect(kind, index, made)
 	_workshop_mark_slot(kind, index)
@@ -5930,6 +5977,7 @@ func save() -> void:
 		"challenge_benefits": challenge_benefits.duplicate(),
 		"challenge_renown_carry": challenge_renown_carry,
 		"challenge_boon_carry": challenge_boon_carry,
+		"challenge_skill_carry": challenge_skill_carry,
 		"shop_active": shop_active,
 		"shop_tables": shop_tables.duplicate(true),
 		"shop_assignments": shop_assignments.duplicate(),
@@ -6110,6 +6158,7 @@ func _apply_save_data(data: Dictionary) -> void:
 			challenge_benefits[str(key)] = clampi(int(benefits_raw[key]), 0, ChallengeCatalog.BENEFIT_CAP)
 	challenge_renown_carry = maxf(0.0, float(data.get("challenge_renown_carry", 0.0)))
 	challenge_boon_carry = maxf(0.0, float(data.get("challenge_boon_carry", 0.0)))
+	challenge_skill_carry = maxf(0.0, float(data.get("challenge_skill_carry", 0.0)))
 	shop_active = bool(data.get("shop_active", false))
 	shop_tables.clear()
 	shop_table_tiers.clear()
@@ -6440,6 +6489,7 @@ func _reset_game_data() -> void:
 	challenge_benefits.clear()
 	challenge_renown_carry = 0.0
 	challenge_boon_carry = 0.0
+	challenge_skill_carry = 0.0
 	shop_active = false
 	shop_tables.clear()
 	shop_assignments.clear()

@@ -667,7 +667,7 @@ func _harvest(index: int) -> void:
 	if not crop.is_empty():
 		var amount := GameState.farm_harvest_count()
 		GameState.add_item(crop, amount)
-		PickupPopup.spawn(self, crop, center, amount)
+		GameState.note_challenge_gain("farm", crop, amount)
 		crop_harvested.emit(crop)
 	if randf() < FarmCatalog.seed_chance(seed_id):
 		GameState.add_item(seed_id, 1)

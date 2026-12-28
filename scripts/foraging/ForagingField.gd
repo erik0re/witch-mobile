@@ -585,7 +585,8 @@ func _finish_gather(item: Dictionary) -> void:
 	if _circle_job() == CircleBuffs.FORAGE:
 		amount = GameState.forage_harvest_count(item_id)
 	GameState.add_item(item_id, amount)
-	PickupPopup.spawn_gain(self, item_id, center, amount)
+	var gain_kind := "mine" if _circle_job() == CircleBuffs.MINE else "forage"
+	GameState.note_challenge_gain(gain_kind, item_id, amount)
 	item_gathered.emit(item_id)
 	var seed_id := str(item["seed_item_id"])
 	if not seed_id.is_empty() and _rng.randf() < float(item["seed_chance"]):
