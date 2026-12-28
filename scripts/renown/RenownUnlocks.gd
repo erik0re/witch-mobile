@@ -267,9 +267,6 @@ static func level_up_benefits(level: int) -> PackedStringArray:
 		lines.append("Dyes")
 	if level == APIARY_LEVEL:
 		lines.append("Ranch")
-	for tier in range(1, ItemShopCatalog.TIER_COUNT):
-		if level == ItemShopCatalog.tier_unlock(tier):
-			lines.append(ItemShopCatalog.tier_name(tier))
 	if level == CANDLE_LEVEL:
 		lines.append("Candles")
 	if level == CHICKEN_LEVEL:

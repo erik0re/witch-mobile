@@ -43,21 +43,21 @@ func refresh() -> void:
 
 func layout_panel(area: Vector2) -> void:
 	var width := minf(340.0, area.x - 24.0)
-	var height := minf(520.0, area.y - 24.0)
+	var height := minf(268.0, area.y - 24.0)
 	size = Vector2(width, height)
 	position = ((area - size) * 0.5).round()
-	clip_contents = true
+	clip_contents = false
 	_place_back_and_title(width)
 	_title_rule.position = Vector2(16, 50)
 	_title_rule.size = Vector2(width - 32, 2)
-	_sale.position = Vector2(20, 78)
-	_sale.size = Vector2(width - 40, 52)
-	_sale_cost.position = Vector2(20, 132)
-	_sale_cost.size = Vector2(width - 40, 24)
-	_renown.position = Vector2(20, 176)
-	_renown.size = Vector2(width - 40, 52)
-	_renown_cost.position = Vector2(20, 230)
-	_renown_cost.size = Vector2(width - 40, 24)
+	_sale.position = Vector2(20, 68)
+	_sale.size = Vector2(width - 40, 48)
+	_sale_cost.position = Vector2(20, 118)
+	_sale_cost.size = Vector2(width - 40, 22)
+	_renown.position = Vector2(20, 150)
+	_renown.size = Vector2(width - 40, 48)
+	_renown_cost.position = Vector2(20, 200)
+	_renown_cost.size = Vector2(width - 40, 22)
 
 
 func _fill(button: Button, cost_label: Label, kind: String, level: int) -> void:
@@ -127,10 +127,11 @@ func _place_back_and_title(width: float) -> void:
 	var back_size := _back.custom_minimum_size
 	if back_size.x <= 0.0 or back_size.y <= 0.0:
 		back_size = Vector2(36, 36)
-	_back.position = Vector2(8, 4)
+	_back.position = Vector2(16, 12)
 	_back.size = back_size
-	var side := back_size.x + 8.0
-	_title.position = Vector2(side, 6)
+	_back.z_index = 2
+	var side := back_size.x + 16.0
+	_title.position = Vector2(side, 8)
 	_title.size = Vector2(maxf(0.0, width - side * 2.0), 36)
 
 

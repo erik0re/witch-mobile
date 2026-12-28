@@ -318,12 +318,12 @@ func _set_edit_mode(on: bool) -> void:
 func _add_buy_table_button() -> void:
 	_buy_table_button = Button.new()
 	_buy_table_button.name = "BuyTableButton"
-	_buy_table_button.text = "Buy a table"
+	_buy_table_button.text = _buy_table_label()
 	_buy_table_button.focus_mode = Control.FOCUS_NONE
 	_buy_table_button.visible = false
-	_buy_table_button.custom_minimum_size = Vector2(112.0, PetJobHubBase.JOB_BUTTON_H)
+	_buy_table_button.custom_minimum_size = Vector2(148.0, PetJobHubBase.JOB_BUTTON_H)
 	_buy_table_button.size = _buy_table_button.custom_minimum_size
-	_buy_table_button.add_theme_font_size_override("font_size", 14)
+	_buy_table_button.add_theme_font_size_override("font_size", 13)
 	MiniGameTheme.style_paper_button(_buy_table_button, ProfileMenuTheme.palette())
 	_buy_table_button.pressed.connect(_on_buy_table_pressed)
 	add_child(_buy_table_button)
@@ -334,7 +334,7 @@ func _add_buy_table_button() -> void:
 func _place_buy_table_button() -> void:
 	if _buy_table_button == null or _edit_button == null:
 		return
-	_buy_table_button.size = Vector2(112.0, PetJobHubBase.JOB_BUTTON_H)
+	_buy_table_button.size = Vector2(148.0, PetJobHubBase.JOB_BUTTON_H)
 	_buy_table_button.position = Vector2(
 		_edit_button.position.x - _buy_table_button.size.x - PetJobHubBase.JOB_BUTTON_GAP,
 		_edit_button.position.y
@@ -346,9 +346,14 @@ func _refresh_buy_table_button() -> void:
 		return
 	var shaking := _floor != null and _floor.is_moving()
 	_buy_table_button.visible = _edit_mode and not shaking
+	_buy_table_button.text = _buy_table_label()
 	var full := GameState.get_shop_table_count() >= ItemShopCatalog.TABLE_COUNT
 	_buy_table_button.disabled = full or GameState.gold < GameState.buy_price(ItemShopCatalog.TABLE_PRICE)
 	_place_buy_table_button()
+
+
+func _buy_table_label() -> String:
+	return "Buy a table %dg" % ItemShopCatalog.TABLE_PRICE
 
 
 func _on_buy_table_pressed() -> void:
