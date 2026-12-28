@@ -244,7 +244,7 @@ returns home with that popup open (`SceneManager.go_to_adventure_menu`):
   `GroundShadow2D.make_texture` for its shadow.
 - **Witchy Wings** (`scenes/witchy_wings/`) — flappy-style; terrain-projected
   shadow is intentionally bespoke (it projects onto sloped hills).
-- **Spell Seeker** (`scenes/spell_seeker/`) — each run picks a factor from 2 through 9, different from the previous run. Chains follow that factor's multiples in order; other tiles are decoys that are not multiples of the factor. The hint above the board names the factor.
+- **Spell Seeker** (`scenes/spell_seeker/`) — each run picks a factor from 2 through 9, different from the previous run. Chains follow that factor's multiples in order, and every tile is one of those multiples. The hint above the board names the factor.
 
 Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
 (`MiniGamePlayHudBar.tscn`, its `game` picks the formulas):

@@ -25,7 +25,7 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					"body": (
 						"Each game picks a number from 2 through 9, different from the last game. "
 						+ "Link that number's multiples in order, such as 6, 12, 18. "
-						+ "Other numbers on the board are decoys and are not multiples of the chosen number. "
+						+ "Every number on the board is a multiple of the chosen number. "
 						+ "The hint above the board names the number and the multiples in play. "
 						+ "The first four multiples are in play at the start. "
 						+ "Every 100 points the next multiple joins and can appear on tiles that drop in."

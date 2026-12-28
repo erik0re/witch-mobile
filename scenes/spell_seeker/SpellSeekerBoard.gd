@@ -468,17 +468,6 @@ func _extend_multiple_pool() -> Array[int]:
 	return added
 
 
-func _decoy_values() -> Array[int]:
-	var decoys: Array[int] = []
-	if _multiple_pool.is_empty() or _factor < 2:
-		return decoys
-	var highest := _multiple_pool[_multiple_pool.size() - 1]
-	for value in range(1, highest + 1):
-		if value % _factor != 0:
-			decoys.append(value)
-	return decoys
-
-
 func _get_tile_values() -> Array[int]:
 	if uses_symbol_tiles():
 		var symbol_values: Array[int] = []
@@ -486,10 +475,7 @@ func _get_tile_values() -> Array[int]:
 			symbol_values.append(i)
 		return symbol_values
 	if _multiples_mode and not _multiple_pool.is_empty():
-		var values: Array[int] = []
-		values.append_array(_multiple_pool)
-		values.append_array(_decoy_values())
-		return values
+		return _multiple_pool.duplicate()
 	if not _tile_values.is_empty():
 		return _tile_values
 	var fallback: Array[int] = []
@@ -940,10 +926,7 @@ func _random_value() -> int:
 	if uses_symbol_tiles():
 		return _rng.randi_range(0, _tile_symbols.size() - 1)
 	if _multiples_mode and not _multiple_pool.is_empty():
-		var decoys := _decoy_values()
-		if decoys.is_empty() or _rng.randf() < 0.5:
-			return _multiple_pool[_rng.randi_range(0, _multiple_pool.size() - 1)]
-		return decoys[_rng.randi_range(0, decoys.size() - 1)]
+		return _multiple_pool[_rng.randi_range(0, _multiple_pool.size() - 1)]
 	var values := _get_tile_values()
 	if values.is_empty():
 		return _rng.randi_range(number_min, number_max)
