@@ -30,7 +30,7 @@ are relative to the project root.
 | `scripts/character/` | Appearance model, part catalog, palettes, anchors |
 | `scripts/ui/` | Theme + UI helper libraries, `UpgradesPanel` base |
 | `scripts/items/`, `scripts/decor/` | Item, plant, and decor catalogs |
-| `scripts/idle/`, `scripts/renown/`, `scripts/requests/` | Offline sim, renown levels, request board |
+| `scripts/idle/`, `scripts/renown/`, `scripts/challenges/` | Offline sim, renown levels, challenges |
 | `data/` | `.tres` content resources (items, levels, locations) |
 | `assets/` | Textures, fonts, audio (with Godot `.import` files) |
 | `tools/` | CLI pipeline scripts run with a desktop Godot binary (see §10) |
@@ -712,7 +712,7 @@ textures and styleboxes).
   made yet hides its name and count behind question marks.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar. The 3-column menu reads top to bottom: Home, Inventory,
-  My Pets; Guide, Requests, Adventure; Adopt, Foraging, Farm; Workshop, Ranch,
+  My Pets; Guide, Challenges, Adventure; Adopt, Foraging, Farm; Workshop, Ranch,
   Fashion; Mining, Shop, Boons; Character, Settings, Edit Hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
   Same size as the home menu. A tab appears for a god only after that god's
@@ -747,20 +747,19 @@ textures and styleboxes).
   seeds, and the minerals on foraging levels 1..N are available as soon as
   they drop. Dried plants, dyes, wax, honey, candles, and jars are added
   only after the station that makes them is open.
-- **`scripts/requests/RequestBoard.gd`** — three requests (easy, medium, hard)
-  drawn only from `RenownUnlocks` for the current renown. Easy is a mix of seeds and
-  fresh plants, sometimes also a dried plant, wax, or honey. Medium is dried
-  plants, stones, dyes, or candles. Hard is stones, dyes, candles,
-  and spell jars, or a large stack of a common plant or dried plant. Each item
-  is worth the renown a shop sale of it would grant, and the request pays
-  twice that sum. It also pays the gold those items would sell for (base
-  price times the renown sale multiplier) plus a per-item bonus that starts
-  at 1 gold and rises by 1 every other renown level. Completing
-  one (`GameState.complete_request`) spends the items, grants the XP and
-  gold, and leaves a waiting slot (`RequestBoard.waiting`, unix `ready_at`)
-  that `ensure_requests` refills after `REFILL_SECONDS` (10 minutes, real
-  time); `RequestsPanel` counts it down. An old request that no longer
-  matches its difficulty is replaced the next time the board opens.
+- **`scripts/challenges/ChallengeCatalog.gd`** — 500 challenges in a fixed order,
+  starting with early forage and shop goals and adding each station as its
+  renown unlock arrives. Counting goals (collect, sell, shop-table upgrades)
+  track progress made while that challenge is active, including away progress.
+  Ownership goals (pets, shop tables) complete if the count is already met.
+  A challenge whose unlock renown is not reached stays current and the menu
+  says it is waiting. Each finished challenge awards 1 challenge point.
+  Nine repeatable benefits cost 1 point and add 1%, up to 500 purchases:
+  sale price, renown earned, workshop speed, foraging speed, mining speed,
+  farm growth, ranch speed, pet experience, and boon offering XP. They apply
+  in the same live and away paths as the matching rates, and they are saved.
+  Old saves that still have a requests board load with challenges at the start.
+  A saved hotbar button `requests` becomes `challenges`.
 
 ## 12. Tools and asset pipeline (`tools/`)
 

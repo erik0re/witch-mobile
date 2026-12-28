@@ -16,7 +16,7 @@ const APIARY := &"apiary"
 const CHARACTER := &"character"
 const SETTINGS := &"settings"
 const ADVENTURE := &"adventure"
-const REQUESTS := &"requests"
+const CHALLENGES := &"challenges"
 const FASHION := &"fashion"
 const MINING := &"mining"
 const GUIDE := &"guide"
@@ -29,7 +29,7 @@ const BUTTONS: Array[Dictionary] = [
 	{"id": INVENTORY, "label": "Inventory"},
 	{"id": MY_PETS, "label": "My Pets"},
 	{"id": GUIDE, "label": "Guide"},
-	{"id": REQUESTS, "label": "Requests"},
+	{"id": CHALLENGES, "label": "Challenges"},
 	## Opens the mini game list.
 	{"id": ADVENTURE, "label": "Adventure"},
 	{"id": PET_ADOPTION, "label": "Adopt"},

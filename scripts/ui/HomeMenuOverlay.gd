@@ -126,12 +126,12 @@ func _ready() -> void:
 	_adventure.back_requested.connect(_on_list_back)
 	add_child(_adventure)
 	_lists[HomeButtonCatalog.ADVENTURE] = _adventure
-	var requests := RequestsPanel.new()
-	requests.name = "RequestsPanel"
-	requests.visible = false
-	requests.back_requested.connect(_on_list_back)
-	add_child(requests)
-	_lists[HomeButtonCatalog.REQUESTS] = requests
+	var challenges := ChallengesPanel.new()
+	challenges.name = "ChallengesPanel"
+	challenges.visible = false
+	challenges.back_requested.connect(_on_list_back)
+	add_child(challenges)
+	_lists[HomeButtonCatalog.CHALLENGES] = challenges
 	var guide := GuidePanel.new()
 	guide.name = "GuidePanel"
 	guide.visible = false
@@ -153,9 +153,9 @@ func _place_panels() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	MenuPanelLayout.place(_menu, vp)
 	MenuPanelLayout.place(_adventure, vp)
-	var requests := _lists.get(HomeButtonCatalog.REQUESTS) as Control
-	if requests != null:
-		MenuPanelLayout.place(requests, vp)
+	var challenges := _lists.get(HomeButtonCatalog.CHALLENGES) as Control
+	if challenges != null:
+		MenuPanelLayout.place(challenges, vp)
 	var guide := _lists.get(HomeButtonCatalog.GUIDE) as Control
 	if guide != null:
 		MenuPanelLayout.place(guide, vp)

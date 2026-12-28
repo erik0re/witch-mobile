@@ -25,6 +25,8 @@ signal bag_changed
 signal tutorial_changed
 ## A job's bought pet-slot count changed.
 signal job_slots_changed
+## Challenge progress, points, or a bought benefit changed.
+signal challenges_changed
 
 const SAVE_PATH := "user://save.json"
 const SAVES_DIR := "user://saves"
@@ -165,10 +167,19 @@ var farm_priority_random: bool = false
 ## listed A to Z and are not part of this order (see seed_priority_order).
 var farm_seed_order: Array[String] = []
 
-# Requests
-## The three requests on the board (easy, medium, hard). Each is
-## { "difficulty", "lines": [{ "item_id", "count" }] }.
-var requests: Array[Dictionary] = []
+# Challenges
+## Index of the current challenge in ChallengeCatalog. COUNT means every challenge is done.
+var challenge_index: int = 0
+## Progress on the current counting challenge. Ownership goals ignore this.
+var challenge_progress: int = 0
+## Points earned by finishing challenges. Each benefit purchase spends 1.
+var challenge_points: int = 0
+## Purchases of each challenge benefit, keyed by ChallengeCatalog benefit id.
+var challenge_benefits: Dictionary = {}
+## Fractional renown left over after the challenge renown bonus.
+var challenge_renown_carry: float = 0.0
+## Fractional boon XP left over after the challenge offering bonus.
+var challenge_boon_carry: float = 0.0
 
 # Item shop
 ## True once a pet has been assigned to the item shop (see start_shop).
@@ -641,6 +652,10 @@ func set_hotbar_buttons(ids: Array[String]) -> void:
 ## Adds renown XP (capped at the last level). `save_now` = false when the caller
 ## saves afterwards (IdleSim batches its sales).
 func add_renown_xp(amount: int, save_now := true, at := -1.0) -> void:
+	if amount > 0:
+		var raw := float(amount) * challenge_mult("renown") + challenge_renown_carry
+		amount = int(floor(raw))
+		challenge_renown_carry = raw - float(amount)
 	var before := RenownLevels.level_for(renown_xp)
 	var next := clampi(renown_xp + amount, 0, RenownLevels.max_xp())
 	if next == renown_xp:
@@ -659,6 +674,7 @@ func add_renown_xp(amount: int, save_now := true, at := -1.0) -> void:
 		_gift_workshop_tables(save_now)
 		for level in range(before + 1, RenownLevels.level_for(renown_xp) + 1):
 			Tutorial.unlock_level(level)
+		refresh_challenges()
 
 
 func get_renown_level() -> int:
@@ -718,9 +734,9 @@ func _accept_level_up(entry: Dictionary) -> bool:
 	return false
 
 
-## Shop sale price multiplier from the renown level.
+## Shop sale price multiplier from the renown level and the challenge sale bonus.
 func get_sale_multiplier() -> float:
-	return RenownLevels.sale_multiplier(get_renown_level())
+	return RenownLevels.sale_multiplier(get_renown_level()) * challenge_mult("sale")
 
 
 ## The player's harvest speed from the renown level (1 at level 1).
@@ -889,7 +905,7 @@ func try_buy_workshop_speed(kind: String, table: int) -> bool:
 
 ## Seconds this craft takes on its table, after the speed upgrade and Aphrodite.
 func workshop_craft_seconds(kind: String, slot: int, base_seconds: float, craft_slot: Dictionary = {}) -> float:
-	var mult := workshop_speed_mult(kind, slot)
+	var mult := workshop_speed_mult(kind, slot) * challenge_mult("craft")
 	return _workshop_boon_seconds(craft_slot, base_seconds) / maxf(mult, 0.01)
 
 
@@ -950,7 +966,10 @@ func try_offer_boon(god: int, item_id: String) -> bool:
 	if remove_item(item_id, BoonCatalog.OFFERING_QTY) != BoonCatalog.OFFERING_QTY:
 		end_save_batch()
 		return false
-	_add_boon_xp(god, BoonCatalog.offering_xp(item_id))
+	var raw := float(BoonCatalog.offering_xp(item_id)) * challenge_mult("boon") + challenge_boon_carry
+	var whole := int(floor(raw))
+	challenge_boon_carry = raw - float(whole)
+	_add_boon_xp(god, whole)
 	end_save_batch()
 	boons_changed.emit()
 	return true
@@ -1071,6 +1090,7 @@ func add_item(item_id: String, amount: int) -> void:
 	_ensure_bag_counts()
 	_put_in_bag(item_id, amount)
 	_workshop_full_scan = true
+	_note_challenge_collect(item_id, amount)
 	save()
 
 
@@ -1607,6 +1627,7 @@ func adopt_pet(pet_type: String, pet_name: String) -> bool:
 		cleaned = PetCatalog.display_name(pet_type)
 	owned_pets.append(_make_pet_entry(pet_type, cleaned))
 	_sync_legacy_pet_id()
+	refresh_challenges()
 	save()
 	return true
 
@@ -1648,7 +1669,7 @@ func award_pet_skill_xp(uid: String, skill: String, seconds: float, at := -1.0) 
 	if idx < 0:
 		return
 	var entry: Dictionary = owned_pets[idx]
-	var gained := seconds / 60.0 * PetLevels.XP_PER_MINUTE
+	var gained := seconds / 60.0 * PetLevels.XP_PER_MINUTE * challenge_mult("pet")
 	var cap := float(PetLevels.max_xp())
 	var xp: Dictionary = entry.get("xp", {})
 	var before_xp := float(xp.get(skill, 0.0))
@@ -2573,75 +2594,98 @@ func _shrink_farm_plots(keep: int) -> void:
 	farm_plot_count = clampi(keep, FarmCatalog.START_PLOTS, FarmCatalog.PLOT_COUNT)
 
 
-## --- Requests ----------------------------------------------------------------
+## --- Challenges --------------------------------------------------------------
 
-## Fills any missing or no-longer-unlocked request so the board has one of
-## each difficulty. A turned-in slot stays empty until its wait is over.
-func ensure_requests() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var renown := get_renown_level()
-	var now := Time.get_unix_time_from_system()
-	var kept := {}
-	for req in requests:
-		var difficulty := str(req.get("difficulty", ""))
-		if kept.has(difficulty) or difficulty not in RequestBoard.DIFFICULTIES:
-			continue
-		if RequestBoard.is_waiting(req):
-			if RequestBoard.seconds_left(req, now) > 0.0:
-				kept[difficulty] = req
-		elif RequestBoard.is_valid(req, renown):
-			kept[difficulty] = req
-	var built: Array[Dictionary] = []
-	var changed := requests.size() != RequestBoard.DIFFICULTIES.size()
-	for difficulty in RequestBoard.DIFFICULTIES:
-		if kept.has(difficulty):
-			built.append(kept[difficulty])
-		else:
-			var avoid: Array[String] = []
-			for existing in built:
-				avoid.append(RequestBoard.signature(existing))
-			built.append(RequestBoard.generate(difficulty, renown, rng, avoid))
-			changed = true
-	if not changed:
-		for i in built.size():
-			if requests[i] != built[i]:
-				changed = true
-				break
+func challenge_benefit_level(id: String) -> int:
+	return clampi(int(challenge_benefits.get(id, 0)), 0, ChallengeCatalog.BENEFIT_CAP)
+
+
+## 1.0 plus 1% for each point spent on this benefit.
+func challenge_mult(id: String) -> float:
+	return ChallengeCatalog.benefit_mult(challenge_benefit_level(id))
+
+
+func challenge_waiting() -> bool:
+	var challenge := ChallengeCatalog.challenge_at(challenge_index)
+	if challenge.is_empty():
+		return false
+	return get_renown_level() < int(challenge.get("unlock", 1))
+
+
+func challenge_progress_value() -> int:
+	var challenge := ChallengeCatalog.challenge_at(challenge_index)
+	if challenge.is_empty():
+		return 0
+	match str(challenge.get("kind", "")):
+		"pets":
+			return owned_pets.size()
+		"shop_tables":
+			return get_shop_table_count()
+		_:
+			return challenge_progress
+
+
+## Finishes the current challenge when it is unlocked and its goal is met.
+## Ownership goals complete from the current count. Counting goals use
+## progress made while this challenge is active.
+func refresh_challenges() -> void:
+	var changed := false
+	while true:
+		var challenge := ChallengeCatalog.challenge_at(challenge_index)
+		if challenge.is_empty() or challenge_waiting():
+			break
+		if challenge_progress_value() < int(challenge.get("count", 1)):
+			break
+		challenge_index += 1
+		challenge_progress = 0
+		challenge_points += 1
+		changed = true
 	if changed:
-		requests = built
 		save()
+		challenges_changed.emit()
 
 
-func request_is_ready(index: int) -> bool:
-	if index < 0 or index >= requests.size() or RequestBoard.is_waiting(requests[index]):
+func try_buy_challenge_benefit(id: String) -> bool:
+	var known := false
+	for benefit in ChallengeCatalog.BENEFITS:
+		if str(benefit.get("id", "")) == id:
+			known = true
+			break
+	if not known or challenge_points < 1:
 		return false
-	for line in requests[index].get("lines", []):
-		if count_item(str(line.get("item_id", ""))) < int(line.get("count", 0)):
-			return false
+	var level := challenge_benefit_level(id)
+	if level >= ChallengeCatalog.BENEFIT_CAP:
+		return false
+	challenge_points -= 1
+	challenge_benefits[id] = level + 1
+	_workshop_ready_at.clear()
+	_workshop_ready_order.clear()
+	_workshop_full_scan = true
+	save()
+	challenges_changed.emit()
 	return true
 
 
-## Spends the request's items and grants its renown XP and gold. The slot
-## gets a new request after RequestBoard.REFILL_SECONDS. Gold is priced at
-## the renown the player has before the XP.
-func complete_request(index: int) -> bool:
-	begin_save_batch()
-	ensure_requests()
-	if not request_is_ready(index):
-		end_save_batch()
-		return false
-	var req: Dictionary = requests[index]
-	var reward := RequestBoard.gold_for_request(req)
-	for line in req.get("lines", []):
-		remove_item(str(line.get("item_id", "")), int(line.get("count", 0)))
-	add_gold(reward)
-	add_renown_xp(RequestBoard.xp_for_request(req))
-	requests[index] = RequestBoard.waiting(
-		str(req.get("difficulty", "")), Time.get_unix_time_from_system() + RequestBoard.REFILL_SECONDS
-	)
-	end_save_batch()
-	return true
+func _note_challenge_collect(item_id: String, amount: int) -> void:
+	var challenge := ChallengeCatalog.challenge_at(challenge_index)
+	if challenge.is_empty() or challenge_waiting():
+		return
+	if str(challenge.get("kind", "")) != "collect" or str(challenge.get("item", "")) != item_id:
+		return
+	challenge_progress += amount
+	refresh_challenges()
+	challenges_changed.emit()
+
+
+func _note_challenge_count(kind: String, amount: int = 1) -> void:
+	var challenge := ChallengeCatalog.challenge_at(challenge_index)
+	if challenge.is_empty() or challenge_waiting():
+		return
+	if str(challenge.get("kind", "")) != kind:
+		return
+	challenge_progress += amount
+	refresh_challenges()
+	challenges_changed.emit()
 
 
 ## --- Item shop ---------------------------------------------------------------
@@ -2731,6 +2775,7 @@ func try_buy_shop_table(tier: int = 0) -> bool:
 	shop_table_tiers.append(goal)
 	shop_sale_levels.append(0)
 	shop_renown_levels.append(0)
+	refresh_challenges()
 	save()
 	shop_tables_changed.emit()
 	return true
@@ -2784,6 +2829,7 @@ func _try_upgrade_shop_table(index: int, sale: bool) -> bool:
 		shop_sale_levels[index] = level + 1
 	else:
 		shop_renown_levels[index] = level + 1
+	_note_challenge_count("shop_upgrade")
 	save()
 	shop_tables_changed.emit()
 	return true
@@ -2889,6 +2935,7 @@ func set_shop_table(index: int, table: Dictionary) -> void:
 
 ## IdleSim sells straight off the table, then tells the shop screens from here.
 func notify_shop_item_sold(table_index: int, item_id: String, price: int) -> void:
+	_note_challenge_count("sell")
 	shop_item_sold.emit(table_index, item_id, price)
 
 
@@ -2925,12 +2972,13 @@ func job_items_per_hour(location: String) -> float:
 			if get_farm_pets().is_empty():
 				return 0.0
 			var herb := str(ForageCatalog.HERBS[0]) if not ForageCatalog.HERBS.is_empty() else ""
-			var cycle := FarmCatalog.STAGE_SECONDS * 4.0 + PlantCatalog.harvest_seconds(herb)
+			var farm := challenge_mult("farm")
+			var cycle := FarmCatalog.STAGE_SECONDS * 4.0 / farm + PlantCatalog.harvest_seconds(herb) / farm
 			return float(get_farm_plot_count()) * float(farm_harvest_count()) * 3600.0 / maxf(cycle, 1.0)
 		PET_LOCATION_APIARY:
 			if get_apiary_pet().is_empty():
 				return 0.0
-			var cycle := RanchCatalog.TEND_SECONDS + RanchCatalog.WAIT_SECONDS + RanchCatalog.TEND_SECONDS
+			var cycle := (RanchCatalog.TEND_SECONDS + RanchCatalog.WAIT_SECONDS + RanchCatalog.TEND_SECONDS) / challenge_mult("ranch")
 			return float(get_ranch_animal_count()) * RanchCatalog.PRODUCE_CHANCE * float(ranch_harvest_count()) * 3600.0 / maxf(cycle, 1.0)
 		PET_LOCATION_WORKSHOP:
 			return _workshop_items_per_hour()
@@ -2958,7 +3006,8 @@ func _gather_items_per_hour(pets: Array[Dictionary], item_id: String, mining: bo
 		var uid := str(pet.get("uid", ""))
 		var walk := IdleSim.FORAGE_WALK_SECONDS_PER_ITEM / maxf(PetLevels.walk_speed_mult(uid), 0.01)
 		var harvest_mult := PetLevels.mining_time_mult(uid) if mining else PetLevels.gather_time_mult(uid, item_id)
-		var each := PlantCatalog.harvest_seconds(item_id) * harvest_mult + walk
+		var pace := challenge_mult("mine" if mining else "forage")
+		var each := PlantCatalog.harvest_seconds(item_id) * harvest_mult / pace + walk
 		var count := 1.0 if mining else float(forage_harvest_count(item_id))
 		total += count * 3600.0 / maxf(each, 0.1)
 	return total
@@ -3132,12 +3181,12 @@ func start_apiary(uid: String) -> bool:
 
 func apiary_tend_seconds() -> float:
 	var uid := str(get_apiary_pet().get("uid", ""))
-	return RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	return RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid) / challenge_mult("ranch")
 
 
 func apiary_wait_seconds() -> float:
 	var uid := str(get_apiary_pet().get("uid", ""))
-	return RanchCatalog.WAIT_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	return RanchCatalog.WAIT_SECONDS * PetLevels.beekeeping_time_mult(uid) / challenge_mult("ranch")
 
 
 func _blank_animal(kind: String) -> Dictionary:
@@ -5773,6 +5822,7 @@ func load_slot(slot_id: String) -> bool:
 	_workshop_full_scan = true
 	_craft_assignments_ready = false
 	_preload_character_textures()
+	refresh_challenges()
 	return true
 
 
@@ -5874,7 +5924,12 @@ func save() -> void:
 		"mining_slot_count": job_slot_owned_count("mining"),
 		"farm_slot_count": job_slot_owned_count("farm"),
 		"workshop_slot_count": job_slot_owned_count("workshop"),
-		"requests": requests.duplicate(true),
+		"challenge_index": challenge_index,
+		"challenge_progress": challenge_progress,
+		"challenge_points": challenge_points,
+		"challenge_benefits": challenge_benefits.duplicate(),
+		"challenge_renown_carry": challenge_renown_carry,
+		"challenge_boon_carry": challenge_boon_carry,
 		"shop_active": shop_active,
 		"shop_tables": shop_tables.duplicate(true),
 		"shop_assignments": shop_assignments.duplicate(),
@@ -5993,19 +6048,27 @@ func _apply_save_data(data: Dictionary) -> void:
 	if house_raw is Array and (house_raw as Array).size() == 2:
 		home_house_feet = Vector2(float(house_raw[0]), float(house_raw[1]))
 	tutorial_step = str(data.get("tutorial_step", ""))
+	if tutorial_step == "requests":
+		tutorial_step = Tutorial.CHALLENGES
 	if Tutorial.track_of(tutorial_step).is_empty():
 		tutorial_step = ""
 	tutorial_queue.clear()
 	var queue_raw: Variant = data.get("tutorial_queue", [])
 	if queue_raw is Array:
 		for track in queue_raw:
-			if Tutorial.TRACKS.has(str(track)):
-				tutorial_queue.append(str(track))
+			var track_id := str(track)
+			if track_id == "requests":
+				track_id = Tutorial.CHALLENGES
+			if Tutorial.TRACKS.has(track_id):
+				tutorial_queue.append(track_id)
 	hotbar_buttons.clear()
 	var hotbar_raw: Variant = data.get("hotbar_buttons", [])
 	if hotbar_raw is Array:
 		for id in hotbar_raw:
-			hotbar_buttons.append(str(id))
+			var button_id := str(id)
+			if button_id == "requests":
+				button_id = "challenges"
+			hotbar_buttons.append(button_id)
 	foraging_active = bool(data.get("foraging_active", false))
 	farm_active = bool(data.get("farm_active", false))
 	farm_plots.clear()
@@ -6037,12 +6100,16 @@ func _apply_save_data(data: Dictionary) -> void:
 	mine_level = str(data.get("mine_level", MineCatalog.DEFAULT_LEVEL))
 	if not MineCatalog.is_unlocked(mine_level, get_renown_level()):
 		mine_level = MineCatalog.highest_unlocked_id(get_renown_level())
-	requests.clear()
-	var requests_raw: Variant = data.get("requests", [])
-	if requests_raw is Array:
-		for entry in requests_raw:
-			if entry is Dictionary:
-				requests.append((entry as Dictionary).duplicate(true))
+	challenge_index = clampi(int(data.get("challenge_index", 0)), 0, ChallengeCatalog.COUNT)
+	challenge_progress = maxi(0, int(data.get("challenge_progress", 0)))
+	challenge_points = maxi(0, int(data.get("challenge_points", 0)))
+	challenge_benefits.clear()
+	var benefits_raw: Variant = data.get("challenge_benefits", {})
+	if benefits_raw is Dictionary:
+		for key in benefits_raw:
+			challenge_benefits[str(key)] = clampi(int(benefits_raw[key]), 0, ChallengeCatalog.BENEFIT_CAP)
+	challenge_renown_carry = maxf(0.0, float(data.get("challenge_renown_carry", 0.0)))
+	challenge_boon_carry = maxf(0.0, float(data.get("challenge_boon_carry", 0.0)))
 	shop_active = bool(data.get("shop_active", false))
 	shop_tables.clear()
 	shop_table_tiers.clear()
@@ -6367,7 +6434,12 @@ func _reset_game_data() -> void:
 	mining_slot_count = 1
 	farm_slot_count = 1
 	workshop_slot_count = 1
-	requests.clear()
+	challenge_index = 0
+	challenge_progress = 0
+	challenge_points = 0
+	challenge_benefits.clear()
+	challenge_renown_carry = 0.0
+	challenge_boon_carry = 0.0
 	shop_active = false
 	shop_tables.clear()
 	shop_assignments.clear()
@@ -6639,14 +6711,6 @@ func _migrate_base_chains() -> void:
 		shop_item_checks[i] = JewelryCatalog.migrated_id(shop_item_checks[i])
 	for i in shop_item_order.size():
 		shop_item_order[i] = JewelryCatalog.migrated_id(shop_item_order[i])
-	for req in requests:
-		var lines: Variant = req.get("lines", [])
-		if lines is Array:
-			for line in lines:
-				if line is Dictionary:
-					var asked := str(line.get("item_id", ""))
-					if not asked.is_empty():
-						line["item_id"] = JewelryCatalog.migrated_id(asked)
 	var smelt := _recipe_table("smelt")
 	for i in smelt.assignments.size():
 		smelt.assignments[i] = JewelryCatalog.migrated_id(str(smelt.assignments[i]))
@@ -6687,14 +6751,6 @@ func _migrate_outdated_items() -> void:
 		shop_item_checks[i] = OutdatedItems.migrated_id(shop_item_checks[i])
 	for i in shop_item_order.size():
 		shop_item_order[i] = OutdatedItems.migrated_id(shop_item_order[i])
-	for req in requests:
-		var lines: Variant = req.get("lines", [])
-		if lines is Array:
-			for line in lines:
-				if line is Dictionary:
-					var asked := str(line.get("item_id", ""))
-					if not asked.is_empty():
-						line["item_id"] = OutdatedItems.migrated_id(asked)
 	for key in craft_boards:
 		var board: Variant = craft_boards[key]
 		if not (board is Dictionary):

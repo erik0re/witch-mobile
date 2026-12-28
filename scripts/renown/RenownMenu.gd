@@ -100,7 +100,7 @@ func _build_content() -> void:
 	_next_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_next_label.custom_minimum_size.x = 200.0
 	vbox.add_child(_next_label)
-	var hint := _make_label("Shop sales and requests filled earn renown", HINT_FONT_SIZE, p.muted)
+	var hint := _make_label("Shop sales earn renown", HINT_FONT_SIZE, p.muted)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	## A wrapped label with no width yet measures one word per line, which
 	## would stretch the panel past the standard menu size.

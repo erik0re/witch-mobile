@@ -394,7 +394,7 @@ func _refresh_plots() -> void:
 	for i in _plots.size():
 		var plot := _plots[i]
 		var data := GameState.get_farm_plot(i)
-		var stage := FarmCatalog.stage_of(data, now)
+		var stage := FarmCatalog.stage_of(data, now, GameState.challenge_mult("farm"))
 		_set_layer(plot, "Ground", FarmCatalog.ground_tex(stage))
 		_set_plant(i, FarmCatalog.plant_tex(str(data.get("seed", "")), stage))
 
@@ -413,7 +413,7 @@ func _process(delta: float) -> void:
 		_press_time += delta
 		if _press_time >= HOLD_TO_HARVEST:
 			var now := Time.get_unix_time_from_system()
-			if FarmCatalog.stage_of(GameState.get_farm_plot(_press_plot), now) == FarmCatalog.Stage.READY:
+			if FarmCatalog.stage_of(GameState.get_farm_plot(_press_plot), now, GameState.challenge_mult("farm")) == FarmCatalog.Stage.READY:
 				_held_plot = _press_plot
 				_begin_harvest(_press_plot)
 				_show_help_star(_press_pos)
@@ -498,7 +498,7 @@ func _nearest_assigned_empty() -> int:
 	for i in _plots.size():
 		if i >= GameState.get_farm_plot_count():
 			continue
-		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) != FarmCatalog.Stage.EMPTY:
+		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now, GameState.challenge_mult("farm")) != FarmCatalog.Stage.EMPTY:
 			continue
 		var seed_id := GameState.get_farm_assignment(i)
 		if seed_id.is_empty() or GameState.count_item(seed_id) <= 0:
@@ -519,7 +519,7 @@ func _nearest_plot(stage: FarmCatalog.Stage) -> int:
 	for i in _plots.size():
 		if i >= GameState.get_farm_plot_count():
 			continue
-		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now) != stage:
+		if FarmCatalog.stage_of(GameState.get_farm_plot(i), now, GameState.challenge_mult("farm")) != stage:
 			continue
 		if _plot_claimed(i):
 			continue
@@ -556,7 +556,7 @@ func _begin_work() -> void:
 	_phase = Phase.WORKING
 	_step = 0
 	var now := Time.get_unix_time_from_system()
-	var stage := FarmCatalog.stage_of(GameState.get_farm_plot(_task_plot), now)
+	var stage := FarmCatalog.stage_of(GameState.get_farm_plot(_task_plot), now, GameState.challenge_mult("farm"))
 	match _task:
 		Task.PLANT:
 			if stage != FarmCatalog.Stage.EMPTY:
@@ -633,7 +633,7 @@ func _harvest_rate(index: int) -> float:
 			rate += 1.0 / PetLevels.harvest_time_mult(str(runner["uid"]))
 	if _held_plot == index:
 		rate += GameState.get_harvest_speed()
-	return rate * GameState.circle_delta_pace(CircleBuffs.FARM)
+	return rate * GameState.challenge_mult("farm") * GameState.circle_delta_pace(CircleBuffs.FARM)
 
 
 func _tick_harvests(delta: float) -> void:

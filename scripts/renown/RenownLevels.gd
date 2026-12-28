@@ -3,8 +3,7 @@ extends RefCounted
 ## The player's renown levels. Renown XP is stored as a running total
 ## (GameState.renown_xp); the player starts at level 1 and level L takes
 ## xp_to_next(L) XP to finish, up to MAX_LEVEL. A shop sale grants
-## xp_for_item (IdleSim), which grows with the log of the item's price. A
-## request pays twice the sum of those (RequestBoard).
+## xp_for_item (IdleSim), which grows with the log of the item's price.
 
 ## 56 herb foraging levels. Mining starts at renown 25 and runs 55 levels, so the
 ## last mine level is renown 79.

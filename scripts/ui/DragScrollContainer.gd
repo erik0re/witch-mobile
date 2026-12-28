@@ -4,7 +4,7 @@ extends ScrollContainer
 ## starts on a button or text box inside it; the plain one only scrolls when the
 ## press lands on empty space. Past TAP_SLOP_PX the press turns into a scroll,
 ## and the control under it is sent a release far off-screen so it doesn't fire.
-## Callers set horizontal_scroll_mode themselves. Requests and Boons use
+## Callers set horizontal_scroll_mode themselves. Challenges and Boons use
 ## SHOW_NEVER so a wide line cannot grow the panel.
 
 const TAP_SLOP_PX := 10.0

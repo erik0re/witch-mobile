@@ -31,7 +31,7 @@ const SHOPKEEPER := "shopkeeper"
 const SHOP_UPGRADES := "shop_upgrades"
 ## The upgrades panel is open; waiting for the player to close it.
 const UPGRADES_VIEW := "upgrades_view"
-const REQUESTS := "requests"
+const CHALLENGES := "challenges"
 const HOME_INTRO := "home_intro"
 ## Buy the free stump in the fashion store.
 const FASHION_BUY := "fashion_buy"
@@ -96,7 +96,7 @@ const TRACKS := {
 	MAIN: [
 		WELCOME, ADOPT_INTRO, ADOPT, FORAGE_INTRO, CHOOSE_PET, FIRST_PATH,
 		HOLD_PLANT, FIRST_ITEM, SHOP_INTRO, GOLD, RENOWN, SELL, SELL_INFO,
-		SHOPKEEPER, SHOP_UPGRADES, UPGRADES_VIEW, REQUESTS, HOME_INTRO, FASHION_BUY, STUMP,
+		SHOPKEEPER, SHOP_UPGRADES, UPGRADES_VIEW, CHALLENGES, HOME_INTRO, FASHION_BUY, STUMP,
 		HOTBAR_INTRO, EDIT_HOTBAR, HOTBAR_CHOOSE, FINAL,
 	],
 	FARM: [FARM_INTRO, FARM_PET, FARM_PLANT, FARM_INFO],
@@ -110,7 +110,7 @@ const TRACKS := {
 
 ## Steps that are just a popup, shown as soon as the player is in the step's place.
 const POPUP_STEPS: Array[String] = [
-	WELCOME, ADOPT_INTRO, FORAGE_INTRO, SHOP_INTRO, SELL_INFO, REQUESTS,
+	WELCOME, ADOPT_INTRO, FORAGE_INTRO, SHOP_INTRO, SELL_INFO, CHALLENGES,
 	HOME_INTRO, HOTBAR_INTRO, FINAL,
 	FARM_INTRO, FARM_INFO, WORKSHOP_INTRO, DRY_INFO, TINCTURE_INTRO,
 	CANDLE_INTRO, JAR_INTRO, RANCH_INTRO, RANCH_INFO, MINE_INTRO, MINE_LEVELS_INFO,
@@ -149,7 +149,7 @@ const PLACES := {
 	SHOPKEEPER: HomeButtonCatalog.SHOP,
 	SHOP_UPGRADES: HomeButtonCatalog.SHOP,
 	UPGRADES_VIEW: HomeButtonCatalog.SHOP,
-	REQUESTS: HomeButtonCatalog.REQUESTS,
+	CHALLENGES: HomeButtonCatalog.CHALLENGES,
 	HOME_INTRO: HomeButtonCatalog.GO_HOME,
 	FASHION_BUY: HomeButtonCatalog.FASHION,
 	STUMP: HomeButtonCatalog.GO_HOME,
@@ -204,17 +204,17 @@ const PAGES := {
 		"This is your shop! You'll sell goods you find and craft here. For every good sold, you'll earn gold and renown.",
 	],
 	GOLD: [
-		"You can earn gold by selling items at your shop and by filling requests.",
+		"You can earn gold by selling items at your shop.",
 	],
 	RENOWN: [
-		"You can earn renown by selling items at your shop and filling requests. The higher your renown, the higher the sell price of your goods, and the more things you'll unlock.",
+		"You can earn renown by selling items at your shop. The higher your renown, the higher the sell price of your goods, and the more things you'll unlock.",
 	],
 	SELL_INFO: [
 		"Your shop starts with 4 tables to sell 4 goods at a time, but over time you can buy more tables. Leave empty tiles so the shopkeeper can walk to a table. Goods out on shop tables are sold automatically over time, as long as a pet is there to run the shop.",
 		"Choose a pet to run your shop. A pet can only do one job at a time, so your forager will come work here instead. Adopt more pets to keep every job going.",
 	],
-	REQUESTS: [
-		"These are the requests of the woods. Fill them to earn gold and renown more quickly.",
+	CHALLENGES: [
+		"Finish a challenge to earn a challenge point. Spend points to raise your sale prices, renown, and work speeds.",
 	],
 	HOME_INTRO: [
 		"This is your home forest grove. Your pets who aren't out working will hang out here. You can decorate this grove as you please.",

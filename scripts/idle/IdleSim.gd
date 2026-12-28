@@ -165,7 +165,7 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 			var forage_id := str(find["item_id"])
 			var harvest_mult := PetLevels.gather_time_mult(uid, forage_id)
 			var pace := _circle_pace(gs, CircleBuffs.FORAGE, t)
-			var harvest_sec := PlantCatalog.harvest_seconds(forage_id) * harvest_mult / pace
+			var harvest_sec := PlantCatalog.harvest_seconds(forage_id) * harvest_mult / pace / float(gs.challenge_mult("forage"))
 			var walk_sec := walk / pace
 			var per := harvest_sec + walk_sec
 			if t + per > to:
@@ -197,7 +197,7 @@ static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadl
 				return false
 			var find := MineCatalog.pick(_rng, gs.mine_level)
 			var pace := _circle_pace(gs, CircleBuffs.MINE, t)
-			var harvest_sec := PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult / pace
+			var harvest_sec := PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult / pace / float(gs.challenge_mult("mine"))
 			var walk_sec := walk / pace
 			var per := harvest_sec + walk_sec
 			if t + per > to:
@@ -238,7 +238,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 		var ready := _find_plot(gs, FarmCatalog.Stage.READY, t)
 		if ready >= 0:
 			var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
-			var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * harvest_mult / float(hands)
+			var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * harvest_mult / float(hands) / float(gs.challenge_mult("farm"))
 			var pace := _circle_pace(gs, CircleBuffs.FARM, t)
 			var done := t + (walk + harvest) / pace
 			if done > to:
@@ -288,14 +288,14 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 
 static func _find_plot(gs: Node, stage: FarmCatalog.Stage, t: float) -> int:
 	for i in gs.get_farm_plot_count():
-		if FarmCatalog.stage_of(gs.get_farm_plot(i), t) == stage:
+		if FarmCatalog.stage_of(gs.get_farm_plot(i), t, float(gs.challenge_mult("farm"))) == stage:
 			return i
 	return -1
 
 
 static func _assigned_empty_plot(gs: Node, t: float) -> int:
 	for i in gs.get_farm_plot_count():
-		if FarmCatalog.stage_of(gs.get_farm_plot(i), t) != FarmCatalog.Stage.EMPTY:
+		if FarmCatalog.stage_of(gs.get_farm_plot(i), t, float(gs.challenge_mult("farm"))) != FarmCatalog.Stage.EMPTY:
 			continue
 		var seed_id := str(gs.get_farm_assignment(i))
 		if seed_id.is_empty() or gs.count_item(seed_id) <= 0:
@@ -307,7 +307,7 @@ static func _assigned_empty_plot(gs: Node, t: float) -> int:
 ## When the next watered plot turns READY, or INF if none is growing.
 static func _next_ripe_time(gs: Node) -> float:
 	var best := INF
-	var ripe_after := FarmCatalog.STAGE_SECONDS * 4.0 + 0.001
+	var ripe_after := FarmCatalog.STAGE_SECONDS * 4.0 / float(gs.challenge_mult("farm")) + 0.001
 	for i in gs.get_farm_plot_count():
 		var plot: Dictionary = gs.get_farm_plot(i)
 		if str(plot.get("seed", "")).is_empty():
@@ -596,7 +596,7 @@ static func _perform_workshop_task(gs: Node, task: Dictionary, at: float, done: 
 ## run together. A collect is followed by a tend, the same as the ranch screen.
 static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadline_usec: int = 0) -> float:
 	var uid := str(gs.get_apiary_pet().get("uid", ""))
-	var cycle := RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid)
+	var cycle := RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(uid) / float(gs.challenge_mult("ranch"))
 	var walk := APIARY_WALK_SECONDS / PetLevels.walk_speed_mult(uid)
 	var t := from
 	_paused = false

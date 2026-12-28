@@ -525,7 +525,8 @@ func _gather_rate(item: Dictionary) -> float:
 			rate += 1.0 / PetLevels.gather_time_mult(str(runner["uid"]), str(item.get("item_id", "")))
 	if is_same(item, _held_item):
 		rate += GameState.get_harvest_speed()
-	return rate * GameState.circle_delta_pace(_circle_job())
+	var work := "mine" if _circle_job() == CircleBuffs.MINE else "forage"
+	return rate * GameState.challenge_mult(work) * GameState.circle_delta_pace(_circle_job())
 
 
 func _tick_gathers(delta: float) -> void:

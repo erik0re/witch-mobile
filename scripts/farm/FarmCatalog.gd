@@ -68,14 +68,14 @@ static func seed_chance(seed_id: String) -> float:
 	return float(SEEDS.get(seed_id, {}).get("seed_chance", 0.0))
 
 
-static func stage_of(plot: Dictionary, now: float) -> Stage:
+static func stage_of(plot: Dictionary, now: float, growth: float = 1.0) -> Stage:
 	var seed_id := str(plot.get("seed", ""))
 	if seed_id.is_empty():
 		return Stage.EMPTY
 	var watered_at := float(plot.get("watered_at", -1.0))
 	if watered_at < 0.0:
 		return Stage.DRY
-	var steps := floori((now - watered_at) / STAGE_SECONDS)
+	var steps := floori((now - watered_at) * maxf(growth, 0.01) / STAGE_SECONDS)
 	match steps:
 		0:
 			return Stage.WATER
