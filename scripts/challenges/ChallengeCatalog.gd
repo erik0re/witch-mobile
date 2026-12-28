@@ -450,6 +450,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[10] = _goal("forage", "lavender", 150, 1, "Collect 150 Lavender", 0.0)
 	if built.size() > 12:
 		built[12] = _goal("workshop_tables", "", 10, RenownUnlocks.DRYING_LEVEL, "Have 10 workshop tables", 0.0)
+	if built.size() > 13:
+		built[13] = _goal("forage", "thyme", 150, 2, "Collect 150 Thyme", 0.0)
 	if built.size() > 15:
 		built[15] = _goal("shop_gold", "", 1000, 1, "Earn 1000 gold from the shop", 0.0)
 	_keep_renown_rising(built)
