@@ -446,6 +446,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[8] = _goal("shop_upgrade", "", 3, 1, "Upgrade a shop table 3 times", 1800.0)
 	if built.size() > 9:
 		built[9] = _goal("shop_tables", "", 6, 1, "Have 6 shop tables", 0.0)
+	if built.size() > 10:
+		built[10] = _goal("forage", "lavender", 150, 1, "Collect 150 Lavender", 0.0)
 	if built.size() > 12:
 		built[12] = _goal("workshop_tables", "", 10, RenownUnlocks.DRYING_LEVEL, "Have 10 workshop tables", 0.0)
 	if built.size() > 15:
