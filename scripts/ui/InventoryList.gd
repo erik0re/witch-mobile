@@ -827,6 +827,13 @@ func _close_dropdown() -> void:
 	drop.queue_free()
 
 
+## An open Filter by or Sort by list sits over the cells. That press is not a row tap.
+func _hits(screen_pos: Vector2) -> bool:
+	if _dropdown != null and is_instance_valid(_dropdown) and _dropdown.visible:
+		return false
+	return super._hits(screen_pos)
+
+
 ## Same paper panel as the shop table item list. Filter by and Sort by stay in the top cell.
 func _mount_paper_menu() -> void:
 	var host := get_parent() as Control

@@ -396,20 +396,17 @@ func _sync_ingredient_dim() -> void:
 	_ingredient_dim.visible = _ingredient_list != null and _ingredient_list.visible
 	if _ingredient_dim.visible:
 		move_child(_ingredient_dim, get_child_count() - 1)
-		var host := _ingredient_list.get_parent() as Control
-		if host != null and host.name == "IngredientMenu":
-			move_child(host, get_child_count() - 1)
-		else:
-			move_child(_ingredient_list, get_child_count() - 1)
+		var menu := _overlay_child(_ingredient_list)
+		if menu != null:
+			move_child(menu, get_child_count() - 1)
 
 
 func _place_ingredient_list() -> void:
 	if _ingredient_list == null:
 		return
-	var host := _ingredient_list.get_parent() as Control
-	var target := host if host != null and host != self else _ingredient_list
-	if target.get_parent() != null and target.get_parent().name == "IngredientMenu":
-		target = target.get_parent() as Control
+	var target := _overlay_child(_ingredient_list)
+	if target == null:
+		return
 	var area := size
 	var width := minf(340.0, area.x - 24.0)
 	var height := minf(520.0, area.y - 24.0)
@@ -419,6 +416,14 @@ func _place_ingredient_list() -> void:
 	target.size = Vector2(width, height)
 	target.position = ((area - target.size) * 0.5).round()
 	target.z_index = 22
+
+
+## The ingredient list is wrapped in IngredientMenu, so raise that paper panel.
+func _overlay_child(node: Node) -> Control:
+	var walk := node
+	while walk != null and walk.get_parent() != self:
+		walk = walk.get_parent()
+	return walk as Control
 
 
 func _layout_overlays() -> void:

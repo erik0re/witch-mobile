@@ -277,7 +277,7 @@ func _refresh_tables() -> void:
 func _on_item_sold(table_index: int, _item_id: String, price: int) -> void:
 	_refresh_tables()
 	if table_index >= 0 and table_index < _tables.size():
-		PickupPopup.spawn_text(self, "Sold! +%dg" % price, table_rect(table_index).get_center())
+		PickupPopup.spawn_gain_text(self, "Sold! +%dg" % price, table_rect(table_index).get_center())
 
 
 ## --- Pet stocking loop ------------------------------------------------------------

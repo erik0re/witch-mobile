@@ -42,7 +42,7 @@ static var _warm_ids: Array[String] = []
 static var _warm_names: Dictionary = {}
 static var _warm_index := 0
 ## Every this many seconds on a table, an item gets one chance to sell.
-const SALE_INTERVAL_SECONDS := 10.0
+const SALE_INTERVAL_SECONDS := 60.0
 ## Level 1 is 10%. Each renown level after that adds half a percent.
 const SALE_CHANCE_AT_LEVEL_1 := 0.10
 const SALE_CHANCE_PER_LEVEL := 0.005

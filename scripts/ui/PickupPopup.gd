@@ -36,17 +36,14 @@ static func spawn_text(parent: Control, text: String, center: Vector2, stack: in
 
 ## Foraging and mining gain text: no outline, next pastel in the cycle.
 static func spawn_gain(parent: Control, item_id: String, center: Vector2, amount: int = 1, stack: int = 0, z: int = 40) -> void:
+	spawn_gain_text(parent, "%s +%d" % [ItemCatalog.get_display_name(item_id), amount], center, stack, z)
+
+
+## Same pastel cycle and no outline, with arbitrary text (shop "Sold! +100g").
+static func spawn_gain_text(parent: Control, text: String, center: Vector2, stack: int = 0, z: int = 40) -> void:
 	var color := GAIN_COLORS[_gain_color_i]
 	_gain_color_i = (_gain_color_i + 1) % GAIN_COLORS.size()
-	_spawn_label(
-		parent,
-		"%s +%d" % [ItemCatalog.get_display_name(item_id), amount],
-		center,
-		stack,
-		z,
-		false,
-		color,
-	)
+	_spawn_label(parent, text, center, stack, z, false, color)
 
 
 static func _spawn_label(

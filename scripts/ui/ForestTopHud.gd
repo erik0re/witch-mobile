@@ -12,7 +12,7 @@ const CURRENCY_REGION := Rect2(10, 58, 13, 16)
 ## 38×17 frame: 4px rim around a 30×9 cream window. Drawn at hotbar scale.
 const GOLD_COUNTER_TEX := preload("res://assets/ui/gold_counter.png")
 const GOLD_COUNTER_RIM := 4.0
-const GOLD_COUNTER_SCALE := 4
+const GOLD_COUNTER_SCALE := 3
 const GOLD_COUNTER_PAD := Vector2(8.0, 0.0)
 const GOLD_COUNTER_INK := Color(0.447, 0.333, 0.216)
 ## Spent gold: the counter ticks down about this many coins a second (one per
@@ -115,12 +115,15 @@ static func mount(host: Control, bg_color: Color = FOREST_BG) -> Dictionary:
 	var top_bar := MarginContainer.new()
 	top_bar.name = "TopBar"
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	## Tall enough for a second wrapped row of buttons.
+	## Tall enough for a second wrapped row of buttons. Empty space lets taps
+	## through to menus underneath, including the Settings back arrow.
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.offset_bottom = 108.0
 	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top_canvas.add_child(top_bar)
 	var flow := HFlowContainer.new()
 	flow.name = "TopBarRow"
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flow.add_theme_constant_override("h_separation", 6)
 	flow.add_theme_constant_override("v_separation", 6)
@@ -344,6 +347,7 @@ static func _ensure_flow(top_bar: MarginContainer) -> HFlowContainer:
 		existing.free()
 	var flow := HFlowContainer.new()
 	flow.name = "TopBarRow"
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flow.alignment = FlowContainer.ALIGNMENT_END
 	flow.add_theme_constant_override("h_separation", 6)
@@ -379,7 +383,7 @@ static func _ensure_gold_counter(top_bar: MarginContainer, label: Label) -> Pane
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 6)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(make_currency_icon(Vector2(22, 26)))
+		row.add_child(make_currency_icon(Vector2(16, 20)))
 		chip.add_child(row)
 		chip.resized.connect(_reserve_gold_counter_space.bind(top_bar, chip))
 	var row := chip.get_node("GoldRow") as HBoxContainer
@@ -410,7 +414,28 @@ static func _ensure_renown_badge(top_bar: MarginContainer) -> RenownBadge:
 		host.add_child(badge)
 		badge.resized.connect(_reserve_renown_space.bind(top_bar, badge))
 	_reserve_renown_space(top_bar, badge)
+	var gold_chip := host.get_node_or_null("GoldChip") as Control
+	if gold_chip != null:
+		_fit_gold_counter_to_renown(gold_chip, badge)
+		if not badge.resized.is_connected(_fit_gold_counter_to_renown.bind(gold_chip, badge)):
+			badge.resized.connect(_fit_gold_counter_to_renown.bind(gold_chip, badge))
 	return badge
+
+
+## Money overlay matches the renown button's height and top edge.
+static func _fit_gold_counter_to_renown(chip: Control, badge: Control) -> void:
+	if not is_instance_valid(chip) or not is_instance_valid(badge):
+		return
+	var height := badge.size.y
+	if height <= 1.0:
+		height = badge.get_combined_minimum_size().y
+	if height <= 1.0:
+		return
+	var width := maxf(chip.custom_minimum_size.x, GOLD_COUNTER_TEX.get_size().x * GOLD_COUNTER_SCALE)
+	chip.custom_minimum_size = Vector2(width, height)
+	chip.offset_top = badge.offset_top
+	chip.offset_bottom = chip.offset_top + height
+	chip.offset_left = chip.offset_right - width
 
 
 static func _reserve_renown_space(top_bar: MarginContainer, badge: Control) -> void:

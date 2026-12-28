@@ -283,7 +283,8 @@ Every minigame uses the same chrome, `scenes/ui/MiniGamePlayHud.gd`
   and later renown pays more.
 - Bottom: the normal hotbar + home menu (`ForestTopHud.add_hotbar`) and the
   Character / Settings pages. Character and Settings use the same width and
-  centering as the home menu. The Character page scrolls, with the emote
+  centering as the home menu. The top bar lets taps through its empty space,
+  so the Settings back arrow still receives them. The Character page scrolls, with the emote
   buttons under the appearance controls. An open menu pauses the game; place buttons
   travel via `HomeButtonCatalog.scene_for`.
 - There is no Pause button. Leaving the scene any way calls the level's
@@ -563,7 +564,7 @@ textures and styleboxes).
   common plant's (a dandelion is 1, a love jar 10, a diamond 18; added in
   `IdleSim._sim_shop`). It's a log scale so pricey stones can't skip levels.
   A request pays twice the sum of those. `RenownBadge` (level + bar pinned top-left
-  by `ForestTopHud.setup`), and `RenownMenu` (paper-framed page the badge
+  by `ForestTopHud.setup`; the gold counter on the top right matches its height), and `RenownMenu` (paper-framed page the badge
   opens: level, XP bar, XP until next level, sale multiplier, foraging
   level unlocked, total earned). Renown N unlocks foraging levels 1..N.
   Each level past 1 adds x0.1 to shop sale prices: a sale pays
@@ -572,7 +573,7 @@ textures and styleboxes).
   A table tier then multiplies that by 1.0, 1.2, 1.4, 1.6, 1.8, or 2.0
   (`ItemShopCatalog.price_for_table`). Circle and Isis doubles apply after that.
   Live sales and away catch-up both use the table's saved tier.
-  Every 10 seconds a stocked item has a chance to sell
+  Every 60 seconds a stocked item has a chance to sell
   (`ItemShopCatalog.sale_chance`): 10% at renown 1, plus half a percent per
   level after that (37% at level 55).
 - **`scripts/items/PlantCatalog.gd`** — each plant's harvest time (shared by
@@ -597,7 +598,7 @@ textures and styleboxes).
   harvests that one, then the next nearest (the item shakes while gathered).
   A crescent moon sits on the item only while a pet is gathering or mining it.
   Holding an item helps harvest it, and a gold star stays under that tap until the item is harvested or the hold ends.
-  Each gain shows the item name with no outline, and successive labels cycle pastel yellow, blue, red, and purple.
+  Each gain shows the item name with no outline, and successive labels cycle pastel yellow, blue, red, and purple. Shop sales use that same label for "Sold!" and the gold earned.
   A pet with no free item left walks over and helps finish an item another
   pet is already gathering.
   When the field is empty the pets leave at the exit and wait there. A pet
@@ -673,6 +674,7 @@ textures and styleboxes).
   the menu and scrolls when it is taller than the space left. A press and drag
   up or down anywhere on it, including on a filter button, scrolls the list
   with touch or mouse. A drag does not pick a filter; a plain tap still does.
+  A tap on that open list does not also tap the item row under it.
   Sort by is A to Z,
   Quantity, or Price. The list shows every item this renown can produce
   (`ItemShopCatalog.sellable_ids`), including ones the bag has none of, at

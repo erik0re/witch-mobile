@@ -219,10 +219,9 @@ func _dismiss_item_list_to_scene() -> void:
 func _place_item_list() -> void:
 	if _item_list == null:
 		return
-	var host := _item_list.get_parent() as Control
-	var target := host if host != null and host != self else _item_list
-	if target.get_parent() != null and target.get_parent().name == "ShopItemMenu":
-		target = target.get_parent() as Control
+	var target := _overlay_child(_item_list)
+	if target == null:
+		return
 	var area := size
 	var width := minf(340.0, area.x - 24.0)
 	var height := minf(520.0, area.y - 24.0)
@@ -243,11 +242,17 @@ func _sync_item_dim() -> void:
 	_item_dim.visible = _item_list != null and _item_list.visible
 	if _item_dim.visible:
 		move_child(_item_dim, get_child_count() - 1)
-		var host := _item_list.get_parent() as Control
-		if host != null and host.name == "ShopItemMenu":
-			move_child(host, get_child_count() - 1)
-		else:
-			move_child(_item_list, get_child_count() - 1)
+		var menu := _overlay_child(_item_list)
+		if menu != null:
+			move_child(menu, get_child_count() - 1)
+
+
+## The item list is wrapped in ShopItemMenu, so raise that paper panel.
+func _overlay_child(node: Node) -> Control:
+	var walk := node
+	while walk != null and walk.get_parent() != self:
+		walk = walk.get_parent()
+	return walk as Control
 
 
 func _on_item_dim(event: InputEvent) -> void:
