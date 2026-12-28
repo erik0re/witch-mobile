@@ -11,20 +11,18 @@ extends RefCounted
 ## 1 adds 4% of it (level 60: +236%). Gather and mining radius stay one standard
 ## size and do not change with level.
 ##
-## Level L costs XP_BASE + XP_LINEAR×(L-1) + XP_CURVE×(L-1)^XP_POWER, rounded to XP_ROUND.
-## The cost rises every level, more slowly than the old 5% compound curve.
-## At 1 XP a minute, the first level still takes 10 hours of that skill's work.
+## Level L keeps the old 5% compound cost, then eases it from the full cost at
+## level 1 down to half that cost at level 59. A skill still pays 1 XP a minute,
+## so the first level stays 10 hours and the last level stays a long stretch of work.
 
 const MAX_LEVEL := 60
 const XP_PER_MINUTE := 1.0
-## Level L takes the rising cost below, rounded to XP_ROUND.
-const XP_BASE := 600.0
-const XP_LINEAR := 28.0
-const XP_CURVE := 1.4
-const XP_POWER := 1.45
 const XP_ROUND := 10.0
 const LEGACY_XP_BASE := 600.0
 const LEGACY_XP_RATIO := 1.05
+const SOFT_LINEAR := 28.0
+const SOFT_CURVE := 1.4
+const SOFT_POWER := 1.45
 
 ## Gather and mining radius, as a multiple of the tile-and-a-half base.
 const GATHER_RADIUS := 1.0
@@ -68,8 +66,25 @@ const LEGACY_XP := {
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
+	var eased := _eased_cost(level)
+	if level > 1:
+		eased = maxi(eased, xp_to_next(level - 1))
+	return mini(eased, legacy_xp_to_next(level))
+
+
+static func _eased_cost(level: int) -> int:
+	var old := legacy_xp_to_next(level)
+	var span := float(MAX_LEVEL - 2)
+	var t := float(level - 1) / span
+	var raw := float(old) * (1.0 - 0.5 * t)
+	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
+
+
+static func soft_xp_to_next(level: int) -> int:
+	if level < 1 or level >= MAX_LEVEL:
+		return 0
 	var steps := float(level - 1)
-	var raw := XP_BASE + XP_LINEAR * steps + XP_CURVE * pow(steps, XP_POWER)
+	var raw := LEGACY_XP_BASE + SOFT_LINEAR * steps + SOFT_CURVE * pow(steps, SOFT_POWER)
 	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
 
 
@@ -95,13 +110,37 @@ static func legacy_level_for(xp: float) -> int:
 	return level
 
 
+static func _saved_xp_to_next(level: int, version: int) -> int:
+	if version == 2:
+		return soft_xp_to_next(level)
+	return legacy_xp_to_next(level)
+
+
+static func _saved_total_xp_for(level: int, version: int) -> int:
+	var total := 0
+	for l in range(1, mini(level, MAX_LEVEL)):
+		total += _saved_xp_to_next(l, version)
+	return total
+
+
+static func _saved_level_for(xp: float, version: int) -> int:
+	var level := 1
+	var left := xp
+	while level < MAX_LEVEL and left >= float(_saved_xp_to_next(level, version)):
+		left -= float(_saved_xp_to_next(level, version))
+		level += 1
+	return level
+
+
 ## Keeps the skill level and the fraction through that level from an older save.
-static func remap_legacy_xp(xp: float) -> float:
-	var level := legacy_level_for(xp)
+static func remap_saved_xp(xp: float, version: int) -> float:
+	if version >= RenownLevels.CURVE_VERSION:
+		return xp
+	var level := _saved_level_for(xp, version)
 	if level >= MAX_LEVEL:
 		return float(max_xp())
-	var old_need := legacy_xp_to_next(level)
-	var into := xp - float(legacy_total_xp_for(level))
+	var old_need := _saved_xp_to_next(level, version)
+	var into := xp - float(_saved_total_xp_for(level, version))
 	var frac := 0.0 if old_need <= 0 else clampf(into / float(old_need), 0.0, 0.999)
 	return float(total_xp_for(level)) + frac * float(xp_to_next(level))
 
@@ -213,7 +252,7 @@ static func gather_time_mult(uid: String, item_id: String) -> float:
 
 
 ## Reads saved XP, including the old per-job keys.
-static func migrated_xp(raw_xp: Dictionary, remap_legacy_curve := false) -> Dictionary:
+static func migrated_xp(raw_xp: Dictionary, curve_version: int = 3) -> Dictionary:
 	var xp := {}
 	for skill in JOBS:
 		var amount := float(raw_xp.get(skill, 0.0))
@@ -227,8 +266,8 @@ static func migrated_xp(raw_xp: Dictionary, remap_legacy_curve := false) -> Dict
 		xp[skill] = float(xp.get(skill, 0.0)) + amount
 	for skill in xp.keys():
 		var amount := float(xp[skill])
-		if remap_legacy_curve:
-			amount = remap_legacy_xp(amount)
+		if curve_version < RenownLevels.CURVE_VERSION:
+			amount = remap_saved_xp(amount, curve_version)
 		xp[skill] = clampf(amount, 0.0, float(max_xp()))
 		if float(xp[skill]) <= 0.0:
 			xp.erase(skill)

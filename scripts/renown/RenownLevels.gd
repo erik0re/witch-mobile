@@ -11,25 +11,27 @@ extends RefCounted
 const MAX_LEVEL := 79
 ## Floor for xp_for_item. A common plant sells for this many renown.
 const XP_PER_SALE := 1
-## Level L costs XP_BASE + XP_LINEAR×(L-1) + XP_CURVE×(L-1)^XP_POWER, rounded to XP_ROUND.
-## The cost rises every level, more slowly than the old 9% compound curve.
-## A shop that sells steadily still reaches the early levels on a similar pace.
-## The cap is the last mining level. Foraging is already finished by then.
+## Level L keeps the old 9% compound cost, then eases it from the full cost at
+## level 1 down to half that cost at level 78. A sale's renown only grows with
+## the log of its price, and the sale chance rises from 10% to about 49%, so
+## the remaining climb still outpaces late income. The cap is the last mining
+## level. Foraging is already finished by then.
 ## Shop sale prices are multiplied by 1 + SALE_BONUS_PER_LEVEL per level past 1
 ## (level 1: x1.0, level 2: x1.1 ... level 79: x8.8).
 const SALE_BONUS_PER_LEVEL := 0.1
 ## The player's own harvesting (holding on a plant, rock or crop) is this much
 ## faster per level past 1 (level 10: +45%, level 79: +390%). Pets level their own.
 const HARVEST_BONUS_PER_LEVEL := 0.05
-const XP_BASE := 1100.0
-const XP_LINEAR := 80.0
-const XP_CURVE := 12.0
-const XP_POWER := 1.55
 const XP_ROUND := 10.0
-## Saves from before this curve stored totals on the old compound formula.
+## The original compound curve. Level L cost XP_BASE × XP_RATIO^(L-1).
 const LEGACY_XP_BASE := 1100.0
 const LEGACY_XP_RATIO := 1.09
-const CURVE_VERSION := 2
+## The short-lived polynomial between the compound curve and this one.
+const SOFT_LINEAR := 80.0
+const SOFT_CURVE := 12.0
+const SOFT_POWER := 1.55
+## 1 is the compound curve, 2 is the polynomial, 3 eases the compound curve to half.
+const CURVE_VERSION := 3
 
 
 ## Renown a shop sale of `item_id` grants: XP_PER_SALE plus one for each
@@ -68,8 +70,26 @@ static func multiplier_text(mult: float) -> String:
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
+	var eased := _eased_cost(level)
+	if level > 1:
+		eased = maxi(eased, xp_to_next(level - 1))
+	return mini(eased, legacy_xp_to_next(level))
+
+
+## Full compound cost at level 1, half of it at the last level.
+static func _eased_cost(level: int) -> int:
+	var old := legacy_xp_to_next(level)
+	var span := float(MAX_LEVEL - 2)
+	var t := float(level - 1) / span
+	var raw := float(old) * (1.0 - 0.5 * t)
+	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
+
+
+static func soft_xp_to_next(level: int) -> int:
+	if level < 1 or level >= MAX_LEVEL:
+		return 0
 	var steps := float(level - 1)
-	var raw := XP_BASE + XP_LINEAR * steps + XP_CURVE * pow(steps, XP_POWER)
+	var raw := LEGACY_XP_BASE + SOFT_LINEAR * steps + SOFT_CURVE * pow(steps, SOFT_POWER)
 	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
 
 
@@ -96,13 +116,37 @@ static func legacy_level_for(xp: int) -> int:
 	return level
 
 
+static func _saved_xp_to_next(level: int, version: int) -> int:
+	if version == 2:
+		return soft_xp_to_next(level)
+	return legacy_xp_to_next(level)
+
+
+static func _saved_total_xp_for(level: int, version: int) -> int:
+	var total := 0
+	for l in range(1, mini(level, MAX_LEVEL)):
+		total += _saved_xp_to_next(l, version)
+	return total
+
+
+static func _saved_level_for(xp: int, version: int) -> int:
+	var level := 1
+	var left := xp
+	while level < MAX_LEVEL and left >= _saved_xp_to_next(level, version):
+		left -= _saved_xp_to_next(level, version)
+		level += 1
+	return level
+
+
 ## Keeps the level and the fraction through that level from an older save.
-static func remap_legacy_xp(xp: int) -> int:
-	var level := legacy_level_for(xp)
+static func remap_saved_xp(xp: int, version: int) -> int:
+	if version >= CURVE_VERSION:
+		return xp
+	var level := _saved_level_for(xp, version)
 	if level >= MAX_LEVEL:
 		return max_xp()
-	var old_need := legacy_xp_to_next(level)
-	var into := xp - legacy_total_xp_for(level)
+	var old_need := _saved_xp_to_next(level, version)
+	var into := xp - _saved_total_xp_for(level, version)
 	var frac := 0.0 if old_need <= 0 else clampf(float(into) / float(old_need), 0.0, 0.999)
 	return total_xp_for(level) + int(floor(frac * float(xp_to_next(level))))
 

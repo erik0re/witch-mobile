@@ -23,13 +23,15 @@ const GOD_RANCH := 3
 const GOD_WORKSHOP := 4
 const GOD_APHRODITE := 5
 
-## XP to leave level 0. Later levels cost more on a gentle rising curve.
+## XP to leave level 0. Later levels keep the old 8% compound cost, eased
+## from the full cost at level 0 down to half of it at level 99. A late
+## favorite still pays far more offering XP than an early one, so the top
+## levels remain a stack of offerings.
 const XP_BASE := 40.0
-const XP_LINEAR := 2.5
-const XP_CURVE := 0.42
-const XP_POWER := 1.9
-## Older saves used XP_BASE × LEVEL_RATIO^level.
 const LEGACY_LEVEL_RATIO := 1.08
+const SOFT_LINEAR := 2.5
+const SOFT_CURVE := 0.42
+const SOFT_POWER := 1.9
 ## Offering XP is the item's base sale price times this, at least 10.
 const XP_PER_GOLD := 10
 
@@ -158,7 +160,23 @@ static func is_favorite(god: int, item_id: String) -> bool:
 static func xp_to_next_level(level: int) -> int:
 	if level < 0 or level >= MAX_LEVEL:
 		return 0
-	var raw := XP_BASE + XP_LINEAR * float(level) + XP_CURVE * pow(float(level), XP_POWER)
+	var eased := _eased_cost(level)
+	if level > 0:
+		eased = maxi(eased, xp_to_next_level(level - 1))
+	return mini(eased, legacy_xp_to_next_level(level))
+
+
+static func _eased_cost(level: int) -> int:
+	var old := legacy_xp_to_next_level(level)
+	var t := float(level) / float(MAX_LEVEL - 1)
+	var raw := float(old) * (1.0 - 0.5 * t)
+	return maxi(10, int(round(raw / 10.0)) * 10)
+
+
+static func soft_xp_to_next_level(level: int) -> int:
+	if level < 0 or level >= MAX_LEVEL:
+		return 0
+	var raw := XP_BASE + SOFT_LINEAR * float(level) + SOFT_CURVE * pow(float(level), SOFT_POWER)
 	return maxi(10, int(round(raw / 10.0)) * 10)
 
 
@@ -169,12 +187,20 @@ static func legacy_xp_to_next_level(level: int) -> int:
 	return maxi(10, int(round(raw / 10.0)) * 10)
 
 
+static func _saved_xp_to_next_level(level: int, version: int) -> int:
+	if version == 2:
+		return soft_xp_to_next_level(level)
+	return legacy_xp_to_next_level(level)
+
+
 ## Keeps leftover progress through the current boon level from an older save.
-static func remap_legacy_xp(level: int, xp: int) -> int:
+static func remap_saved_xp(level: int, xp: int, version: int) -> int:
+	if version >= RenownLevels.CURVE_VERSION:
+		return xp
 	var clamped := clamp_level(level)
 	if clamped >= MAX_LEVEL:
 		return 0
-	var old_need := legacy_xp_to_next_level(clamped)
+	var old_need := _saved_xp_to_next_level(clamped, version)
 	var new_need := xp_to_next_level(clamped)
 	if old_need <= 0 or new_need <= 0:
 		return 0
