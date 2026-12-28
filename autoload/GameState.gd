@@ -2630,6 +2630,8 @@ func challenge_progress_value() -> int:
 			return owned_pets.size()
 		"pet_level":
 			return _highest_pet_skill_level()
+		"pet_level_count":
+			return _pets_at_skill_level(2)
 		"shop_table_buy":
 			## Buying while this challenge is active counts. Owning more tables
 			## than a new shop starts with already meets the goal.
@@ -2745,10 +2747,24 @@ func _note_challenge_skill_xp(gained: float) -> void:
 func _highest_pet_skill_level() -> int:
 	var best := 0
 	for entry in owned_pets:
-		var uid := str(entry.get("uid", ""))
-		for skill in PetLevels.JOBS:
-			best = maxi(best, get_pet_job_level(uid, skill))
+		best = maxi(best, _pet_skill_level(str(entry.get("uid", ""))))
 	return best
+
+
+## A pet counts at `level` when any of its skills has reached that level.
+func _pet_skill_level(uid: String) -> int:
+	var best := 0
+	for skill in PetLevels.JOBS:
+		best = maxi(best, get_pet_job_level(uid, skill))
+	return best
+
+
+func _pets_at_skill_level(level: int) -> int:
+	var total := 0
+	for entry in owned_pets:
+		if _pet_skill_level(str(entry.get("uid", ""))) >= level:
+			total += 1
+	return total
 
 
 func _challenge_workshop_tables() -> int:

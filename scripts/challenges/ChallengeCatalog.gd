@@ -454,6 +454,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[13] = _goal("forage", "thyme", 150, 2, "Collect 150 Thyme", 0.0)
 	if built.size() > 15:
 		built[15] = _goal("shop_gold", "", 1000, 1, "Earn 1000 gold from the shop", 0.0)
+	if built.size() > 17:
+		built[17] = _goal("pet_level_count", "", 2, 1, "Have 2 level 2 pets", 0.0)
 	_keep_renown_rising(built)
 
 
@@ -575,6 +577,8 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Have %d pets" % count
 		"pet_level":
 			return "Have a level %d pet" % count
+		"pet_level_count":
+			return "Have %d level 2 pets" % count
 		"shop_table_buy":
 			return "Buy %d new shop table%s" % [count, "" if count == 1 else "s"]
 		"shop_tables":
