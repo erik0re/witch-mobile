@@ -80,6 +80,8 @@ static func _ensure() -> void:
 	_place_examples(built)
 	if built.size() > COUNT:
 		built.resize(COUNT)
+	_harden(built)
+	_raise_families(built)
 	_challenges = built
 
 
@@ -424,3 +426,112 @@ static func _replace_near(built: Array[Dictionary], index: int, goal: Dictionary
 		return
 	var at := clampi(index, 0, built.size() - 1)
 	built[at] = goal
+
+
+## Counting goals and most ownership goals become 10 times larger.
+## Pet counts stay as they are. Ownership stops at the game's cap.
+static func _harden(built: Array[Dictionary]) -> void:
+	for i in built.size():
+		var goal: Dictionary = built[i]
+		var kind := str(goal.get("kind", ""))
+		var count := int(goal.get("count", 1))
+		if kind == "pets":
+			count = clampi(count, 1, PetCatalog.MAX_OWNED_PETS)
+		else:
+			count *= 10
+			count = _cap_goal(kind, count)
+		goal["count"] = count
+		if kind == "renown":
+			goal["unlock"] = count
+		goal["text"] = _goal_text(goal)
+		built[i] = goal
+
+
+static func _cap_goal(kind: String, count: int) -> int:
+	match kind:
+		"shop_tables":
+			return mini(count, ItemShopCatalog.TABLE_COUNT)
+		"workshop_tables":
+			return mini(count, WorkshopCatalog.GRID_COUNT)
+		"farm_plots":
+			return mini(count, FarmCatalog.PLOT_COUNT)
+		"ranch_animals":
+			return mini(count, RanchCatalog.MAX_ANIMALS)
+		"renown":
+			return clampi(count, 2, RenownLevels.MAX_LEVEL)
+		_:
+			return maxi(1, count)
+
+
+## Each goal family keeps its places in the list, but its targets rise.
+static func _raise_families(built: Array[Dictionary]) -> void:
+	var slots := {}
+	for i in built.size():
+		var key := _family_key(built[i])
+		if not slots.has(key):
+			slots[key] = []
+		(slots[key] as Array).append(i)
+	for key in slots:
+		var indexes: Array = slots[key]
+		var counts: Array[int] = []
+		for index in indexes:
+			counts.append(int(built[index].get("count", 1)))
+		counts.sort()
+		for n in indexes.size():
+			var index := int(indexes[n])
+			var goal: Dictionary = built[index]
+			goal["count"] = counts[n]
+			if str(goal.get("kind", "")) == "renown":
+				goal["unlock"] = counts[n]
+			goal["text"] = _goal_text(goal)
+			built[index] = goal
+
+
+static func _family_key(goal: Dictionary) -> String:
+	var kind := str(goal.get("kind", ""))
+	var item_id := str(goal.get("item", ""))
+	if item_id.is_empty():
+		return kind
+	return "%s:%s" % [kind, item_id]
+
+
+static func _goal_text(goal: Dictionary) -> String:
+	var kind := str(goal.get("kind", ""))
+	var count := int(goal.get("count", 1))
+	var item_id := str(goal.get("item", ""))
+	var item_name := ItemCatalog.get_display_name(item_id) if not item_id.is_empty() else ""
+	match kind:
+		"forage", "ranch":
+			return "Collect %d %s" % [count, item_name]
+		"farm":
+			return "Harvest %d %s" % [count, item_name]
+		"mine":
+			return "Mine %d %s" % [count, item_name]
+		"craft":
+			return "Craft %d %s" % [count, item_name]
+		"sell":
+			return "Sell %d %s" % [count, "item" if count == 1 else "items"]
+		"gold":
+			return "Earn %d gold" % count
+		"shop_upgrade":
+			return "Upgrade a shop table %d %s" % [count, "time" if count == 1 else "times"]
+		"workshop_upgrade":
+			return "Upgrade a workshop table %d %s" % [count, "time" if count == 1 else "times"]
+		"pet_skill":
+			return "Train pets for %d skill XP" % count
+		"boon":
+			return "Make %d boon %s" % [count, "offering" if count == 1 else "offerings"]
+		"pets":
+			return "Have %d pets" % count
+		"shop_tables":
+			return "Have %d shop tables" % count
+		"workshop_tables":
+			return "Have %d workshop tables" % count
+		"farm_plots":
+			return "Have %d farm plots" % count
+		"ranch_animals":
+			return "Have %d ranch animals" % count
+		"renown":
+			return "Reach renown %d" % count
+		_:
+			return str(goal.get("text", ""))
