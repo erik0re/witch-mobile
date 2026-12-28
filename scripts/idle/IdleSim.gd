@@ -394,7 +394,7 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		if gs.boon_doubled(BoonCatalog.GOD_SHOP):
 			price *= 2
 		gs.gold += price
-		gs.note_challenge_gain("gold", "", price)
+		gs.credit_shop_sale_gold(price)
 		gs.grant_shop_sale_renown(best, sold_id, false, cur)
 		sold_any = true
 		if report != null:

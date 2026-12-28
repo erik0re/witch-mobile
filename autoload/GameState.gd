@@ -2697,6 +2697,14 @@ func _credit_adventure_gold(amount: int) -> void:
 	note_challenge_gain("adventure_gold", "", amount)
 
 
+## Shop item sales count toward both a general gold goal and the shop-only gold goal.
+func credit_shop_sale_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	note_challenge_gain("gold", "", amount)
+	note_challenge_gain("shop_gold", "", amount)
+
+
 ## Counts production, sales, gold, upgrades, offerings, and skill XP toward
 ## the active challenge. `item_id` is empty when the goal is not item-specific.
 func note_challenge_gain(kind: String, item_id: String, amount: int) -> void:

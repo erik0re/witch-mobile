@@ -446,6 +446,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[9] = _goal("shop_tables", "", 6, 1, "Have 6 shop tables", 0.0)
 	if built.size() > 12:
 		built[12] = _goal("workshop_tables", "", 10, RenownUnlocks.DRYING_LEVEL, "Have 10 workshop tables", 0.0)
+	if built.size() > 15:
+		built[15] = _goal("shop_gold", "", 1000, 1, "Earn 1000 gold from the shop", 0.0)
 	_keep_renown_rising(built)
 
 
@@ -553,6 +555,8 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Earn %d gold" % count
 		"adventure_gold":
 			return "Earn %d gold from adventuring" % count
+		"shop_gold":
+			return "Earn %d gold from the shop" % count
 		"shop_upgrade":
 			return "Upgrade a shop table %d %s" % [count, "time" if count == 1 else "times"]
 		"workshop_upgrade":
