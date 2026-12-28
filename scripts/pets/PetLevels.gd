@@ -11,17 +11,20 @@ extends RefCounted
 ## 1 adds 4% of it (level 60: +236%). Gather and mining radius stay one standard
 ## size and do not change with level.
 ##
-## Level L costs XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND. Each level
-## costs 5% more than the last. At 1 XP a minute, the first level takes
-## 10 hours of that skill's work; reaching level 10 takes about 110 hours,
-## level 20 about 305 hours, and level 60 about 3,360 hours.
+## Level L costs XP_BASE + XP_LINEAR×(L-1) + XP_CURVE×(L-1)^XP_POWER, rounded to XP_ROUND.
+## The cost rises every level, more slowly than the old 5% compound curve.
+## At 1 XP a minute, the first level still takes 10 hours of that skill's work.
 
 const MAX_LEVEL := 60
 const XP_PER_MINUTE := 1.0
-## Level L takes XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND.
+## Level L takes the rising cost below, rounded to XP_ROUND.
 const XP_BASE := 600.0
-const XP_RATIO := 1.05
+const XP_LINEAR := 28.0
+const XP_CURVE := 1.4
+const XP_POWER := 1.45
 const XP_ROUND := 10.0
+const LEGACY_XP_BASE := 600.0
+const LEGACY_XP_RATIO := 1.05
 
 ## Gather and mining radius, as a multiple of the tile-and-a-half base.
 const GATHER_RADIUS := 1.0
@@ -65,7 +68,42 @@ const LEGACY_XP := {
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
-	return int(maxf(XP_ROUND, roundf(XP_BASE * pow(XP_RATIO, float(level - 1)) / XP_ROUND) * XP_ROUND))
+	var steps := float(level - 1)
+	var raw := XP_BASE + XP_LINEAR * steps + XP_CURVE * pow(steps, XP_POWER)
+	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
+
+
+static func legacy_xp_to_next(level: int) -> int:
+	if level < 1 or level >= MAX_LEVEL:
+		return 0
+	return int(maxf(XP_ROUND, roundf(LEGACY_XP_BASE * pow(LEGACY_XP_RATIO, float(level - 1)) / XP_ROUND) * XP_ROUND))
+
+
+static func legacy_total_xp_for(level: int) -> int:
+	var total := 0
+	for l in range(1, mini(level, MAX_LEVEL)):
+		total += legacy_xp_to_next(l)
+	return total
+
+
+static func legacy_level_for(xp: float) -> int:
+	var level := 1
+	var left := xp
+	while level < MAX_LEVEL and left >= float(legacy_xp_to_next(level)):
+		left -= float(legacy_xp_to_next(level))
+		level += 1
+	return level
+
+
+## Keeps the skill level and the fraction through that level from an older save.
+static func remap_legacy_xp(xp: float) -> float:
+	var level := legacy_level_for(xp)
+	if level >= MAX_LEVEL:
+		return float(max_xp())
+	var old_need := legacy_xp_to_next(level)
+	var into := xp - float(legacy_total_xp_for(level))
+	var frac := 0.0 if old_need <= 0 else clampf(into / float(old_need), 0.0, 0.999)
+	return float(total_xp_for(level)) + frac * float(xp_to_next(level))
 
 
 ## Total XP a pet needs to reach `level`.
@@ -175,7 +213,7 @@ static func gather_time_mult(uid: String, item_id: String) -> float:
 
 
 ## Reads saved XP, including the old per-job keys.
-static func migrated_xp(raw_xp: Dictionary) -> Dictionary:
+static func migrated_xp(raw_xp: Dictionary, remap_legacy_curve := false) -> Dictionary:
 	var xp := {}
 	for skill in JOBS:
 		var amount := float(raw_xp.get(skill, 0.0))
@@ -188,7 +226,10 @@ static func migrated_xp(raw_xp: Dictionary) -> Dictionary:
 			continue
 		xp[skill] = float(xp.get(skill, 0.0)) + amount
 	for skill in xp.keys():
-		xp[skill] = clampf(float(xp[skill]), 0.0, float(max_xp()))
+		var amount := float(xp[skill])
+		if remap_legacy_curve:
+			amount = remap_legacy_xp(amount)
+		xp[skill] = clampf(amount, 0.0, float(max_xp()))
 		if float(xp[skill]) <= 0.0:
 			xp.erase(skill)
 	return xp

@@ -11,11 +11,9 @@ extends RefCounted
 const MAX_LEVEL := 79
 ## Floor for xp_for_item. A common plant sells for this many renown.
 const XP_PER_SALE := 1
-## Level L takes XP_BASE × XP_RATIO^(L-1), rounded to XP_ROUND.
-## Each level costs 9% more than the last. A shop that sells steadily
-## (about 1,260 common-plant sales an hour, 1 renown each) reaches level 10
-## in around 11 hours. Rarer goods are worth a little more renown per sale,
-## so stocking the best goods each level unlocks keeps pace with the costs.
+## Level L costs XP_BASE + XP_LINEAR×(L-1) + XP_CURVE×(L-1)^XP_POWER, rounded to XP_ROUND.
+## The cost rises every level, more slowly than the old 9% compound curve.
+## A shop that sells steadily still reaches the early levels on a similar pace.
 ## The cap is the last mining level. Foraging is already finished by then.
 ## Shop sale prices are multiplied by 1 + SALE_BONUS_PER_LEVEL per level past 1
 ## (level 1: x1.0, level 2: x1.1 ... level 79: x8.8).
@@ -24,8 +22,14 @@ const SALE_BONUS_PER_LEVEL := 0.1
 ## faster per level past 1 (level 10: +45%, level 79: +390%). Pets level their own.
 const HARVEST_BONUS_PER_LEVEL := 0.05
 const XP_BASE := 1100.0
-const XP_RATIO := 1.09
+const XP_LINEAR := 80.0
+const XP_CURVE := 12.0
+const XP_POWER := 1.55
 const XP_ROUND := 10.0
+## Saves from before this curve stored totals on the old compound formula.
+const LEGACY_XP_BASE := 1100.0
+const LEGACY_XP_RATIO := 1.09
+const CURVE_VERSION := 2
 
 
 ## Renown a shop sale of `item_id` grants: XP_PER_SALE plus one for each
@@ -64,7 +68,43 @@ static func multiplier_text(mult: float) -> String:
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
-	return int(maxf(XP_ROUND, roundf(XP_BASE * pow(XP_RATIO, float(level - 1)) / XP_ROUND) * XP_ROUND))
+	var steps := float(level - 1)
+	var raw := XP_BASE + XP_LINEAR * steps + XP_CURVE * pow(steps, XP_POWER)
+	return int(maxf(XP_ROUND, roundf(raw / XP_ROUND) * XP_ROUND))
+
+
+## The compound cost older saves earned their levels on.
+static func legacy_xp_to_next(level: int) -> int:
+	if level < 1 or level >= MAX_LEVEL:
+		return 0
+	return int(maxf(XP_ROUND, roundf(LEGACY_XP_BASE * pow(LEGACY_XP_RATIO, float(level - 1)) / XP_ROUND) * XP_ROUND))
+
+
+static func legacy_total_xp_for(level: int) -> int:
+	var total := 0
+	for l in range(1, mini(level, MAX_LEVEL)):
+		total += legacy_xp_to_next(l)
+	return total
+
+
+static func legacy_level_for(xp: int) -> int:
+	var level := 1
+	var left := xp
+	while level < MAX_LEVEL and left >= legacy_xp_to_next(level):
+		left -= legacy_xp_to_next(level)
+		level += 1
+	return level
+
+
+## Keeps the level and the fraction through that level from an older save.
+static func remap_legacy_xp(xp: int) -> int:
+	var level := legacy_level_for(xp)
+	if level >= MAX_LEVEL:
+		return max_xp()
+	var old_need := legacy_xp_to_next(level)
+	var into := xp - legacy_total_xp_for(level)
+	var frac := 0.0 if old_need <= 0 else clampf(float(into) / float(old_need), 0.0, 0.999)
+	return total_xp_for(level) + int(floor(frac * float(xp_to_next(level))))
 
 
 ## Total XP needed to reach `level`.

@@ -738,6 +738,9 @@ func _load_boons(data: Dictionary) -> void:
 	if statue_raw is Array:
 		for i in mini(BoonCatalog.GOD_COUNT, (statue_raw as Array).size()):
 			boon_statue[i] = int((statue_raw as Array)[i])
+	if int(data.get("xp_curve", 1)) < RenownLevels.CURVE_VERSION:
+		for i in BoonCatalog.GOD_COUNT:
+			boon_xp[i] = BoonCatalog.remap_legacy_xp(boon_levels[i], boon_xp[i])
 	_ensure_boons()
 	## Saves from before statues treat a goddess who already has levels or XP as complete.
 	if not data.has("boon_statue"):
@@ -1788,7 +1791,7 @@ func _load_owned_pets(data: Dictionary) -> void:
 			var xp := {}
 			var raw_xp: Variant = entry.get("xp", {})
 			if typeof(raw_xp) == TYPE_DICTIONARY:
-				xp = PetLevels.migrated_xp(raw_xp)
+				xp = PetLevels.migrated_xp(raw_xp, int(data.get("xp_curve", 1)) < RenownLevels.CURVE_VERSION)
 			owned_pets.append({
 				"uid": uid, "type": pet_type, "name": pet_name, "hat": hat_id, "location": location,
 				"xp": xp,
@@ -5782,6 +5785,7 @@ func save() -> void:
 		"character_customization": character_customization,
 		"gold": gold,
 		"renown_xp": renown_xp,
+		"xp_curve": RenownLevels.CURVE_VERSION,
 		"boon_levels": boon_levels.duplicate(),
 		"boon_xp": boon_xp.duplicate(),
 		"boon_statue": boon_statue.duplicate(),
@@ -5898,7 +5902,10 @@ func _apply_save_data(data: Dictionary) -> void:
 		data.get("character_customization", {})
 	).to_dict()
 	gold = int(data.get("gold", 0))
-	renown_xp = clampi(int(data.get("renown_xp", 0)), 0, RenownLevels.max_xp())
+	var saved_renown := int(data.get("renown_xp", 0))
+	if int(data.get("xp_curve", 1)) < RenownLevels.CURVE_VERSION:
+		saved_renown = RenownLevels.remap_legacy_xp(saved_renown)
+	renown_xp = clampi(saved_renown, 0, RenownLevels.max_xp())
 	_load_boons(data)
 	_renown_level_cached = -1
 	everything_free = bool(data.get("everything_free", false))

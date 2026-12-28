@@ -23,9 +23,13 @@ const GOD_RANCH := 3
 const GOD_WORKSHOP := 4
 const GOD_APHRODITE := 5
 
-## XP to leave level 0. Each later level multiplies by LEVEL_RATIO.
+## XP to leave level 0. Later levels cost more on a gentle rising curve.
 const XP_BASE := 40.0
-const LEVEL_RATIO := 1.08
+const XP_LINEAR := 2.5
+const XP_CURVE := 0.42
+const XP_POWER := 1.9
+## Older saves used XP_BASE × LEVEL_RATIO^level.
+const LEGACY_LEVEL_RATIO := 1.08
 ## Offering XP is the item's base sale price times this, at least 10.
 const XP_PER_GOLD := 10
 
@@ -154,8 +158,28 @@ static func is_favorite(god: int, item_id: String) -> bool:
 static func xp_to_next_level(level: int) -> int:
 	if level < 0 or level >= MAX_LEVEL:
 		return 0
-	var raw := XP_BASE * pow(LEVEL_RATIO, float(level))
+	var raw := XP_BASE + XP_LINEAR * float(level) + XP_CURVE * pow(float(level), XP_POWER)
 	return maxi(10, int(round(raw / 10.0)) * 10)
+
+
+static func legacy_xp_to_next_level(level: int) -> int:
+	if level < 0 or level >= MAX_LEVEL:
+		return 0
+	var raw := XP_BASE * pow(LEGACY_LEVEL_RATIO, float(level))
+	return maxi(10, int(round(raw / 10.0)) * 10)
+
+
+## Keeps leftover progress through the current boon level from an older save.
+static func remap_legacy_xp(level: int, xp: int) -> int:
+	var clamped := clamp_level(level)
+	if clamped >= MAX_LEVEL:
+		return 0
+	var old_need := legacy_xp_to_next_level(clamped)
+	var new_need := xp_to_next_level(clamped)
+	if old_need <= 0 or new_need <= 0:
+		return 0
+	var frac := clampf(float(maxi(0, xp)) / float(old_need), 0.0, 0.999)
+	return mini(new_need - 1, int(floor(frac * float(new_need))))
 
 
 static func offering_xp(item_id: String) -> int:

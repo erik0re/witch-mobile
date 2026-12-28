@@ -378,9 +378,10 @@ textures and styleboxes).
   Live screens award that time, and `IdleSim` awards the same work while the
   pet is away, up to the idle cap. Totals live in each `owned_pets` entry's
   `"xp"`. Old job XP is folded into the matching skill on load. Level L costs
-  600×1.05^(L-1) XP rounded to 10, so the first level is 10 hours of that
-  work, reaching level 10 is about 110 hours, level 20 about 305 hours, and
-  level 60 about 3,360 hours. A level 1 pet works and walks slowly (the stats
+  600 + 28×(L-1) + 1.4×(L-1)^1.45 XP rounded to 10, so the first level is
+  still 10 hours of that work and later levels rise more slowly than the old
+  5% compound curve. Older saves keep each skill's level and the fraction
+  through that level. A level 1 pet works and walks slowly (the stats
   panel's +0%); each level adds 4%, so level 60 is +236%. Gather and mining
   radius stay one standard size. The pet card (`PetInfoCard`, which shares
   `FloatingPetCard` with the pet shop's `PetAdoptCard`) shows each skill's
@@ -565,7 +566,8 @@ textures and styleboxes).
   sells that animal for 500 gold, and a ready product goes back in the bag.
   Older saves get their flower-plot seeds back in the bag.
 - **`scripts/renown/`** — player renown: `RenownLevels` (55 levels, level L
-  takes 1100×1.09^(L-1) XP rounded to 10), `GameState.renown_xp`. A shop sale
+  takes 1100 + 80×(L-1) + 12×(L-1)^1.55 XP rounded to 10), `GameState.renown_xp`.
+  Older saves keep the renown level and the fraction through that level. A shop sale
   grants 1 renown plus one for each time the item's base price doubles over a
   common plant's (a dandelion is 1, a love jar 10, a diamond 18; added in
   `IdleSim._sim_shop`). It's a log scale so pricey stones can't skip levels.
@@ -723,6 +725,8 @@ textures and styleboxes).
   at the bottom names the current and next level chances, such as 1% -> 2%,
   or "fully leveled up!". Levels, leftover XP, statue counts, favorite lists,
   and the XP curve live in `scripts/boons/BoonCatalog.gd` and save on `GameState`.
+  Level L costs 40 + 2.5×L + 0.42×L^1.9 XP rounded to 10. Older saves keep
+  the boon level and the fraction through that level.
   God 1 doubles farm and forage plants, god 2 doubles forage rocks, god 3
   doubles a shop sale's gold, god 4 doubles ranch goods from hives, chickens,
   and cows, god 5 doubles output from every workshop table that makes
