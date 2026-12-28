@@ -2652,6 +2652,23 @@ func challenge_progress_value() -> int:
 			return challenge_progress
 
 
+## Keeps progress when the current goal is still the same kind and item.
+## A replaced duplicate of a different kind starts over.
+func _reconcile_challenge_progress(data: Dictionary) -> void:
+	var challenge := ChallengeCatalog.challenge_at(challenge_index)
+	if challenge.is_empty():
+		challenge_progress = 0
+		return
+	if data.has("challenge_kind"):
+		var same_kind := str(data.get("challenge_kind", "")) == str(challenge.get("kind", ""))
+		var same_item := str(data.get("challenge_item", "")) == str(challenge.get("item", ""))
+		if not same_kind or not same_item:
+			challenge_progress = 0
+		return
+	if ChallengeCatalog.progress_kind_changed(challenge_index):
+		challenge_progress = 0
+
+
 ## Finishes the current challenge when it is unlocked and its goal is met.
 ## Ownership goals complete from the current count. Counting goals use
 ## progress made while this challenge is active.
@@ -6020,6 +6037,8 @@ func save() -> void:
 		"workshop_slot_count": job_slot_owned_count("workshop"),
 		"challenge_index": challenge_index,
 		"challenge_progress": challenge_progress,
+		"challenge_kind": str(ChallengeCatalog.challenge_at(challenge_index).get("kind", "")),
+		"challenge_item": str(ChallengeCatalog.challenge_at(challenge_index).get("item", "")),
 		"challenge_points": challenge_points,
 		"challenge_benefits": challenge_benefits.duplicate(),
 		"challenge_renown_carry": challenge_renown_carry,
@@ -6197,6 +6216,7 @@ func _apply_save_data(data: Dictionary) -> void:
 		mine_level = MineCatalog.highest_unlocked_id(get_renown_level())
 	challenge_index = clampi(int(data.get("challenge_index", 0)), 0, ChallengeCatalog.COUNT)
 	challenge_progress = maxi(0, int(data.get("challenge_progress", 0)))
+	_reconcile_challenge_progress(data)
 	challenge_points = maxi(0, int(data.get("challenge_points", 0)))
 	challenge_benefits.clear()
 	var benefits_raw: Variant = data.get("challenge_benefits", {})

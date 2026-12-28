@@ -26,6 +26,11 @@ const BENEFITS: Array[Dictionary] = [
 ]
 
 static var _challenges: Array[Dictionary] = []
+## Challenge indexes whose kind or item changed when a duplicate was replaced.
+static var _progress_reset: Dictionary = {}
+## How many later copies were replaced, and which capped families had to change goal.
+static var duplicate_replacements: int = 0
+static var capped_families_replaced: Array[String] = []
 
 
 static func challenges() -> Array[Dictionary]:
@@ -38,6 +43,12 @@ static func challenge_at(index: int) -> Dictionary:
 	if index < 0 or index >= _challenges.size():
 		return {}
 	return _challenges[index]
+
+
+## True when this slot used to be a different kind or item, so old progress should not carry over.
+static func progress_kind_changed(index: int) -> bool:
+	_ensure()
+	return _progress_reset.has(index)
 
 
 static func benefit_percent(level: int) -> int:
@@ -83,6 +94,7 @@ static func _ensure() -> void:
 	_harden(built)
 	_raise_families(built)
 	_pin_early_challenges(built)
+	_dedupe_texts(built)
 	_challenges = built
 
 
@@ -593,3 +605,203 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Reach renown %d" % count
 		_:
 			return str(goal.get("text", ""))
+
+
+## Keep the first copy of each exact goal text. Later copies become a new unique goal.
+static func _dedupe_texts(built: Array[Dictionary]) -> void:
+	_progress_reset.clear()
+	duplicate_replacements = 0
+	capped_families_replaced.clear()
+	var original: Array[String] = []
+	var first_at := {}
+	for i in built.size():
+		var text := str(built[i].get("text", ""))
+		original.append(text)
+		if not first_at.has(text):
+			first_at[text] = i
+	var used := {}
+	for text in first_at:
+		used[text] = true
+	for i in built.size():
+		if int(first_at.get(original[i], -1)) == i:
+			continue
+		if _hand_edited(i):
+			continue
+		var before: Dictionary = built[i]
+		var replacement := _replacement_goal(built, i, original, first_at, used)
+		if replacement.is_empty():
+			continue
+		built[i] = replacement
+		used[str(replacement.get("text", ""))] = true
+		duplicate_replacements += 1
+		if str(before.get("kind", "")) != str(replacement.get("kind", "")) or str(before.get("item", "")) != str(replacement.get("item", "")):
+			_progress_reset[i] = true
+		if _at_family_cap(before):
+			var family := str(before.get("kind", ""))
+			if family not in capped_families_replaced:
+				capped_families_replaced.append(family)
+
+
+static func _hand_edited(index: int) -> bool:
+	return index in [2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 15, 17]
+
+
+static func _at_family_cap(goal: Dictionary) -> bool:
+	var cap := _family_cap(str(goal.get("kind", "")))
+	return cap > 0 and int(goal.get("count", 0)) >= cap
+
+
+static func _family_cap(kind: String) -> int:
+	match kind:
+		"shop_tables":
+			return ItemShopCatalog.TABLE_COUNT
+		"workshop_tables":
+			return WorkshopCatalog.GRID_COUNT
+		"farm_plots":
+			return FarmCatalog.PLOT_COUNT
+		"ranch_animals":
+			return RanchCatalog.MAX_ANIMALS
+		"renown":
+			return RenownLevels.MAX_LEVEL
+		"pets":
+			return PetCatalog.MAX_OWNED_PETS
+		"shop_upgrade":
+			return ItemShopCatalog.TABLE_UPGRADE_MAX_LEVEL
+		"pet_level":
+			return PetLevels.MAX_LEVEL
+		_:
+			return 0
+
+
+static func _replacement_goal(built: Array[Dictionary], index: int, original: Array[String], first_at: Dictionary, used: Dictionary) -> Dictionary:
+	var raised := _raise_same_family(built, index, original, first_at, used)
+	if not raised.is_empty():
+		return raised
+	return _different_goal(built, index, original, first_at, used)
+
+
+static func _raise_same_family(built: Array[Dictionary], index: int, original: Array[String], first_at: Dictionary, used: Dictionary) -> Dictionary:
+	var goal: Dictionary = built[index]
+	var kind := str(goal.get("kind", ""))
+	if _at_family_cap(goal):
+		return {}
+	var prev := _family_prev_count(built, index)
+	var next := _family_next_kept_count(built, index, original, first_at)
+	var cap := _family_cap(kind)
+	var count := prev + 1
+	while count > prev and (cap <= 0 or count <= cap) and (next <= 0 or count < next):
+		var candidate := _with_count(goal, count)
+		var text := str(candidate.get("text", ""))
+		if not used.has(text):
+			return candidate
+		count += 1
+	return {}
+
+
+static func _different_goal(built: Array[Dictionary], index: int, original: Array[String], first_at: Dictionary, used: Dictionary) -> Dictionary:
+	var renown := _content_renown(index)
+	var kinds := _kinds_for(renown)
+	for kind in kinds:
+		if kind in ["shop_tables", "farm_plots", "workshop_tables", "ranch_animals", "renown", "pets", "pet_level", "pet_level_count"]:
+			continue
+		var goal := _goal_for_kind(index, renown, kind)
+		if goal.is_empty():
+			continue
+		goal = _with_count(goal, int(goal.get("count", 1)) * 10)
+		var fitted := _fit_family_count(built, index, goal, original, first_at, used)
+		if not fitted.is_empty() and int(fitted.get("unlock", 1)) <= maxi(renown, 1):
+			return fitted
+	for kind in ["sell", "gold", "pet_skill", "shop_upgrade"]:
+		var goal := _with_count(_goal_for_kind(index, maxi(renown, 1), kind), int(_goal_for_kind(index, maxi(renown, 1), kind).get("count", 1)) * 10)
+		var fitted := _fit_family_count(built, index, goal, original, first_at, used)
+		if not fitted.is_empty():
+			return fitted
+	return {}
+
+
+static func _goal_for_kind(index: int, renown: int, kind: String) -> Dictionary:
+	var seconds := target_seconds(index)
+	match kind:
+		"forage":
+			return _item_goal(index, "forage", _forage_item(index, renown), renown, seconds, "Collect")
+		"farm":
+			return _item_goal(index, "farm", _farm_item(index, renown), renown, seconds, "Harvest")
+		"mine":
+			return _item_goal(index, "mine", _mine_item(index, renown), renown, seconds, "Mine")
+		"craft":
+			return _item_goal(index, "craft", _craft_item(index, renown), renown, seconds, "Craft")
+		"ranch":
+			return _item_goal(index, "ranch", _ranch_item(index, renown), renown, seconds, "Collect")
+		"sell":
+			return _goal("sell", "", 1, 1, "Sell 1 item", seconds)
+		"gold":
+			return _goal("gold", "", 1, 1, "Earn 1 gold", seconds)
+		"shop_upgrade":
+			return _goal("shop_upgrade", "", 1, 1, "Upgrade a shop table 1 time", 600.0)
+		"workshop_upgrade":
+			return _goal("workshop_upgrade", "", 1, RenownUnlocks.DRYING_LEVEL, "Upgrade a workshop table 1 time", 900.0)
+		"pet_skill":
+			return _goal("pet_skill", "", 1, 1, "Train pets for 1 skill XP", seconds)
+		"boon":
+			return _goal("boon", "", 1, RenownUnlocks.BOONS_LEVEL, "Make 1 boon offering", 900.0)
+		_:
+			return {}
+
+
+static func _fit_family_count(built: Array[Dictionary], index: int, goal: Dictionary, original: Array[String], first_at: Dictionary, used: Dictionary) -> Dictionary:
+	var prev := _family_prev_count_for(built, index, goal)
+	var next := _family_next_kept_count_for(built, index, goal, original, first_at)
+	var cap := _family_cap(str(goal.get("kind", "")))
+	var count := maxi(int(goal.get("count", 1)), prev + 1)
+	var guard := 0
+	while guard < 5000:
+		if cap > 0 and count > cap:
+			return {}
+		if next > 0 and count >= next:
+			return {}
+		var candidate := _with_count(goal, count)
+		if not used.has(str(candidate.get("text", ""))):
+			return candidate
+		count += 1
+		guard += 1
+	return {}
+
+
+static func _with_count(goal: Dictionary, count: int) -> Dictionary:
+	var next: Dictionary = goal.duplicate()
+	next["count"] = count
+	if str(next.get("kind", "")) == "renown":
+		next["unlock"] = count
+	next["text"] = _goal_text(next)
+	return next
+
+
+static func _family_prev_count(built: Array[Dictionary], index: int) -> int:
+	return _family_prev_count_for(built, index, built[index])
+
+
+static func _family_prev_count_for(built: Array[Dictionary], index: int, goal: Dictionary) -> int:
+	var key := _family_key(goal)
+	var prev := 0
+	for i in index:
+		if _family_key(built[i]) == key:
+			prev = maxi(prev, int(built[i].get("count", 0)))
+	return prev
+
+
+static func _family_next_kept_count(built: Array[Dictionary], index: int, original: Array[String], first_at: Dictionary) -> int:
+	return _family_next_kept_count_for(built, index, built[index], original, first_at)
+
+
+static func _family_next_kept_count_for(built: Array[Dictionary], index: int, goal: Dictionary, original: Array[String], first_at: Dictionary) -> int:
+	var key := _family_key(goal)
+	var next := 0
+	for i in range(index + 1, built.size()):
+		if int(first_at.get(original[i], -1)) != i:
+			continue
+		if _family_key(built[i]) != key:
+			continue
+		var count := int(built[i].get("count", 0))
+		if next <= 0 or count < next:
+			next = count
+	return next

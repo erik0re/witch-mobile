@@ -84,7 +84,7 @@ func _challenge_card() -> Control:
 	if challenge.is_empty():
 		box.add_child(_label("All challenges complete.", BODY_FONT_SIZE, palette.text))
 		return card
-	box.add_child(_label(str(challenge.get("text", "")), BODY_FONT_SIZE, palette.text))
+	box.add_child(_label("%d. %s" % [GameState.challenge_index + 1, str(challenge.get("text", ""))], BODY_FONT_SIZE, palette.text))
 	if GameState.challenge_waiting():
 		box.add_child(_label("Waiting on renown %d" % int(challenge.get("unlock", 1)), BODY_FONT_SIZE, palette.muted))
 	else:
