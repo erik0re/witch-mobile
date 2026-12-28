@@ -1397,8 +1397,7 @@ func record_jelly_blobs_run(run_score: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1416,8 +1415,7 @@ func record_magic_pop_run(run_score: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_magic_pop_score(run_score)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1435,8 +1433,7 @@ func record_wish_maker_run(run_score: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1457,8 +1454,7 @@ func record_potion_pipes_run(level_reached: int, run_score: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1480,8 +1476,7 @@ func record_broom_endless_run(obstacles: int, distance_m: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_distance_m(distance_m)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1499,8 +1494,7 @@ func record_witchy_wings_endless_run(distance_m: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_witchy_wings_distance_m(distance_m)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1518,8 +1512,7 @@ func record_wolf_chase_endless_run(distance_m: int) -> bool:
 		changed = true
 	var gold_earned := gold_for_wolf_chase_distance_m(distance_m)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 		changed = true
 	if changed:
 		save()
@@ -1578,8 +1571,7 @@ func pick_spell_seeker_factor() -> int:
 func record_spell_seeker_run(level_id: String, run_score: int) -> bool:
 	var gold_earned := gold_for_score(run_score)
 	if gold_earned > 0:
-		gold += gold_earned
-		note_challenge_gain("gold", "", gold_earned)
+		_credit_adventure_gold(gold_earned)
 	var best := get_spell_seeker_best_score(level_id)
 	if run_score <= best:
 		if gold_earned > 0:
@@ -2634,6 +2626,12 @@ func challenge_progress_value() -> int:
 	match str(challenge.get("kind", "")):
 		"pets":
 			return owned_pets.size()
+		"shop_table_buy":
+			## Buying while this challenge is active counts. Owning more tables
+			## than a new shop starts with already meets the goal.
+			if get_shop_table_count() > ItemShopCatalog.START_TABLES:
+				return maxi(challenge_progress, int(challenge.get("count", 1)))
+			return challenge_progress
 		"shop_tables":
 			return get_shop_table_count()
 		"workshop_tables":
@@ -2687,6 +2685,16 @@ func try_buy_challenge_benefit(id: String) -> bool:
 	save()
 	challenges_changed.emit()
 	return true
+
+
+## Adventure payouts count toward both a general gold goal and the
+## Adventure-only gold goal. Shop sales and other gold use add_gold instead.
+func _credit_adventure_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	gold += amount
+	note_challenge_gain("gold", "", amount)
+	note_challenge_gain("adventure_gold", "", amount)
 
 
 ## Counts production, sales, gold, upgrades, offerings, and skill XP toward
@@ -2815,6 +2823,7 @@ func try_buy_shop_table(tier: int = 0) -> bool:
 	shop_table_tiers.append(goal)
 	shop_sale_levels.append(0)
 	shop_renown_levels.append(0)
+	note_challenge_gain("shop_table_buy", "", 1)
 	refresh_challenges()
 	save()
 	shop_tables_changed.emit()

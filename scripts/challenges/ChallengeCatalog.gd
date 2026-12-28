@@ -82,6 +82,7 @@ static func _ensure() -> void:
 		built.resize(COUNT)
 	_harden(built)
 	_raise_families(built)
+	_pin_early_challenges(built)
 	_challenges = built
 
 
@@ -428,6 +429,37 @@ static func _replace_near(built: Array[Dictionary], index: int, goal: Dictionary
 	built[at] = goal
 
 
+## Early challenges Erika set by hand. These sit after the 10x pass so the
+## amounts stay exactly as written, and later goals of the same kind stay put.
+static func _pin_early_challenges(built: Array[Dictionary]) -> void:
+	if built.size() > 2:
+		built[2] = _goal("adventure_gold", "", 200, 1, "Earn 200 gold from adventuring", 0.0)
+	if built.size() > 3:
+		built[3] = _goal("shop_upgrade", "", 1, 1, "Upgrade a shop table 1 time", 600.0)
+	if built.size() > 6:
+		built[6] = _goal("shop_table_buy", "", 1, 1, "Buy 1 new shop table", 0.0)
+	if built.size() > 7:
+		built[7] = _goal("renown", "", 5, 5, "Reach renown 5", 0.0)
+	_keep_renown_rising(built)
+
+
+## A later renown goal must not ask for less than an earlier one.
+static func _keep_renown_rising(built: Array[Dictionary]) -> void:
+	var floor_level := 0
+	for i in built.size():
+		var goal: Dictionary = built[i]
+		if str(goal.get("kind", "")) != "renown":
+			continue
+		var level := int(goal.get("count", 2))
+		if level < floor_level:
+			level = floor_level
+			goal["count"] = level
+			goal["unlock"] = level
+			goal["text"] = _goal_text(goal)
+			built[i] = goal
+		floor_level = level
+
+
 ## Counting goals and most ownership goals become 10 times larger.
 ## Pet counts stay as they are. Ownership stops at the game's cap.
 static func _harden(built: Array[Dictionary]) -> void:
@@ -513,6 +545,8 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Sell %d %s" % [count, "item" if count == 1 else "items"]
 		"gold":
 			return "Earn %d gold" % count
+		"adventure_gold":
+			return "Earn %d gold from adventuring" % count
 		"shop_upgrade":
 			return "Upgrade a shop table %d %s" % [count, "time" if count == 1 else "times"]
 		"workshop_upgrade":
@@ -523,6 +557,8 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Make %d boon %s" % [count, "offering" if count == 1 else "offerings"]
 		"pets":
 			return "Have %d pets" % count
+		"shop_table_buy":
+			return "Buy %d new shop table%s" % [count, "" if count == 1 else "s"]
 		"shop_tables":
 			return "Have %d shop tables" % count
 		"workshop_tables":
