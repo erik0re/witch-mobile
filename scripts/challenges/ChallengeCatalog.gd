@@ -440,6 +440,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[6] = _goal("shop_table_buy", "", 1, 1, "Buy 1 new shop table", 0.0)
 	if built.size() > 7:
 		built[7] = _goal("renown", "", 5, 5, "Reach renown 5", 0.0)
+	if built.size() > 9:
+		built[9] = _goal("shop_tables", "", 6, 1, "Have 6 shop tables", 0.0)
 	_keep_renown_rising(built)
 
 
