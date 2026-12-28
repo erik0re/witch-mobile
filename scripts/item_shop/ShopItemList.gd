@@ -13,6 +13,8 @@ const CLEAR_KEY := "__clear__"
 var show_clear := false
 ## Sale tier of the table this list is filling. Prices include that bonus.
 var table_tier := 0
+## Table this list is filling. Prices include that table's sale upgrade.
+var table_index := -1
 
 
 func _ready() -> void:
@@ -40,6 +42,8 @@ func _has_owned_filter() -> bool:
 
 
 func _price_of(item_id: String) -> int:
+	if table_index >= 0:
+		return GameState.shop_sale_price(table_index, item_id)
 	return ItemShopCatalog.price_for_table(item_id, table_tier)
 
 

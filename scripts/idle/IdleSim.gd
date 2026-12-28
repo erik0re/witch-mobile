@@ -385,14 +385,14 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		cur = maxf(cur, best_t)
 		sale_at[best] = INF
 		var sold_id := str(gs.get_shop_table(best).get("item_id", ""))
-		var price := ItemShopCatalog.price_for_table(sold_id, gs.get_shop_table_tier(best))
+		var price: int = gs.shop_sale_price(best, sold_id)
 		if _circle_pace(gs, CircleBuffs.SHOP, cur) > 1.0:
 			price *= 2
 		gs.shop_tables[best] = {}
 		if gs.boon_doubled(BoonCatalog.GOD_SHOP):
 			price *= 2
 		gs.gold += price
-		gs.add_renown_xp(RenownLevels.xp_for_item(sold_id), false, cur)
+		gs.grant_shop_sale_renown(best, sold_id, false, cur)
 		sold_any = true
 		if report != null:
 			report["gold"] = int(report["gold"]) + price

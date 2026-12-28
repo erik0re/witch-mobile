@@ -193,6 +193,36 @@ static func price_for_table(item_id: String, tier: int) -> int:
 	return roundi(float(price_for(item_id)) * (1.0 + tier_bonus(tier)))
 
 
+## Per-table sale and renown upgrades. Level 0 is 100%. Each purchase adds 1%, up to 1000%.
+const TABLE_UPGRADE_START_PERCENT := 100
+const TABLE_UPGRADE_MAX_PERCENT := 1000
+const TABLE_UPGRADE_MAX_LEVEL := TABLE_UPGRADE_MAX_PERCENT - TABLE_UPGRADE_START_PERCENT
+## First purchase costs 100 gold. Each later purchase costs 1 gold more.
+const TABLE_UPGRADE_BASE_COST := 100
+
+
+static func clamp_table_upgrade_level(level: int) -> int:
+	return clampi(level, 0, TABLE_UPGRADE_MAX_LEVEL)
+
+
+static func table_upgrade_percent(level: int) -> int:
+	return TABLE_UPGRADE_START_PERCENT + clamp_table_upgrade_level(level)
+
+
+## Gold for the next purchase when `level` upgrades are already bought. -1 at the cap.
+static func table_upgrade_cost(level: int) -> int:
+	var bought := clamp_table_upgrade_level(level)
+	if bought >= TABLE_UPGRADE_MAX_LEVEL:
+		return -1
+	return TABLE_UPGRADE_BASE_COST + bought
+
+
+## Sale gold after the tier bonus and this table's sale-price upgrade.
+static func price_for_shop_table(item_id: String, tier: int, sale_level: int) -> int:
+	var base := price_for_table(item_id, tier)
+	return roundi(float(base) * float(table_upgrade_percent(sale_level)) / 100.0)
+
+
 ## True when this renown can already produce `item_id`, so the shop may sell it.
 static func is_sellable(item_id: String, renown_level: int) -> bool:
 	return RenownUnlocks.has_item(renown_level, item_id)

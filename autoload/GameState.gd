@@ -185,6 +185,12 @@ var shop_table_count: int = ItemShopCatalog.START_TABLES
 var shop_cells: Array[int] = []
 ## Sale tier of each shop table, same order as shop_tables. 0 is the original table.
 var shop_table_tiers: Array[int] = []
+## Sale-price upgrade level of each shop table. 0 is 100%.
+var shop_sale_levels: Array[int] = []
+## Renown-per-sale upgrade level of each shop table. 0 is 100%.
+var shop_renown_levels: Array[int] = []
+## Fractional renown left over from shop sales, so a 1% bonus still counts.
+var shop_renown_carry: float = 0.0
 ## Item ids ticked in the shop's Items menu (put out for sale when a table frees up).
 var shop_item_checks: Array[String] = []
 ## Items menu "Priority": false = stock the first checked item
@@ -2723,6 +2729,8 @@ func try_buy_shop_table(tier: int = 0) -> bool:
 	shop_tables.append({})
 	shop_assignments.append("")
 	shop_table_tiers.append(goal)
+	shop_sale_levels.append(0)
+	shop_renown_levels.append(0)
 	save()
 	shop_tables_changed.emit()
 	return true
@@ -2733,6 +2741,66 @@ func get_shop_table_tier(index: int) -> int:
 	if index < 0 or index >= shop_table_tiers.size():
 		return 0
 	return ItemShopCatalog.clamp_tier(shop_table_tiers[index])
+
+
+func get_shop_sale_level(index: int) -> int:
+	_repair_shop_cells()
+	if index < 0 or index >= shop_sale_levels.size():
+		return 0
+	return ItemShopCatalog.clamp_table_upgrade_level(shop_sale_levels[index])
+
+
+func get_shop_renown_level(index: int) -> int:
+	_repair_shop_cells()
+	if index < 0 or index >= shop_renown_levels.size():
+		return 0
+	return ItemShopCatalog.clamp_table_upgrade_level(shop_renown_levels[index])
+
+
+## Sale gold for the item on this table, including tier and sale-price upgrades.
+func shop_sale_price(index: int, item_id: String) -> int:
+	return ItemShopCatalog.price_for_shop_table(item_id, get_shop_table_tier(index), get_shop_sale_level(index))
+
+
+func try_upgrade_shop_sale(index: int) -> bool:
+	return _try_upgrade_shop_table(index, true)
+
+
+func try_upgrade_shop_renown(index: int) -> bool:
+	return _try_upgrade_shop_table(index, false)
+
+
+func _try_upgrade_shop_table(index: int, sale: bool) -> bool:
+	_repair_shop_cells()
+	if index < 0 or index >= get_shop_table_count():
+		return false
+	var level := get_shop_sale_level(index) if sale else get_shop_renown_level(index)
+	var cost := ItemShopCatalog.table_upgrade_cost(level)
+	if cost < 0:
+		return false
+	if not try_spend_gold(cost):
+		return false
+	if sale:
+		shop_sale_levels[index] = level + 1
+	else:
+		shop_renown_levels[index] = level + 1
+	save()
+	shop_tables_changed.emit()
+	return true
+
+
+## Renown from one shop sale, including this table's bonus. Leftover fractions stay for the next sale.
+func grant_shop_sale_renown(table_index: int, item_id: String, save_now := true, at := -1.0) -> int:
+	var base := RenownLevels.xp_for_item(item_id)
+	var percent := ItemShopCatalog.table_upgrade_percent(get_shop_renown_level(table_index))
+	var raw := float(base) * float(percent) / 100.0 + shop_renown_carry
+	var whole := int(floor(raw))
+	shop_renown_carry = raw - float(whole)
+	if whole > 0:
+		add_renown_xp(whole, save_now, at)
+	elif save_now:
+		save()
+	return whole
 
 
 ## Removes one table and pays half that tier's price. Anything on it goes back to the bag.
@@ -2753,6 +2821,10 @@ func try_sell_shop_table(index: int) -> bool:
 	if index < shop_table_tiers.size():
 		tier = shop_table_tiers[index]
 		shop_table_tiers.remove_at(index)
+	if index < shop_sale_levels.size():
+		shop_sale_levels.remove_at(index)
+	if index < shop_renown_levels.size():
+		shop_renown_levels.remove_at(index)
 	shop_table_count = maxi(0, get_shop_table_count() - 1)
 	add_gold(ItemShopCatalog.tier_sell_price(tier))
 	save()
@@ -2788,6 +2860,11 @@ func reset_shop_tables() -> void:
 		shop_assignments[i] = ""
 	for i in shop_table_tiers.size():
 		shop_table_tiers[i] = 0
+	for i in shop_sale_levels.size():
+		shop_sale_levels[i] = 0
+	for i in shop_renown_levels.size():
+		shop_renown_levels[i] = 0
+	shop_renown_carry = 0.0
 	_place_shop_tables_in_order()
 	save()
 	end_save_batch()
@@ -2832,7 +2909,7 @@ func shop_gold_per_hour() -> float:
 			item_id = get_shop_assignment(i)
 		if item_id.is_empty():
 			continue
-		total += rolls * chance * float(ItemShopCatalog.price_for_table(item_id, get_shop_table_tier(i)))
+		total += rolls * chance * float(shop_sale_price(i, item_id))
 	return total
 
 
@@ -3015,6 +3092,10 @@ func _shrink_shop_tables(keep: int) -> void:
 		shop_cells.resize(keep)
 	if shop_table_tiers.size() > keep:
 		shop_table_tiers.resize(keep)
+	if shop_sale_levels.size() > keep:
+		shop_sale_levels.resize(keep)
+	if shop_renown_levels.size() > keep:
+		shop_renown_levels.resize(keep)
 	shop_table_count = keep
 	shop_table_count = get_shop_table_count()
 	_repair_shop_cells()
@@ -5825,6 +5906,9 @@ func save() -> void:
 		"shop_table_count": get_shop_table_count(),
 		"shop_cells": shop_cells.duplicate(),
 		"shop_table_tiers": shop_table_tiers.duplicate(),
+		"shop_sale_levels": shop_sale_levels.duplicate(),
+		"shop_renown_levels": shop_renown_levels.duplicate(),
+		"shop_renown_carry": shop_renown_carry,
 		"shop_item_checks": shop_item_checks.duplicate(),
 		"shop_priority_random": shop_priority_random,
 		"shop_item_order": shop_item_order.duplicate(),
@@ -5987,6 +6071,9 @@ func _apply_save_data(data: Dictionary) -> void:
 	shop_active = bool(data.get("shop_active", false))
 	shop_tables.clear()
 	shop_table_tiers.clear()
+	shop_sale_levels.clear()
+	shop_renown_levels.clear()
+	shop_renown_carry = 0.0
 	var tables_raw: Variant = data.get("shop_tables", [])
 	if tables_raw is Array:
 		for table in tables_raw:
@@ -6128,6 +6215,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	_migrate_shop_table_count(data)
 	_migrate_shop_cells(data)
 	_load_shop_table_tiers(data)
+	_load_shop_table_upgrades(data)
 	_release_locked_work(false)
 	_load_craft_boards(data)
 	_load_workshop_speed_levels(data)
@@ -6308,6 +6396,9 @@ func _reset_game_data() -> void:
 	shop_table_count = ItemShopCatalog.START_TABLES
 	shop_cells.clear()
 	shop_table_tiers.clear()
+	shop_sale_levels.clear()
+	shop_renown_levels.clear()
+	shop_renown_carry = 0.0
 	_repair_shop_cells()
 	shop_item_checks.clear()
 	shop_priority_random = false
@@ -6690,6 +6781,18 @@ func _repair_shop_cells() -> void:
 		shop_table_tiers.resize(count)
 	for i in shop_table_tiers.size():
 		shop_table_tiers[i] = ItemShopCatalog.clamp_tier(shop_table_tiers[i])
+	while shop_sale_levels.size() < count:
+		shop_sale_levels.append(0)
+	if shop_sale_levels.size() > count:
+		shop_sale_levels.resize(count)
+	while shop_renown_levels.size() < count:
+		shop_renown_levels.append(0)
+	if shop_renown_levels.size() > count:
+		shop_renown_levels.resize(count)
+	for i in shop_sale_levels.size():
+		shop_sale_levels[i] = ItemShopCatalog.clamp_table_upgrade_level(shop_sale_levels[i])
+	for i in shop_renown_levels.size():
+		shop_renown_levels[i] = ItemShopCatalog.clamp_table_upgrade_level(shop_renown_levels[i])
 	var used := {}
 	while shop_cells.size() < count:
 		shop_cells.append(-1)
@@ -6710,6 +6813,21 @@ func _load_shop_table_tiers(data: Dictionary) -> void:
 	if raw is Array:
 		for tier in raw:
 			shop_table_tiers.append(ItemShopCatalog.clamp_tier(int(tier)))
+	_repair_shop_cells()
+
+
+func _load_shop_table_upgrades(data: Dictionary) -> void:
+	shop_sale_levels.clear()
+	shop_renown_levels.clear()
+	var sale_raw: Variant = data.get("shop_sale_levels", [])
+	if sale_raw is Array:
+		for level in sale_raw:
+			shop_sale_levels.append(ItemShopCatalog.clamp_table_upgrade_level(int(level)))
+	var renown_raw: Variant = data.get("shop_renown_levels", [])
+	if renown_raw is Array:
+		for level in renown_raw:
+			shop_renown_levels.append(ItemShopCatalog.clamp_table_upgrade_level(int(level)))
+	shop_renown_carry = clampf(float(data.get("shop_renown_carry", 0.0)), 0.0, 0.999999)
 	_repair_shop_cells()
 
 

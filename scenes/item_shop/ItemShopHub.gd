@@ -6,7 +6,7 @@ extends PetJobHubBase
 ## menu, with the item name, sale price, owned quantity, and a picture square.
 ## Tapping that square opens ShopItemList, styled like the workshop ingredient
 ## list, with everything this renown can sell, even items the bag doesn't have yet.
-## Upgrades, above the hotbar, opens Shop Upgrades.
+## Edit Mode shows Buy a table, which buys a regular Shop Table for 1000 gold.
 ## Picking a pet makes it the shopkeeper (GameState.start_shop); tapping the
 ## shopkeeper shows the heart-eyes emote. The Pets list sends that pet home
 ## or fills the empty slot.
@@ -17,6 +17,7 @@ var _item_list: ShopItemList
 var _item_dim: ColorRect
 var _assign_table := -1
 var _edit_mode := false
+var _buy_table_button: Button
 
 
 func _tutorial_place() -> StringName:
@@ -35,7 +36,7 @@ func _tutorial_targets(step: String) -> Array:
 			var chip := _floor.shown_chip()
 			return [chip if chip != null else _floor.table_node(0)]
 		Tutorial.SHOP_UPGRADES:
-			return [_upgrade_button] if not _home_menu.is_open() else []
+			return [_edit_button] if _edit_button != null and not _home_menu.is_open() else []
 	return super(step)
 
 
@@ -48,10 +49,10 @@ func _tutorial_poll(step: String) -> void:
 					Tutorial.finish(step)
 					return
 		Tutorial.SHOP_UPGRADES:
-			if _upgrades.is_open():
+			if _edit_mode:
 				Tutorial.finish(step)
 		Tutorial.UPGRADES_VIEW:
-			if not _upgrades.is_open():
+			if not _edit_mode:
 				Tutorial.finish(step)
 		_:
 			super(step)
@@ -113,9 +114,8 @@ func _build_job_ui() -> void:
 	add_child(_item_dim)
 	_place_item_list()
 
-	add_upgrades(ShopUpgradesPanel.new())
-	_upgrades.upgraded.connect(_floor.layout_tables)
 	add_edit_mode_button()
+	_add_buy_table_button()
 	_edit_button.pressed.connect(_on_edit_mode_pressed)
 	add_edit_sell_button()
 	edit_sell_confirmed.connect(_on_edit_sell_confirmed)
@@ -169,6 +169,7 @@ func _open_item_list(index: int) -> void:
 	_assign_table = index
 	_item_list.show_clear = not GameState.get_shop_assignment(index).is_empty()
 	_item_list.table_tier = GameState.get_shop_table_tier(index)
+	_item_list.table_index = index
 	## Tutorial: the top row is something the player just foraged.
 	if Tutorial.is_at(Tutorial.SELL) and _has_sellable_stock():
 		_item_list.set_owned_only(true)
@@ -283,6 +284,7 @@ func _layout_job_ui() -> void:
 	_floor_art.set_wall_bottom(_floor.play_rect.position.y)
 	_floor.layout_tables()
 	place_upgrade_button()
+	_place_buy_table_button()
 	if _item_list != null and _item_list.visible:
 		_place_item_list()
 
@@ -310,6 +312,50 @@ func _set_edit_mode(on: bool) -> void:
 	if _floor != null:
 		_floor.set_edit_mode(on)
 	_refresh_actions()
+	_refresh_buy_table_button()
+
+
+func _add_buy_table_button() -> void:
+	_buy_table_button = Button.new()
+	_buy_table_button.name = "BuyTableButton"
+	_buy_table_button.text = "Buy a table"
+	_buy_table_button.focus_mode = Control.FOCUS_NONE
+	_buy_table_button.visible = false
+	_buy_table_button.custom_minimum_size = Vector2(112.0, PetJobHubBase.JOB_BUTTON_H)
+	_buy_table_button.size = _buy_table_button.custom_minimum_size
+	_buy_table_button.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(_buy_table_button, ProfileMenuTheme.palette())
+	_buy_table_button.pressed.connect(_on_buy_table_pressed)
+	add_child(_buy_table_button)
+	GameState.shop_tables_changed.connect(_refresh_buy_table_button)
+	_place_buy_table_button()
+
+
+func _place_buy_table_button() -> void:
+	if _buy_table_button == null or _edit_button == null:
+		return
+	_buy_table_button.size = Vector2(112.0, PetJobHubBase.JOB_BUTTON_H)
+	_buy_table_button.position = Vector2(
+		_edit_button.position.x - _buy_table_button.size.x - PetJobHubBase.JOB_BUTTON_GAP,
+		_edit_button.position.y
+	)
+
+
+func _refresh_buy_table_button() -> void:
+	if _buy_table_button == null:
+		return
+	var shaking := _floor != null and _floor.is_moving()
+	_buy_table_button.visible = _edit_mode and not shaking
+	var full := GameState.get_shop_table_count() >= ItemShopCatalog.TABLE_COUNT
+	_buy_table_button.disabled = full or GameState.gold < GameState.buy_price(ItemShopCatalog.TABLE_PRICE)
+	_place_buy_table_button()
+
+
+func _on_buy_table_pressed() -> void:
+	if GameState.try_buy_shop_table(0):
+		_floor.layout_tables()
+		_refresh_player_labels()
+	_refresh_buy_table_button()
 
 
 func _on_edit_sell_confirmed() -> void:
@@ -319,3 +365,4 @@ func _on_edit_sell_confirmed() -> void:
 	if GameState.try_sell_shop_table(index):
 		_floor.cancel_move()
 		_refresh_actions()
+		_refresh_buy_table_button()

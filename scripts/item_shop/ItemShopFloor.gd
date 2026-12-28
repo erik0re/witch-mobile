@@ -64,6 +64,7 @@ var _remove_table := -1
 var _focus := -1
 var _menu_dim: ColorRect
 var _table_panel: ShopTablePanel
+var _upgrade_panel: ShopTableUpgradePanel
 var _move_index := -1
 var _dots: Array[Button] = []
 var _pulse := 0.0
@@ -636,13 +637,23 @@ func _build_table_menu() -> void:
 		assignment_requested.emit(index)
 	)
 	_table_panel.close_requested.connect(_hide_chip)
+	_table_panel.upgrade_requested.connect(_show_upgrade)
 	add_child(_table_panel)
+
+	_upgrade_panel = ShopTableUpgradePanel.new()
+	_upgrade_panel.name = "TableUpgradeMenu"
+	_upgrade_panel.visible = false
+	_upgrade_panel.z_index = 22
+	_upgrade_panel.close_requested.connect(_close_upgrade)
+	add_child(_upgrade_panel)
 
 
 func _show_chip(index: int) -> void:
 	var changed := _focus != index
 	_focus = index
 	_menu_dim.visible = true
+	if _upgrade_panel != null:
+		_upgrade_panel.visible = false
 	_table_panel.show_table(index)
 	_place_chip()
 	move_child(_menu_dim, get_child_count() - 1)
@@ -852,6 +863,8 @@ func _hide_chip() -> void:
 	_focus = -1
 	if _table_panel != null:
 		_table_panel.visible = false
+	if _upgrade_panel != null:
+		_upgrade_panel.visible = false
 	if _menu_dim != null:
 		_menu_dim.visible = false
 	focus_changed.emit(-1)
@@ -862,6 +875,9 @@ func _place_chip() -> void:
 	if _menu_dim != null:
 		_menu_dim.position = Vector2.ZERO
 		_menu_dim.size = size
+	if _upgrade_panel != null and _upgrade_panel.visible:
+		_upgrade_panel.layout_panel(size)
+		return
 	if _table_panel == null or not _table_panel.visible:
 		return
 	_table_panel.layout_panel(size)
@@ -876,7 +892,30 @@ func _on_menu_dim_input(event: InputEvent) -> void:
 	if not tap:
 		return
 	_menu_dim.accept_event()
+	if _upgrade_panel != null and _upgrade_panel.visible:
+		_close_upgrade()
+		return
 	_hide_chip()
+
+
+func _show_upgrade(index: int) -> void:
+	if _upgrade_panel == null or index < 0:
+		return
+	_focus = index
+	_menu_dim.visible = true
+	if _table_panel != null:
+		_table_panel.visible = false
+	_upgrade_panel.show_table(index)
+	_place_chip()
+	move_child(_menu_dim, get_child_count() - 1)
+	move_child(_upgrade_panel, get_child_count() - 1)
+
+
+func _close_upgrade() -> void:
+	if _upgrade_panel != null:
+		_upgrade_panel.visible = false
+	if _focus >= 0:
+		_show_chip(_focus)
 
 
 func _build_remove_popup() -> void:

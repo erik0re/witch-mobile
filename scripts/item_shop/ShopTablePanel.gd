@@ -6,6 +6,8 @@ extends Panel
 signal square_requested(table_index: int)
 ## Back arrow on the table menu.
 signal close_requested
+## Small Upgrade table button.
+signal upgrade_requested(table_index: int)
 
 const INK := Color(0.22, 0.16, 0.08)
 const PAPER := Color(0.96, 0.91, 0.78)
@@ -23,6 +25,7 @@ var _plus: Label
 var _price: Label
 var _quantity: Label
 var _bonus: Label
+var _upgrade: Button
 
 
 func _ready() -> void:
@@ -59,7 +62,7 @@ func refresh() -> void:
 	_icon.texture = ItemCatalog.get_icon(item_id) if chosen else null
 	if chosen:
 		_item_name.text = "[center][u]%s[/u][/center]" % ItemCatalog.get_display_name(item_id)
-		_price.text = "Sells for %dg" % ItemShopCatalog.price_for_table(item_id, tier)
+		_price.text = "Sells for %dg" % GameState.shop_sale_price(table, item_id)
 		_quantity.text = "You have x %d" % GameState.count_item(item_id)
 	else:
 		_item_name.text = "[center][u]Choose an item[/u][/center]"
@@ -92,6 +95,8 @@ func layout_panel(area: Vector2) -> void:
 	_quantity.size = Vector2(width - 24, 28)
 	_bonus.position = Vector2(12, 268)
 	_bonus.size = Vector2(width - 24, 28)
+	_upgrade.size = Vector2(minf(180.0, width - 48.0), 36)
+	_upgrade.position = Vector2(roundf((width - _upgrade.size.x) * 0.5), 312)
 
 
 func _build() -> void:
@@ -148,6 +153,17 @@ func _build() -> void:
 	add_child(_quantity)
 	_bonus = _label("SaleBonus", 16)
 	add_child(_bonus)
+	_upgrade = Button.new()
+	_upgrade.name = "UpgradeTable"
+	_upgrade.text = "Upgrade table"
+	_upgrade.focus_mode = Control.FOCUS_NONE
+	_upgrade.add_theme_font_size_override("font_size", 14)
+	MiniGameTheme.style_paper_button(_upgrade, ProfileMenuTheme.palette())
+	_upgrade.pressed.connect(func() -> void:
+		if table >= 0:
+			upgrade_requested.emit(table)
+	)
+	add_child(_upgrade)
 
 
 func _on_square_input(event: InputEvent) -> void:
