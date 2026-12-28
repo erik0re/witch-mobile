@@ -3782,9 +3782,8 @@ func _workshop_refund_ids(kind: String, index: int) -> Array[String]:
 
 
 func _refund_tincture_for_color(color: String) -> String:
-	for plant_id in ForageCatalog.HERBS:
-		if WorkshopCatalog.tincture_color(plant_id) == color:
-			return WorkshopCatalog.tincture_id(plant_id)
+	if color in DyeCatalog.DYE_COLORS:
+		return DyeCatalog.id_for(color)
 	return ""
 
 
@@ -4511,7 +4510,7 @@ func _workshop_note_item(item_id: String, old_count: int, new_count: int) -> voi
 			continue
 		_workshop_dirty[slot_key] = true
 		_workshop_can_start.erase(slot_key)
-	if item_id == WorkshopCatalog.WAX_ID or item_id.begins_with("tincture_"):
+	if item_id == WorkshopCatalog.WAX_ID or item_id.begins_with("dye_"):
 		_note_candle_waiters(item_id, old_count, new_count)
 
 
@@ -4555,14 +4554,6 @@ func _tincture_color_total(color: String, item_id: String, item_count: int) -> i
 		total += item_count
 	else:
 		total += count_item(dye_id)
-	for plant_id in ForageCatalog.HERBS:
-		if WorkshopCatalog.tincture_color(plant_id) != color:
-			continue
-		var tea_id := WorkshopCatalog.tincture_id(plant_id)
-		if tea_id == item_id:
-			total += item_count
-		else:
-			total += count_item(tea_id)
 	return total
 
 
@@ -5148,11 +5139,6 @@ func tincture_count_of_color(color: String) -> int:
 		_tincture_color_counts.clear()
 		for dye_color in DyeCatalog.DYE_COLORS:
 			_tincture_color_counts[dye_color] = count_item(DyeCatalog.id_for(dye_color))
-		for plant_id in ForageCatalog.HERBS:
-			var plant_color := WorkshopCatalog.tincture_color(plant_id)
-			if plant_color.is_empty():
-				continue
-			_tincture_color_counts[plant_color] = int(_tincture_color_counts.get(plant_color, 0)) + count_item(WorkshopCatalog.tincture_id(plant_id))
 		_tincture_color_ready = true
 	return int(_tincture_color_counts.get(color, 0))
 
@@ -5178,18 +5164,7 @@ func cheapest_tincture_of_color(color: String) -> String:
 	var dye_id := DyeCatalog.id_for(color)
 	if count_item(dye_id) > 0:
 		return dye_id
-	var best := ""
-	var best_index := 9999
-	for i in ForageCatalog.HERBS.size():
-		var plant_id: String = ForageCatalog.HERBS[i]
-		if WorkshopCatalog.tincture_color(plant_id) != color:
-			continue
-		var item_id := WorkshopCatalog.tincture_id(plant_id)
-		if count_item(item_id) <= 0 or i >= best_index:
-			continue
-		best_index = i
-		best = item_id
-	return best
+	return ""
 
 
 ## Spends one wax (and the candle's tinctures) and starts `recipe` on table `index`.
@@ -6307,7 +6282,9 @@ func _read_discovered(data: Dictionary, key: String, into: Array[String], kind: 
 	var raw: Variant = data.get(key, [])
 	if raw is Array:
 		for id in raw:
-			var item_id := str(id)
+			var item_id := OutdatedItems.migrated_id(str(id))
+			if item_id.is_empty():
+				continue
 			if FieldGuide.kind_of(item_id) == kind and item_id not in into:
 				into.append(item_id)
 

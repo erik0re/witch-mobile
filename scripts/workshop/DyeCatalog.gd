@@ -2,8 +2,7 @@ class_name DyeCatalog
 extends RefCounted
 ## Color dyes brewed on the dye table. Two dried plants of a dye plant make
 ## that plant's candle color. Several plants can make the same dye, and the
-## bottle is the color itself, such as Blue Dye. Old plant teas stay valid
-## items and count as the dye of that plant's old color.
+## bottle is the color itself, such as Blue Dye.
 
 const MARKUP := 2
 ## Plants that can dye one of the eleven candle colors. A plant left out
@@ -82,26 +81,19 @@ static func id_for(color: String) -> String:
 	return "dye_%s" % color
 
 
-## Dye a brew of `plant_id` puts in the bag. A plant that no longer dyes
-## keeps its saved tea, so an older brew still finishes.
+## Dye a brew of `plant_id` puts in the bag.
 static func output_id(plant_id: String) -> String:
 	var color := plant_color(plant_id)
-	if not color.is_empty():
-		return id_for(color)
-	if WorkshopCatalog.is_plant(plant_id):
-		return WorkshopCatalog.tincture_id(plant_id)
-	return ""
+	if color.is_empty():
+		return ""
+	return id_for(color)
 
 
 static func color_of(item_id: String) -> String:
 	if item_id.begins_with("dye_"):
 		var color := item_id.substr(4)
 		return color if color in DYE_COLORS else ""
-	var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
-	if plant.is_empty():
-		return ""
-	## Saved plant teas keep their old bottle color.
-	return WorkshopCatalog.tincture_color(plant)
+	return ""
 
 
 static func is_dye(item_id: String) -> bool:

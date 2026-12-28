@@ -142,9 +142,6 @@ static func sale_chance(renown_level: int) -> float:
 
 ## The item's base sale cost (ItemDefinition.sale_cost).
 static func base_price(item_id: String) -> int:
-	var plant := RanchCatalog.plant_from_flavored_honey(item_id)
-	if not plant.is_empty():
-		return RanchCatalog.flavored_sale(plant)
 	var item := ItemCatalog.get_item(item_id)
 	return item.sale_cost if item != null else DEFAULT_PRICE
 

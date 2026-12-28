@@ -71,8 +71,8 @@ static func animal_price(kind: String) -> int:
 	return HIVE_PRICE
 
 
-## Flavored honey ("honey_<plant>") came from the old apiary flower plots. It
-## is no longer made, but any left in the bag still shows and sells.
+## Flavored honey ("honey_<plant>") came from the old apiary flower plots.
+## Saves convert it to plain honey.
 static func flavored_honey_id(plant_id: String) -> String:
 	return "honey_%s" % plant_id
 
@@ -86,11 +86,3 @@ static func plant_from_flavored_honey(item_id: String) -> String:
 static func is_flavored_honey(item_id: String) -> bool:
 	var plant := plant_from_flavored_honey(item_id)
 	return not plant.is_empty() and plant in ForageCatalog.HERBS
-
-
-## Plain honey plus half the herb's sale price, rounded to the nearest 1.
-static func flavored_sale(plant_id: String) -> int:
-	var honey := ItemCatalog.get_item(HONEY_ID)
-	var honey_cost := honey.sale_cost if honey != null else 0
-	var herb := ForageCatalog.plant_sale(plant_id)
-	return maxi(1, roundi(float(honey_cost) + float(herb) * 0.5))

@@ -277,7 +277,7 @@ static func _recipes_for_table(kind: String, discovered_only: bool) -> Array[Str
 
 
 ## One entry per ingredient, with how many the recipe uses.
-## A candle's dye is "dye:<color>" rather than one tea, because any tea of that color works.
+## A candle's dye is "dye:<color>" because any plant of that color works.
 static func ingredients_of(recipe_id: String) -> Array[Dictionary]:
 	var counts := {}
 	var order: Array[String] = []
@@ -312,16 +312,13 @@ static func source_of(item_id: String) -> String:
 		return "Drying table. Hang fresh %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
 	if DyeCatalog.is_dye(item_id) and item_id.begins_with("dye_"):
 		return "Dye table. Brew two dried plants of a herb that makes %s." % ItemCatalog.get_display_name(item_id)
-	if WorkshopCatalog.is_tincture(item_id):
-		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
-		return "Saved plant dye from dried %s. %s" % [ItemCatalog.get_display_name(plant), _plant_source(plant)]
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
 		if CandleCatalog.oil_plant_of(item_id).is_empty() and WorkshopCatalog.color_from_candle(item_id) == WorkshopCatalog.COLOR_WHITE:
 			return "Candle table. Pour it from three wax. Wax comes from a ranch beehive."
 		return "Candle table. Pour three wax, and optionally a dye and an infused oil. Wax comes from a ranch beehive."
 	if item_id == WorkshopCatalog.WAX_ID:
 		return "Ranch. A beehive can make wax."
-	if item_id == RanchCatalog.HONEY_ID or RanchCatalog.is_flavored_honey(item_id):
+	if item_id == RanchCatalog.HONEY_ID:
 		return "Ranch. A beehive can make honey."
 	if item_id == RanchCatalog.EGG_ID:
 		return "Ranch. A chicken can lay an egg."
@@ -348,8 +345,6 @@ static func source_of(item_id: String) -> String:
 		return "Oil table. Press ten fresh hemp plants."
 	if OilCatalog.is_scent_oil(item_id):
 		return "Oil table. Blend one plain oil and five of one dried plant."
-	if OilCatalog.is_oil(item_id):
-		return "Oil table. Blend one plain oil and three herbs."
 	if PoulticeCatalog.is_poultice(item_id):
 		return "Poultice table. Mix dried herbs, sometimes a dye, and honey."
 	if RuneCatalog.is_rune(item_id):
@@ -374,7 +369,6 @@ static func source_of(item_id: String) -> String:
 static func _is_recipe(item_id: String) -> bool:
 	return (
 		WorkshopCatalog.is_dried(item_id)
-		or WorkshopCatalog.is_tincture(item_id)
 		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		or WorkshopCatalog.is_jar(item_id)
@@ -405,21 +399,13 @@ static func _raw_ingredients(recipe_id: String) -> Array[String]:
 				out.append(WorkshopCatalog.dried_id(plant))
 			break
 		return out
-	if WorkshopCatalog.is_tincture(recipe_id):
-		var dried := WorkshopCatalog.dried_id(WorkshopCatalog.plant_id_from_tincture(recipe_id))
-		for _n in WorkshopRecipes.TINCTURE_DRIED:
-			out.append(dried)
-		return out
 	if CandleCatalog.is_recipe(recipe_id):
 		return CandleCatalog.ingredients(recipe_id)
 	var color := WorkshopCatalog.color_from_candle(recipe_id)
 	if not color.is_empty():
 		for _n in WorkshopCatalog.CANDLE_WAX:
 			out.append(WorkshopCatalog.WAX_ID)
-		if color == WorkshopCatalog.COLOR_RAINBOW:
-			for dye in WorkshopCatalog.dyes_for(color):
-				out.append("dye:%s" % dye)
-		elif color != WorkshopCatalog.COLOR_WHITE:
+		if color != WorkshopCatalog.COLOR_WHITE:
 			out.append(DyeCatalog.id_for(color))
 		return out
 	if WorkshopCatalog.is_jar(recipe_id):

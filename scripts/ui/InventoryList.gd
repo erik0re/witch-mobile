@@ -86,7 +86,7 @@ static func category_of(item_id: String) -> String:
 		return "plants"
 	if WorkshopCatalog.is_dried(item_id):
 		return "dried"
-	if WorkshopCatalog.is_tincture(item_id) or DyeCatalog.is_dye(item_id):
+	if DyeCatalog.is_dye(item_id):
 		return "tinctures"
 	if not WorkshopCatalog.color_from_candle(item_id).is_empty():
 		return "candles"
@@ -110,7 +110,7 @@ static func category_of(item_id: String) -> String:
 		return "cakes"
 	if JewelryCatalog.is_jewelry(item_id):
 		return "jewelry"
-	if item_id in [RanchCatalog.HONEY_ID, RanchCatalog.EGG_ID, RanchCatalog.MILK_ID, WorkshopCatalog.WAX_ID] or RanchCatalog.is_flavored_honey(item_id):
+	if item_id in [RanchCatalog.HONEY_ID, RanchCatalog.EGG_ID, RanchCatalog.MILK_ID, WorkshopCatalog.WAX_ID]:
 		return "animal"
 	return ""
 

@@ -4,7 +4,7 @@ extends RefCounted
 ## (item id "wheat"). Each infused oil takes one plain oil and five of one
 ## dried scent plant, and sells for twice those ingredients. The old elemental
 ## oils stay valid items for saves, but they are no longer recipes. Icons are
-## drawn here, so there is no item file.
+## drawn here, so there is no item file. Saved elemental oils convert on load.
 
 const HEMP_ID := "wheat"
 const PLAIN_ID := "oil_plain"
@@ -17,31 +17,14 @@ const SET_SECONDS := 30.0
 const EXTRA_SCENTS: Array[String] = [
 	"catnip", "garlic", "turmeric", "cayenne", "lantana", "hibiscus", "vervain",
 ]
-## Plain oil, then one infused oil per scent plant. Elemental oils are not recipes.
+## Plain oil, then one infused oil per scent plant.
 static var IDS: Array[String] = []
 static var _scent_plants: Array[String] = []
-const HERBS := {
-	"oil_air": ["lavender", "peppermint", "lemongrass"],
-	"oil_water": ["jasmine", "chamomile", "rose"],
-	"oil_earth": ["sage", "patchouli", "rosemary"],
-	"oil_fire": ["cinnamon", "clove", "cayenne"],
-	"oil_spirit": ["frankincense", "myrrh", "lotus"],
-}
 const NAME := {
 	"oil_plain": "Plain Oil",
-	"oil_air": "Air Oil",
-	"oil_water": "Water Oil",
-	"oil_earth": "Earth Oil",
-	"oil_fire": "Fire Oil",
-	"oil_spirit": "Spirit Oil",
 }
 const COLOR := {
 	"oil_plain": Color(0.86, 0.78, 0.42),
-	"oil_air": Color(0.92, 0.9, 0.62),
-	"oil_water": Color(0.38, 0.58, 0.86),
-	"oil_earth": Color(0.42, 0.48, 0.22),
-	"oil_fire": Color(0.86, 0.32, 0.16),
-	"oil_spirit": Color(0.58, 0.42, 0.78),
 }
 ## 16×16 bottle. o glass, b oil.
 const PATTERN: Array[String] = [
@@ -105,18 +88,8 @@ static func _ensure_ids() -> void:
 			IDS.append(id_for_plant(plant))
 
 
-static func herbs_of(item_id: String) -> Array[String]:
-	var out: Array[String] = []
-	if not HERBS.has(item_id):
-		return out
-	var listed: Array = HERBS[item_id]
-	for plant_id in listed:
-		out.append(str(plant_id))
-	return out
-
-
 static func is_oil(item_id: String) -> bool:
-	return item_id == PLAIN_ID or HERBS.has(item_id) or is_scent_oil(item_id)
+	return item_id == PLAIN_ID or is_scent_oil(item_id)
 
 
 static func ingredients(item_id: String) -> Array[String]:
@@ -130,13 +103,6 @@ static func ingredients(item_id: String) -> Array[String]:
 		out.append(PLAIN_ID)
 		for _n in SCENT_DRIED:
 			out.append(WorkshopCatalog.dried_id(scent))
-		return out
-	var herbs := herbs_of(item_id)
-	if herbs.is_empty():
-		return out
-	out.append(PLAIN_ID)
-	for plant_id in herbs:
-		out.append(plant_id)
 	return out
 
 
@@ -157,15 +123,9 @@ static func sale(item_id: String) -> int:
 	if item_id == PLAIN_ID:
 		return ForageCatalog.plant_sale(HEMP_ID) * PLAIN_HEMP * MARKUP
 	var scent := scent_plant_of(item_id)
-	if not scent.is_empty():
-		return (sale(PLAIN_ID) + WorkshopCatalog.dried_sale(scent) * SCENT_DRIED) * MARKUP
-	var herbs := herbs_of(item_id)
-	if herbs.is_empty():
+	if scent.is_empty():
 		return 0
-	var total := sale(PLAIN_ID)
-	for plant_id in herbs:
-		total += ForageCatalog.plant_sale(plant_id)
-	return total * MARKUP
+	return (sale(PLAIN_ID) + WorkshopCatalog.dried_sale(scent) * SCENT_DRIED) * MARKUP
 
 
 static func make_item(item_id: String) -> ItemDefinition:

@@ -248,7 +248,7 @@ static func _fast_grouped_wants(kind: String, product: String) -> Array[Dictiona
 		var plants := SmudgeCatalog.plants_of(product)
 		if plants.is_empty():
 			return out
-		var each := 1 if plants.size() == 1 and plants[0] == SmudgeCatalog.LEGACY_PLANT else SmudgeCatalog.DRIED_COUNT
+		var each := SmudgeCatalog.DRIED_COUNT
 		out.append({"want": SmudgeCatalog.HEMP_ID, "count": 1})
 		for plant in plants:
 			out.append({"want": WorkshopCatalog.dried_id(plant), "count": each})
@@ -317,7 +317,7 @@ static func _fast_type_id(kind: String, product: String) -> String:
 			return "cake"
 	if kind == "candle" and CandleCatalog.is_recipe(product):
 		return "candle"
-	if kind == "tincture" and (DyeCatalog.color_of(product) in DyeCatalog.DYE_COLORS or DyeCatalog.is_dye_plant(product) or WorkshopCatalog.is_tincture(product)):
+	if kind == "tincture" and (DyeCatalog.color_of(product) in DyeCatalog.DYE_COLORS or DyeCatalog.is_dye_plant(product)):
 		return "dye"
 	if kind != "smelt":
 		return ""
@@ -674,8 +674,6 @@ static func type_of_want(want: String) -> String:
 		slot_type = "plant"
 	elif WorkshopCatalog.is_dried(want):
 		slot_type = "dried"
-	elif WorkshopCatalog.is_tincture(want):
-		slot_type = "dye"
 	elif not WorkshopCatalog.color_from_candle(want).is_empty():
 		slot_type = "candle"
 	elif want in MineCatalog.ORES:
@@ -993,13 +991,8 @@ static func _dye_fills_match(product: String, fills: Array) -> bool:
 	if not DyeCatalog.is_dye_plant(plant):
 		return false
 	var color := DyeCatalog.color_of(product)
-	if color.is_empty():
-		var tea_plant := WorkshopCatalog.plant_id_from_tincture(product)
-		if tea_plant.is_empty() and WorkshopCatalog.is_plant(product):
-			tea_plant = product
-		color = DyeCatalog.plant_color(tea_plant)
-		if color.is_empty():
-			color = WorkshopCatalog.tincture_color(tea_plant)
+	if color.is_empty() and WorkshopCatalog.is_plant(product):
+		color = DyeCatalog.plant_color(product)
 	return not color.is_empty() and DyeCatalog.plant_color(plant) == color
 
 

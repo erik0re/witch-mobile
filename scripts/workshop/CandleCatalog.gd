@@ -2,7 +2,7 @@ class_name CandleCatalog
 extends RefCounted
 ## Candles poured on the candle table. Plain and colored candles keep the old
 ## ids. A scent candle adds an infused oil: candle_white__lavender or
-## candle_blue__lavender. Rainbow candles stay valid items, not recipes.
+## candle_blue__lavender. Saved Rainbow Candles convert on load.
 
 const SEP := "__"
 
@@ -43,7 +43,7 @@ static func parse(item_id: String) -> Dictionary:
 		if split >= 0:
 			color = rest.substr(0, split)
 			plant = rest.substr(split + SEP.length())
-		if WorkshopCatalog.is_candle_color(color) and (plant.is_empty() or plant in OilCatalog.scent_plants()):
+		if WorkshopCatalog.is_craft_candle_color(color) and (plant.is_empty() or plant in OilCatalog.scent_plants()):
 			out = {"color": color, "plant": plant}
 	_parsed[item_id] = out
 	return out

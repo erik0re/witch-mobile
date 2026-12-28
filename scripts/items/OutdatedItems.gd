@@ -16,8 +16,10 @@ const OIL_REPLACEMENTS := {
 static func migrated_id(item_id: String) -> String:
 	if item_id.is_empty():
 		return ""
-	if WorkshopCatalog.is_tincture(item_id):
-		var plant := WorkshopCatalog.plant_id_from_tincture(item_id)
+	if item_id.begins_with("tincture_"):
+		var plant := item_id.substr("tincture_".length())
+		if plant not in ForageCatalog.HERBS:
+			return ""
 		var color := DyeCatalog.plant_color(plant)
 		if color.is_empty():
 			color = WorkshopCatalog.tincture_color(plant)

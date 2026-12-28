@@ -4,16 +4,14 @@ extends RefCounted
 ## (item id "wheat") and three of one dried plant from PLANTS. A 2 scent
 ## bundle takes hemp and three each of two different plants from that list.
 ## Item ids stay "smudge_<plant>" for 1 scent. A 2 scent id is
-## "smudge_<plant>__<plant>" with the plants in PLANTS order. Dandelion
-## incense is no longer a recipe, but "smudge_dandelion" stays a valid item
-## for saves and jars. Combinations and icons are generated here.
+## "smudge_<plant>__<plant>" with the plants in PLANTS order. Saved Dandelion
+## Incense converts on load. Combinations and icons are generated here.
 
 const HEMP_ID := "wheat"
 const MARKUP := 2
 const DRIED_COUNT := 3
 const SETUP_SECONDS := 3.0
 const SET_SECONDS := 20.0
-const LEGACY_PLANT := "dandelion"
 ## The 34 incense plants, in the same order as the forage list.
 const PLANTS: Array[String] = [
 	"lavender", "thyme", "basil", "peppermint", "lemon_balm", "lemongrass",
@@ -24,7 +22,6 @@ const PLANTS: Array[String] = [
 	"angelica", "frankincense", "myrrh", "rue", "lotus",
 ]
 const COLOR := {
-	"dandelion": Color(0.95, 0.82, 0.2),
 	"lavender": Color(0.62, 0.45, 0.82),
 	"ginger": Color(0.85, 0.55, 0.22),
 	"bay_leaf": Color(0.22, 0.48, 0.28),
@@ -95,7 +92,7 @@ static func plants_of(item_id: String) -> Array[String]:
 		out.append(ordered[0])
 		out.append(ordered[1])
 		return out
-	if rest in PLANTS or rest == LEGACY_PLANT:
+	if rest in PLANTS:
 		out.append(rest)
 	return out
 
@@ -137,10 +134,9 @@ static func ingredients(item_id: String) -> Array[String]:
 	if plants.is_empty():
 		return []
 	var out: Array[String] = [HEMP_ID]
-	var each := 1 if plants.size() == 1 and plants[0] == LEGACY_PLANT else DRIED_COUNT
 	for plant in plants:
 		var dried := WorkshopCatalog.dried_id(plant)
-		for _n in each:
+		for _n in DRIED_COUNT:
 			out.append(dried)
 	return out
 
@@ -162,9 +158,8 @@ static func sale(item_id: String) -> int:
 	if plants.is_empty():
 		return 0
 	var total := ForageCatalog.plant_sale(HEMP_ID)
-	var each := 1 if plants.size() == 1 and plants[0] == LEGACY_PLANT else DRIED_COUNT
 	for plant in plants:
-		total += WorkshopCatalog.dried_sale(plant) * each
+		total += WorkshopCatalog.dried_sale(plant) * DRIED_COUNT
 	return total * MARKUP
 
 

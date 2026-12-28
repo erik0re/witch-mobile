@@ -334,7 +334,6 @@ static func _is_medium_item(item_id: String) -> bool:
 	return (
 		WorkshopCatalog.is_dried(item_id)
 		or ForageCatalog.is_mineral(item_id)
-		or WorkshopCatalog.is_tincture(item_id)
 		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 	)
@@ -343,7 +342,6 @@ static func _is_medium_item(item_id: String) -> bool:
 static func _is_hard_item(item_id: String) -> bool:
 	return (
 		ForageCatalog.is_mineral(item_id)
-		or WorkshopCatalog.is_tincture(item_id)
 		or DyeCatalog.is_dye(item_id)
 		or not WorkshopCatalog.color_from_candle(item_id).is_empty()
 		or WorkshopCatalog.is_jar(item_id)

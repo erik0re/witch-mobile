@@ -61,11 +61,9 @@ const HANG_WORK_SECONDS := 1.0
 ## workshop multiplier so that pet actually spends this long.
 const HEMP_BREW_WORK_SECONDS := 30.0
 const POUR_SETUP_SECONDS := 2.0
-const RAINBOW_SETUP_SECONDS := 4.0
 const WHITE_SET_SECONDS := 16.0
 const COLOR_SET_SECONDS := 24.0
-const RAINBOW_SET_SECONDS := 40.0
-## Assembling a jar takes as long as pouring a rainbow candle, then it seals.
+## Assembling a jar takes 4 seconds, then it seals.
 const JAR_SETUP_SECONDS := 4.0
 const JAR_SET_SECONDS := 40.0
 const WAX_ID := "wax"
@@ -78,20 +76,18 @@ const CANDLE_MARKUP := 2
 const HONEY_MARKUP := 3
 
 const COLOR_WHITE := "white"
-const COLOR_RAINBOW := "rainbow"
 const CANDLE_WAX := 3
-## Every candle id, including rainbow items kept for saves.
+## Candle colors the table can pour. White is plain.
 const CANDLE_COLORS: Array[String] = [
 	"black", "white", "blue", "green", "pink", "red", "purple",
-	"gold", "orange", "yellow", "brown", "silver", "rainbow",
+	"gold", "orange", "yellow", "brown", "silver",
 ]
 ## Candles the table can still pour. White is plain. The other eleven are colored.
 const CRAFT_CANDLE_COLORS: Array[String] = [
 	"black", "white", "blue", "green", "pink", "red", "purple",
 	"gold", "orange", "yellow", "brown", "silver",
 ]
-const RAINBOW_DYES: Array[String] = ["red", "orange", "yellow", "green", "blue", "purple"]
-## Dye each tincture pours. White and rainbow are candle recipes, not dyes.
+## Dye each old plant tea poured. Used only when a save converts that tea.
 const TINCTURE_COLOR := {
 	"wheat": "yellow",
 	"dandelion": "yellow",
@@ -282,17 +278,15 @@ static func is_craft_candle_color(color: String) -> bool:
 	return color in CRAFT_CANDLE_COLORS
 
 
-## A dye, or a saved plant tea, can color a candle when its color is one of the eleven dyes.
+## A dye can color a candle when its color is one of the eleven dyes.
 static func is_candle_tea(item_id: String) -> bool:
 	return DyeCatalog.is_candle_dye(item_id)
 
 
-## Dye colors a candle consumes. White is none. Rainbow is the six dyes.
+## Dye colors a candle consumes. White is none.
 static func dyes_for(color: String) -> Array[String]:
 	var dyes: Array[String] = []
-	if color == COLOR_RAINBOW:
-		dyes.assign(RAINBOW_DYES)
-	elif color != COLOR_WHITE and is_candle_color(color):
+	if color != COLOR_WHITE and is_candle_color(color):
 		dyes.append(color)
 	return dyes
 
@@ -306,9 +300,7 @@ static func color_from_candle(item_id: String) -> String:
 
 
 ## How long the pet stands to pour `color` before the candle sets on its own.
-static func pour_setup_seconds(color: String) -> float:
-	if color == COLOR_RAINBOW:
-		return RAINBOW_SETUP_SECONDS
+static func pour_setup_seconds(_color: String) -> float:
 	return POUR_SETUP_SECONDS
 
 
@@ -316,8 +308,6 @@ static func pour_setup_seconds(color: String) -> float:
 static func set_seconds(color: String) -> float:
 	if color == COLOR_WHITE:
 		return WHITE_SET_SECONDS
-	if color == COLOR_RAINBOW:
-		return RAINBOW_SET_SECONDS
 	return COLOR_SET_SECONDS
 
 
@@ -353,16 +343,8 @@ static func honey_sale() -> int:
 
 
 ## Gold a candle sells for before renown. Crafted candles use three wax, plus
-## the cheapest tea of that color. Rainbow keeps its old six-tea price.
+## the dye of that color.
 static func candle_sale(color: String) -> int:
-	if color == COLOR_RAINBOW:
-		var rainbow := wax_sale()
-		for dye in RAINBOW_DYES:
-			var dye_index := cheapest_dye_index(dye)
-			if dye_index < 0:
-				continue
-			rainbow += tincture_sale(ForageCatalog.HERBS[dye_index])
-		return rainbow * CANDLE_MARKUP
 	var total := wax_sale() * CANDLE_WAX
 	for dye in dyes_for(color):
 		var index := cheapest_dye_index(dye)
