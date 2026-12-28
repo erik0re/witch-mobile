@@ -123,6 +123,8 @@ var jelly_blobs_best_score: int = 0
 var magic_pop_best_score: int = 0
 var wish_maker_best_score: int = 0
 var spell_seeker_best_scores: Dictionary = {}
+## Last Spell Seeker factor (2 through 9). The next game picks a different one.
+var spell_seeker_last_factor: int = 0
 
 # Foraging and mining
 ## True once a pet has been sent foraging (see start_foraging).
@@ -1442,6 +1444,18 @@ func _minigame_gold(base: int) -> int:
 
 func get_spell_seeker_best_score(level_id: String) -> int:
 	return int(spell_seeker_best_scores.get(level_id, 0))
+
+
+## Picks 2 through 9, never the same factor as the previous game.
+func pick_spell_seeker_factor() -> int:
+	var choices: Array[int] = []
+	for factor in range(2, 10):
+		if factor != spell_seeker_last_factor:
+			choices.append(factor)
+	var picked := choices[randi_range(0, choices.size() - 1)]
+	spell_seeker_last_factor = picked
+	save()
+	return picked
 
 
 func record_spell_seeker_run(level_id: String, run_score: int) -> bool:
@@ -5634,6 +5648,7 @@ func save() -> void:
 		"magic_pop_best_score": magic_pop_best_score,
 		"wish_maker_best_score": wish_maker_best_score,
 		"spell_seeker_best_scores": spell_seeker_best_scores.duplicate(),
+		"spell_seeker_last_factor": spell_seeker_last_factor,
 		"everything_free": everything_free,
 		"show_fps": show_fps,
 	}
@@ -5669,6 +5684,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	wish_maker_best_score = int(data.get("wish_maker_best_score", 0))
 	var saved_spell_scores: Variant = data.get("spell_seeker_best_scores", {})
 	spell_seeker_best_scores = saved_spell_scores if typeof(saved_spell_scores) == TYPE_DICTIONARY else {}
+	spell_seeker_last_factor = int(data.get("spell_seeker_last_factor", 0))
 	_load_bag_slots(data.get("bag_slots", []))
 	_load_placed_decor(data.get("placed_decor", []))
 	starter_trees_placed = bool(data.get("starter_trees_placed", false))
@@ -6112,6 +6128,7 @@ func _reset_game_data() -> void:
 	magic_pop_best_score = 0
 	wish_maker_best_score = 0
 	spell_seeker_best_scores.clear()
+	spell_seeker_last_factor = 0
 	everything_free = false
 	show_fps = true
 

@@ -7,8 +7,8 @@
 script = ExtResource("2")
 tile_mode = 0
 step_mode = 1
-tile_values = Array[int]([2, 3, 5, 7])
-sequence_label = "the primes"
+sequence_label = "multiples"
+multiples_mode = true
 grid_rows = 10
 points_per_tile = 10
 score_goal = 0
@@ -22,7 +22,7 @@ gold_spawn_roll_max = 3
 [resource]
 script = ExtResource("1")
 id = "spell_seeker_prime"
-display_name = "Prime Steps"
+display_name = "Multiples"
 location_id = "mini_games"
 challenge_index = 2
 scene_path = "res://scenes/levels/spell_seeker.tscn"

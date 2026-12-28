@@ -41,11 +41,9 @@ const GOLD_SCORE_MULTIPLIERS := {
 	3: 10,
 }
 const MAX_GOLD_TILES_ON_BOARD := 5
-## Prime Steps starts at the configured primes. Each block of points adds the next one.
-const PRIME_SCORE_STEP := 100
-const PRIME_LADDER: Array[int] = [
-	2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
-]
+## Multiples starts with the first four multiples. Each block of points adds the next one.
+const MULTIPLE_SCORE_STEP := 100
+const STARTING_MULTIPLE_COUNT := 4
 
 @export var grid_cols := 6
 @export var grid_rows := 7
@@ -64,9 +62,11 @@ var _tile_values: Array[int] = []
 var _sequence_values: Array[int] = []
 var _tile_symbols: Array[String] = []
 var _sequence_symbols: Array[String] = []
-var _prime_pool: Array[int] = []
+var _multiples_mode := false
+var _factor := 0
+var _multiple_pool: Array[int] = []
 var _run_score := 0
-var _primes_joined: Array[int] = []
+var _multiples_joined: Array[int] = []
 var _grid: Array[int] = []
 var _cursed: Array[bool] = []
 var _gold: Array[bool] = []
@@ -100,7 +100,6 @@ func _ready() -> void:
 
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_fit_cells)
-	call_deferred("reset_board")
 
 
 func is_busy() -> bool:
@@ -130,10 +129,10 @@ func apply_config(config: SpellSeekerConfig) -> void:
 	shuffle_max_new_cursed = config.shuffle_max_new_cursed if config.curses_enabled else 0
 	_gold_tiles_enabled = config.gold_tiles_enabled
 	_gold_spawn_roll_max = maxi(1, config.gold_spawn_roll_max)
+	_multiples_mode = config.multiples_mode
 	_run_score = 0
-	_primes_joined.clear()
-	_prime_pool.clear()
-	_prime_pool.append_array(_tile_values)
+	_multiples_joined.clear()
+	_rebuild_multiple_pool()
 
 
 func get_points_per_tile() -> int:
@@ -153,15 +152,37 @@ func format_selection_chain(values: Array[int]) -> String:
 
 
 func get_invalid_step_hint() -> String:
+	if _multiples_mode and _factor >= 2:
+		return "Each step must move to the next or previous multiple of %d." % _factor
 	if uses_sequence_step():
 		return "Each step must move to the next or previous value in the sequence."
 	return "Each step must go up or down by 1."
 
 
-func consume_joined_primes() -> Array[int]:
-	var joined := _primes_joined.duplicate()
-	_primes_joined.clear()
+func get_factor() -> int:
+	return _factor
+
+
+func get_factor_prompt() -> String:
+	if not _multiples_mode or _factor < 2 or _multiple_pool.is_empty():
+		return ""
+	var names := PackedStringArray()
+	for multiple in _multiple_pool:
+		names.append(str(multiple))
+	return "Multiples of %d: %s, and so on." % [_factor, ", ".join(names)]
+
+
+func consume_joined_multiples() -> Array[int]:
+	var joined := _multiples_joined.duplicate()
+	_multiples_joined.clear()
 	return joined
+
+
+## Picks this game's factor, then deals a fresh board.
+func start_run() -> void:
+	if _multiples_mode:
+		_factor = GameState.pick_spell_seeker_factor()
+	reset_board()
 
 
 func get_selection_score_multiplier() -> int:
@@ -177,9 +198,8 @@ func reset_board() -> void:
 	_busy = false
 	_turn_count = 1
 	_run_score = 0
-	_primes_joined.clear()
-	_prime_pool.clear()
-	_prime_pool.append_array(_tile_values)
+	_multiples_joined.clear()
+	_rebuild_multiple_pool()
 	_cursed_spawned_this_reset.clear()
 	_selected.clear()
 	_build_grid_data()
@@ -258,7 +278,7 @@ func _resolve_chain_async(
 	await _animate_gravity_moves(gravity_moves)
 	_sync_tiles_after_gravity(gravity_moves)
 	_run_score += points
-	_primes_joined = _extend_prime_pool()
+	_multiples_joined = _extend_multiple_pool()
 	var refill_spawns := _compute_refill_spawns()
 	for spawn in refill_spawns:
 		_set_cell(spawn.x, spawn.to_y, spawn.value)
@@ -426,41 +446,37 @@ func _is_valid_numbers_chain(values: Array[int]) -> bool:
 	return _follows_step_rules(values)
 
 
-func _scales_primes() -> bool:
-	if _step_mode != SpellSeekerConfig.StepMode.SEQUENCE_STEP:
-		return false
-	if _tile_values.is_empty() or not _sequence_values.is_empty():
-		return false
-	for value in _tile_values:
-		if PRIME_LADDER.find(value) < 0:
-			return false
-	return true
+func _rebuild_multiple_pool() -> void:
+	_multiple_pool.clear()
+	if not _multiples_mode or _factor < 2:
+		return
+	for step in range(1, STARTING_MULTIPLE_COUNT + 1):
+		_multiple_pool.append(_factor * step)
 
 
-## Adds primes past the starting set: one new prime for each PRIME_SCORE_STEP of score.
-func _extend_prime_pool() -> Array[int]:
+## Adds multiples past the starting set: one new multiple for each MULTIPLE_SCORE_STEP of score.
+func _extend_multiple_pool() -> Array[int]:
 	var added: Array[int] = []
-	if not _scales_primes():
+	if not _multiples_mode or _factor < 2:
 		return added
-	var extras := int(float(_run_score) / float(PRIME_SCORE_STEP))
-	var want := _tile_values.size() + extras
-	while _prime_pool.size() < want:
-		var next := _next_prime_after(_prime_pool)
-		if next < 0:
-			break
-		_prime_pool.append(next)
+	var extras := int(float(_run_score) / float(MULTIPLE_SCORE_STEP))
+	var want := STARTING_MULTIPLE_COUNT + extras
+	while _multiple_pool.size() < want:
+		var next := _factor * (_multiple_pool.size() + 1)
+		_multiple_pool.append(next)
 		added.append(next)
 	return added
 
 
-func _next_prime_after(pool: Array[int]) -> int:
-	var highest := 0
-	for value in pool:
-		highest = maxi(highest, value)
-	for prime in PRIME_LADDER:
-		if prime > highest:
-			return prime
-	return -1
+func _decoy_values() -> Array[int]:
+	var decoys: Array[int] = []
+	if _multiple_pool.is_empty() or _factor < 2:
+		return decoys
+	var highest := _multiple_pool[_multiple_pool.size() - 1]
+	for value in range(1, highest + 1):
+		if value % _factor != 0:
+			decoys.append(value)
+	return decoys
 
 
 func _get_tile_values() -> Array[int]:
@@ -469,19 +485,24 @@ func _get_tile_values() -> Array[int]:
 		for i in _tile_symbols.size():
 			symbol_values.append(i)
 		return symbol_values
-	if _scales_primes() and not _prime_pool.is_empty():
-		return _prime_pool
+	if _multiples_mode and not _multiple_pool.is_empty():
+		var values: Array[int] = []
+		values.append_array(_multiple_pool)
+		values.append_array(_decoy_values())
+		return values
 	if not _tile_values.is_empty():
 		return _tile_values
-	var values: Array[int] = []
+	var fallback: Array[int] = []
 	for n in range(number_min, number_max + 1):
-		values.append(n)
-	return values
+		fallback.append(n)
+	return fallback
 
 
 func _get_sequence_values() -> Array[int]:
 	if uses_symbol_tiles():
 		return _sequence_indices_from_symbols()
+	if _multiples_mode and not _multiple_pool.is_empty():
+		return _multiple_pool
 	if not _sequence_values.is_empty():
 		return _sequence_values
 	return _get_tile_values()
@@ -894,7 +915,8 @@ func _apply_tile_style_flags(
 	button.add_theme_stylebox_override("normal", style)
 	button.add_theme_stylebox_override("hover", style)
 	button.add_theme_stylebox_override("pressed", style)
-	button.add_theme_font_size_override("font_size", 20)
+	var font_size := 16 if button.text.length() >= 3 else 20
+	button.add_theme_font_size_override("font_size", font_size)
 
 
 func _draw_chain_lines() -> void:
@@ -917,6 +939,11 @@ func _button_at(x: int, y: int) -> Button:
 func _random_value() -> int:
 	if uses_symbol_tiles():
 		return _rng.randi_range(0, _tile_symbols.size() - 1)
+	if _multiples_mode and not _multiple_pool.is_empty():
+		var decoys := _decoy_values()
+		if decoys.is_empty() or _rng.randf() < 0.5:
+			return _multiple_pool[_rng.randi_range(0, _multiple_pool.size() - 1)]
+		return decoys[_rng.randi_range(0, decoys.size() - 1)]
 	var values := _get_tile_values()
 	if values.is_empty():
 		return _rng.randi_range(number_min, number_max)

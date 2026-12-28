@@ -18,6 +18,8 @@ enum StepMode {
 @export var tile_symbols: Array[String] = []
 @export var sequence_symbols: Array[String] = []
 @export var sequence_label: String = ""
+## Each run follows one factor's multiples, with non-multiples as decoys.
+@export var multiples_mode: bool = false
 @export var grid_cols: int = 6
 @export var grid_rows: int = 7
 @export var number_min: int = 1

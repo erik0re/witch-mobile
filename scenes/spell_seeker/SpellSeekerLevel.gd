@@ -87,7 +87,7 @@ func _start_level_async() -> void:
 	_hud.start_round()
 	_hud.set_time_left(_time_left)
 	_board.set_input_enabled(false)
-	_board.reset_board()
+	_board.start_run()
 	_cast_button.disabled = true
 	_shuffle_button.disabled = true
 	_mentor_label.text = ""
@@ -125,13 +125,13 @@ func _on_selection_changed() -> void:
 		if multiplier > 1:
 			points_text = "%d pts (×%d)" % [_board.get_selection_points(), multiplier]
 		_chain_label.text = "%s  (%s)" % [chain_text, points_text]
-		_mentor_label.text = "A fine sequence, apprentice!"
+		_mentor_label.text = _board.get_factor_prompt()
 	else:
 		_chain_label.text = ""
 		if _board.get_selection_values().size() >= 2:
 			_mentor_label.text = _board.get_invalid_step_hint()
 		else:
-			_mentor_label.text = ""
+			_mentor_label.text = _board.get_factor_prompt()
 
 
 func _on_cast_pressed() -> void:
@@ -156,12 +156,12 @@ func _on_chain_submitted(tile_count: int, points: int, gold_tile_count: int) -> 
 	_hud.set_time_left(_time_left)
 	_hud.add_move()
 	var notes: PackedStringArray = PackedStringArray()
-	var joined := _board.consume_joined_primes()
+	var joined := _board.consume_joined_multiples()
 	if not joined.is_empty():
 		var names := PackedStringArray()
-		for prime in joined:
-			names.append(str(prime))
-		notes.append("%s joins the primes." % ", ".join(names))
+		for multiple in joined:
+			names.append(str(multiple))
+		notes.append("%s joins the multiples of %d." % [", ".join(names), _board.get_factor()])
 	if gold_tile_count > 0:
 		var multiplier := _board.gold_score_multiplier_for_count(gold_tile_count)
 		notes.append("Gold multiplier: ×%d!" % multiplier)

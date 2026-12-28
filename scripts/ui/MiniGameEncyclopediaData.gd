@@ -21,11 +21,14 @@ static func entries_for_theme(theme_id: String) -> Array[Dictionary]:
 					),
 				},
 				{
-					"title": "Higher primes",
+					"title": "Multiples",
 					"body": (
-						"Prime Steps starts at 2, 3, 5, and 7. "
-						+ "Every 1000 points the next prime joins the sequence "
-						+ "and can appear on tiles that drop in."
+						"Each game picks a number from 2 through 9, different from the last game. "
+						+ "Link that number's multiples in order, such as 6, 12, 18. "
+						+ "Other numbers on the board are decoys and are not multiples of the chosen number. "
+						+ "The hint above the board names the number and the multiples in play. "
+						+ "The first four multiples are in play at the start. "
+						+ "Every 100 points the next multiple joins and can appear on tiles that drop in."
 					),
 				},
 				{
