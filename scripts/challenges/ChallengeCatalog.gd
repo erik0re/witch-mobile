@@ -95,6 +95,7 @@ static func _ensure() -> void:
 	_raise_families(built)
 	_pin_early_challenges(built)
 	_dedupe_texts(built)
+	_rebalance_categories(built)
 	_challenges = built
 
 
@@ -590,7 +591,10 @@ static func _goal_text(goal: Dictionary) -> String:
 		"pet_level":
 			return "Have a level %d pet" % count
 		"pet_level_count":
-			return "Have %d level 2 pets" % count
+			var level := 2
+			if item_id.is_valid_int():
+				level = int(item_id)
+			return "Have %d level %d pets" % [count, level]
 		"shop_table_buy":
 			return "Buy %d new shop table%s" % [count, "" if count == 1 else "s"]
 		"shop_tables":
@@ -804,4 +808,322 @@ static func _family_next_kept_count_for(built: Array[Dictionary], index: int, go
 		var count := int(built[i].get("count", 0))
 		if next <= 0 or count < next:
 			next = count
+	return next
+
+
+## Spread the 500 challenges across the progression categories.
+## Pet counts stop at 19 because each pet-count goal has to be a new higher count.
+static func _rebalance_categories(built: Array[Dictionary]) -> void:
+	var before: Array[Dictionary] = []
+	for goal in built:
+		before.append(goal.duplicate())
+	var cats := _category_ids()
+	var quota := {}
+	for cat in cats:
+		quota[cat] = 25
+	quota["pets"] = 19
+	for cat in ["pet_skill", "sell", "gold", "shop_upgrade", "collect", "farm"]:
+		quota[cat] = 26
+	var taken := {}
+	for cat in cats:
+		taken[cat] = 0
+	for i in built.size():
+		if _hand_edited(i):
+			var kept := _category_of(built[i])
+			taken[kept] = int(taken.get(kept, 0)) + 1
+	var open: Array[int] = []
+	for i in built.size():
+		if not _hand_edited(i):
+			open.append(i)
+	## Place the categories with the latest unlocks first so they still get their share.
+	var order: Array[String] = ["boon", "mine", "ranch_animals", "ranch", "workshop_tables", "workshop_upgrade", "craft", "farm", "farm_plots", "renown", "pets", "pet_level", "pet_skill", "sell", "gold", "adventure_gold", "shop_gold", "shop_table_buy", "shop_tables", "shop_upgrade", "forage"]
+	for cat in order:
+		var need := int(quota.get(cat, 0)) - int(taken.get(cat, 0))
+		if need <= 0:
+			continue
+		var eligible: Array[int] = []
+		for index in open:
+			if _category_fits_slot(cat, index):
+				eligible.append(index)
+		if eligible.is_empty():
+			continue
+		var step := float(eligible.size()) / float(need)
+		for n in need:
+			var pick := int(floor(float(n) * step))
+			pick = clampi(pick, 0, eligible.size() - 1)
+			var chosen := eligible[pick]
+			var guard := 0
+			while chosen not in open and guard < eligible.size():
+				pick = (pick + 1) % eligible.size()
+				chosen = eligible[pick]
+				guard += 1
+			if chosen not in open:
+				continue
+			open.erase(chosen)
+			built[chosen] = _category_stub(cat, chosen)
+			taken[cat] = int(taken.get(cat, 0)) + 1
+	## Any slot left over takes a category that is still short and already unlocked.
+	for index in open:
+		var fallback := ""
+		for cat in cats:
+			if int(taken.get(cat, 0)) >= int(quota.get(cat, 0)):
+				continue
+			if not _category_fits_slot(cat, index):
+				continue
+			fallback = cat
+			break
+		if fallback.is_empty():
+			for cat in cats:
+				if int(taken.get(cat, 0)) < int(quota.get(cat, 0)) + 1 and _category_fits_slot(cat, index):
+					fallback = cat
+					break
+		if fallback.is_empty():
+			fallback = "gold"
+		built[index] = _category_stub(fallback, index)
+		taken[fallback] = int(taken.get(fallback, 0)) + 1
+	_assign_rising_counts(built)
+	for i in built.size():
+		if str(before[i].get("kind", "")) != str(built[i].get("kind", "")) or str(before[i].get("item", "")) != str(built[i].get("item", "")):
+			_progress_reset[i] = true
+
+
+static func _category_ids() -> Array[String]:
+	return ["renown", "pets", "pet_level", "pet_skill", "sell", "adventure_gold", "shop_gold", "gold", "shop_table_buy", "shop_tables", "shop_upgrade", "workshop_tables", "workshop_upgrade", "farm_plots", "ranch_animals", "boon", "forage", "farm", "mine", "craft"]
+
+
+static func _category_of(goal: Dictionary) -> String:
+	var kind := str(goal.get("kind", ""))
+	if kind in ["pet_level", "pet_level_count"]:
+		return "pet_level"
+	if kind in ["forage", "ranch"]:
+		return "forage"
+	return kind
+
+
+static func _category_fits_slot(cat: String, index: int) -> bool:
+	if _content_renown(index) < _category_unlock(cat):
+		return false
+	if cat == "pet_level" and index < 18:
+		return false
+	if cat == "shop_table_buy" and index < 7:
+		return false
+	if cat == "pets" and index < 4:
+		return false
+	if index < 2 and cat not in ["forage", "sell", "gold", "pet_skill"]:
+		return false
+	return true
+
+
+static func _category_unlock(cat: String) -> int:
+	match cat:
+		"farm", "farm_plots":
+			return RenownUnlocks.FARM_LEVEL
+		"workshop_tables", "workshop_upgrade", "craft":
+			return RenownUnlocks.DRYING_LEVEL
+		"ranch", "ranch_animals":
+			return RenownUnlocks.APIARY_LEVEL
+		"mine":
+			return RenownUnlocks.MINING_LEVEL
+		"boon":
+			return RenownUnlocks.BOONS_LEVEL
+		"renown":
+			return 2
+		_:
+			return 1
+
+
+static func _category_stub(cat: String, index: int) -> Dictionary:
+	var renown := maxi(_content_renown(index), _category_unlock(cat))
+	match cat:
+		"renown":
+			return _goal("renown", "", 2, 2, "Reach renown 2", 0.0)
+		"pets":
+			return _goal("pets", "", 2, 1, "Have 2 pets", 0.0)
+		"pet_level":
+			return _goal("pet_level", "", 2, 1, "Have a level 2 pet", 0.0)
+		"shop_table_buy":
+			return _goal("shop_table_buy", "", 1, 1, "Buy 1 new shop table", 0.0)
+		"shop_tables":
+			return _goal("shop_tables", "", 5, 1, "Have 5 shop tables", 0.0)
+		"workshop_tables":
+			return _goal("workshop_tables", "", 2, RenownUnlocks.DRYING_LEVEL, "Have 2 workshop tables", 0.0)
+		"farm_plots":
+			return _goal("farm_plots", "", 5, RenownUnlocks.FARM_LEVEL, "Have 5 farm plots", 0.0)
+		"ranch_animals":
+			return _goal("ranch_animals", "", 2, RenownUnlocks.APIARY_LEVEL, "Have 2 ranch animals", 0.0)
+		"adventure_gold":
+			var adventure := _amount(target_seconds(index), _gold_rate(renown))
+			return _goal("adventure_gold", "", adventure, 1, "Earn %d gold from adventuring" % adventure, 0.0)
+		"shop_gold":
+			var shop := _amount(target_seconds(index), _gold_rate(renown))
+			return _goal("shop_gold", "", shop, 1, "Earn %d gold from the shop" % shop, 0.0)
+		"forage":
+			if renown >= RenownUnlocks.APIARY_LEVEL and index % 4 == 0:
+				return _item_goal(index, "ranch", _ranch_item(index, renown), renown, target_seconds(index), "Collect")
+			return _item_goal(index, "forage", _forage_item(index, renown), renown, target_seconds(index), "Collect")
+		"farm":
+			return _item_goal(index, "farm", _farm_item(index, renown), renown, target_seconds(index), "Harvest")
+		"mine":
+			return _item_goal(index, "mine", _mine_item(index, renown), renown, target_seconds(index), "Mine")
+		"craft":
+			return _item_goal(index, "craft", _craft_item(index, renown), renown, target_seconds(index), "Craft")
+		"sell":
+			var sold := _amount(target_seconds(index), _sell_rate(renown))
+			return _goal("sell", "", sold, 1, "Sell %d %s" % [sold, "item" if sold == 1 else "items"], 0.0)
+		"gold":
+			var earned := _amount(target_seconds(index), _gold_rate(renown))
+			return _goal("gold", "", earned, 1, "Earn %d gold" % earned, 0.0)
+		"pet_skill":
+			var xp := _amount(target_seconds(index), _pet_xp_rate(renown))
+			return _goal("pet_skill", "", xp, 1, "Train pets for %d skill XP" % xp, 0.0)
+		"shop_upgrade":
+			var ups := clampi(1 + int(target_seconds(index) / 1800.0), 1, 40)
+			return _goal("shop_upgrade", "", ups, 1, "Upgrade a shop table %d %s" % [ups, "time" if ups == 1 else "times"], 0.0)
+		"workshop_upgrade":
+			var craft_ups := clampi(1 + int(target_seconds(index) / 3600.0), 1, 20)
+			return _goal("workshop_upgrade", "", craft_ups, RenownUnlocks.DRYING_LEVEL, "Upgrade a workshop table %d %s" % [craft_ups, "time" if craft_ups == 1 else "times"], 0.0)
+		"boon":
+			var offers := _amount(target_seconds(index), 4.0)
+			return _goal("boon", "", offers, RenownUnlocks.BOONS_LEVEL, "Make %d boon %s" % [offers, "offering" if offers == 1 else "offerings"], 0.0)
+		_:
+			return _goal_for_kind(index, renown, cat)
+
+
+static func _assign_rising_counts(built: Array[Dictionary]) -> void:
+	var used := {}
+	for i in built.size():
+		if _hand_edited(i):
+			used[str(built[i].get("text", ""))] = true
+	var groups := {}
+	for i in built.size():
+		var cat := _category_of(built[i])
+		if not groups.has(cat):
+			groups[cat] = []
+		(groups[cat] as Array).append(i)
+	for cat in groups:
+		var indexes: Array = groups[cat]
+		if str(cat) == "pet_level":
+			_assign_pet_level_counts(built, indexes, used)
+		else:
+			_assign_category_counts(built, str(cat), indexes, used)
+
+
+static func _assign_pet_level_counts(built: Array[Dictionary], indexes: Array, used: Dictionary) -> void:
+	var level := 2
+	var pets := 2
+	for index_variant in indexes:
+		var index := int(index_variant)
+		if _hand_edited(index):
+			continue
+		pets += 1
+		if pets > PetCatalog.MAX_OWNED_PETS:
+			level += 1
+			pets = 2
+		var item_id := "" if level == 2 else str(level)
+		var goal := _goal("pet_level_count", item_id, pets, 1, "Have %d level %d pets" % [pets, level], 0.0)
+		built[index] = goal
+		used[str(goal.get("text", ""))] = true
+
+
+static func _assign_category_counts(built: Array[Dictionary], cat: String, indexes: Array, used: Dictionary) -> void:
+	var prev := 0
+	for n in indexes.size():
+		var index := int(indexes[n])
+		if _hand_edited(index):
+			prev = maxi(prev, _rise_value(built[index]))
+			continue
+		var goal: Dictionary = built[index]
+		var want := prev + 1
+		if cat in ["sell", "gold", "adventure_gold", "shop_gold", "pet_skill", "shop_upgrade", "workshop_upgrade", "boon", "forage", "farm", "mine", "craft"]:
+			var scaled := int(goal.get("count", 1)) * 10
+			want = maxi(want, scaled)
+			if scaled <= prev:
+				var step := maxi(1, int(round(float(prev) * 0.1)))
+				if step < 2 and prev >= 10:
+					step = 2
+				want = prev + step
+		var ceiling := _next_hand_rise(built, cat, index)
+		want = _cap_rise(cat, prev, want)
+		if ceiling > 0 and want >= ceiling:
+			want = ceiling - 1
+		var guard := 0
+		while guard < 4000:
+			if ceiling > 0 and want >= ceiling:
+				break
+			if want <= prev:
+				break
+			var candidate := _goal_with_rise(goal, cat, want)
+			var text := str(candidate.get("text", ""))
+			if not used.has(text) and _rise_value(candidate) > prev:
+				built[index] = candidate
+				used[text] = true
+				prev = _rise_value(candidate)
+				break
+			want += 1
+			want = _cap_rise(cat, prev, want)
+			guard += 1
+
+
+static func _rise_value(goal: Dictionary) -> int:
+	var kind := str(goal.get("kind", ""))
+	if kind == "pet_level_count":
+		var level := 2
+		var item_id := str(goal.get("item", ""))
+		if item_id.is_valid_int():
+			level = int(item_id)
+		return level * 100 + int(goal.get("count", 1))
+	if kind == "pet_level":
+		return int(goal.get("count", 1))
+	return int(goal.get("count", 1))
+
+
+static func _next_hand_rise(built: Array[Dictionary], cat: String, index: int) -> int:
+	for i in range(index + 1, built.size()):
+		if _hand_edited(i) and _category_of(built[i]) == cat:
+			return _rise_value(built[i])
+	return 0
+
+
+static func _cap_rise(cat: String, prev: int, want: int) -> int:
+	if cat == "pet_level" and prev >= 100:
+		return clampi(want, prev + 1, 100 + PetCatalog.MAX_OWNED_PETS)
+	if cat == "pet_level" and want >= 100:
+		return want
+	return _cap_category_count(cat, {}, want)
+
+
+static func _cap_category_count(cat: String, goal: Dictionary, count: int) -> int:
+	match cat:
+		"renown":
+			return clampi(count, 2, RenownLevels.MAX_LEVEL)
+		"pets":
+			return clampi(count, 2, PetCatalog.MAX_OWNED_PETS)
+		"pet_level":
+			return clampi(count, 2, PetLevels.MAX_LEVEL)
+		"shop_tables":
+			return clampi(count, 5, ItemShopCatalog.TABLE_COUNT)
+		"workshop_tables":
+			return clampi(count, 2, WorkshopCatalog.GRID_COUNT)
+		"farm_plots":
+			return clampi(count, 5, FarmCatalog.PLOT_COUNT)
+		"ranch_animals":
+			return clampi(count, 2, RanchCatalog.MAX_ANIMALS)
+		"shop_upgrade":
+			return clampi(count, 1, ItemShopCatalog.TABLE_UPGRADE_MAX_LEVEL)
+		"shop_table_buy":
+			return clampi(count, 1, ItemShopCatalog.TABLE_COUNT - ItemShopCatalog.START_TABLES)
+		_:
+			return maxi(1, count)
+
+
+static func _goal_with_rise(goal: Dictionary, cat: String, want: int) -> Dictionary:
+	if cat == "pet_level":
+		if want >= 100:
+			var pets := want - 100
+			return _goal("pet_level_count", "", pets, 1, "Have %d level 2 pets" % pets, 0.0)
+		return _goal("pet_level", "", want, 1, "Have a level %d pet" % want, 0.0)
+	var next := _with_count(goal, want)
+	if cat == "renown":
+		next["unlock"] = want
+		next["text"] = _goal_text(next)
 	return next

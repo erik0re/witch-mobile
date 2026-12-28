@@ -2631,13 +2631,16 @@ func challenge_progress_value() -> int:
 		"pet_level":
 			return _highest_pet_skill_level()
 		"pet_level_count":
-			return _pets_at_skill_level(2)
+			var need_level := 2
+			var level_item := str(challenge.get("item", ""))
+			if level_item.is_valid_int():
+				need_level = int(level_item)
+			return _pets_at_skill_level(need_level)
 		"shop_table_buy":
-			## Buying while this challenge is active counts. Owning more tables
-			## than a new shop starts with already meets the goal.
-			if get_shop_table_count() > ItemShopCatalog.START_TABLES:
-				return maxi(challenge_progress, int(challenge.get("count", 1)))
-			return challenge_progress
+			## Buying while this challenge is active counts. Tables already
+			## bought past the starting shop also count.
+			var extra := maxi(0, get_shop_table_count() - ItemShopCatalog.START_TABLES)
+			return maxi(challenge_progress, extra)
 		"shop_tables":
 			return get_shop_table_count()
 		"workshop_tables":
