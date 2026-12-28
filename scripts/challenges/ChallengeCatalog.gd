@@ -436,6 +436,8 @@ static func _pin_early_challenges(built: Array[Dictionary]) -> void:
 		built[2] = _goal("adventure_gold", "", 200, 1, "Earn 200 gold from adventuring", 0.0)
 	if built.size() > 3:
 		built[3] = _goal("shop_upgrade", "", 1, 1, "Upgrade a shop table 1 time", 600.0)
+	if built.size() > 5:
+		built[5] = _goal("pet_level", "", 2, 1, "Have a level 2 pet", 0.0)
 	if built.size() > 6:
 		built[6] = _goal("shop_table_buy", "", 1, 1, "Buy 1 new shop table", 0.0)
 	if built.size() > 7:
@@ -567,6 +569,8 @@ static func _goal_text(goal: Dictionary) -> String:
 			return "Make %d boon %s" % [count, "offering" if count == 1 else "offerings"]
 		"pets":
 			return "Have %d pets" % count
+		"pet_level":
+			return "Have a level %d pet" % count
 		"shop_table_buy":
 			return "Buy %d new shop table%s" % [count, "" if count == 1 else "s"]
 		"shop_tables":

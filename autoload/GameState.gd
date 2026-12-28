@@ -1698,6 +1698,8 @@ func award_pet_skill_xp(uid: String, skill: String, seconds: float, at := -1.0) 
 			"name": str(entry.get("name", "")),
 			"pet_type": str(entry.get("type", "")),
 		})
+	if after_level > before_level:
+		refresh_challenges()
 
 
 func _send_pets_home(location: String) -> bool:
@@ -2626,6 +2628,8 @@ func challenge_progress_value() -> int:
 	match str(challenge.get("kind", "")):
 		"pets":
 			return owned_pets.size()
+		"pet_level":
+			return _highest_pet_skill_level()
 		"shop_table_buy":
 			## Buying while this challenge is active counts. Owning more tables
 			## than a new shop starts with already meets the goal.
@@ -2735,6 +2739,16 @@ func _note_challenge_skill_xp(gained: float) -> void:
 	challenge_skill_carry = raw - float(whole)
 	if whole > 0:
 		note_challenge_gain("pet_skill", "", whole)
+
+
+## Highest skill level on any owned pet. Pets start at level 1.
+func _highest_pet_skill_level() -> int:
+	var best := 0
+	for entry in owned_pets:
+		var uid := str(entry.get("uid", ""))
+		for skill in PetLevels.JOBS:
+			best = maxi(best, get_pet_job_level(uid, skill))
+	return best
 
 
 func _challenge_workshop_tables() -> int:
