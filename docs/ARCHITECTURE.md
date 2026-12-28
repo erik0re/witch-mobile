@@ -392,7 +392,11 @@ textures and styleboxes).
   from that sheet is drawn on top of the wall. Every workshop table shares one 6×8 grid that fills the floor, with no built-in aisle: empty cells are the pet's paths, and the pet works a table from any of the eight cells around it. Drying racks, tea pots, candle pots, ovens, oil tables, rune tables, incense tables, smelting forges, poultice tables, and bath-bomb tables use their own station art; the other tables stay the shared square. A station with a craft still running slowly pulses larger and smaller. A crescent moon sits on a table only while a pet is working that table. A station starts with one table
   when it unlocks. Upgrades buys more of an unlocked station for 1000 gold
   until the grid is full, and sells the second and third pet slots for
-  1000 gold each after renown 10 and 20 open them. The Pets list sends a pet
+  1000 gold each after renown 10 and 20 open them. Below those rows, each
+  owned table has a speed row. Buy adds 10% crafting speed to that table.
+  The first purchase costs 400 gold, and each later purchase on that table
+  costs 200 gold more. A repeating craft stays armed when ingredients run
+  out, shows Waiting for ingredients, and starts again when the bag can pay. The Pets list sends a pet
   home and fills an empty slot. The list scrolls when it is taller than the panel.
   Tapping a table opens a menu in the middle of the screen and tints
   the workshop darker. Pickup labels, such as Purple Dye +1, wrap onto two
@@ -536,7 +540,9 @@ textures and styleboxes).
   the floor, the drop-up, the upgrades row, the idle sim, and the level-up
   popup all pick it up from there. Starting a craft schedules its collect on
   the workshop task list (`GameState.workshop_tasks`). A start joins that list
-  when the slot is empty and the bag can pay for the recipe. The pet works
+  when the slot is empty and the bag can pay for the recipe. A repeating
+  table that is armed and short of ingredients stays off that list until
+  the bag can pay. The pet works
   the list in order, skipping a job only while its table has no path.
 - **`scenes/ranch/RanchHub`** — Ranch (formerly the apiary; save keys, the pet
   location, and the `beekeeping` job id keep the old names): the same grassy
@@ -642,8 +648,9 @@ textures and styleboxes).
   grid as the workshop, with no built-in aisle: empty cells are the pet's
   paths, and the pet stocks a table from any of the eight cells around it.
   A crescent moon sits on a table only while the pet is stocking it.
-  The shop starts with 2 (`shop_table_count`). Settings can put the shop back
-  to those 2 tables; items on the bought ones return to the bag. Upgrades,
+  A new game starts with 4 shop tables (`shop_table_count`). Saves that already
+  stored a table count keep that count. Settings can put the shop back
+  to those 4 tables; items on the bought ones return to the bag. Upgrades,
   a small rectangle above the hotbar, opens Shop Upgrades, the same paper-framed menu as the
   home screen, where each new table is bought by tier, up to 48. The original
   Shop Table costs 1000 gold. Polished, Carved, Gilded, Crystal, and Royal

@@ -210,7 +210,7 @@ const PAGES := {
 		"You can earn renown by selling items at your shop and filling requests. The higher your renown, the higher the sell price of your goods, and the more things you'll unlock.",
 	],
 	SELL_INFO: [
-		"Your shop starts with 2 tables to sell 2 goods at a time, but over time you can buy more tables. Leave empty tiles so the shopkeeper can walk to a table. Goods out on shop tables are sold automatically over time, as long as a pet is there to run the shop.",
+		"Your shop starts with 4 tables to sell 4 goods at a time, but over time you can buy more tables. Leave empty tiles so the shopkeeper can walk to a table. Goods out on shop tables are sold automatically over time, as long as a pet is there to run the shop.",
 		"Choose a pet to run your shop. A pet can only do one job at a time, so your forager will come work here instead. Adopt more pets to keep every job going.",
 	],
 	REQUESTS: [

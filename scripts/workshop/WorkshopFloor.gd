@@ -1610,6 +1610,8 @@ func _slot_status(kind: String, slot: int) -> String:
 		return "No recipe"
 	if GameState.craft_slot_can_start(kind, slot):
 		return "Waiting"
+	if GameState.craft_waiting_for_ingredients(kind, slot):
+		return "Waiting for ingredients"
 	return "Missing ingredients"
 
 
@@ -1941,19 +1943,19 @@ func _update_wait_timer() -> void:
 	if _wait_kind == "dry":
 		left = GameState.drying_seconds_left(_wait_index)
 		plant = str(GameState.get_drying_slot(_wait_index).get("plant_id", ""))
-		total = WorkshopCatalog.drying_seconds(plant)
+		total = GameState.workshop_craft_seconds("dry", _wait_index, WorkshopCatalog.drying_seconds(plant), GameState.get_drying_slot(_wait_index))
 	elif _wait_kind == "candle":
 		left = GameState.candle_seconds_left(_wait_index)
 		var recipe := GameState.get_candle_recipe(_wait_index)
-		total = WorkshopCatalog.craft_set_seconds(recipe)
+		total = GameState.workshop_craft_seconds("candle", _wait_index, WorkshopCatalog.craft_set_seconds(recipe), GameState.get_candle_slot(_wait_index))
 	elif _recipe_tables.has(_wait_kind):
 		left = GameState.table_recipe_seconds_left(_wait_kind, _wait_index)
 		var made := GameState.get_table_recipe(_wait_kind, _wait_index)
-		total = WorkshopStations.station(_wait_kind).craft_seconds(made)
+		total = GameState.workshop_craft_seconds(_wait_kind, _wait_index, WorkshopStations.station(_wait_kind).craft_seconds(made), GameState.get_recipe_slot(_wait_kind, _wait_index))
 	else:
 		left = GameState.tincture_seconds_left(_wait_index)
 		plant = str(GameState.get_tincture_slot(_wait_index).get("plant_id", ""))
-		total = WorkshopCatalog.brew_seconds(plant)
+		total = GameState.workshop_craft_seconds("tincture", _wait_index, WorkshopCatalog.brew_seconds(plant), GameState.get_tincture_slot(_wait_index))
 	if left <= 0.0 or total <= 0.0:
 		_hide_wait_timer()
 		return

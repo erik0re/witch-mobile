@@ -490,6 +490,8 @@ func _status_word(for_kind: String, for_slot: int, running: bool) -> String:
 		if left > 0.0:
 			return "In progress"
 		return "Finished"
+	if running and GameState.craft_waiting_for_ingredients(for_kind, for_slot):
+		return "Waiting for ingredients"
 	if running:
 		return "Waiting"
 	return "Idle"

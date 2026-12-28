@@ -21,6 +21,7 @@ var _mult_label: Label
 var _harvest_label: Label
 var _forage_label: Label
 var _mine_label: Label
+var _next_label: Label
 
 
 func _ready() -> void:
@@ -95,6 +96,10 @@ func _build_content() -> void:
 	_mine_label = _make_label("", TEXT_FONT_SIZE, p.text)
 	_mine_label.visible = false
 	vbox.add_child(_mine_label)
+	_next_label = _make_label("", TEXT_FONT_SIZE, p.title)
+	_next_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_next_label.custom_minimum_size.x = 200.0
+	vbox.add_child(_next_label)
 	var hint := _make_label("Shop sales and requests filled earn renown", HINT_FONT_SIZE, p.muted)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	## A wrapped label with no width yet measures one word per line, which
@@ -150,6 +155,21 @@ func refresh() -> void:
 		_mine_label.text = "Mining unlocked: Level %d" % MineCatalog.unlocked_count(level)
 	else:
 		_mine_label.visible = false
+	_next_label.text = _next_unlock_text(level)
+
+
+func _next_unlock_text(level: int) -> String:
+	if level >= RenownLevels.MAX_LEVEL:
+		return "Next unlock: none"
+	var benefits := RenownUnlocks.level_up_benefits(level + 1)
+	var named: PackedStringArray = []
+	for line in benefits:
+		if line.begins_with("Sale prices") or line.begins_with("Harvest speed"):
+			continue
+		named.append(line)
+	if named.is_empty():
+		return "Next unlock: Renown %d" % (level + 1)
+	return "Next unlock: %s" % ", ".join(named)
 
 
 func _on_dim_input(event: InputEvent) -> void:

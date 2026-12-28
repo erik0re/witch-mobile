@@ -27,6 +27,19 @@ const SLOTS_PER_TABLE := 2
 const START_TABLES := 1
 const TABLE_PRICE := 1000
 const TABLE_SELL_PRICE := 500
+## Each speed purchase adds this much crafting speed to one table.
+const SPEED_BONUS_PER_BUY := 0.10
+## First speed purchase on a table. Each later purchase costs SPEED_COST_STEP more.
+const SPEED_BASE_COST := 400
+const SPEED_COST_STEP := 200
+
+
+static func speed_upgrade_cost(level: int) -> int:
+	return SPEED_BASE_COST + maxi(0, level) * SPEED_COST_STEP
+
+
+static func speed_bonus_text(level: int) -> String:
+	return "Speed +%d%%" % int(round(SPEED_BONUS_PER_BUY * 100.0 * float(maxi(0, level))))
 ## Older names. Stations now grow from START_TABLES up to the free grid cells.
 const SLOT_COUNT := GRID_COUNT * SLOTS_PER_TABLE
 const TABLE_COUNT := GRID_COUNT

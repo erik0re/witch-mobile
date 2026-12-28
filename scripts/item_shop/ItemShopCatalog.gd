@@ -14,8 +14,10 @@ const TABLE_COUNT := GRID_COUNT
 ## Older shops packed tables into a 4×6 grid, top to bottom then left to right.
 const LEGACY_COLUMNS := 4
 const LEGACY_ROWS := 6
-## Tables present before any are bought.
-const START_TABLES := 2
+## Tables present before any are bought. New games start with these.
+const START_TABLES := 4
+## Saves from before shop_table_count was stored kept this many tables.
+const LEGACY_START_TABLES := 2
 const TABLE_PRICE := 1000
 const TABLE_SELL_PRICE := 500
 ## Tier 0 is the original table. Each later tier sells for 20% more, up to double.

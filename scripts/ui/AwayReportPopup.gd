@@ -103,6 +103,21 @@ func _ready() -> void:
 		gold_label.custom_minimum_size.x = inner
 		box.add_child(gold_label)
 
+	var renown := int(_report.get("renown", 0))
+	if renown > 0:
+		var renown_label := _label("+%d renown" % renown, 18, palette.text)
+		renown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		renown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		renown_label.custom_minimum_size.x = inner
+		box.add_child(renown_label)
+
+	for note in _report.get("tables", []):
+		var note_label := _label(str(note), 16, palette.text)
+		note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note_label.custom_minimum_size.x = inner
+		_list.add_child(note_label)
+
 	var ok := Button.new()
 	ok.name = "OkButton"
 	ok.text = "OK"

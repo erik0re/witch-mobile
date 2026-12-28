@@ -38,6 +38,7 @@ var _edit_remove_button: Button
 var _add_pet_button: Button
 var _job_edit_mode := false
 var _edit_pet_uid := ""
+var _rate_label: Label
 var _upgrades: UpgradesPanel
 var _pets_button: Button
 ## True while the pet picker was opened from an empty job slot's +.
@@ -173,6 +174,7 @@ func _hub_ready() -> void:
 	_choose_button.visible = not _job_active()
 	add_child(_choose_button)
 	_add_pets_button()
+	_add_rate_label()
 
 	if _home_menu != null:
 		_home_menu.list_cell_tapped.connect(_on_list_cell_tapped)
@@ -217,6 +219,29 @@ func _on_upgrade_pressed() -> void:
 
 
 ## Extra space above the hotbar for the Edit Mode and Upgrades rectangles.
+func _hub_process(_delta: float) -> void:
+	_refresh_rate_label()
+
+
+func _add_rate_label() -> void:
+	_rate_label = Label.new()
+	_rate_label.name = "RateLabel"
+	_rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rate_label.add_theme_font_size_override("font_size", 16)
+	_rate_label.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	add_child(_rate_label)
+	_refresh_rate_label()
+
+
+func _refresh_rate_label() -> void:
+	if _rate_label == null:
+		return
+	_rate_label.text = GameState.job_rate_text(_job_location())
+	_rate_label.size = Vector2(size.x, 24.0)
+	_rate_label.position = Vector2(0.0, PLAY_MARGIN_TOP - 28.0)
+
+
 func job_button_reserve() -> float:
 	var upgrade_on := _upgrade_button != null and _upgrade_button.visible
 	if not upgrade_on and _edit_button == null and _pets_button == null:

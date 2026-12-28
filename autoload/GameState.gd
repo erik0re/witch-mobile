@@ -90,6 +90,8 @@ var discovered_stones: Array[String] = []
 var discovered_recipes: Array[String] = []
 ## "kind|slot" -> {product, fills, repeat, armed}. Fills are the items in the ingredient squares.
 var craft_boards: Dictionary = {}
+## "kind|table" -> how many speed purchases that workshop table has.
+var workshop_speed_levels: Dictionary = {}
 var _discovered_plants: Dictionary = {}
 var _discovered_stones: Dictionary = {}
 var _discovered_recipes: Dictionary = {}
@@ -334,6 +336,7 @@ var _catchup_active := false
 var _catchup_now := 0.0
 var _catchup_gap := 0.0
 var _catchup_report: Variant = null
+var _catchup_renown_before := 0
 ## Idle catch-up asks for a save, then the next frame writes it.
 var _save_queued := false
 ## Generated items, icons, and the shop sellable list, a few per frame.
@@ -498,6 +501,7 @@ func _begin_idle_tick() -> void:
 	var report: Variant = null
 	if gap >= AWAY_REPORT_MIN_SECONDS:
 		report = {"gold": 0, "sold": 0, "items": {}}
+		_catchup_renown_before = renown_xp
 	_catchup_active = true
 	_catchup_now = now
 	_catchup_gap = gap
@@ -520,8 +524,12 @@ func _continue_catchup(budget_usec: int) -> void:
 	var gap := _catchup_gap
 	_catchup_active = false
 	_catchup_report = null
-	if report != null and (int(report["gold"]) > 0 or not (report["items"] as Dictionary).is_empty()):
-		_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
+	if report != null:
+		report["renown"] = maxi(0, renown_xp - _catchup_renown_before)
+		report["tables"] = away_workshop_notes()
+		var tables: Array = report["tables"]
+		if int(report["gold"]) > 0 or not (report["items"] as Dictionary).is_empty() or int(report["renown"]) > 0 or not tables.is_empty():
+			_merge_away_report(report, minf(gap, IdleSim.OFFLINE_CAP_SECONDS), gap > IdleSim.OFFLINE_CAP_SECONDS)
 	## Close the catch-up batch without writing on this frame.
 	_save_batch_depth = maxi(0, _save_batch_depth - 1)
 	_save_pending = false
@@ -530,15 +538,22 @@ func _continue_catchup(budget_usec: int) -> void:
 
 func _merge_away_report(report: Dictionary, seconds: float, capped: bool) -> void:
 	if away_report.is_empty():
-		away_report = {"seconds": 0.0, "capped": false, "gold": 0, "sold": 0, "items": {}}
+		away_report = {"seconds": 0.0, "capped": false, "gold": 0, "sold": 0, "renown": 0, "items": {}, "tables": []}
 	away_report["seconds"] = float(away_report["seconds"]) + seconds
 	away_report["capped"] = bool(away_report["capped"]) or capped
 	away_report["gold"] = int(away_report["gold"]) + int(report["gold"])
 	away_report["sold"] = int(away_report["sold"]) + int(report["sold"])
+	away_report["renown"] = int(away_report.get("renown", 0)) + int(report.get("renown", 0))
 	var items: Dictionary = away_report["items"]
 	var gained: Dictionary = report["items"]
 	for item_id in gained:
 		items[item_id] = int(items.get(item_id, 0)) + int(gained[item_id])
+	var notes: Array = away_report.get("tables", [])
+	for note in report.get("tables", []):
+		var line := str(note)
+		if not line.is_empty() and not notes.has(line):
+			notes.append(line)
+	away_report["tables"] = notes
 
 
 ## --- Player and settings -----------------------------------------------------
@@ -826,6 +841,64 @@ func _workshop_boon_seconds(slot: Dictionary, seconds: float) -> float:
 	return seconds
 
 
+## Drying stores two hooks on each table. Other stations use the table index.
+func workshop_table_index_for_slot(kind: String, slot: int) -> int:
+	if kind == "dry":
+		return int(floor(float(slot) / float(WorkshopCatalog.SLOTS_PER_TABLE)))
+	return slot
+
+
+func workshop_speed_level(kind: String, table: int) -> int:
+	return maxi(0, int(workshop_speed_levels.get("%s|%d" % [kind, table], 0)))
+
+
+## Crafting speed of the table that owns `slot`. 1 is the unupgraded time.
+func workshop_speed_mult(kind: String, slot: int) -> float:
+	var level := workshop_speed_level(kind, workshop_table_index_for_slot(kind, slot))
+	return 1.0 + WorkshopCatalog.SPEED_BONUS_PER_BUY * float(level)
+
+
+func workshop_speed_cost(kind: String, table: int) -> int:
+	return WorkshopCatalog.speed_upgrade_cost(workshop_speed_level(kind, table))
+
+
+func try_buy_workshop_speed(kind: String, table: int) -> bool:
+	if table < 0 or table >= get_workshop_table_count(kind):
+		return false
+	var cost := workshop_speed_cost(kind, table)
+	if not try_spend_gold(cost):
+		return false
+	workshop_speed_levels["%s|%d" % [kind, table]] = workshop_speed_level(kind, table) + 1
+	_workshop_ready_at.clear()
+	_workshop_ready_order.clear()
+	_workshop_full_scan = true
+	save()
+	workshop_tables_changed.emit()
+	return true
+
+
+## Seconds this craft takes on its table, after the speed upgrade and Aphrodite.
+func workshop_craft_seconds(kind: String, slot: int, base_seconds: float, craft_slot: Dictionary = {}) -> float:
+	var mult := workshop_speed_mult(kind, slot)
+	return _workshop_boon_seconds(craft_slot, base_seconds) / maxf(mult, 0.01)
+
+
+func _reindex_workshop_speed_after_remove(kind: String, index: int) -> void:
+	var kept: Dictionary = {}
+	for key in workshop_speed_levels:
+		var parts := str(key).split("|")
+		if parts.size() != 2 or parts[0] != kind:
+			kept[key] = workshop_speed_levels[key]
+			continue
+		var table := int(parts[1])
+		if table == index:
+			continue
+		if table > index:
+			table -= 1
+		kept["%s|%d" % [kind, table]] = workshop_speed_levels[key]
+	workshop_speed_levels = kept
+
+
 func _workshop_slot_start(fields: Dictionary) -> Dictionary:
 	fields["boon_fast"] = boon_doubled(BoonCatalog.GOD_APHRODITE)
 	return fields
@@ -987,6 +1060,7 @@ func add_item(item_id: String, amount: int) -> void:
 	ensure_bag_initialized()
 	_ensure_bag_counts()
 	_put_in_bag(item_id, amount)
+	_workshop_full_scan = true
 	save()
 
 
@@ -1017,6 +1091,7 @@ func remove_item(item_id: String, amount: int) -> int:
 			bag_slots[i] = {"item_id": item_id, "quantity": quantity}
 	if removed > 0:
 		_adjust_bag_count(item_id, -removed)
+		_workshop_full_scan = true
 		save()
 	return removed
 
@@ -2700,7 +2775,7 @@ func move_shop_table(index: int, cell: int) -> void:
 
 
 ## Drops every bought table and puts anything on those tables back in the bag.
-## The first two tables stay, and every table forgets what it was set to sell.
+## The starting tables stay, and every table forgets what it was set to sell.
 ## A table whose item will not fit in the bag stays too.
 func reset_shop_tables() -> void:
 	begin_save_batch()
@@ -2740,6 +2815,146 @@ func get_shop_assignment(index: int) -> String:
 	if index < 0 or index >= shop_assignments.size():
 		return ""
 	return shop_assignments[index]
+
+
+## Expected shop gold in an hour from the tables that are stocked or assigned.
+func shop_gold_per_hour() -> float:
+	var chance := ItemShopCatalog.sale_chance(get_renown_level())
+	var rolls := 3600.0 / ItemShopCatalog.SALE_INTERVAL_SECONDS
+	var total := 0.0
+	for i in get_shop_table_count():
+		var item_id := str(get_shop_table(i).get("item_id", ""))
+		if item_id.is_empty():
+			item_id = get_shop_assignment(i)
+		if item_id.is_empty():
+			continue
+		total += rolls * chance * float(ItemShopCatalog.price_for_table(item_id, get_shop_table_tier(i)))
+	return total
+
+
+## Items this job can bring in during an hour with the pets and stations it has now.
+func job_items_per_hour(location: String) -> float:
+	match location:
+		PET_LOCATION_FORAGING:
+			var herb := str(ForageCatalog.HERBS[0]) if not ForageCatalog.HERBS.is_empty() else ""
+			return _gather_items_per_hour(get_foraging_pets(), herb, false)
+		PET_LOCATION_MINING:
+			return _gather_items_per_hour(get_mining_pets(), _first_mine_item(), true)
+		PET_LOCATION_FARMING:
+			if get_farm_pets().is_empty():
+				return 0.0
+			var herb := str(ForageCatalog.HERBS[0]) if not ForageCatalog.HERBS.is_empty() else ""
+			var cycle := FarmCatalog.STAGE_SECONDS * 4.0 + PlantCatalog.harvest_seconds(herb)
+			return float(get_farm_plot_count()) * float(farm_harvest_count()) * 3600.0 / maxf(cycle, 1.0)
+		PET_LOCATION_APIARY:
+			if get_apiary_pet().is_empty():
+				return 0.0
+			var cycle := RanchCatalog.TEND_SECONDS + RanchCatalog.WAIT_SECONDS + RanchCatalog.TEND_SECONDS
+			return float(get_ranch_animal_count()) * RanchCatalog.PRODUCE_CHANCE * float(ranch_harvest_count()) * 3600.0 / maxf(cycle, 1.0)
+		PET_LOCATION_WORKSHOP:
+			return _workshop_items_per_hour()
+		_:
+			return 0.0
+
+
+func job_rate_text(location: String) -> String:
+	if location == PET_LOCATION_SHOP:
+		return "About %dg / hour" % roundi(shop_gold_per_hour())
+	return "About %d items / hour" % roundi(job_items_per_hour(location))
+
+
+func _first_mine_item() -> String:
+	if MineCatalog.ORES.is_empty():
+		return ""
+	return str(MineCatalog.ORES[0])
+
+
+func _gather_items_per_hour(pets: Array[Dictionary], item_id: String, mining: bool) -> float:
+	if pets.is_empty() or item_id.is_empty():
+		return 0.0
+	var total := 0.0
+	for pet in pets:
+		var uid := str(pet.get("uid", ""))
+		var walk := IdleSim.FORAGE_WALK_SECONDS_PER_ITEM / maxf(PetLevels.walk_speed_mult(uid), 0.01)
+		var harvest_mult := PetLevels.mining_time_mult(uid) if mining else PetLevels.gather_time_mult(uid, item_id)
+		var each := PlantCatalog.harvest_seconds(item_id) * harvest_mult + walk
+		var count := 1.0 if mining else float(forage_harvest_count(item_id))
+		total += count * 3600.0 / maxf(each, 0.1)
+	return total
+
+
+func _workshop_items_per_hour() -> float:
+	var total := 0.0
+	for kind in WorkshopStations.all_kinds():
+		if not workshop_station_unlocked(kind):
+			continue
+		var slots := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in slots:
+			var seconds := _workshop_slot_craft_seconds(kind, slot)
+			if seconds > 0.0:
+				total += 3600.0 / seconds
+	return total
+
+
+func _workshop_slot_craft_seconds(kind: String, slot: int) -> float:
+	var board := get_craft_board(kind, slot)
+	var recipe := WorkshopRecipes.match_board(kind, board)
+	if recipe.is_empty():
+		recipe = get_craft_assignment(kind, slot)
+	if recipe.is_empty():
+		return 0.0
+	match kind:
+		"dry":
+			var plant := WorkshopCatalog.plant_id_from_dried(recipe)
+			if plant.is_empty():
+				plant = recipe
+			return workshop_craft_seconds(kind, slot, WorkshopCatalog.drying_seconds(plant))
+		"tincture":
+			var brew := WorkshopCatalog.plant_id_from_tincture(recipe)
+			if brew.is_empty():
+				brew = recipe
+			return workshop_craft_seconds(kind, slot, WorkshopCatalog.brew_seconds(brew))
+		"candle":
+			return workshop_craft_seconds(kind, slot, WorkshopCatalog.craft_set_seconds(recipe))
+		_:
+			var station := WorkshopStations.station(kind)
+			if station == null or not station.is_recipe(recipe):
+				return 0.0
+			return workshop_craft_seconds(kind, slot, station.craft_seconds(recipe))
+
+
+## Tables that stopped, or that are repeating and waiting for ingredients.
+func away_workshop_notes() -> Array:
+	var notes: Array = []
+	var seen := {}
+	for kind in WorkshopStations.all_kinds():
+		if not workshop_station_unlocked(kind):
+			continue
+		var slots := drying_slot_count() if kind == "dry" else get_workshop_table_count(kind)
+		for slot in slots:
+			var board := get_craft_board(kind, slot)
+			var recipe := WorkshopRecipes.match_board(kind, board)
+			if recipe.is_empty():
+				continue
+			var table := workshop_table_index_for_slot(kind, slot)
+			var key := "%s|%d" % [kind, table]
+			if seen.has(key):
+				continue
+			var label := "%s %d" % [WorkshopStations.table_name(kind), table + 1]
+			if craft_waiting_for_ingredients(kind, slot):
+				notes.append("%s is waiting for ingredients" % label)
+				seen[key] = true
+				continue
+			if craft_is_running(kind, slot):
+				continue
+			var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
+			if not WorkshopRecipes.bag_has_fills(fills):
+				notes.append("%s stopped: missing ingredients" % label)
+				seen[key] = true
+			elif not bool(board.get("repeat", false)) and craft_count(kind, slot) <= 0:
+				notes.append("%s stopped" % label)
+				seen[key] = true
+	return notes
 
 
 ## Remembers which item table `index` should sell. Pass "" to clear it.
@@ -3208,6 +3423,7 @@ func try_sell_workshop_table(kind: String, index: int) -> bool:
 		return false
 	_refund_workshop_table(kind, index)
 	_remove_workshop_table(kind, index)
+	_reindex_workshop_speed_after_remove(kind, index)
 	_workshop_full_scan = true
 	add_gold(WorkshopCatalog.TABLE_SELL_PRICE)
 	workshop_tables_changed.emit()
@@ -3617,7 +3833,7 @@ func drying_ready_at(index: int, at: float) -> bool:
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
 		return false
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant))
+	var seconds := workshop_craft_seconds("dry", index, WorkshopCatalog.drying_seconds(plant), slot)
 	return _workshop_span_done(float(slot.get("hung_at", 0.0)), at, seconds)
 
 
@@ -3630,7 +3846,7 @@ func drying_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.drying_seconds(plant))
+	var total := workshop_craft_seconds("dry", index, WorkshopCatalog.drying_seconds(plant), slot)
 	return _workshop_span_left(float(slot.get("hung_at", 0.0)), at, total)
 
 
@@ -3723,6 +3939,18 @@ func _cached_slot_can_start(kind: String, slot: int) -> bool:
 	var ok := craft_slot_can_start(kind, slot)
 	_workshop_can_start[key] = ok
 	return ok
+
+
+## True when a repeating table is armed, its slot is empty, and the bag is short.
+func craft_waiting_for_ingredients(kind: String, slot: int) -> bool:
+	var board := get_craft_board(kind, slot)
+	if not bool(board.get("armed", false)) or not bool(board.get("repeat", false)):
+		return false
+	if not _craft_slot_empty(kind, slot):
+		return false
+	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
+	var recipe := WorkshopRecipes.match_board(kind, board)
+	return not recipe.is_empty() and not WorkshopRecipes.bag_has_fills(fills)
 
 
 ## True when Start has been pressed, the squares match a recipe, and the bag still has those items.
@@ -3893,12 +4121,16 @@ func set_craft_count(kind: String, slot: int, count: int) -> void:
 	save()
 
 
-## Arms the table when the filled squares match the chosen recipe and the bag has them.
+## Arms the table when the filled squares match the chosen recipe.
+## A counted craft also needs the bag to hold those items. A repeating craft
+## can start before the ingredients arrive, then waits until they do.
 func request_craft_start(kind: String, slot: int) -> bool:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var recipe := WorkshopRecipes.match_board(kind, board)
-	if recipe.is_empty() or not WorkshopRecipes.bag_has_fills(fills):
+	if recipe.is_empty():
+		return false
+	if not bool(board.get("repeat", false)) and not WorkshopRecipes.bag_has_fills(fills):
 		return false
 	if not bool(board.get("repeat", false)) and craft_count(kind, slot) <= 0:
 		return false
@@ -4004,14 +4236,13 @@ func _after_craft_collect(kind: String, slot: int, recipe_id: String) -> void:
 	var board := get_craft_board(kind, slot)
 	var fills: Array = WorkshopRecipes.expanded_fills(kind, board, get_renown_level())
 	var can_again := WorkshopRecipes.bag_has_fills(fills)
-	if bool(board.get("repeat", false)) and can_again:
+	if bool(board.get("repeat", false)):
+		## Stay armed when the bag is short. The next start waits for ingredients.
 		board["armed"] = true
-	elif not bool(board.get("repeat", false)):
+	else:
 		var left := maxi(0, int(board.get("count", 1)) - 1)
 		board["count"] = left
 		board["armed"] = left > 0 and can_again
-	else:
-		board["armed"] = false
 	_workshop_full_scan = true
 
 
@@ -4437,17 +4668,17 @@ func _workshop_collect_ready_at(kind: String, slot: int) -> float:
 	match kind:
 		"dry":
 			var plant := str(get_drying_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), _workshop_boon_seconds(get_drying_slot(slot), WorkshopCatalog.drying_seconds(plant)))
+			return _workshop_span_ready(float(get_drying_slot(slot).get("hung_at", 0.0)), workshop_craft_seconds("dry", slot, WorkshopCatalog.drying_seconds(plant), get_drying_slot(slot)))
 		"tincture":
 			var brew := str(get_tincture_slot(slot).get("plant_id", ""))
-			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_tincture_slot(slot), WorkshopCatalog.brew_seconds(brew)))
+			return _workshop_span_ready(float(get_tincture_slot(slot).get("started_at", 0.0)), workshop_craft_seconds("tincture", slot, WorkshopCatalog.brew_seconds(brew), get_tincture_slot(slot)))
 		"candle":
 			var recipe := get_candle_recipe(slot)
-			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), _workshop_boon_seconds(get_candle_slot(slot), WorkshopCatalog.craft_set_seconds(recipe)))
+			return _workshop_span_ready(float(get_candle_slot(slot).get("started_at", 0.0)), workshop_craft_seconds("candle", slot, WorkshopCatalog.craft_set_seconds(recipe), get_candle_slot(slot)))
 		_:
 			var made := get_table_recipe(kind, slot)
 			var started := float(get_recipe_slot(kind, slot).get("started_at", 0.0))
-			return _workshop_span_ready(started, _table_recipe_seconds(kind, made, get_recipe_slot(kind, slot)))
+			return _workshop_span_ready(started, _table_recipe_seconds(kind, made, get_recipe_slot(kind, slot), slot))
 
 
 func _reindex_workshop_tasks_after_remove(kind: String, index: int) -> void:
@@ -4608,7 +4839,7 @@ func tincture_ready_at(index: int, at: float) -> bool:
 	var plant := str(slot.get("plant_id", ""))
 	if plant.is_empty():
 		return false
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant))
+	var seconds := workshop_craft_seconds("tincture", index, WorkshopCatalog.brew_seconds(plant), slot)
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -4621,7 +4852,7 @@ func tincture_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.brew_seconds(plant))
+	var total := workshop_craft_seconds("tincture", index, WorkshopCatalog.brew_seconds(plant), slot)
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -4762,7 +4993,7 @@ func candle_ready_at(index: int, at: float) -> bool:
 	var recipe := _candle_recipe_of(slot)
 	if recipe.is_empty():
 		return false
-	var seconds := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe))
+	var seconds := workshop_craft_seconds("candle", index, WorkshopCatalog.craft_set_seconds(recipe), slot)
 	return _workshop_span_done(float(slot.get("started_at", 0.0)), at, seconds)
 
 
@@ -4775,7 +5006,7 @@ func candle_seconds_left(index: int, at: float = -1.0) -> float:
 		return -1.0
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
-	var total := _workshop_boon_seconds(slot, WorkshopCatalog.craft_set_seconds(recipe))
+	var total := workshop_craft_seconds("candle", index, WorkshopCatalog.craft_set_seconds(recipe), slot)
 	return _workshop_span_left(float(slot.get("started_at", 0.0)), at, total)
 
 
@@ -4948,8 +5179,8 @@ func get_table_recipe(kind: String, index: int) -> String:
 	return recipe if station != null and station.is_recipe(recipe) else ""
 
 
-func _table_recipe_seconds(kind: String, recipe: String, slot: Dictionary = {}) -> float:
-	return _workshop_boon_seconds(slot, WorkshopStations.station(kind).craft_seconds(recipe))
+func _table_recipe_seconds(kind: String, recipe: String, slot: Dictionary = {}, index: int = 0) -> float:
+	return workshop_craft_seconds(kind, index, WorkshopStations.station(kind).craft_seconds(recipe), slot)
 
 
 func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
@@ -4960,7 +5191,7 @@ func table_recipe_ready_at(kind: String, index: int, at: float) -> bool:
 	if recipe.is_empty():
 		return false
 	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
-	return _workshop_span_done(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index)))
+	return _workshop_span_done(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index), index))
 
 
 ## Seconds until table `index` is done, 0 if it is, or -1 if it is empty. `at` < 0 means now.
@@ -4971,7 +5202,7 @@ func table_recipe_seconds_left(kind: String, index: int, at: float = -1.0) -> fl
 	if at < 0.0:
 		at = Time.get_unix_time_from_system()
 	var started := float(get_recipe_slot(kind, index).get("started_at", 0.0))
-	return _workshop_span_left(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index)))
+	return _workshop_span_left(started, at, _table_recipe_seconds(kind, recipe, get_recipe_slot(kind, index), index))
 
 
 ## Unix time the next recipe on any recipe table finishes, or INF.
@@ -5609,6 +5840,7 @@ func save() -> void:
 		"candle_order": candle_order.duplicate(),
 		"candle_slots": candle_slots.duplicate(true),
 		"craft_boards": craft_boards.duplicate(true),
+		"workshop_speed_levels": workshop_speed_levels.duplicate(true),
 		"craft_recipe_discovery": true,
 		"recipe_tables": _serialize_recipe_tables(),
 		"drying_table_count": drying_table_count,
@@ -5889,6 +6121,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	_load_shop_table_tiers(data)
 	_release_locked_work(false)
 	_load_craft_boards(data)
+	_load_workshop_speed_levels(data)
 	_load_discoveries(data)
 
 
@@ -5933,6 +6166,27 @@ func _load_craft_boards(data: Dictionary) -> void:
 			board["product"] = product
 			board["fills"] = WorkshopRecipes.fills_for_recipe(kind, product)
 			board["armed"] = false
+
+
+func _load_workshop_speed_levels(data: Dictionary) -> void:
+	workshop_speed_levels.clear()
+	var raw: Variant = data.get("workshop_speed_levels", {})
+	if raw is Dictionary:
+		for key in raw:
+			var level := maxi(0, int(raw[key]))
+			if level > 0:
+				workshop_speed_levels[str(key)] = level
+	var kept: Dictionary = {}
+	for key in workshop_speed_levels:
+		var parts := str(key).split("|")
+		if parts.size() != 2:
+			continue
+		var kind := parts[0]
+		var table := int(parts[1])
+		if table < 0 or table >= get_workshop_table_count(kind):
+			continue
+		kept[str(key)] = workshop_speed_levels[key]
+	workshop_speed_levels = kept
 
 
 func _load_discoveries(data: Dictionary) -> void:
@@ -6063,6 +6317,7 @@ func _reset_game_data() -> void:
 	candle_checks.clear()
 	candle_assignments.clear()
 	craft_boards.clear()
+	workshop_speed_levels.clear()
 	candle_priority_random = false
 	candle_order.clear()
 	candle_slots.clear()
@@ -6385,14 +6640,15 @@ func _migrate_farm_plot_count(data: Dictionary) -> void:
 
 ## Older saves had every table already built. Keep the first two, and put
 ## anything sitting on the rest back in the bag. A table whose item will not
-## fit stays built so the goods are not lost.
+## fit stays built so the goods are not lost. Saves that already stored a
+## count keep that count, including the old start of 2.
 func _migrate_shop_table_count(data: Dictionary) -> void:
 	if data.has("shop_table_count"):
-		shop_table_count = int(data.get("shop_table_count", ItemShopCatalog.START_TABLES))
+		shop_table_count = int(data.get("shop_table_count", ItemShopCatalog.LEGACY_START_TABLES))
 		shop_table_count = get_shop_table_count()
 		return
 	begin_save_batch()
-	_shrink_shop_tables(ItemShopCatalog.START_TABLES)
+	_shrink_shop_tables(ItemShopCatalog.LEGACY_START_TABLES)
 	end_save_batch()
 
 
