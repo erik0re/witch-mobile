@@ -26,8 +26,9 @@ func _hub_ready() -> void:
 	_status.name = "SpellStatus"
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	## Cream text with a dark outline, the same as other labels drawn over a scene.
+	ForestTopHud.style_cream_label(_status)
 	_status.add_theme_font_size_override("font_size", 16)
-	_status.add_theme_color_override("font_color", Color(0.22, 0.16, 0.08))
 	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status)
 
