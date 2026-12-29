@@ -93,10 +93,10 @@ func _hub_ready() -> void:
 	_menu.cast_done.connect(_refresh_status)
 	add_child(_menu)
 
-	var list_host := Control.new()
-	list_host.name = "SpellListHost"
-	list_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(list_host)
+	## Add the list straight to the hub, the same way the workshop does. The
+	## paper menu it builds has to be a hub child so it can be sized and raised
+	## above the dim. A host in between leaves that paper menu at 0×0, and the
+	## square click only hides the cast menu.
 	_list = SpellItemList.new()
 	_list.name = "SpellItemList"
 	_list.visible = false
@@ -105,13 +105,14 @@ func _hub_ready() -> void:
 	_list.show_filter = false
 	_list.back_requested.connect(_close_list)
 	_list.cell_tapped.connect(_on_item_picked)
-	list_host.add_child(_list)
+	add_child(_list)
 
 	_dim = ColorRect.new()
 	_dim.name = "SpellDim"
 	_dim.color = HomeMenuOverlay.MENU_DIM
 	_dim.visible = false
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim.z_index = 21
 	_dim.gui_input.connect(_on_dim)
 	add_child(_dim)
 
