@@ -30,15 +30,15 @@ const GRID_COLUMNS := 4
 ## Home-menu buttons are a little smaller than the hotbar so four fit in a row.
 ## Grid order comes from `HomeButtonCatalog.BUTTONS`.
 const MENU_ICON_PX := 52
-## Spacing between the menu buttons, in hotbar art pixels (× pixel_scale). Rows
-## leave room for a locked button's renown caption.
+## Spacing between the menu buttons, in hotbar art pixels (× pixel_scale).
 const GRID_H_SPACING_ART_PX := 3
 const GRID_V_SPACING_ART_PX := 6
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
 const TUTORIAL_GREY := Color(0.4, 0.4, 0.4, 1.0)
-const CAPTION_FONT_SIZE := 13
+const LOCK_FONT_MIN_PX := 8
+const GRAY_SHADER := preload("res://scripts/ui/home_menu_gray.gdshader")
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
 ## Gap between a list and the top of the hotbar.
@@ -104,7 +104,6 @@ func _ready() -> void:
 		var button := Hotbar.make_icon_button(id, MENU_ICON_PX)
 		button.pressed.connect(_on_menu_button_pressed.bind(id))
 		grid.add_child(button)
-		_add_caption(button, "")
 		_buttons[id] = button
 	_menu = menu
 
@@ -217,24 +216,6 @@ func add_page_list(id: StringName, list: CellList, list_name: String) -> void:
 	list.show_back_button = true
 	list.back_requested.connect(_on_list_back)
 	_add_list(id, list, list_name)
-
-
-## Caption under a menu button; overflows into the grid gap without affecting layout.
-## Empty until the button is locked, when it shows the renown level that opens it.
-func _add_caption(button: TextureButton, text: String) -> void:
-	var caption := Label.new()
-	caption.name = "Caption"
-	caption.text = text
-	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.add_theme_font_size_override("font_size", CAPTION_FONT_SIZE)
-	caption.add_theme_color_override("font_color", ProfileMenuTheme.palette().text)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	var h_gap := GRID_H_SPACING_ART_PX * pixel_scale
-	var width := button.custom_minimum_size.x + h_gap
-	caption.position = Vector2(-h_gap * 0.5, button.custom_minimum_size.y)
-	caption.size = Vector2(width, GRID_V_SPACING_ART_PX * pixel_scale)
-	button.add_child(caption)
 
 
 func is_open() -> bool:
@@ -427,8 +408,8 @@ func open() -> void:
 	_show()
 
 
-## Dims Farm, Workshop, and Ranch until renown opens them, and labels the
-## menu button with the level that unlocks it.
+## Locked home-menu icons go black and white and say when they unlock.
+## The hotbar keeps its own dimmed look.
 func _refresh_locks() -> void:
 	var level := GameState.get_renown_level()
 	for id in _buttons:
@@ -436,11 +417,7 @@ func _refresh_locks() -> void:
 		if button == null:
 			continue
 		var need := RenownUnlocks.place_level(id)
-		var locked := need > level
-		button.self_modulate = Color(0.45, 0.45, 0.45) if locked else Color.WHITE
-		var caption := button.get_node_or_null("Caption") as Label
-		if caption != null:
-			caption.text = ("Renown %d" % need) if locked else ""
+		_apply_menu_lock(button, id, need > level, need)
 	if hotbar == null:
 		return
 	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING, HomeButtonCatalog.BOONS]:
@@ -449,6 +426,60 @@ func _refresh_locks() -> void:
 			continue
 		var need := RenownUnlocks.place_level(id)
 		bar_button.self_modulate = Color(0.45, 0.45, 0.45) if need > level else Color.WHITE
+
+
+func _apply_menu_lock(button: TextureButton, id: StringName, locked: bool, need: int) -> void:
+	button.self_modulate = Color.WHITE
+	var label := button.get_node_or_null("Label") as Label
+	if locked:
+		var gray := ShaderMaterial.new()
+		gray.shader = GRAY_SHADER
+		button.material = gray
+		for child in button.get_children():
+			var item := child as CanvasItem
+			if item != null:
+				item.use_parent_material = true
+		if label != null:
+			label.text = "Unlocks at renown %d" % need
+			label.clip_text = false
+			_fit_lock_label(label)
+	else:
+		button.material = null
+		for child in button.get_children():
+			var item := child as CanvasItem
+			if item != null:
+				item.use_parent_material = false
+		if label != null:
+			label.text = Hotbar.label_for(id)
+			label.clip_text = true
+			var start_px := maxi(
+				Hotbar.LABEL_MIN_FONT_PX,
+				int(round(float(MENU_ICON_PX) * float(Hotbar.LABEL_FONT_PX) / float(Hotbar.ICON_PX)))
+			)
+			label.add_theme_font_size_override("font_size", Hotbar._fit_label_font(label, start_px))
+
+
+func _fit_lock_label(label: Label) -> void:
+	var font := label.get_theme_font("font")
+	var font_px := Hotbar.LABEL_MIN_FONT_PX + 2
+	if font == null:
+		label.add_theme_font_size_override("font_size", LOCK_FONT_MIN_PX)
+		return
+	while font_px > LOCK_FONT_MIN_PX:
+		if _lock_text_fits(font, label, font_px):
+			break
+		font_px -= 1
+	label.add_theme_font_size_override("font_size", font_px)
+
+
+func _lock_text_fits(font: Font, label: Label, font_px: int) -> bool:
+	for word in label.text.split(" ", false):
+		if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x > label.size.x:
+			return false
+	var wrapped := font.get_multiline_string_size(
+		label.text, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, font_px
+	)
+	return wrapped.y <= label.size.y + 0.5
 
 
 func _back_to_menu() -> void:
