@@ -385,8 +385,8 @@ static func piece_unlocked(level: int, item_id: String) -> bool:
 static func set_unlocked(level: int, item_id: String) -> bool:
 	if not is_set(item_id) or not RenownUnlocks.smelt_unlocked(level):
 		return false
-	var parts := set_ingredients(item_id)
-	return piece_unlocked(level, parts[0]) and RenownUnlocks.has_item(level, parts[1])
+	var info := parse(item_id)
+	return piece_unlocked(level, piece_id(str(info.piece), str(info.metal))) and RenownUnlocks.has_item(level, str(info.stone))
 
 
 static func finished_unlocked(level: int, item_id: String) -> bool:

@@ -166,6 +166,9 @@ static func _products_ref(kind: String, level: int) -> Array[String]:
 ## Squares for `product` on `kind`. Each entry is {type, label, want, count}.
 ## The same ingredient more than once is one square, and count is how many it needs.
 static func slots_for(kind: String, product: String) -> Array[Dictionary]:
+	var jewelry := _jewelry_slots(kind, product)
+	if not jewelry.is_empty():
+		return jewelry
 	var merged := _merged_slots(kind, type_id(kind, product))
 	if not merged.is_empty():
 		return merged
@@ -268,7 +271,7 @@ static func _fast_grouped_wants(kind: String, product: String) -> Array[Dictiona
 		out.append({"want": JewelryCatalog.ingot_for(metal), "count": int(JewelryCatalog.ORE_COST[piece])})
 		return out
 	if piece in JewelryCatalog.SETTABLE:
-		out.append({"want": JewelryCatalog.piece_id(piece, metal), "count": 1})
+		out.append({"want": JewelryCatalog.ingot_for(metal), "count": int(JewelryCatalog.ORE_COST[piece])})
 		out.append({"want": stone, "count": 1})
 		return out
 	if piece == "necklace":
@@ -327,15 +330,13 @@ static func _fast_type_id(kind: String, product: String) -> String:
 	var piece := str(info.get("piece", ""))
 	var stone := str(info.get("stone", ""))
 	var parts: Array[String] = []
+	if piece in JewelryCatalog.SETTABLE:
+		return piece
 	if stone.is_empty():
 		if not JewelryCatalog.ORE_COST.has(piece):
 			return ""
 		for _n in int(JewelryCatalog.ORE_COST[piece]):
 			parts.append("ingot")
-		return ",".join(parts)
-	if piece in JewelryCatalog.SETTABLE:
-		parts.append(piece)
-		parts.append("stone")
 		return ",".join(parts)
 	if piece == "necklace":
 		for _n in JewelryCatalog.NECKLACE_CHAINS:
@@ -411,10 +412,7 @@ static func type_name(kind: String, product: String) -> String:
 		"smelt":
 			var info := JewelryCatalog.parse(product)
 			var piece := str(info.get("piece", ""))
-			var piece_name := str(JewelryCatalog.PIECE_NAMES.get(piece, "Jewelry"))
-			if JewelryCatalog.is_set(product):
-				return "%s with stone" % piece_name
-			return piece_name
+			return str(JewelryCatalog.PIECE_NAMES.get(piece, "Jewelry"))
 		_:
 			return "Item"
 
@@ -816,7 +814,7 @@ static func match_product(kind: String, fills: Array, product: String = "", item
 	var level := GameState.get_renown_level()
 	item_type = canonical_type(kind, item_type, product)
 	## Optional squares may stay empty. Other tables still need every square filled.
-	if kind != "smudge" and kind != "oven" and kind != "candle" and not _fills_complete(fills):
+	if kind != "smudge" and kind != "oven" and kind != "candle" and kind != "smelt" and not _fills_complete(fills):
 		return ""
 	var choices: Array[String] = []
 	if not product.is_empty():
@@ -840,6 +838,8 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		return _oven_fills_match(product, fills)
 	if kind == "tincture":
 		return _dye_fills_match(product, fills)
+	if kind == "smelt" and _is_settable_jewelry(product):
+		return _jewelry_fills_match(product, fills)
 	var wants := ingredient_wants(kind, product)
 	var groups := grouped_wants(kind, product)
 	## Older boards stored one fill per repeated ingredient.
@@ -852,6 +852,54 @@ static func fills_match(kind: String, product: String, fills: Array) -> bool:
 		if filled.is_empty() or not item_fits_want(filled, str(groups[i].get("want", ""))):
 			return false
 	return true
+
+
+## Ring and crown squares: the metal's ingots, then an optional stone.
+static func _jewelry_slots(kind: String, product: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if kind != "smelt" or not _is_settable_jewelry(product):
+		return out
+	var info := JewelryCatalog.parse(product)
+	var piece := str(info.get("piece", ""))
+	var ingot := JewelryCatalog.ingot_for(str(info.get("metal", "")))
+	out.append(_slot_entry(kind, "ingot", slot_label(ingot), ingot, int(JewelryCatalog.ORE_COST[piece])))
+	var stone := _type_slot("stone", 1, true)
+	out.append(stone)
+	return out
+
+
+static func _is_settable_jewelry(product: String) -> bool:
+	var info := JewelryCatalog.parse(product)
+	return not info.is_empty() and str(info.get("piece", "")) in JewelryCatalog.SETTABLE
+
+
+## Empty stone makes the plain ring or crown. A stone makes that piece with the stone.
+static func _jewelry_fills_match(product: String, fills: Array) -> bool:
+	if not _is_settable_jewelry(product) or fills.is_empty():
+		return false
+	var info := JewelryCatalog.parse(product)
+	var ingot := JewelryCatalog.ingot_for(str(info.get("metal", "")))
+	if str(fills[0]) != ingot:
+		return false
+	var stone := str(fills[1]) if fills.size() > 1 else ""
+	var want_stone := str(info.get("stone", ""))
+	if want_stone.is_empty():
+		return stone.is_empty()
+	return stone == want_stone
+
+
+## Old set boards stored the plain ring or crown plus the stone. Show the ingots instead.
+static func _normalize_jewelry_fills(fills: Array) -> Array:
+	if fills.size() < 2:
+		return fills
+	var piece_item := str(fills[0])
+	var stone := str(fills[1])
+	if not JewelryCatalog.is_piece(piece_item) or not ForageCatalog.is_mineral(stone):
+		return fills
+	var info := JewelryCatalog.parse(piece_item)
+	if str(info.get("piece", "")) not in JewelryCatalog.SETTABLE:
+		return fills
+	return [JewelryCatalog.ingot_for(str(info.get("metal", ""))), stone]
 
 
 ## Wax is required. Dye and infused oil are optional and pick the candle.
@@ -961,6 +1009,8 @@ static func normalize_fills(kind: String, board: Dictionary, level: int) -> void
 		board["fills"] = _normalize_oven_fills(board, fills)
 	elif kind == "candle":
 		board["fills"] = _normalize_candle_fills(fills)
+	elif kind == "smelt":
+		board["fills"] = _normalize_jewelry_fills(fills)
 	collapse_fills(kind, board, level)
 	fills = board.get("fills", [])
 	var slots := slots_shown(kind, board, level)
@@ -1131,6 +1181,11 @@ static func canonical_type(kind: String, item_type: String, product: String) -> 
 			return "cake"
 		if item_type == "pancakes" or item_type.begins_with("dried,milk"):
 			return "pancakes"
+	if kind == "smelt":
+		if item_type == "ring" or item_type == "ring,stone" or item_type == "ingot":
+			return "ring"
+		if item_type == "crown" or item_type == "crown,stone" or item_type == "ingot,ingot,ingot,ingot,ingot,ingot,ingot,ingot,ingot,ingot":
+			return "crown"
 	return item_type
 
 
@@ -1144,6 +1199,10 @@ static func _merged_slots(kind: String, type_key: String) -> Array[Dictionary]:
 		return out
 	if kind == "tincture" and type_key == "dye":
 		out.append(_type_slot("dye_plant", WorkshopRecipes.TINCTURE_DRIED, false))
+		return out
+	if kind == "smelt" and (type_key == "ring" or type_key == "crown"):
+		out.append(_type_slot("ingot", int(JewelryCatalog.ORE_COST[type_key]), false))
+		out.append(_type_slot("stone", 1, true))
 		return out
 	if kind == "smudge" and type_key == "incense":
 		out.append(_slot_entry(kind, "plant", slot_label(SmudgeCatalog.HEMP_ID), SmudgeCatalog.HEMP_ID, 1))

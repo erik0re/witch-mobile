@@ -1,9 +1,9 @@
 class_name SmeltStation
 extends RecipeStation
-## Jewelry table: shapes ingots into a ring, base chain, or crown. Sets one stone
-## into a ring or crown. A necklace is four chains and one stone. A beaded
-## bracelet is one chain and four stones. A pendulum is one chain and one stone.
-## The save id stays "smelt".
+## Jewelry table: shapes ingots into a ring, base chain, or crown. A ring or
+## crown may take one optional stone. A necklace is four chains and one stone.
+## A beaded bracelet is one chain and four stones. A pendulum is one chain and
+## one stone. The save id stays "smelt".
 
 
 func _init() -> void:
@@ -36,21 +36,28 @@ func ingredients(recipe: String) -> Array[String]:
 	if JewelryCatalog.is_pendulum(recipe):
 		return JewelryCatalog.pendulum_ingredients(recipe)
 	if JewelryCatalog.is_set(recipe):
-		return JewelryCatalog.set_ingredients(recipe)
+		var info := JewelryCatalog.parse(recipe)
+		var plain := JewelryCatalog.piece_id(str(info.get("piece", "")), str(info.get("metal", "")))
+		var out: Array[String] = JewelryCatalog.smelt_ingredients(plain)
+		out.append(str(info.get("stone", "")))
+		return out
 	return JewelryCatalog.smelt_ingredients(recipe)
 
 
 func setup_seconds(recipe: String) -> float:
-	if JewelryCatalog.is_finished(recipe):
+	if JewelryCatalog.is_assembled(recipe):
 		return JewelryCatalog.SET_SETUP_SECONDS
-	if JewelryCatalog.is_piece(recipe):
+	if JewelryCatalog.is_piece(recipe) or JewelryCatalog.is_set(recipe):
 		return JewelryCatalog.SMELT_SETUP_SECONDS
 	return 0.0
 
 
 func craft_seconds(recipe: String) -> float:
-	if JewelryCatalog.is_finished(recipe):
+	if JewelryCatalog.is_assembled(recipe):
 		return JewelryCatalog.SET_SECONDS
+	if JewelryCatalog.is_set(recipe):
+		var info := JewelryCatalog.parse(recipe)
+		return JewelryCatalog.smelt_seconds(JewelryCatalog.piece_id(str(info.get("piece", "")), str(info.get("metal", ""))))
 	if JewelryCatalog.is_piece(recipe):
 		return JewelryCatalog.smelt_seconds(recipe)
 	return 0.0

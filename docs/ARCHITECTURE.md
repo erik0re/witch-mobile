@@ -511,8 +511,9 @@ textures and styleboxes).
   (`ingot_copper`). Marble is not a metal and is not smelted. A melt takes 3
   seconds to start and 30 to finish, and the ingot sells for twice the ore.
   The jewelry table (renown 25) shapes ingots into a ring (1 ingot), base chain (2), or crown
-  (10), 15 seconds plus 15 per ingot, worth twice the ingots. It sets one stone into a ring or crown
-  the player owns. A necklace takes four base chains and one stone. A beaded bracelet takes
+  (10), 15 seconds plus 15 per ingot, worth twice the ingots. A ring or crown has an optional
+  stone square. Leaving it empty makes the plain piece; filling it makes that piece with the stone.
+  A necklace takes four base chains and one stone. A beaded bracelet takes
   one base chain and four of the same stone. A pendulum takes one base chain and one stone.
   Setting and assembling take 3 seconds of work and 30
   to finish, and sell for twice the pieces and stones used. Marble isn't a metal.

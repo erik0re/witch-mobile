@@ -333,8 +333,10 @@ static func source_of(item_id: String) -> String:
 		return _fossil_source(item_id)
 	if JewelryCatalog.is_piece(item_id):
 		return _smelt_source(item_id)
+	if JewelryCatalog.is_set(item_id):
+		return "Jewelry table. Shape the ingots and set one stone. The stone square can stay empty for the plain piece."
 	if JewelryCatalog.is_finished(item_id):
-		return "Jewelry table. It is made from base chains or a smelted piece, plus stones."
+		return "Jewelry table. It is made from base chains and stones."
 	if BathCatalog.is_bath(item_id):
 		return "Bath table. Press one dried herb and salt."
 	if SmudgeCatalog.is_smudge(item_id):
