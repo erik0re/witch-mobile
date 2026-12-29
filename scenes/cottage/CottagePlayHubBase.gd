@@ -21,6 +21,7 @@ var _fps_label: Label
 var _busy := false
 var _shown_gold := -1
 var _away_popup: AwayReportPopup
+var _catchup_label: Label
 var _level_popup: Node
 var _pet_card: PetInfoCard
 ## Pet whose Dress up opened the inventory list (null when not dressing up).
@@ -76,6 +77,7 @@ func _process(delta: float) -> void:
 	## Idle sales can change gold on any screen.
 	if GameState.gold != _shown_gold:
 		_on_gold_changed()
+	_maybe_show_catchup_message()
 	_maybe_show_away_report()
 	_maybe_show_level_up()
 	_hub_process(delta)
@@ -364,6 +366,31 @@ func _on_gold_changed() -> void:
 		ForestTopHud.format_gold_amount(_gold_label)
 	else:
 		ForestTopHud.show_gold_spent(_gold_label, before, _shown_gold)
+
+
+func _maybe_show_catchup_message() -> void:
+	var show := GameState.catchup_show_message()
+	if not show:
+		if _catchup_label != null:
+			_catchup_label.visible = false
+		return
+	if _catchup_label == null:
+		_catchup_label = Label.new()
+		_catchup_label.name = "CatchupMessage"
+		_catchup_label.text = "Catching up..."
+		_catchup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_catchup_label.add_theme_font_size_override("font_size", 22)
+		_catchup_label.add_theme_color_override("font_color", MiniGameTheme.CREAM_TEXT)
+		_catchup_label.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.05, 1.0))
+		_catchup_label.add_theme_constant_override("outline_size", 6)
+		_catchup_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_catchup_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_catchup_label.offset_top = 96.0
+		_catchup_label.offset_bottom = 132.0
+		_catchup_label.offset_left = -140.0
+		_catchup_label.offset_right = 140.0
+		add_child(_catchup_label)
+	_catchup_label.visible = true
 
 
 func _maybe_show_away_report() -> void:

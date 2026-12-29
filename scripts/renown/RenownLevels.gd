@@ -32,6 +32,10 @@ const SOFT_POWER := 1.55
 ## 1 is the compound curve, 2 is the polynomial, 3 eases the compound curve to half.
 const CURVE_VERSION := 3
 
+## Built once. xp_to_next used to recurse on every call.
+static var _xp_next: PackedInt32Array = PackedInt32Array()
+static var _xp_total: PackedInt32Array = PackedInt32Array()
+
 
 ## Renown a shop sale of `item_id` grants: XP_PER_SALE plus one for each
 ## time its base price doubles over a common plant's. Log scale, because
@@ -65,14 +69,32 @@ static func multiplier_text(mult: float) -> String:
 	return "x%s" % String.num(value, 1)
 
 
+## Fill the renown XP curve once. Later reads use the same numbers.
+static func ensure_curve() -> void:
+	if not _xp_next.is_empty():
+		return
+	_xp_next.resize(MAX_LEVEL + 1)
+	_xp_total.resize(MAX_LEVEL + 1)
+	var total := 0
+	var prev := 0
+	for level in range(1, MAX_LEVEL):
+		var eased := _eased_cost(level)
+		if level > 1:
+			eased = maxi(eased, prev)
+		var need := mini(eased, legacy_xp_to_next(level))
+		_xp_next[level] = need
+		_xp_total[level] = total
+		total += need
+		prev = need
+	_xp_total[MAX_LEVEL] = total
+
+
 ## XP needed to go from `level` to the next one (0 at MAX_LEVEL).
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
-	var eased := _eased_cost(level)
-	if level > 1:
-		eased = maxi(eased, xp_to_next(level - 1))
-	return mini(eased, legacy_xp_to_next(level))
+	ensure_curve()
+	return _xp_next[level]
 
 
 ## Full compound cost at level 1, half of it at the last level.
@@ -152,21 +174,21 @@ static func remap_saved_xp(xp: int, version: int) -> int:
 
 ## Total XP needed to reach `level`.
 static func total_xp_for(level: int) -> int:
-	var total := 0
-	for l in range(1, mini(level, MAX_LEVEL)):
-		total += xp_to_next(l)
-	return total
+	ensure_curve()
+	return _xp_total[clampi(level, 1, MAX_LEVEL)]
 
 
 static func max_xp() -> int:
-	return total_xp_for(MAX_LEVEL)
+	ensure_curve()
+	return _xp_total[MAX_LEVEL]
 
 
 static func level_for(xp: int) -> int:
+	ensure_curve()
 	var level := 1
 	var left := xp
-	while level < MAX_LEVEL and left >= xp_to_next(level):
-		left -= xp_to_next(level)
+	while level < MAX_LEVEL and left >= _xp_next[level]:
+		left -= _xp_next[level]
 		level += 1
 	return level
 

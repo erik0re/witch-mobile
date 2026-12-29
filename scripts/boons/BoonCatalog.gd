@@ -156,14 +156,31 @@ static func is_favorite(god: int, item_id: String) -> bool:
 	return item_id in favorites(god)
 
 
+## Built once. xp_to_next_level used to recurse on every call.
+static var _xp_next: PackedInt32Array = PackedInt32Array()
+
+
+## Fill the boon XP curve once. Later reads use the same numbers.
+static func ensure_curve() -> void:
+	if not _xp_next.is_empty():
+		return
+	_xp_next.resize(MAX_LEVEL + 1)
+	var prev := 0
+	for level in range(0, MAX_LEVEL):
+		var eased := _eased_cost(level)
+		if level > 0:
+			eased = maxi(eased, prev)
+		var need := mini(eased, legacy_xp_to_next_level(level))
+		_xp_next[level] = need
+		prev = need
+
+
 ## XP needed to go from `level` to `level + 1`. Level 0 is cheapest; level 99 is dearest.
 static func xp_to_next_level(level: int) -> int:
 	if level < 0 or level >= MAX_LEVEL:
 		return 0
-	var eased := _eased_cost(level)
-	if level > 0:
-		eased = maxi(eased, xp_to_next_level(level - 1))
-	return mini(eased, legacy_xp_to_next_level(level))
+	ensure_curve()
+	return _xp_next[level]
 
 
 static func _eased_cost(level: int) -> int:

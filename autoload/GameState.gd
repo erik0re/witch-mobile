@@ -269,6 +269,22 @@ var _tincture_color_ready := false
 var _makeable_cache: Dictionary = {}
 ## Cached RenownLevels.level_for(renown_xp). -1 means stale.
 var _renown_level_cached := -1
+## During away catch-up, spell casts do not start before this time. 0 when idle.
+var _spell_away_floor := 0.0
+## When the current catch-up started, in ticks. 0 when idle.
+var _catchup_started_msec := 0
+## Spell catch-up reruns from this snapshot so every job sees the casts.
+var _catchup_snapshot: Dictionary = {}
+var _catchup_rng_state := 0
+var _catchup_spell_pass := 0
+var _catchup_spell_sig := ""
+## Windows the jobs should see on a spell rerun. Casts are recorded separately.
+var _catchup_seed_buffs: Array[Dictionary] = []
+var _spell_record_only := false
+var _spell_recorded: Array[Dictionary] = []
+## Pace windows stay until a circle buff or spell window changes.
+var _pace_windows_cache: Array = []
+var _pace_windows_ready := false
 ## Workshop queue upkeep. A full scan runs after a load or a table change.
 ## Otherwise only slots touched by a bag or slot change are rechecked.
 var _workshop_full_scan := true
@@ -385,6 +401,9 @@ var _slot_index: Array[Dictionary] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	PetLevels.ensure_curve()
+	RenownLevels.ensure_curve()
+	BoonCatalog.ensure_curve()
 	_ensure_saves_dir()
 	_load_slot_index()
 	_migrate_legacy_save()
@@ -467,6 +486,11 @@ func is_catching_up() -> bool:
 	return _catchup_active
 
 
+## True after catch-up has been running for about a second.
+func catchup_show_message() -> bool:
+	return _catchup_active and _catchup_started_msec > 0 and Time.get_ticks_msec() - _catchup_started_msec >= 1000
+
+
 ## True after a load when the coming idle tick still has a long gap to cover.
 func catchup_pending() -> bool:
 	if not is_in_session() or idle_sim_at <= 0.0:
@@ -509,10 +533,13 @@ func _warm_generated_items() -> void:
 
 
 func _begin_idle_tick() -> void:
+	_begin_idle_tick_at(Time.get_unix_time_from_system())
+
+
+func _begin_idle_tick_at(now: float) -> void:
 	if _catchup_active:
 		return
 	_release_locked_work(true)
-	var now := Time.get_unix_time_from_system()
 	if idle_sim_at <= 0.0:
 		idle_sim_at = now
 		forage_sim_cursor = now
@@ -535,10 +562,25 @@ func _begin_idle_tick() -> void:
 	_catchup_now = now
 	_catchup_gap = gap
 	_catchup_report = report
+	_catchup_started_msec = Time.get_ticks_msec()
 	begin_save_batch()
-	advance_summoning_circle(idle_sim_at, now)
-	advance_spells(idle_sim_at, now)
-	advance_spell_orders(now)
+	## Away progress stops at 12 hours, including the circle and spells.
+	var away_from := maxf(idle_sim_at, now - IdleSim.OFFLINE_CAP_SECONDS)
+	_spell_away_floor = away_from
+	if gap > IdleSim.OFFLINE_CAP_SECONDS:
+		_skip_circle_charges_before(away_from)
+	advance_summoning_circle(away_from, now)
+	advance_spells(away_from, now)
+	prune_spell_buffs_before(away_from)
+	_settle_spell_order_before(away_from)
+	IdleSim.ensure_rng()
+	_catchup_rng_state = IdleSim.rng_state()
+	_catchup_snapshot = save_payload()
+	_catchup_spell_pass = 0
+	_catchup_spell_sig = ""
+	_catchup_seed_buffs = spell_buffs.duplicate(true)
+	_spell_record_only = false
+	_spell_recorded.clear()
 
 
 ## Advance catch-up by at most `budget_usec`. 0 means finish it.
@@ -550,12 +592,22 @@ func _continue_catchup(budget_usec: int) -> void:
 		deadline = Time.get_ticks_usec() + budget_usec
 	if not IdleSim.advance(self, _catchup_now, _catchup_report, deadline):
 		return
+	if _spell_catchup_needs_rerun():
+		return
 	idle_sim_at = _catchup_now
 	advance_spell_orders(_catchup_now)
+	_spell_away_floor = 0.0
 	var report: Variant = _catchup_report
 	var gap := _catchup_gap
 	_catchup_active = false
 	_catchup_report = null
+	_catchup_started_msec = 0
+	_catchup_snapshot = {}
+	_catchup_spell_pass = 0
+	_catchup_spell_sig = ""
+	_catchup_seed_buffs.clear()
+	_spell_record_only = false
+	_spell_recorded.clear()
 	if report != null:
 		report["renown"] = maxi(0, renown_xp - _catchup_renown_before)
 		report["tables"] = away_workshop_notes()
@@ -5721,6 +5773,7 @@ func cast_spell(spell_id: String, seconds: int, at: float = -1.0) -> void:
 		return
 	var now := Time.get_unix_time_from_system() if at < 0.0 else at
 	spell_buffs.append({"id": spell_id, "start": now, "end": now + float(seconds)})
+	_invalidate_pace_windows()
 	_sync_banner(Time.get_unix_time_from_system())
 	circle_buff_changed.emit()
 	save()
@@ -5916,6 +5969,7 @@ func _remove_spell_window(spell_id: String, start: float) -> void:
 		if absf(float(buff.get("start", 0.0)) - start) > 0.001:
 			continue
 		spell_buffs.remove_at(i)
+		_invalidate_pace_windows()
 		return
 
 
@@ -5936,16 +5990,110 @@ func advance_spell_orders(at: float) -> void:
 				changed = true
 				if not bool(order.get("armed", false)):
 					break
-				if not _begin_spell_cast(order, cast_end):
+				if not _begin_spell_cast(order, maxf(cast_end, _spell_away_floor)):
 					break
 				continue
-			if not _begin_spell_cast(order, at):
+			if not _begin_spell_cast(order, maxf(at, _spell_away_floor)):
 				break
 			changed = true
 	if changed:
 		_sync_banner(Time.get_unix_time_from_system())
 		circle_buff_changed.emit()
 		save()
+
+
+## Charges that started before the 12 hour window are skipped. Their buffs
+## are not granted, and the circle continues from the window.
+func _skip_circle_charges_before(away_from: float) -> void:
+	if circle_anchor <= 0.0 or away_from <= circle_anchor:
+		return
+	var ratio := (away_from - circle_anchor) / CircleBuffs.CHARGE_SECONDS
+	var skip := int(ceil(ratio) - 1.0) if ratio > 0.0 else 0
+	if circle_rolled < skip:
+		circle_rolled = skip
+
+
+## After a spell catch-up pass, rerun from the snapshot when the casts moved.
+## Jobs that already finished would otherwise miss a cast that started later.
+func _spell_catchup_needs_rerun() -> bool:
+	var order := get_spell_order()
+	if not bool(order.get("armed", false)) and _spell_recorded.is_empty() and _catchup_spell_pass == 0:
+		return false
+	var made: Array[Dictionary] = _spell_recorded if _spell_record_only else _casts_since_seed()
+	var sig := _buff_sig(made)
+	if (sig == _catchup_spell_sig and _catchup_spell_pass > 0) or _catchup_spell_pass >= 4:
+		if _spell_record_only:
+			spell_buffs = _catchup_seed_buffs.duplicate(true)
+			for buff in made:
+				spell_buffs.append(buff)
+			_invalidate_pace_windows()
+			_spell_record_only = false
+		return false
+	if made.is_empty() and _catchup_spell_pass == 0:
+		return false
+	_catchup_spell_sig = sig
+	_catchup_spell_pass += 1
+	_catchup_seed_buffs = _snapshot_spell_buffs()
+	for buff in made:
+		_catchup_seed_buffs.append(buff)
+	var floor := _spell_away_floor
+	var started := _catchup_started_msec
+	var report: Variant = _catchup_report
+	var now := _catchup_now
+	var gap := _catchup_gap
+	_apply_save_data(_catchup_snapshot)
+	spell_buffs = _catchup_seed_buffs.duplicate(true)
+	_invalidate_pace_windows()
+	IdleSim.set_rng_state(_catchup_rng_state)
+	IdleSim.reset_catchup_slice()
+	_catchup_active = true
+	_catchup_now = now
+	_catchup_gap = gap
+	_catchup_started_msec = started
+	_spell_away_floor = floor
+	_spell_record_only = true
+	_spell_recorded.clear()
+	if report != null:
+		_catchup_report = {"gold": 0, "sold": 0, "items": {}}
+		_catchup_renown_before = renown_xp
+	else:
+		_catchup_report = null
+	return true
+
+
+func _casts_since_seed() -> Array[Dictionary]:
+	var made: Array[Dictionary] = []
+	var seed_n := _snapshot_spell_buffs().size()
+	for i in range(seed_n, spell_buffs.size()):
+		made.append(spell_buffs[i])
+	return made
+
+
+func _snapshot_spell_buffs() -> Array[Dictionary]:
+	var kept: Array[Dictionary] = []
+	var raw: Variant = _catchup_snapshot.get("spell_buffs", [])
+	if raw is Array:
+		for entry in raw:
+			if typeof(entry) == TYPE_DICTIONARY:
+				kept.append(entry)
+	return kept
+
+
+func _buff_sig(buffs: Array) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for buff in buffs:
+		parts.append("%s:%.3f:%.3f" % [str(buff.get("id", "")), float(buff.get("start", 0.0)), float(buff.get("end", 0.0))])
+	return "|".join(parts)
+
+
+## Drop a cast that ended before the 12 hour away window, without starting
+## the casts that would have happened in the skipped time.
+func _settle_spell_order_before(away_from: float) -> void:
+	_ensure_spell_orders()
+	var order: Dictionary = spell_orders[0]
+	var cast_end := float(order.get("cast_end", 0.0))
+	if cast_end > 0.0 and cast_end <= away_from:
+		_finish_spell_cast(order)
 
 
 func _finish_spell_cast(order: Dictionary) -> void:
@@ -5984,7 +6132,12 @@ func _begin_spell_cast(order: Dictionary, at: float) -> bool:
 	order["spent"] = spent
 	if float(order.get("rainbow_start", 0.0)) <= 0.0:
 		order["rainbow_start"] = at
-	spell_buffs.append({"id": kind, "start": at, "end": at + float(seconds)})
+	var window := {"id": kind, "start": at, "end": at + float(seconds)}
+	if _spell_record_only:
+		_spell_recorded.append(window)
+	else:
+		spell_buffs.append(window)
+		_invalidate_pace_windows()
 	return true
 
 
@@ -6088,9 +6241,12 @@ func advance_spells(from_time: float, _now: float) -> void:
 			"end": float(buff.get("end", 0.0)),
 		})
 	spell_buffs = kept
+	_invalidate_pace_windows()
 
 
 func _pace_windows() -> Array:
+	if _pace_windows_ready:
+		return _pace_windows_cache
 	var windows: Array = []
 	windows.append_array(_circle_windows)
 	for buff in spell_buffs:
@@ -6102,18 +6258,41 @@ func _pace_windows() -> Array:
 			"start": float(buff.get("start", 0.0)),
 			"end": float(buff.get("end", 0.0)),
 		})
+	_pace_windows_cache = windows
+	_pace_windows_ready = true
 	return windows
 
 
+func _invalidate_pace_windows() -> void:
+	_pace_windows_ready = false
+	_pace_windows_cache.clear()
+
+
 func _spell_pace_at(kind: String, at: float) -> float:
+	## Ended windows stay until the catch-up prunes them. A job that is still
+	## behind must still see a window that a later job has already passed.
 	for buff in spell_buffs:
+		var end := float(buff.get("end", 0.0))
+		if end <= at:
+			continue
 		if SpellCatalog.buff_kind(str(buff.get("id", ""))) != kind:
 			continue
 		var start := float(buff.get("start", 0.0))
-		var end := float(buff.get("end", 0.0))
 		if at >= start and at < end:
 			return SpellCatalog.MULTIPLIER
 	return 1.0
+
+
+## Drop spell windows that ended before `at`. Call only when every job is at or past `at`.
+func prune_spell_buffs_before(at: float) -> void:
+	var kept: Array[Dictionary] = []
+	for buff in spell_buffs:
+		if float(buff.get("end", 0.0)) > at:
+			kept.append(buff)
+	if kept.size() != spell_buffs.size():
+		spell_buffs = kept
+		_invalidate_pace_windows()
+	_invalidate_pace_windows()
 
 
 ## Rolls any charges that finished between `from_time` and `now`, and keeps
@@ -6122,6 +6301,7 @@ func advance_summoning_circle(from_time: float, now: float) -> void:
 	var prev_anchor := circle_anchor
 	var prev_sig := _circle_signature(now)
 	_circle_windows.clear()
+	_invalidate_pace_windows()
 	_workshop_ready_stale = true
 	if not has_summoning_circle():
 		circle_anchor = 0.0
@@ -6155,6 +6335,7 @@ func advance_summoning_circle(from_time: float, now: float) -> void:
 		if start <= now:
 			_circle_windows.append(entry)
 	circle_buffs = kept
+	_invalidate_pace_windows()
 	_finish_circle_advance(prev_anchor, prev_sig, now)
 
 
@@ -6456,7 +6637,16 @@ func save() -> void:
 		_save_pending = true
 		return
 	_save_queued = false
-	var data := {
+	var data := save_payload()
+	if active_slot_id.is_empty():
+		return
+	_write_json_file(_slot_path(active_slot_id), JSON.stringify(data, "\t"))
+	_index_upsert_active()
+
+
+## Current progress, without writing the slot. Catch-up reruns restore this.
+func save_payload() -> Dictionary:
+	return {
 		"player_name": player_name,
 		"player_appearance": player_appearance,
 		"character_customization": character_customization,
@@ -6578,10 +6768,6 @@ func save() -> void:
 		"everything_free": everything_free,
 		"show_fps": show_fps,
 	}
-	if active_slot_id.is_empty():
-		return
-	_write_json_file(_slot_path(active_slot_id), JSON.stringify(data, "\t"))
-	_index_upsert_active()
 
 
 func _apply_save_data(data: Dictionary) -> void:
@@ -6719,6 +6905,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	circle_anchor = float(data.get("circle_anchor", 0.0))
 	_load_circle_buffs(data, now)
 	_load_spell_buffs(data)
+	_invalidate_pace_windows()
 	_load_spell_orders(data)
 	forage_sim_cursor = float(data.get("forage_sim_cursor", idle_sim_at))
 	forage_sim_cursors.clear()

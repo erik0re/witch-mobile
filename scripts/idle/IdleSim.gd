@@ -32,6 +32,29 @@ const APIARY_WALK_SECONDS := 0.6
 
 static var _rng := RandomNumberGenerator.new()
 static var _rng_ready := false
+
+static func ensure_rng() -> void:
+	if not _rng_ready:
+		_rng.randomize()
+		_rng_ready = true
+
+
+static func rng_state() -> int:
+	ensure_rng()
+	return _rng.state
+
+
+static func set_rng_state(value: int) -> void:
+	ensure_rng()
+	_rng.state = value
+
+
+static func reset_catchup_slice() -> void:
+	_job_step = 0
+	_job_now = -1.0
+	_shop_open = false
+	_shop_sale_at.clear()
+	_paused = false
 ## Shop sale times drawn for the catch-up in progress. Kept across slices so a
 ## paused shop does not roll the same tables again.
 static var _shop_open := false
@@ -53,9 +76,7 @@ static var _paused := false
 ## `deadline_usec` > 0 stops after that Time.get_ticks_usec() and returns false
 ## so the caller can continue on a later frame. 0 runs to `now`.
 static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 0) -> bool:
-	if not _rng_ready:
-		_rng.randomize()
-		_rng_ready = true
+	ensure_rng()
 	if _job_now != now:
 		_job_step = 0
 		_job_now = now
@@ -164,6 +185,7 @@ static func _sim_forage(gs: Node, oldest: float, to: float, report: Variant, dea
 				_paused = true
 				gs.set_forage_sim_cursor(uid, t)
 				return false
+			gs.advance_spell_orders(t)
 			var find := ForageCatalog.pick(_rng, gs.forage_level)
 			var forage_id := str(find["item_id"])
 			var harvest_mult := PetLevels.gather_time_mult(uid, forage_id)
@@ -198,6 +220,7 @@ static func _sim_mine(gs: Node, oldest: float, to: float, report: Variant, deadl
 				_paused = true
 				gs.set_mine_sim_cursor(uid, t)
 				return false
+			gs.advance_spell_orders(t)
 			var find := MineCatalog.pick(_rng, gs.mine_level)
 			var pace := _circle_pace(gs, CircleBuffs.MINE, t)
 			var harvest_sec := PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult / pace / float(gs.challenge_mult("mine"))
@@ -238,6 +261,7 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 		if _late(deadline_usec):
 			_paused = true
 			return t
+		gs.advance_spell_orders(t)
 		var ready := _find_plot(gs, FarmCatalog.Stage.READY, t)
 		if ready >= 0:
 			var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
@@ -289,9 +313,14 @@ static func _sim_farm(gs: Node, from: float, to: float, report: Variant, deadlin
 	return _loop_end(t, to)
 
 
+## Lowest index in `stage`, same plot the old full scan returned.
 static func _find_plot(gs: Node, stage: FarmCatalog.Stage, t: float) -> int:
+	var growth := float(gs.challenge_mult("farm"))
 	for i in gs.get_farm_plot_count():
-		if FarmCatalog.stage_of(gs.get_farm_plot(i), t, float(gs.challenge_mult("farm"))) == stage:
+		var plot: Dictionary = gs.get_farm_plot(i)
+		if str(plot.get("seed", "")).is_empty():
+			continue
+		if FarmCatalog.stage_of(plot, t, growth) == stage:
 			return i
 	return -1
 
@@ -365,6 +394,7 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 				if _late(deadline_usec):
 					paused = true
 					break
+				gs.advance_spell_orders(cur)
 				var empty := _stockable_table(gs)
 				if empty < 0:
 					break
@@ -380,12 +410,15 @@ static func _sim_shop(gs: Node, from: float, to: float, restock: bool, report: V
 		var best := -1
 		var best_t := INF
 		for i in sale_at.size():
+			if sale_at[i] >= INF:
+				continue
 			if sale_at[i] < best_t:
 				best_t = sale_at[i]
 				best = i
 		if best < 0 or best_t > to:
 			break
 		cur = maxf(cur, best_t)
+		gs.advance_spell_orders(cur)
 		sale_at[best] = INF
 		var sold_id := str(gs.get_shop_table(best).get("item_id", ""))
 		var price: int = gs.shop_sale_price(best, sold_id)
@@ -613,22 +646,23 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadl
 		if _late(deadline_usec):
 			_paused = true
 			return t
+		gs.advance_spell_orders(t)
 		gs.resolve_apiary_waits(t, _rng)
-		var harvest := _ranch_animal(gs, RanchCatalog.PHASE_HARVEST)
-		var tend := _ranch_animal(gs, RanchCatalog.PHASE_TEND)
-		var index := harvest if harvest >= 0 else tend
+		var index := _ranch_ready(gs)
 		if index >= 0:
+			var harvest_ready := str(gs.get_ranch_animal(index).get("phase", "")) == RanchCatalog.PHASE_HARVEST
 			var step := cycle / _circle_pace(gs, CircleBuffs.APIARY, t)
-			if harvest >= 0 or index != stay_hive:
+			if harvest_ready or index != stay_hive:
 				step += walk / _circle_pace(gs, CircleBuffs.APIARY, t)
 			var done := t + step
 			if done > to:
 				return t
 			var pace := _circle_pace(gs, CircleBuffs.APIARY, t)
-			if harvest >= 0 or index != stay_hive:
+			var harvest := str(gs.get_ranch_animal(index).get("phase", "")) == RanchCatalog.PHASE_HARVEST
+			if harvest or index != stay_hive:
 				gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk / pace, done)
 			gs.award_pet_skill_xp(uid, PetLevels.SKILL_RANCH, cycle / pace, done)
-			if harvest >= 0:
+			if harvest:
 				var product := str(gs.get_ranch_animal(index).get("product", ""))
 				var before: int = int(gs.count_item(product))
 				if not gs.finish_apiary_harvest(index):
@@ -648,11 +682,18 @@ static func _sim_apiary(gs: Node, from: float, to: float, report: Variant, deadl
 	return _loop_end(t, to)
 
 
-static func _ranch_animal(gs: Node, phase_name: String) -> int:
+## Ready animals only. Harvest before tend, then lowest index, same as the old scan.
+## Waiting and empty animals are skipped. Finish-time order would change which
+## animal is worked first and would change the produce rolls.
+static func _ranch_ready(gs: Node) -> int:
+	var tend := -1
 	for i in gs.get_ranch_animal_count():
-		if str(gs.get_ranch_animal(i).get("phase", "")) == phase_name:
+		var phase := str(gs.get_ranch_animal(i).get("phase", ""))
+		if phase == RanchCatalog.PHASE_HARVEST:
 			return i
-	return -1
+		if tend < 0 and phase == RanchCatalog.PHASE_TEND:
+			tend = i
+	return tend
 
 
 static func _note_item(report: Variant, item_id: String, amount: int = 1) -> void:

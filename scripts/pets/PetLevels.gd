@@ -51,6 +51,10 @@ const JOB_NAMES := {
 	SKILL_WORKSHOP: "Workshop speed",
 }
 
+## Built once. xp_to_next used to recurse on every call.
+static var _xp_next: PackedInt32Array = PackedInt32Array()
+static var _xp_total: PackedInt32Array = PackedInt32Array()
+
 ## Old job XP keys, folded into the skill that replaced them.
 const LEGACY_XP := {
 	IdleSim.JOB_MINING: SKILL_MINING,
@@ -62,14 +66,32 @@ const LEGACY_XP := {
 }
 
 
+## Fill the pet XP curve once. Later reads use the same numbers.
+static func ensure_curve() -> void:
+	if not _xp_next.is_empty():
+		return
+	_xp_next.resize(MAX_LEVEL + 1)
+	_xp_total.resize(MAX_LEVEL + 1)
+	var total := 0
+	var prev := 0
+	for level in range(1, MAX_LEVEL):
+		var eased := _eased_cost(level)
+		if level > 1:
+			eased = maxi(eased, prev)
+		var need := mini(eased, legacy_xp_to_next(level))
+		_xp_next[level] = need
+		_xp_total[level] = total
+		total += need
+		prev = need
+	_xp_total[MAX_LEVEL] = total
+
+
 ## XP needed to go from `level` to the next one (0 at MAX_LEVEL).
 static func xp_to_next(level: int) -> int:
 	if level < 1 or level >= MAX_LEVEL:
 		return 0
-	var eased := _eased_cost(level)
-	if level > 1:
-		eased = maxi(eased, xp_to_next(level - 1))
-	return mini(eased, legacy_xp_to_next(level))
+	ensure_curve()
+	return _xp_next[level]
 
 
 static func _eased_cost(level: int) -> int:
@@ -147,21 +169,21 @@ static func remap_saved_xp(xp: float, version: int) -> float:
 
 ## Total XP a pet needs to reach `level`.
 static func total_xp_for(level: int) -> int:
-	var total := 0
-	for l in range(1, mini(level, MAX_LEVEL)):
-		total += xp_to_next(l)
-	return total
+	ensure_curve()
+	return _xp_total[clampi(level, 1, MAX_LEVEL)]
 
 
 static func max_xp() -> int:
-	return total_xp_for(MAX_LEVEL)
+	ensure_curve()
+	return _xp_total[MAX_LEVEL]
 
 
 static func level_for(xp: float) -> int:
+	ensure_curve()
 	var level := 1
 	var left := xp
-	while level < MAX_LEVEL and left >= xp_to_next(level):
-		left -= xp_to_next(level)
+	while level < MAX_LEVEL and left >= float(_xp_next[level]):
+		left -= float(_xp_next[level])
 		level += 1
 	return level
 
