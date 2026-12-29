@@ -1,6 +1,6 @@
 class_name RanchHub
 extends PetJobHubBase
-## Ranch: home-forest grass with the ranch animals on a farm-sized grid.
+## Ranch: home-forest grass with the ranch animals on a 5×9 grid.
 ## Upgrades buys more beehives, chickens, and cows. Edit Mode, above the
 ## hotbar, is where animals move or sell. Picking a pet makes it the rancher.
 ## The Pets list sends that pet home or fills the empty slot.
@@ -138,6 +138,11 @@ func _layout_scene() -> void:
 func _layout_job_ui() -> void:
 	if _field == null or size.x <= 0.0:
 		return
-	_field.play_rect = job_play_rect()
+	var rect := job_play_rect()
+	## Nine rows are taller than the usual job play area. Use the space down to
+	## the edit and upgrade buttons so the last row stays above them.
+	var bottom := job_button_row_y() - 4.0
+	rect.size.y = maxf(rect.size.y, bottom - rect.position.y)
+	_field.play_rect = rect
 	_field.layout_pens()
 	place_upgrade_button()

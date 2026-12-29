@@ -228,6 +228,8 @@ var apiary_active: bool = false
 var apiary_hives: Array[Dictionary] = []
 ## Grid cell of each ranch animal. Older saves leave this empty and animals sit on cells 0, 1, 2...
 var ranch_animal_cells: Array[int] = []
+## Column count those cells were saved with. 0 means the save predates this field.
+var ranch_cell_cols: int = 0
 
 # Workshop
 ## True once a pet has been assigned to the workshop (see start_workshop).
@@ -3544,7 +3546,36 @@ func move_ranch_animal(index: int, cell: int) -> void:
 	apiary_upgrades_changed.emit()
 
 
+## Older saves stored cells on the 6×7 grid. Keep each animal on the same row
+## and column when that cell still exists. A cell on the removed right column,
+## or past the new grid, is left empty so repair can place the animal.
+func _remap_ranch_cells() -> void:
+	var from_cols := ranch_cell_cols if ranch_cell_cols > 0 else RanchCatalog.LEGACY_COLS
+	if ranch_animal_cells.is_empty():
+		for i in apiary_hives.size():
+			ranch_animal_cells.append(i)
+		from_cols = RanchCatalog.LEGACY_COLS if ranch_cell_cols <= 0 else ranch_cell_cols
+	if from_cols == RanchCatalog.COLS:
+		ranch_cell_cols = RanchCatalog.COLS
+		return
+	var remapped: Array[int] = []
+	for i in apiary_hives.size():
+		var cell := ranch_animal_cells[i] if i < ranch_animal_cells.size() else -1
+		if cell < 0 or from_cols <= 0:
+			remapped.append(-1)
+			continue
+		var col := cell % from_cols
+		var row := int(cell / from_cols)
+		if col < 0 or col >= RanchCatalog.COLS or row < 0 or row >= RanchCatalog.ROWS:
+			remapped.append(-1)
+			continue
+		remapped.append(row * RanchCatalog.COLS + col)
+	ranch_animal_cells = remapped
+	ranch_cell_cols = RanchCatalog.COLS
+
+
 func _repair_ranch_cells() -> void:
+	_remap_ranch_cells()
 	var kept: Array[int] = []
 	var used := {}
 	for i in apiary_hives.size():
@@ -3765,6 +3796,7 @@ func _load_ranch(data: Dictionary) -> void:
 	if ranch_cells_raw is Array:
 		for cell in ranch_cells_raw:
 			ranch_animal_cells.append(int(cell))
+	ranch_cell_cols = int(data.get("ranch_cell_cols", 0))
 	_ensure_ranch()
 	var plots: Variant = data.get("apiary_plots", [])
 	if plots is Array:
@@ -6932,6 +6964,7 @@ func save_payload() -> Dictionary:
 		"apiary_active": apiary_active,
 		"apiary_hives": apiary_hives.duplicate(true),
 		"ranch_animal_cells": ranch_animal_cells.duplicate(),
+		"ranch_cell_cols": RanchCatalog.COLS,
 		"apiary_sim_cursor": apiary_sim_cursor,
 		"away_report": away_report.duplicate(true),
 		"pending_level_ups": pending_level_ups.duplicate(true),
@@ -7477,6 +7510,7 @@ func _reset_game_data() -> void:
 	apiary_active = false
 	apiary_hives.clear()
 	ranch_animal_cells.clear()
+	ranch_cell_cols = 0
 	_ranch_seeded = false
 	apiary_sim_cursor = 0.0
 	away_report = {}

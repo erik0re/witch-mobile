@@ -548,8 +548,9 @@ textures and styleboxes).
   the list in order, skipping a job only while its table has no path.
 - **`scenes/ranch/RanchHub`** — Ranch (formerly the apiary; save keys, the pet
   location, and the `beekeeping` job id keep the old names): the same grassy
-  forest backdrop as the farm, with animals on a grid the size of the farm's
-  (`RanchField`, 6×7). It starts with one beehive; beehives are bought from
+  forest backdrop as the farm, with animals on a 5×9 grid
+  (`RanchField`). Older saves used the farm's 6×7 grid; an animal that was on
+  the removed right column moves to a free cell. It starts with one beehive; beehives are bought from
   `RanchUpgradesPanel` until the grid is full. Chickens can be bought from
   renown 8, and cows from renown 15. Each animal is a
   `GameState.apiary_hives` entry with a `kind`. The pet tends an animal for 10

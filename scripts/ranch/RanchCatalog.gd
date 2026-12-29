@@ -1,7 +1,8 @@
 class_name RanchCatalog
 extends RefCounted
-## The ranch: animals on a grid the same size as the farm's (FarmCatalog.COLS ×
-## ROWS). It opens with one beehive; beehives, chickens, and cows are bought from the
+## The ranch: animals on a 5×9 grid of farm-sized cells. Older saves used the
+## farm's 6×7 grid; a cell on the removed right column moves to a free cell.
+## It opens with one beehive; beehives, chickens, and cows are bought from the
 ## upgrades panel until the grid is full. The rancher pet tends an animal for
 ## TEND_SECONDS, it waits WAIT_SECONDS, then the pet tends it again. After a
 ## wait, PRODUCE_CHANCE of the time the animal has something to collect: a
@@ -15,7 +16,12 @@ const KIND_CHICKEN := "chicken"
 const KIND_COW := "cow"
 const KINDS: Array[String] = [KIND_HIVE, KIND_CHICKEN, KIND_COW]
 const START_HIVES := 1
-const MAX_ANIMALS := FarmCatalog.PLOT_COUNT
+## Grid the ranch used before the right column was removed and two rows added.
+const LEGACY_COLS := 6
+const LEGACY_ROWS := 7
+const COLS := 5
+const ROWS := 9
+const MAX_ANIMALS := COLS * ROWS
 const HIVE_PRICE := 1000
 const CHICKEN_PRICE := 1000
 const COW_PRICE := 1000

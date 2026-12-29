@@ -1,8 +1,8 @@
 class_name RanchField
 extends Control
-## Ranch animals on a grid the same size and spacing as the farm's
-## (FarmCatalog.COLS × ROWS of FarmField-sized cells), filled in the order they
-## were bought. The rancher tends an animal, leaves it to wait, then comes back.
+## Ranch animals on a RanchCatalog.COLS × ROWS grid of FarmField-sized cells,
+## filled in the order they were bought. The rancher tends an animal, leaves
+## it to wait, then comes back.
 ## If the wait produced honey, wax, or an egg, the pet collects it before
 ## tending again. Animal state lives in GameState, so IdleSim keeps the ranch
 ## going while this screen is closed.
@@ -107,8 +107,8 @@ func _area() -> Rect2:
 func _grid_rect() -> Rect2:
 	var pen := _pen_px()
 	var grid_size := Vector2(
-		FarmCatalog.COLS * pen + (FarmCatalog.COLS - 1) * PEN_GAP,
-		FarmCatalog.ROWS * pen + (FarmCatalog.ROWS - 1) * PEN_GAP
+		RanchCatalog.COLS * pen + (RanchCatalog.COLS - 1) * PEN_GAP,
+		RanchCatalog.ROWS * pen + (RanchCatalog.ROWS - 1) * PEN_GAP
 	)
 	var area := _area()
 	return Rect2(Vector2(area.position.x + (area.size.x - grid_size.x) * 0.5, area.position.y).round(), grid_size)
@@ -120,7 +120,7 @@ func layout_pens() -> void:
 	var step := _pen_px() + PEN_GAP
 	for i in _pens.size():
 		var cell_index := GameState.get_ranch_animal_cell(i)
-		var cell := Vector2(cell_index % FarmCatalog.COLS, floori(float(cell_index) / FarmCatalog.COLS))
+		var cell := Vector2(cell_index % RanchCatalog.COLS, floori(float(cell_index) / RanchCatalog.COLS))
 		var pen := _pens[i]
 		pen.size = Vector2(_pen_px(), _pen_px())
 		pen.position = grid.position + cell * step
@@ -394,7 +394,7 @@ func _place_dots() -> void:
 func _cell_rect(cell: int) -> Rect2:
 	var grid := _grid_rect()
 	var step := _pen_px() + PEN_GAP
-	var at := Vector2(cell % FarmCatalog.COLS, floori(float(cell) / FarmCatalog.COLS))
+	var at := Vector2(cell % RanchCatalog.COLS, floori(float(cell) / RanchCatalog.COLS))
 	return Rect2(grid.position + at * step, Vector2(_pen_px(), _pen_px()))
 
 
