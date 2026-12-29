@@ -37,7 +37,9 @@ const GRID_V_SPACING_ART_PX := 6
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
 const TUTORIAL_GREY := Color(0.4, 0.4, 0.4, 1.0)
-const LOCK_FONT_MIN_PX := 8
+const LOCK_FONT_PX := 8
+const LOCK_LINE_SPACING := 0
+const LOCK_INSET_PX := 4.0
 const GRAY_SHADER := preload("res://scripts/ui/home_menu_gray.gdshader")
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
@@ -437,12 +439,11 @@ func _apply_menu_lock(button: TextureButton, id: StringName, locked: bool, need:
 		button.material = gray
 		for child in button.get_children():
 			var item := child as CanvasItem
-			if item != null:
-				item.use_parent_material = true
+			if item == null or child == label:
+				continue
+			item.use_parent_material = true
 		if label != null:
-			label.text = "Unlocks at renown %d" % need
-			label.clip_text = false
-			_fit_lock_label(label)
+			_place_lock_label(button, label, need)
 	else:
 		button.material = null
 		for child in button.get_children():
@@ -450,36 +451,37 @@ func _apply_menu_lock(button: TextureButton, id: StringName, locked: bool, need:
 			if item != null:
 				item.use_parent_material = false
 		if label != null:
-			label.text = Hotbar.label_for(id)
-			label.clip_text = true
-			var start_px := maxi(
-				Hotbar.LABEL_MIN_FONT_PX,
-				int(round(float(MENU_ICON_PX) * float(Hotbar.LABEL_FONT_PX) / float(Hotbar.ICON_PX)))
-			)
-			label.add_theme_font_size_override("font_size", Hotbar._fit_label_font(label, start_px))
+			_place_name_label(button, label, id)
 
 
-func _fit_lock_label(label: Label) -> void:
-	var font := label.get_theme_font("font")
-	var font_px := Hotbar.LABEL_MIN_FONT_PX + 2
-	if font == null:
-		label.add_theme_font_size_override("font_size", LOCK_FONT_MIN_PX)
+func _place_lock_label(button: TextureButton, label: Label, need: int) -> void:
+	var base := button.get_node_or_null("Base") as Control
+	if base == null:
 		return
-	while font_px > LOCK_FONT_MIN_PX:
-		if _lock_text_fits(font, label, font_px):
-			break
-		font_px -= 1
-	label.add_theme_font_size_override("font_size", font_px)
+	label.text = "Unlocks at\nrenown\n%d" % need
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.clip_text = false
+	label.add_theme_font_size_override("font_size", LOCK_FONT_PX)
+	label.add_theme_constant_override("line_spacing", LOCK_LINE_SPACING)
+	label.position = base.position + Vector2(LOCK_INSET_PX, LOCK_INSET_PX)
+	label.size = base.size - Vector2(LOCK_INSET_PX, LOCK_INSET_PX) * 2.0
 
 
-func _lock_text_fits(font: Font, label: Label, font_px: int) -> bool:
-	for word in label.text.split(" ", false):
-		if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x > label.size.x:
-			return false
-	var wrapped := font.get_multiline_string_size(
-		label.text, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, font_px
+func _place_name_label(button: TextureButton, label: Label, id: StringName) -> void:
+	var base := button.get_node_or_null("Base") as Control
+	if base == null:
+		return
+	label.text = Hotbar.label_for(id)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.clip_text = true
+	label.add_theme_constant_override("line_spacing", 3)
+	label.position = base.position + Vector2(Hotbar.LABEL_INSET_PX, Hotbar.LABEL_INSET_PX)
+	label.size = base.size - Vector2(Hotbar.LABEL_INSET_PX, Hotbar.LABEL_INSET_PX) * 2.0
+	var start_px := maxi(
+		Hotbar.LABEL_MIN_FONT_PX,
+		int(round(float(MENU_ICON_PX) * float(Hotbar.LABEL_FONT_PX) / float(Hotbar.ICON_PX)))
 	)
-	return wrapped.y <= label.size.y + 0.5
+	label.add_theme_font_size_override("font_size", Hotbar._fit_label_font(label, start_px))
 
 
 func _back_to_menu() -> void:
