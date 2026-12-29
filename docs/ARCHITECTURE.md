@@ -634,8 +634,8 @@ textures and styleboxes).
   then that plant's picture and name). Tapping the square opens the seed list
   (`SeedMenu`, seeds in the bag) and the chosen seed is saved on that plot
   (`GameState.farm_assignments`). Edit Mode, beside Upgrades, is where
-  plots trade places: the yellow dots come up as soon as edit mode starts,
-  tapping a plot shakes it, and tapping another owned plot swaps the two.
+  plots move: the yellow dots come up on every farm cell as soon as edit mode starts,
+  tapping a plot shakes it, and tapping another cell moves it there. An occupied cell swaps the two plots.
   The dots stay up after the swap until Edit Mode is pressed again.
   Plants and pets share one Y-sorted layer: a pet whose feet are above a
   plant's base draws behind that plant, and a pet in front draws over it.

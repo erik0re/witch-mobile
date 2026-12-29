@@ -290,7 +290,8 @@ func layout_plots() -> void:
 	if _focus >= owned:
 		_hide_chip()
 	for i in _plots.size():
-		var cell := Vector2(i % FarmCatalog.COLS, floori(float(i) / FarmCatalog.COLS))
+		var cell_index := GameState.get_farm_plot_cell(i) if i < owned else i
+		var cell := Vector2(cell_index % FarmCatalog.COLS, floori(float(cell_index) / FarmCatalog.COLS))
 		_plots[i].visible = i < owned
 		_plots[i].position = grid.position + cell * step
 		_plots[i].set_meta("base_pos", _plots[i].position)
@@ -764,10 +765,10 @@ func cancel_move() -> void:
 ## hides the dot on itself so the shake is visible.
 func _show_edit_dots() -> void:
 	_place_dots()
-	var owned := GameState.get_farm_plot_count()
+	var moving_cell := GameState.get_farm_plot_cell(_move_index) if is_moving() else -1
 	for i in _dots.size():
 		var dot := _dots[i]
-		dot.visible = i < owned and i != _move_index
+		dot.visible = i != moving_cell
 		dot.modulate = Color.WHITE
 		if dot.visible:
 			move_child(dot, get_child_count() - 1)
@@ -803,54 +804,53 @@ func _build_dots() -> void:
 
 func _place_dots() -> void:
 	for i in _dots.size():
-		if i >= _plots.size():
-			continue
 		var dot := _dots[i]
-		var center := plot_rect(i).get_center()
+		var center := _cell_rect(i).get_center()
 		dot.position = (center - dot.size * 0.5).round()
 
 
-func _on_dot_pressed(index: int) -> void:
+func _cell_rect(cell: int) -> Rect2:
+	var grid := _grid_rect()
+	var step := _plot_px() + PLOT_GAP_PX
+	var at := Vector2(cell % FarmCatalog.COLS, floori(float(cell) / FarmCatalog.COLS))
+	return Rect2(grid.position + at * step, Vector2(_plot_px(), _plot_px()))
+
+
+func _cell_at(local_point: Vector2) -> int:
+	for cell in FarmCatalog.PLOT_COUNT:
+		if _cell_rect(cell).has_point(local_point):
+			return cell
+	return -1
+
+
+func _on_dot_pressed(cell: int) -> void:
 	if not _edit_mode:
 		return
 	if not is_moving():
-		begin_move(index)
+		var plot := GameState.farm_plot_at_cell(cell)
+		if plot >= 0:
+			begin_move(plot)
 		return
-	if index == _move_index:
+	if cell == GameState.get_farm_plot_cell(_move_index):
 		cancel_move()
 		return
-	_swap_moving_plot(index)
+	_move_plot_to_cell(cell)
 
 
-func _swap_moving_plot(index: int) -> void:
-	if index < 0 or index >= GameState.get_farm_plot_count() or index == _move_index:
+func _move_plot_to_cell(cell: int) -> void:
+	if cell < 0 or cell >= FarmCatalog.PLOT_COUNT or _move_index < 0:
 		return
+	var other := GameState.farm_plot_at_cell(cell)
 	for i in _runners.size():
 		var plot := int(_runners[i]["task_plot"])
-		if plot == _move_index or plot == index:
+		if plot == _move_index or plot == other:
 			_load_runner(i)
 			_finish_task()
 			_store_runner()
 	_clear_active()
-	_swap_harvest_state(_move_index, index)
-	GameState.swap_farm_plots(_move_index, index)
+	GameState.move_farm_plot(_move_index, cell)
 	cancel_move()
 	_refresh_plots()
-
-
-func _swap_harvest_state(a: int, b: int) -> void:
-	var left_a: Variant = _harvest_left.get(a, null)
-	var left_b: Variant = _harvest_left.get(b, null)
-	_harvest_left.erase(a)
-	_harvest_left.erase(b)
-	if left_b != null:
-		_harvest_left[a] = left_b
-	if left_a != null:
-		_harvest_left[b] = left_a
-	_stop_plant_shake(a)
-	_stop_plant_shake(b)
-	_update_shake(a)
-	_update_shake(b)
 
 
 func _shake_moving_plot() -> void:
@@ -932,7 +932,11 @@ func _hide_help_star() -> void:
 
 func _edit_tap(local_point: Vector2) -> void:
 	if is_moving():
-		cancel_move()
+		var dest := _cell_at(local_point)
+		if dest >= 0:
+			_move_plot_to_cell(dest)
+		else:
+			cancel_move()
 		return
 	var point := get_global_transform_with_canvas() * local_point
 	var tapped := _pet_at(point)

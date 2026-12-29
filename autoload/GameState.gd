@@ -158,6 +158,8 @@ var farm_active: bool = false
 var farm_plots: Array[Dictionary] = []
 ## Plots the player owns. The rest of the grid stays hidden until bought.
 var farm_plot_count: int = FarmCatalog.START_PLOTS
+## Grid cell of each owned farm plot. Older saves leave this empty and plots sit on cells 0, 1, 2...
+var farm_plot_cells: Array[int] = []
 ## Seed item id the player chose for each plot. Empty until they pick one.
 ## Harvesting does not clear it; the pet replants that seed when the plot is empty.
 var farm_assignments: Array[String] = []
@@ -224,6 +226,8 @@ var apiary_active: bool = false
 ## A waiting animal stores wait_until while a rancher is assigned, and remaining
 ## while the job is paused so it doesn't finish with nobody tending it.
 var apiary_hives: Array[Dictionary] = []
+## Grid cell of each ranch animal. Older saves leave this empty and animals sit on cells 0, 1, 2...
+var ranch_animal_cells: Array[int] = []
 
 # Workshop
 ## True once a pet has been assigned to the workshop (see start_workshop).
@@ -2572,10 +2576,66 @@ func try_buy_farm_plot() -> bool:
 	if not try_spend_gold(FarmCatalog.PLOT_PRICE):
 		return false
 	farm_plot_count = get_farm_plot_count() + 1
+	_repair_farm_cells()
 	refresh_challenges()
 	save()
 	farm_plots_changed.emit()
 	return true
+
+
+## Grid cell of owned plot `index`, or -1.
+func get_farm_plot_cell(index: int) -> int:
+	_repair_farm_cells()
+	if index < 0 or index >= farm_plot_cells.size():
+		return -1
+	return farm_plot_cells[index]
+
+
+## Plot standing on `cell`, or -1 when that cell is empty.
+func farm_plot_at_cell(cell: int) -> int:
+	_repair_farm_cells()
+	return farm_plot_cells.find(cell)
+
+
+## Moves a plot onto `cell`. A plot already there takes the old cell.
+func move_farm_plot(index: int, cell: int) -> void:
+	_repair_farm_cells()
+	if index < 0 or index >= get_farm_plot_count():
+		return
+	if cell < 0 or cell >= FarmCatalog.PLOT_COUNT:
+		return
+	var old_cell := farm_plot_cells[index]
+	if old_cell == cell:
+		return
+	var other := farm_plot_cells.find(cell)
+	farm_plot_cells[index] = cell
+	if other >= 0:
+		farm_plot_cells[other] = old_cell
+	save()
+	farm_plots_changed.emit()
+
+
+func _repair_farm_cells() -> void:
+	var owned := get_farm_plot_count()
+	var kept: Array[int] = []
+	var used := {}
+	for i in owned:
+		var cell := farm_plot_cells[i] if i < farm_plot_cells.size() else -1
+		if cell < 0 or cell >= FarmCatalog.PLOT_COUNT or used.has(cell):
+			cell = -1
+		else:
+			used[cell] = true
+		kept.append(cell)
+	for i in kept.size():
+		if kept[i] >= 0:
+			continue
+		for cell in FarmCatalog.PLOT_COUNT:
+			if used.has(cell):
+				continue
+			kept[i] = cell
+			used[cell] = true
+			break
+	farm_plot_cells = kept
 
 
 ## Trades the crop and seed choice of two owned plots.
@@ -2700,6 +2760,7 @@ func _shrink_farm_plots(keep: int) -> void:
 		add_item(str(farm_plots[i].get("seed", "")), 1)
 		farm_plots[i] = {}
 	farm_plot_count = clampi(keep, FarmCatalog.START_PLOTS, FarmCatalog.PLOT_COUNT)
+	_repair_farm_cells()
 
 
 ## --- Challenges --------------------------------------------------------------
@@ -6726,6 +6787,7 @@ func save_payload() -> Dictionary:
 		"farm_active": farm_active,
 		"farm_plots": farm_plots.duplicate(true),
 		"farm_plot_count": get_farm_plot_count(),
+		"farm_plot_cells": farm_plot_cells.duplicate(),
 		"farm_assignments": farm_assignments.duplicate(),
 		"farm_seed_checks": farm_seed_checks.duplicate(),
 		"farm_priority_random": farm_priority_random,
@@ -6898,6 +6960,12 @@ func _apply_save_data(data: Dictionary) -> void:
 		for id in assignments_raw:
 			farm_assignments.append(str(id))
 	_migrate_farm_plot_count(data)
+	farm_plot_cells.clear()
+	var cells_raw: Variant = data.get("farm_plot_cells", [])
+	if cells_raw is Array:
+		for cell in cells_raw:
+			farm_plot_cells.append(int(cell))
+	_repair_farm_cells()
 	farm_seed_checks.clear()
 	var checks_raw: Variant = data.get("farm_seed_checks", [])
 	if checks_raw is Array:
@@ -7245,6 +7313,7 @@ func _reset_game_data() -> void:
 	farm_plots.clear()
 	farm_assignments.clear()
 	farm_plot_count = FarmCatalog.START_PLOTS
+	farm_plot_cells.clear()
 	farm_seed_checks.clear()
 	farm_priority_random = false
 	farm_seed_order.clear()
