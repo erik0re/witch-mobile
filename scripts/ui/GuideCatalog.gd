@@ -105,16 +105,17 @@ static func buffs_text() -> String:
 
 static func spells_text() -> String:
 	var text := (
-		"The Spells room is open from the start. Tap any floor circle to cast. "
+		"The Spells room is open from the start. Tap any floor circle to open the same cast menu. "
+		+ "Each square's ingredient appears on its matching circle. "
 		+ "A cast uses five different ingredients of one type. "
 		+ "Each ingredient adds seconds from the level where the game first offers it: "
 		+ "a forage or mine level, or the candle or incense level. "
 		+ "A common item adds little time. A rare one adds a lot. "
 		+ "The menu shows the benefit and the total seconds before you cast. "
-		+ "Different spells can run together. The same spell from two circles stays at 2×, and lasts until the later cast ends. "
+		+ "Only one spell runs at a time. While it is casting, all five circles glow and slowly change color. "
 		+ "A spell and a summoning-circle buff of the same kind stay at 2×. "
 		+ "Set a count to cast the same spell that many times. "
-		+ "If an ingredient runs out, the order waits and the status says Waiting for ingredients, then continues when the ingredients are back."
+		+ "If an ingredient runs out, the order waits and the menu status says Waiting for ingredients, then continues when the ingredients are back."
 	)
 	for id in SpellCatalog.TYPES:
 		text += "\n\n%s\nUses %s. %s." % [

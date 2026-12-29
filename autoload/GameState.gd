@@ -341,7 +341,8 @@ var _circle_windows: Array[Dictionary] = []
 ## `id` is a SpellCatalog spell. Overlap stays at 2×. A later window can cover
 ## the same spell while an earlier one is still running.
 var spell_buffs: Array[Dictionary] = []
-## One order per floor circle: fills, count, repeat, armed, and the cast in progress.
+## The room's one spell order: fills, count, repeat, armed, and the cast in progress.
+## Older saves stored one order per floor circle. Load keeps a single order.
 var spell_orders: Array[Dictionary] = []
 var _buff_layer: CanvasLayer
 var _buff_box: VBoxContainer
@@ -5726,7 +5727,7 @@ func cast_spell(spell_id: String, seconds: int, at: float = -1.0) -> void:
 
 
 ## Spells whose window still covers `at`, with seconds left.
-## The same spell from two circles shows once, until the later window ends.
+## The same spell shows once, until the later window ends.
 func spell_active(at: float) -> Array[Dictionary]:
 	var best: Dictionary = {}
 	for buff in spell_buffs:
@@ -5755,29 +5756,28 @@ func _blank_spell_order() -> Dictionary:
 		"cast_start": 0.0,
 		"cast_end": 0.0,
 		"spent": [],
+		"rainbow_start": 0.0,
 	}
 
 
 func _ensure_spell_orders() -> void:
-	while spell_orders.size() < SpellCatalog.SLOT_COUNT:
+	if spell_orders.is_empty():
 		spell_orders.append(_blank_spell_order())
-	if spell_orders.size() > SpellCatalog.SLOT_COUNT:
-		spell_orders.resize(SpellCatalog.SLOT_COUNT)
+	elif spell_orders.size() > 1:
+		spell_orders = [_pick_spell_order(spell_orders)]
 
 
-func get_spell_order(circle: int) -> Dictionary:
+func get_spell_order(_circle: int = 0) -> Dictionary:
 	_ensure_spell_orders()
-	if circle < 0 or circle >= spell_orders.size():
-		return _blank_spell_order()
-	return spell_orders[circle]
+	return spell_orders[0]
 
 
-func spell_order_count(circle: int) -> int:
-	return maxi(0, int(get_spell_order(circle).get("count", 1)))
+func spell_order_count(_circle: int = 0) -> int:
+	return maxi(0, int(get_spell_order().get("count", 1)))
 
 
-func set_spell_count(circle: int, count: int) -> void:
-	var order := get_spell_order(circle)
+func set_spell_count(_circle: int, count: int) -> void:
+	var order := get_spell_order()
 	count = maxi(0, count)
 	if int(order.get("count", 1)) == count:
 		return
@@ -5785,16 +5785,16 @@ func set_spell_count(circle: int, count: int) -> void:
 	save()
 
 
-func set_spell_repeat(circle: int, repeat: bool) -> void:
-	var order := get_spell_order(circle)
+func set_spell_repeat(_circle: int, repeat: bool) -> void:
+	var order := get_spell_order()
 	if bool(order.get("repeat", false)) == repeat:
 		return
 	order["repeat"] = repeat
 	save()
 
 
-func set_spell_fill(circle: int, slot: int, item_id: String) -> void:
-	var order := get_spell_order(circle)
+func set_spell_fill(_circle: int, slot: int, item_id: String) -> void:
+	var order := get_spell_order()
 	var fills: Array = order.get("fills", [])
 	while fills.size() < SpellCatalog.SLOT_COUNT:
 		fills.append("")
@@ -5807,13 +5807,30 @@ func set_spell_fill(circle: int, slot: int, item_id: String) -> void:
 		advance_spell_orders(Time.get_unix_time_from_system())
 
 
-func spell_order_running(circle: int) -> bool:
-	return bool(get_spell_order(circle).get("armed", false))
+func spell_order_running(_circle: int = 0) -> bool:
+	return bool(get_spell_order().get("armed", false))
 
 
-func spell_order_waiting(circle: int) -> bool:
-	var order := get_spell_order(circle)
+func spell_order_waiting(_circle: int = 0) -> bool:
+	var order := get_spell_order()
 	return bool(order.get("armed", false)) and float(order.get("cast_end", 0.0)) <= 0.0
+
+
+func spell_cast_active(at: float = -1.0) -> bool:
+	if at < 0.0:
+		at = Time.get_unix_time_from_system()
+	var order := get_spell_order()
+	return bool(order.get("armed", false)) and float(order.get("cast_end", 0.0)) > at
+
+
+## Seconds since this order's rainbow started. Repeat casts keep the same start.
+func spell_rainbow_elapsed(at: float = -1.0) -> float:
+	if at < 0.0:
+		at = Time.get_unix_time_from_system()
+	var start := float(get_spell_order().get("rainbow_start", 0.0))
+	if start <= 0.0:
+		return 0.0
+	return maxf(0.0, at - start)
 
 
 func spell_fills_ready(fills: Array) -> bool:
@@ -5851,15 +5868,15 @@ func spell_bag_has_fills(fills: Array) -> bool:
 
 ## Counted orders need the ingredients now. A repeating order can start short
 ## and wait, the same way a repeating workshop table does.
-func request_spell_start(circle: int) -> bool:
-	var order := get_spell_order(circle)
+func request_spell_start(_circle: int = 0) -> bool:
+	var order := get_spell_order()
 	if bool(order.get("armed", false)):
 		return false
 	var fills: Array = order.get("fills", [])
 	if not spell_fills_ready(fills):
 		return false
 	var repeat := bool(order.get("repeat", false))
-	if not repeat and spell_order_count(circle) <= 0:
+	if not repeat and spell_order_count() <= 0:
 		return false
 	if not repeat and not spell_bag_has_fills(fills):
 		return false
@@ -5872,8 +5889,8 @@ func request_spell_start(circle: int) -> bool:
 
 
 ## Stops the order and ends a cast still running. Ingredients already spent stay spent.
-func stop_spell_order(circle: int) -> void:
-	var order := get_spell_order(circle)
+func stop_spell_order(_circle: int = 0) -> void:
+	var order := get_spell_order()
 	if not bool(order.get("armed", false)):
 		return
 	var now := Time.get_unix_time_from_system()
@@ -5884,6 +5901,7 @@ func stop_spell_order(circle: int) -> void:
 	order["cast_start"] = 0.0
 	order["cast_end"] = 0.0
 	order["spent"] = []
+	order["rainbow_start"] = 0.0
 	_sync_banner(now)
 	circle_buff_changed.emit()
 	save()
@@ -5894,7 +5912,8 @@ func _remove_spell_window(spell_id: String, start: float) -> void:
 		var buff: Dictionary = spell_buffs[i]
 		if str(buff.get("id", "")) != spell_id:
 			continue
-		if not is_equal_approx(float(buff.get("start", 0.0)), start):
+		## Unix times are too large for is_equal_approx, which would also match an earlier cast.
+		if absf(float(buff.get("start", 0.0)) - start) > 0.001:
 			continue
 		spell_buffs.remove_at(i)
 		return
@@ -5904,10 +5923,8 @@ func _remove_spell_window(spell_id: String, start: float) -> void:
 func advance_spell_orders(at: float) -> void:
 	_ensure_spell_orders()
 	var changed := false
-	for circle in spell_orders.size():
-		var order: Dictionary = spell_orders[circle]
-		if not bool(order.get("armed", false)):
-			continue
+	var order: Dictionary = spell_orders[0]
+	if bool(order.get("armed", false)):
 		var guard := 0
 		while bool(order.get("armed", false)) and guard < 10000:
 			guard += 1
@@ -5941,6 +5958,7 @@ func _finish_spell_cast(order: Dictionary) -> void:
 	order["count"] = left
 	if left <= 0:
 		order["armed"] = false
+		order["rainbow_start"] = 0.0
 
 
 func _begin_spell_cast(order: Dictionary, at: float) -> bool:
@@ -5964,6 +5982,8 @@ func _begin_spell_cast(order: Dictionary, at: float) -> bool:
 	order["cast_start"] = at
 	order["cast_end"] = at + float(seconds)
 	order["spent"] = spent
+	if float(order.get("rainbow_start", 0.0)) <= 0.0:
+		order["rainbow_start"] = at
 	spell_buffs.append({"id": kind, "start": at, "end": at + float(seconds)})
 	return true
 
@@ -5982,6 +6002,7 @@ func _serialize_spell_orders() -> Array:
 			"cast_start": float(order.get("cast_start", 0.0)),
 			"cast_end": float(order.get("cast_end", 0.0)),
 			"spent": (order.get("spent", []) as Array).duplicate(),
+			"rainbow_start": float(order.get("rainbow_start", 0.0)),
 		})
 	return saved
 
@@ -6007,6 +6028,9 @@ func _load_spell_orders(data: Dictionary) -> void:
 			order["seconds"] = int(entry.get("seconds", 0))
 			order["cast_start"] = float(entry.get("cast_start", 0.0))
 			order["cast_end"] = float(entry.get("cast_end", 0.0))
+			order["rainbow_start"] = float(entry.get("rainbow_start", 0.0))
+			if float(order["rainbow_start"]) <= 0.0 and bool(order["armed"]) and float(order["cast_end"]) > 0.0:
+				order["rainbow_start"] = float(order["cast_start"])
 			var spent_raw: Variant = entry.get("spent", [])
 			var spent: Array = []
 			if spent_raw is Array:
@@ -6014,7 +6038,29 @@ func _load_spell_orders(data: Dictionary) -> void:
 					spent.append(str(item_id))
 			order["spent"] = spent
 			spell_orders.append(order)
+	if spell_orders.size() > 1:
+		spell_orders = [_pick_spell_order(spell_orders)]
 	_ensure_spell_orders()
+
+
+## Older saves kept one order per circle. Prefer a running order, then a waiting
+## one, then one with squares filled. Spent ingredients stay spent.
+func _pick_spell_order(orders: Array[Dictionary]) -> Dictionary:
+	var now := Time.get_unix_time_from_system()
+	for order in orders:
+		if bool(order.get("armed", false)) and float(order.get("cast_end", 0.0)) > now:
+			return order
+	for order in orders:
+		if bool(order.get("armed", false)):
+			return order
+	for order in orders:
+		var fills: Array = order.get("fills", [])
+		for item_id in fills:
+			if not str(item_id).is_empty():
+				return order
+	if orders.is_empty():
+		return _blank_spell_order()
+	return orders[0]
 
 
 ## 2 while the incense spell is running, unless game speed already doubles time.
