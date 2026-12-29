@@ -34,6 +34,11 @@ func _background_color() -> Color:
 	return ForestTopHud.INTERIOR_BG
 
 
+## No walking character here. The joystick pad would eat circle taps.
+func _is_input_blocked() -> bool:
+	return true
+
+
 func _hub_ready() -> void:
 	_floor_art = ShopFloorArt.new()
 	add_child(_floor_art)
