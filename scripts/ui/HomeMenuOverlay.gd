@@ -37,9 +37,12 @@ const GRID_V_SPACING_ART_PX := 6
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
 const TUTORIAL_GREY := Color(0.4, 0.4, 0.4, 1.0)
-const LOCK_FONT_PX := 8
-const LOCK_LINE_SPACING := 0
-const LOCK_INSET_PX := 4.0
+## Same size the Challenges button settles on, so "Unlocks at" fits.
+const LOCK_FONT_PX := 9
+## Extra space between lines so each line starts about 11 pixels below the last.
+const LOCK_LINE_SPACING := 6
+const LOCK_LABEL_W := 44.0
+const LOCK_LABEL_H := 33.0
 const GRAY_SHADER := preload("res://scripts/ui/home_menu_gray.gdshader")
 ## Cell lists sit between the top bar and the hotbar.
 const LIST_MARGIN_TOP := 112.0
@@ -463,8 +466,8 @@ func _place_lock_label(button: TextureButton, label: Label, need: int) -> void:
 	label.clip_text = false
 	label.add_theme_font_size_override("font_size", LOCK_FONT_PX)
 	label.add_theme_constant_override("line_spacing", LOCK_LINE_SPACING)
-	label.position = base.position + Vector2(LOCK_INSET_PX, LOCK_INSET_PX)
-	label.size = base.size - Vector2(LOCK_INSET_PX, LOCK_INSET_PX) * 2.0
+	label.size = Vector2(LOCK_LABEL_W, LOCK_LABEL_H)
+	label.position = ((Vector2(MENU_ICON_PX, MENU_ICON_PX) - label.size) * 0.5).round()
 
 
 func _place_name_label(button: TextureButton, label: Label, id: StringName) -> void:
