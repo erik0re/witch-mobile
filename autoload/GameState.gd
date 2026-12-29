@@ -5871,7 +5871,7 @@ func request_spell_start(circle: int) -> bool:
 	return true
 
 
-## Stops the order. A cast still running gives its ingredients back and ends.
+## Stops the order and ends a cast still running. Ingredients already spent stay spent.
 func stop_spell_order(circle: int) -> void:
 	var order := get_spell_order(circle)
 	if not bool(order.get("armed", false)):
@@ -5879,9 +5879,6 @@ func stop_spell_order(circle: int) -> void:
 	var now := Time.get_unix_time_from_system()
 	var cast_end := float(order.get("cast_end", 0.0))
 	if cast_end > now:
-		var spent: Array = order.get("spent", [])
-		for item_id in spent:
-			add_item(str(item_id), 1)
 		_remove_spell_window(str(order.get("spell_id", "")), float(order.get("cast_start", 0.0)))
 	order["armed"] = false
 	order["cast_start"] = 0.0
