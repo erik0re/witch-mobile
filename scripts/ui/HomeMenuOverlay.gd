@@ -41,6 +41,8 @@ const TUTORIAL_GREY := Color(0.4, 0.4, 0.4, 1.0)
 const LOCK_FONT_PX := 9
 ## Extra space between lines so each line starts about 11 pixels below the last.
 const LOCK_LINE_SPACING := 6
+## Hotbar buttons are larger. Keep the three lines about 12 to 13 pixels apart.
+const HOTBAR_LOCK_LINE_SPACING := 3
 const LOCK_LABEL_W := 44.0
 const LOCK_LABEL_H := 33.0
 const GRAY_SHADER := preload("res://scripts/ui/home_menu_gray.gdshader")
@@ -469,7 +471,8 @@ static func _place_lock_label(_button: TextureButton, label: Label, need: int, i
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.clip_text = false
 	label.add_theme_font_size_override("font_size", maxi(LOCK_FONT_PX, int(round(float(LOCK_FONT_PX) * scale))))
-	label.add_theme_constant_override("line_spacing", int(round(float(LOCK_LINE_SPACING) * scale)))
+	var line_spacing := LOCK_LINE_SPACING if icon_px == MENU_ICON_PX else HOTBAR_LOCK_LINE_SPACING
+	label.add_theme_constant_override("line_spacing", line_spacing)
 	label.size = Vector2(roundf(LOCK_LABEL_W * scale), roundf(LOCK_LABEL_H * scale))
 	label.position = ((Vector2(icon_px, icon_px) - label.size) * 0.5).round()
 
