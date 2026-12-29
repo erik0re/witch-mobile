@@ -1,21 +1,26 @@
 class_name SpellMenu
 extends Panel
-## Cast menu: five ingredient squares, the locked type, the benefit, and Cast.
+## Cast menu: five ingredient squares like the workshop table, a type label
+## under each square, the benefit, the total seconds, and Cast.
 
 signal ingredient_requested(slot: int)
 signal closed
 signal cast_done
 
 const INK := Color(0.22, 0.16, 0.08)
-const SQUARE := 64.0
+const PAPER := Color(0.96, 0.91, 0.78)
+const SQUARE := 52.0
+const LABEL_H := 30.0
+const SLOT_W := 68.0
 
 var fills: Array[String] = ["", "", "", "", ""]
 
-var _type_label: Label
 var _benefit: Label
 var _time_label: Label
 var _cast: Button
-var _squares: Array[Button] = []
+var _squares: Array[Panel] = []
+var _icons: Array[TextureRect] = []
+var _type_labels: Array[Label] = []
 var _scroll: DragScrollContainer
 
 
@@ -55,17 +60,30 @@ func chosen_ids() -> Array[String]:
 	return out
 
 
+func type_texts() -> Array[String]:
+	var out: Array[String] = []
+	for label in _type_labels:
+		out.append(label.text)
+	return out
+
+
+func square_sizes() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for square in _squares:
+		out.append(square.size)
+	return out
+
+
 func refresh() -> void:
 	var kind := spell_type()
-	_type_label.text = "any" if kind.is_empty() else SpellCatalog.type_label(kind)
+	var type_text := "any" if kind.is_empty() else SpellCatalog.type_label(kind)
 	for i in _squares.size():
 		var item_id := fills[i]
-		if item_id.is_empty():
-			_squares[i].text = "+"
-			_squares[i].icon = null
-		else:
-			_squares[i].text = ItemCatalog.get_display_name(item_id)
-			_squares[i].icon = ItemCatalog.get_icon(item_id)
+		_icons[i].texture = ItemCatalog.get_icon(item_id) if not item_id.is_empty() else null
+		_icons[i].visible = _icons[i].texture != null
+		_type_labels[i].text = type_text
+		_squares[i].custom_minimum_size = Vector2(SQUARE, SQUARE)
+		_squares[i].size = Vector2(SQUARE, SQUARE)
 	var ready := _all_filled() and _still_owned() and _all_different()
 	_cast.disabled = not ready
 	if kind.is_empty():
@@ -112,22 +130,9 @@ func _build() -> void:
 	_scroll.add_child(body)
 
 	for _i in SpellCatalog.SLOT_COUNT:
-		var square := Button.new()
-		square.focus_mode = Control.FOCUS_NONE
-		square.custom_minimum_size = Vector2(SQUARE, SQUARE)
-		square.clip_text = true
-		square.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		MiniGameTheme.style_paper_button(square, ProfileMenuTheme.palette())
-		square.pressed.connect(_on_square.bind(_i))
-		_squares.append(square)
+		_squares.append(_make_square(_i))
 	body.add_child(_square_row([0, 1, 2]))
 	body.add_child(_square_row([3, 4]))
-
-	_type_label = Label.new()
-	_type_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_type_label.add_theme_font_size_override("font_size", 18)
-	_type_label.add_theme_color_override("font_color", INK)
-	body.add_child(_type_label)
 
 	_benefit = Label.new()
 	_benefit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -151,16 +156,67 @@ func _build() -> void:
 	body.add_child(_cast)
 
 
+func _make_square(slot: int) -> Panel:
+	var square := Panel.new()
+	square.name = "SpellSquare%d" % slot
+	square.mouse_filter = Control.MOUSE_FILTER_STOP
+	square.custom_minimum_size = Vector2(SQUARE, SQUARE)
+	square.size = Vector2(SQUARE, SQUARE)
+	square.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	square.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var style := StyleBoxFlat.new()
+	style.bg_color = PAPER
+	style.border_color = INK
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	square.add_theme_stylebox_override("panel", style)
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = Vector2(6, 6)
+	icon.size = Vector2(SQUARE - 12, SQUARE - 12)
+	icon.visible = false
+	square.add_child(icon)
+	square.gui_input.connect(_on_square_input.bind(slot))
+	_icons.append(icon)
+	return square
+
+
 func _square_row(indexes: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	for index in indexes:
-		row.add_child(_squares[int(index)])
+		var slot := int(index)
+		var cell := VBoxContainer.new()
+		cell.custom_minimum_size = Vector2(SLOT_W, SQUARE + 2.0 + LABEL_H)
+		cell.add_theme_constant_override("separation", 2)
+		cell.alignment = BoxContainer.ALIGNMENT_CENTER
+		cell.add_child(_squares[slot])
+		var label := Label.new()
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(SLOT_W, LABEL_H)
+		label.add_theme_font_size_override("font_size", 10)
+		label.add_theme_color_override("font_color", INK)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(label)
+		_type_labels.append(label)
+		row.add_child(cell)
 	return row
 
 
-func _on_square(slot: int) -> void:
+func _on_square_input(event: InputEvent, slot: int) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if DragScrollContainer.blocks_click(_squares[slot]):
+		return
+	accept_event()
 	ingredient_requested.emit(slot)
 
 
