@@ -13,6 +13,7 @@ const WORKSHOP_HUB := "res://scenes/workshop/WorkshopHub.tscn"
 const RANCH_HUB := "res://scenes/ranch/RanchHub.tscn"
 const FASHION_HUB := "res://scenes/fashion/FashionHub.tscn"
 const MINING_HUB := "res://scenes/mining/MiningHub.tscn"
+const SPELLS_HUB := "res://scenes/spells/SpellsHub.tscn"
 const MIN_BLACK_SECONDS := 0.2
 const FADE_IN_SECONDS := 0.28
 const FADE_OUT_SECONDS := 0.35

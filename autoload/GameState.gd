@@ -337,6 +337,9 @@ var circle_buffs: Array[Dictionary] = []
 ## When set, the next buff rolled is this id (then it clears). Tests use it.
 var circle_forced_buff: String = ""
 var _circle_windows: Array[Dictionary] = []
+## Cast spells still running or not yet caught up: { id, start, end }.
+## `id` is a SpellCatalog spell. Recasting one that is running adds time.
+var spell_buffs: Array[Dictionary] = []
 var _buff_layer: CanvasLayer
 var _buff_box: VBoxContainer
 
@@ -515,6 +518,7 @@ func _begin_idle_tick() -> void:
 		workshop_sim_cursor = now
 		apiary_sim_cursor = now
 		advance_summoning_circle(now, now)
+		advance_spells(now, now)
 		return
 	var gap := now - idle_sim_at
 	var report: Variant = null
@@ -527,6 +531,7 @@ func _begin_idle_tick() -> void:
 	_catchup_report = report
 	begin_save_batch()
 	advance_summoning_circle(idle_sim_at, now)
+	advance_spells(idle_sim_at, now)
 
 
 ## Advance catch-up by at most `budget_usec`. 0 means finish it.
@@ -5660,6 +5665,8 @@ func circle_pace(kind: String, at: float) -> float:
 	for entry in circle_active_buffs(at):
 		if CircleBuffs.affects(str(entry.get("id", "")), kind):
 			return CircleBuffs.MULTIPLIER
+	if _spell_pace_at(kind, at) > 1.0:
+		return CircleBuffs.MULTIPLIER
 	return 1.0
 
 
@@ -5669,6 +5676,8 @@ func circle_delta_pace(kind: String) -> float:
 	for entry in circle_active_buffs(now):
 		if str(entry.get("id", "")) == kind:
 			return CircleBuffs.MULTIPLIER
+	if _spell_pace_at(kind, now) > 1.0:
+		return CircleBuffs.MULTIPLIER
 	return 1.0
 
 
@@ -5690,11 +5699,96 @@ func circle_charge_left(now: float) -> float:
 
 
 func circle_work_between(start: float, end: float, kind: String) -> float:
-	return CircleBuffs.work_between(start, end, kind, _circle_windows)
+	return CircleBuffs.work_between(start, end, kind, _pace_windows())
 
 
 func circle_ready_wall(start: float, duration: float, kind: String) -> float:
-	return CircleBuffs.ready_wall(start, duration, kind, _circle_windows)
+	return CircleBuffs.ready_wall(start, duration, kind, _pace_windows())
+
+
+## Starts a spell, or adds `seconds` when that spell is already running.
+func cast_spell(spell_id: String, seconds: int) -> void:
+	if SpellCatalog.title_of(spell_id).is_empty() or seconds <= 0:
+		return
+	var now := Time.get_unix_time_from_system()
+	var extended := false
+	for buff in spell_buffs:
+		if str(buff.get("id", "")) != spell_id:
+			continue
+		if float(buff.get("end", 0.0)) <= now:
+			continue
+		buff["end"] = float(buff.get("end", 0.0)) + float(seconds)
+		extended = true
+		break
+	if not extended:
+		spell_buffs.append({"id": spell_id, "start": now, "end": now + float(seconds)})
+	_sync_banner(now)
+	circle_buff_changed.emit()
+	save()
+
+
+## Spells whose window still covers `at`, with seconds left.
+func spell_active(at: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for buff in spell_buffs:
+		var start := float(buff.get("start", 0.0))
+		var end := float(buff.get("end", 0.0))
+		if at >= start and at < end:
+			out.append({"id": str(buff.get("id", "")), "left": end - at, "end": end})
+	return out
+
+
+## 2 while the incense spell is running, unless game speed already doubles time.
+func spell_move_pace() -> float:
+	if not is_in_session():
+		return 1.0
+	var now := Time.get_unix_time_from_system()
+	if not is_equal_approx(Engine.time_scale, 1.0):
+		return 1.0
+	for entry in spell_active(now):
+		if str(entry.get("id", "")) == SpellCatalog.INCENSE:
+			return SpellCatalog.MULTIPLIER
+	return 1.0
+
+
+## Keeps spell windows the away sim still needs, the same way circle buffs stay.
+func advance_spells(from_time: float, _now: float) -> void:
+	var kept: Array[Dictionary] = []
+	for buff in spell_buffs:
+		if float(buff.get("end", 0.0)) <= from_time:
+			continue
+		kept.append({
+			"id": str(buff.get("id", "")),
+			"start": float(buff.get("start", 0.0)),
+			"end": float(buff.get("end", 0.0)),
+		})
+	spell_buffs = kept
+
+
+func _pace_windows() -> Array:
+	var windows: Array = []
+	windows.append_array(_circle_windows)
+	for buff in spell_buffs:
+		var kind := SpellCatalog.buff_kind(str(buff.get("id", "")))
+		if kind.is_empty() or kind == "move":
+			continue
+		windows.append({
+			"id": kind,
+			"start": float(buff.get("start", 0.0)),
+			"end": float(buff.get("end", 0.0)),
+		})
+	return windows
+
+
+func _spell_pace_at(kind: String, at: float) -> float:
+	for buff in spell_buffs:
+		if SpellCatalog.buff_kind(str(buff.get("id", ""))) != kind:
+			continue
+		var start := float(buff.get("start", 0.0))
+		var end := float(buff.get("end", 0.0))
+		if at >= start and at < end:
+			return SpellCatalog.MULTIPLIER
+	return 1.0
 
 
 ## Rolls any charges that finished between `from_time` and `now`, and keeps
@@ -5782,17 +5876,19 @@ func _sync_time_scale(now: float) -> void:
 
 func _sync_banner(now: float) -> void:
 	var active := circle_active_buffs(now)
-	if active.is_empty():
+	var spells := spell_active(now)
+	if active.is_empty() and spells.is_empty():
 		if _buff_box != null:
 			_buff_box.visible = false
 		return
 	_ensure_buff_banner()
 	_buff_box.visible = true
-	while _buff_box.get_child_count() > active.size():
+	var total := active.size() + spells.size()
+	while _buff_box.get_child_count() > total:
 		var extra := _buff_box.get_child(_buff_box.get_child_count() - 1)
 		_buff_box.remove_child(extra)
 		extra.free()
-	while _buff_box.get_child_count() < active.size():
+	while _buff_box.get_child_count() < total:
 		_buff_box.add_child(_make_buff_card())
 	for i in active.size():
 		var card := _buff_box.get_child(i)
@@ -5800,6 +5896,12 @@ func _sync_banner(now: float) -> void:
 		var time_label := card.find_child("Time", true, false) as Label
 		name_label.text = CircleBuffs.title_of(str(active[i].get("id", "")))
 		time_label.text = _buff_clock(float(active[i].get("left", 0.0)))
+	for i in spells.size():
+		var card := _buff_box.get_child(active.size() + i)
+		var name_label := card.find_child("Name", true, false) as Label
+		var time_label := card.find_child("Time", true, false) as Label
+		name_label.text = SpellCatalog.title_of(str(spells[i].get("id", "")))
+		time_label.text = _buff_clock(float(spells[i].get("left", 0.0)))
 
 
 func _buff_clock(left: float) -> String:
@@ -5857,6 +5959,35 @@ func _ensure_buff_banner() -> void:
 	_buff_box.grow_horizontal = Control.GROW_DIRECTION_END
 	_buff_box.grow_vertical = Control.GROW_DIRECTION_END
 	_buff_layer.add_child(_buff_box)
+
+
+func _serialize_spell_buffs() -> Array:
+	var saved: Array = []
+	for buff in spell_buffs:
+		saved.append({
+			"id": str(buff.get("id", "")),
+			"start": float(buff.get("start", 0.0)),
+			"end": float(buff.get("end", 0.0)),
+		})
+	return saved
+
+
+func _load_spell_buffs(data: Dictionary) -> void:
+	spell_buffs.clear()
+	var raw: Variant = data.get("spell_buffs", [])
+	if raw is Array:
+		for entry in raw:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var buff: Dictionary = entry
+			var spell_id := str(buff.get("id", ""))
+			if SpellCatalog.title_of(spell_id).is_empty():
+				continue
+			spell_buffs.append({
+				"id": spell_id,
+				"start": float(buff.get("start", 0.0)),
+				"end": float(buff.get("end", 0.0)),
+			})
 
 
 func _serialize_circle_buffs() -> Array:
@@ -6094,6 +6225,7 @@ func save() -> void:
 		"circle_anchor": circle_anchor,
 		"circle_rolled": circle_rolled,
 		"circle_buffs": _serialize_circle_buffs(),
+		"spell_buffs": _serialize_spell_buffs(),
 		"forage_sim_cursor": forage_sim_cursor,
 		"forage_sim_cursors": forage_sim_cursors.duplicate(),
 		"mine_sim_cursor": mine_sim_cursor,
@@ -6260,6 +6392,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	idle_sim_at = float(data.get("idle_sim_at", now))
 	circle_anchor = float(data.get("circle_anchor", 0.0))
 	_load_circle_buffs(data, now)
+	_load_spell_buffs(data)
 	forage_sim_cursor = float(data.get("forage_sim_cursor", idle_sim_at))
 	forage_sim_cursors.clear()
 	var forage_cursors_raw: Variant = data.get("forage_sim_cursors", {})
@@ -6625,6 +6758,7 @@ func _reset_game_data() -> void:
 	circle_buffs.clear()
 	circle_forced_buff = ""
 	_circle_windows.clear()
+	spell_buffs.clear()
 	Engine.time_scale = 1.0
 	if _buff_box != null:
 		_buff_box.visible = false

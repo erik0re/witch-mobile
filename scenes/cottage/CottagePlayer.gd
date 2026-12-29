@@ -326,7 +326,7 @@ func _physics_process(delta: float) -> void:
 	if direction != Vector2.ZERO:
 		_idle_time = 0.0
 		direction = direction.normalized()
-		var motion := direction * move_speed * delta
+		var motion := direction * move_speed * GameState.spell_move_pace() * delta
 		var map_root := get_parent() as Node2D
 		position = ForestTileCollision.resolve_move(map_root, position, motion)
 		position = Vector2(roundf(position.x), roundf(position.y))

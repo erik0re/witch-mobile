@@ -21,6 +21,7 @@ const FASHION := &"fashion"
 const MINING := &"mining"
 const GUIDE := &"guide"
 const BOONS := &"boons"
+const SPELLS := &"spells"
 
 ## Grid order, left to right, four buttons a row.
 const BUTTONS: Array[Dictionary] = [
@@ -41,6 +42,7 @@ const BUTTONS: Array[Dictionary] = [
 	{"id": FASHION, "label": "Fashion"},
 	{"id": MINING, "label": "Mining"},
 	{"id": SHOP, "label": "Shop"},
+	{"id": SPELLS, "label": "Spells"},
 	{"id": BOONS, "label": "Boons"},
 	## Opens the witch's name/appearance.
 	{"id": CHARACTER, "label": "Character"},
@@ -80,6 +82,8 @@ static func scene_for(id: StringName) -> String:
 			return SceneManager.FASHION_HUB
 		MINING:
 			return SceneManager.MINING_HUB
+		SPELLS:
+			return SceneManager.SPELLS_HUB
 		GO_HOME:
 			return SceneManager.COTTAGE_HUB
 	return ""

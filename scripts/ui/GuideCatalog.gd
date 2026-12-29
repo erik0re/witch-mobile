@@ -18,6 +18,7 @@ static func topics_for(renown_level: int) -> Array[Dictionary]:
 		{"id": "foraging", "title": "Foraging", "unlock": ""},
 		{"id": "minigames", "title": "Mini games", "unlock": ""},
 		{"id": "mining", "title": "Mining", "unlock": "mining"},
+		{"id": "spells", "title": "Spells", "unlock": ""},
 		{"id": "workshop", "title": "Workshop", "unlock": "workshop"},
 	]
 	var open: Array[Dictionary] = []
@@ -67,6 +68,8 @@ static func topic_body(id: String) -> String:
 			)
 		"buffs":
 			return buffs_text()
+		"spells":
+			return spells_text()
 		"minigames":
 			return "Pick a game to read how it plays."
 		_:
@@ -97,6 +100,30 @@ static func buffs_text() -> String:
 			text += "\n\nActive now: %s." % ", ".join(names)
 	for id in CircleBuffs.ids():
 		text += "\n\n%s\n%s" % [CircleBuffs.title_of(id), CircleBuffs.description_of(id)]
+	return text
+
+
+static func spells_text() -> String:
+	var text := (
+		"The Spells room is open from the start. Tap any floor circle to cast. "
+		+ "A cast uses five different ingredients of one type. "
+		+ "Each ingredient adds seconds from the level where the game first offers it: "
+		+ "a forage or mine level, or the candle or incense level. "
+		+ "A common item adds little time. A rare one adds a lot. "
+		+ "The menu shows the benefit and the total seconds before you cast. "
+		+ "Different spells can run together. Casting a spell that is already running adds its time. "
+		+ "A spell and a summoning-circle buff of the same kind stay at 2×."
+	)
+	for id in SpellCatalog.TYPES:
+		text += "\n\n%s\nUses %s. %s." % [
+			SpellCatalog.title_of(id),
+			SpellCatalog.type_label(id),
+			SpellCatalog.benefit_of(id),
+		]
+	text += "\n\nEach ingredient adds %d seconds, plus %d seconds for each level of its rarity." % [
+		SpellCatalog.BASE_SECONDS,
+		SpellCatalog.SECONDS_PER_LEVEL,
+	]
 	return text
 
 

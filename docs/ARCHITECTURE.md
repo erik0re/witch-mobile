@@ -17,7 +17,7 @@ are relative to the project root.
 | `scenes/boot/` | Boot scene (first scene, routes to creation or cottage) |
 | `scenes/cottage/` | The main world: home hub, Forest Home map, player, pets, stumps |
 | `scenes/pet_jobs/` | `PetJobHubBase`, the shared base for every job screen |
-| `scenes/foraging/`, `scenes/mining/`, `scenes/farm/`, `scenes/ranch/`, `scenes/item_shop/`, `scenes/workshop/` | Job screens (one hub each) |
+| `scenes/foraging/`, `scenes/mining/`, `scenes/farm/`, `scenes/ranch/`, `scenes/item_shop/`, `scenes/workshop/`, `scenes/spells/` | Job screens and the spells room |
 | `scenes/pet_shop/`, `scenes/fashion/` | Pet shop (plus the floating pet cards) and fashion store |
 | `scenes/character/` | `LayeredCharacterSprite` (composited character renderer) |
 | `scenes/character_creation/` | Character creator flow |
@@ -642,6 +642,7 @@ textures and styleboxes).
   one, and keeps the choice after harvest.
   Clear, at the top of that list, forgets the seed and puts a growing crop's
   seed back in the bag.
+- **`scenes/spells/SpellsHub`** — Spells room, open from the start. Same floorboards and back wall as the shop. Five floor circles open one cast menu. A cast spends five different ingredients of one type and runs that spell's 2× benefit for seconds set by each item's rarity. Recasting a running spell adds time. Spell windows use the same away-work math as summoning-circle buffs, and overlap stays at 2×.
 - **`scenes/item_shop/ItemShopHub`** — Item shop. The floor is the five wood
   floorboard variants from the top left of `interior_tiles_a.png`, drawn by
   `ShopFloorArt` at 2x. Above the walkable floor, the same back wall as the
@@ -713,7 +714,7 @@ textures and styleboxes).
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
   can go on the hotbar. The 4-column menu reads top to bottom: Home, Inventory,
   My Pets, Guide; Challenges, Adventure, Adopt, Foraging; Farm, Workshop, Ranch,
-  Fashion; Mining, Shop, Boons, Character; Settings, Edit Hotbar.
+  Fashion; Mining, Shop, Spells, Boons; Character, Settings, Edit Hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
   Same size as the home menu. A tab appears for a god only after that god's
   statue stone can be harvested: Persephone, Selene, Isis, Diana, Hecate,
