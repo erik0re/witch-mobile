@@ -111,8 +111,10 @@ static func spells_text() -> String:
 		+ "a forage or mine level, or the candle or incense level. "
 		+ "A common item adds little time. A rare one adds a lot. "
 		+ "The menu shows the benefit and the total seconds before you cast. "
-		+ "Different spells can run together. Casting a spell that is already running adds its time. "
-		+ "A spell and a summoning-circle buff of the same kind stay at 2×."
+		+ "Different spells can run together. The same spell from two circles stays at 2×, and lasts until the later cast ends. "
+		+ "A spell and a summoning-circle buff of the same kind stay at 2×. "
+		+ "Set a count to cast the same spell that many times. "
+		+ "If an ingredient runs out, the order waits and the status says Waiting for ingredients, then continues when the ingredients are back."
 	)
 	for id in SpellCatalog.TYPES:
 		text += "\n\n%s\nUses %s. %s." % [

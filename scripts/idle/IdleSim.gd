@@ -118,6 +118,7 @@ static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 
 
 	_job_step = 0
 	_job_now = -1.0
+	gs.advance_spell_orders(now)
 	return true
 
 
@@ -488,6 +489,7 @@ static func _sim_workshop(gs: Node, from: float, to: float, report: Variant, dea
 			_paused = true
 			return t
 		gs.refresh_workshop_tasks(t)
+		gs.advance_spell_orders(t)
 		var task := _next_workshop_task(gs, t)
 		if task.is_empty():
 			var next: float = minf(gs.next_drying_ready_time(), gs.next_tincture_ready_time())

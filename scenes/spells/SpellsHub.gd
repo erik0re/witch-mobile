@@ -38,7 +38,7 @@ func _hub_ready() -> void:
 		circle.custom_minimum_size = Vector2(CIRCLE_PX, CIRCLE_PX)
 		circle.text = ""
 		_style_circle(circle)
-		circle.pressed.connect(_open_menu)
+		circle.pressed.connect(_open_menu.bind(i))
 		add_child(circle)
 		_circles.append(circle)
 
@@ -78,6 +78,8 @@ func _hub_ready() -> void:
 
 func _hub_process(_delta: float) -> void:
 	_refresh_status()
+	if _menu != null and _menu.visible:
+		_menu.refresh()
 
 
 func _layout_scene() -> void:
@@ -118,8 +120,9 @@ func _style_circle(circle: Button) -> void:
 	circle.add_theme_stylebox_override("pressed", style)
 
 
-func _open_menu() -> void:
+func _open_menu(circle: int = 0) -> void:
 	_close_list()
+	_menu.show_circle(circle)
 	_menu.visible = true
 	_menu.refresh()
 	_place_overlay(_menu)
@@ -134,6 +137,7 @@ func _close_menu() -> void:
 
 func _open_list(slot: int) -> void:
 	_slot = slot
+	_menu.refresh()
 	_list.spell_type = _menu.spell_type()
 	_list.slot_exclude.clear()
 	for i in _menu.fills.size():
@@ -236,4 +240,8 @@ func _refresh_status() -> void:
 	for entry in GameState.spell_active(now):
 		var left := int(ceili(float(entry.get("left", 0.0))))
 		lines.append("%s  %d:%02d" % [SpellCatalog.title_of(str(entry.get("id", ""))), int(float(left) / 60.0), left % 60])
+	for circle in SpellCatalog.SLOT_COUNT:
+		if GameState.spell_order_waiting(circle):
+			lines.append("Waiting for ingredients")
+			break
 	_status.text = "\n".join(lines)

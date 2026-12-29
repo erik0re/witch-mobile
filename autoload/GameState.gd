@@ -338,8 +338,11 @@ var circle_buffs: Array[Dictionary] = []
 var circle_forced_buff: String = ""
 var _circle_windows: Array[Dictionary] = []
 ## Cast spells still running or not yet caught up: { id, start, end }.
-## `id` is a SpellCatalog spell. Recasting one that is running adds time.
+## `id` is a SpellCatalog spell. Overlap stays at 2×. A later window can cover
+## the same spell while an earlier one is still running.
 var spell_buffs: Array[Dictionary] = []
+## One order per floor circle: fills, count, repeat, armed, and the cast in progress.
+var spell_orders: Array[Dictionary] = []
 var _buff_layer: CanvasLayer
 var _buff_box: VBoxContainer
 
@@ -397,6 +400,8 @@ func _process(delta: float) -> void:
 		return
 	var now := Time.get_unix_time_from_system()
 	_sync_time_scale(now)
+	if not _catchup_active:
+		advance_spell_orders(now)
 	_sync_banner(now)
 	if not _save_queued:
 		_warm_generated_items()
@@ -532,6 +537,7 @@ func _begin_idle_tick() -> void:
 	begin_save_batch()
 	advance_summoning_circle(idle_sim_at, now)
 	advance_spells(idle_sim_at, now)
+	advance_spell_orders(now)
 
 
 ## Advance catch-up by at most `budget_usec`. 0 means finish it.
@@ -544,6 +550,7 @@ func _continue_catchup(budget_usec: int) -> void:
 	if not IdleSim.advance(self, _catchup_now, _catchup_report, deadline):
 		return
 	idle_sim_at = _catchup_now
+	advance_spell_orders(_catchup_now)
 	var report: Variant = _catchup_report
 	var gap := _catchup_gap
 	_catchup_active = false
@@ -5706,36 +5713,311 @@ func circle_ready_wall(start: float, duration: float, kind: String) -> float:
 	return CircleBuffs.ready_wall(start, duration, kind, _pace_windows())
 
 
-## Starts a spell, or adds `seconds` when that spell is already running.
-func cast_spell(spell_id: String, seconds: int) -> void:
+## Starts a spell window. A spell that is already running keeps its own window.
+## Overlap stays at 2×, and the benefit lasts until the later window ends.
+func cast_spell(spell_id: String, seconds: int, at: float = -1.0) -> void:
 	if SpellCatalog.title_of(spell_id).is_empty() or seconds <= 0:
 		return
-	var now := Time.get_unix_time_from_system()
-	var extended := false
-	for buff in spell_buffs:
-		if str(buff.get("id", "")) != spell_id:
-			continue
-		if float(buff.get("end", 0.0)) <= now:
-			continue
-		buff["end"] = float(buff.get("end", 0.0)) + float(seconds)
-		extended = true
-		break
-	if not extended:
-		spell_buffs.append({"id": spell_id, "start": now, "end": now + float(seconds)})
-	_sync_banner(now)
+	var now := Time.get_unix_time_from_system() if at < 0.0 else at
+	spell_buffs.append({"id": spell_id, "start": now, "end": now + float(seconds)})
+	_sync_banner(Time.get_unix_time_from_system())
 	circle_buff_changed.emit()
 	save()
 
 
 ## Spells whose window still covers `at`, with seconds left.
+## The same spell from two circles shows once, until the later window ends.
 func spell_active(at: float) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	var best: Dictionary = {}
 	for buff in spell_buffs:
 		var start := float(buff.get("start", 0.0))
 		var end := float(buff.get("end", 0.0))
-		if at >= start and at < end:
-			out.append({"id": str(buff.get("id", "")), "left": end - at, "end": end})
+		if at < start or at >= end:
+			continue
+		var spell_id := str(buff.get("id", ""))
+		if best.has(spell_id) and float(best[spell_id].get("end", 0.0)) >= end:
+			continue
+		best[spell_id] = {"id": spell_id, "left": end - at, "end": end}
+	var out: Array[Dictionary] = []
+	for spell_id in best:
+		out.append(best[spell_id])
 	return out
+
+
+func _blank_spell_order() -> Dictionary:
+	return {
+		"fills": ["", "", "", "", ""],
+		"count": 1,
+		"repeat": false,
+		"armed": false,
+		"spell_id": "",
+		"seconds": 0,
+		"cast_start": 0.0,
+		"cast_end": 0.0,
+		"spent": [],
+	}
+
+
+func _ensure_spell_orders() -> void:
+	while spell_orders.size() < SpellCatalog.SLOT_COUNT:
+		spell_orders.append(_blank_spell_order())
+	if spell_orders.size() > SpellCatalog.SLOT_COUNT:
+		spell_orders.resize(SpellCatalog.SLOT_COUNT)
+
+
+func get_spell_order(circle: int) -> Dictionary:
+	_ensure_spell_orders()
+	if circle < 0 or circle >= spell_orders.size():
+		return _blank_spell_order()
+	return spell_orders[circle]
+
+
+func spell_order_count(circle: int) -> int:
+	return maxi(0, int(get_spell_order(circle).get("count", 1)))
+
+
+func set_spell_count(circle: int, count: int) -> void:
+	var order := get_spell_order(circle)
+	count = maxi(0, count)
+	if int(order.get("count", 1)) == count:
+		return
+	order["count"] = count
+	save()
+
+
+func set_spell_repeat(circle: int, repeat: bool) -> void:
+	var order := get_spell_order(circle)
+	if bool(order.get("repeat", false)) == repeat:
+		return
+	order["repeat"] = repeat
+	save()
+
+
+func set_spell_fill(circle: int, slot: int, item_id: String) -> void:
+	var order := get_spell_order(circle)
+	var fills: Array = order.get("fills", [])
+	while fills.size() < SpellCatalog.SLOT_COUNT:
+		fills.append("")
+	if slot < 0 or slot >= SpellCatalog.SLOT_COUNT:
+		return
+	fills[slot] = item_id
+	order["fills"] = fills
+	save()
+	if bool(order.get("armed", false)) and float(order.get("cast_end", 0.0)) <= 0.0:
+		advance_spell_orders(Time.get_unix_time_from_system())
+
+
+func spell_order_running(circle: int) -> bool:
+	return bool(get_spell_order(circle).get("armed", false))
+
+
+func spell_order_waiting(circle: int) -> bool:
+	var order := get_spell_order(circle)
+	return bool(order.get("armed", false)) and float(order.get("cast_end", 0.0)) <= 0.0
+
+
+func spell_fills_ready(fills: Array) -> bool:
+	if fills.size() < SpellCatalog.SLOT_COUNT:
+		return false
+	var seen := {}
+	var kind := ""
+	for item_id_v in fills:
+		var item_id := str(item_id_v)
+		if item_id.is_empty() or seen.has(item_id):
+			return false
+		var item_kind := SpellCatalog.spell_for_item(item_id)
+		if item_kind.is_empty():
+			return false
+		if kind.is_empty():
+			kind = item_kind
+		elif kind != item_kind:
+			return false
+		seen[item_id] = true
+	return true
+
+
+func spell_bag_has_fills(fills: Array) -> bool:
+	var need := {}
+	for item_id_v in fills:
+		var item_id := str(item_id_v)
+		if item_id.is_empty():
+			return false
+		need[item_id] = int(need.get(item_id, 0)) + 1
+	for item_id in need:
+		if count_item(str(item_id)) < int(need[item_id]):
+			return false
+	return true
+
+
+## Counted orders need the ingredients now. A repeating order can start short
+## and wait, the same way a repeating workshop table does.
+func request_spell_start(circle: int) -> bool:
+	var order := get_spell_order(circle)
+	if bool(order.get("armed", false)):
+		return false
+	var fills: Array = order.get("fills", [])
+	if not spell_fills_ready(fills):
+		return false
+	var repeat := bool(order.get("repeat", false))
+	if not repeat and spell_order_count(circle) <= 0:
+		return false
+	if not repeat and not spell_bag_has_fills(fills):
+		return false
+	order["armed"] = true
+	order["cast_end"] = 0.0
+	order["spent"] = []
+	advance_spell_orders(Time.get_unix_time_from_system())
+	save()
+	return true
+
+
+## Stops the order. A cast still running gives its ingredients back and ends.
+func stop_spell_order(circle: int) -> void:
+	var order := get_spell_order(circle)
+	if not bool(order.get("armed", false)):
+		return
+	var now := Time.get_unix_time_from_system()
+	var cast_end := float(order.get("cast_end", 0.0))
+	if cast_end > now:
+		var spent: Array = order.get("spent", [])
+		for item_id in spent:
+			add_item(str(item_id), 1)
+		_remove_spell_window(str(order.get("spell_id", "")), float(order.get("cast_start", 0.0)))
+	order["armed"] = false
+	order["cast_start"] = 0.0
+	order["cast_end"] = 0.0
+	order["spent"] = []
+	_sync_banner(now)
+	circle_buff_changed.emit()
+	save()
+
+
+func _remove_spell_window(spell_id: String, start: float) -> void:
+	for i in spell_buffs.size():
+		var buff: Dictionary = spell_buffs[i]
+		if str(buff.get("id", "")) != spell_id:
+			continue
+		if not is_equal_approx(float(buff.get("start", 0.0)), start):
+			continue
+		spell_buffs.remove_at(i)
+		return
+
+
+## Finishes due casts and starts the next one. A short bag uses nothing and waits.
+func advance_spell_orders(at: float) -> void:
+	_ensure_spell_orders()
+	var changed := false
+	for circle in spell_orders.size():
+		var order: Dictionary = spell_orders[circle]
+		if not bool(order.get("armed", false)):
+			continue
+		var guard := 0
+		while bool(order.get("armed", false)) and guard < 10000:
+			guard += 1
+			var cast_end := float(order.get("cast_end", 0.0))
+			if cast_end > 0.0:
+				if cast_end > at:
+					break
+				_finish_spell_cast(order)
+				changed = true
+				if not bool(order.get("armed", false)):
+					break
+				if not _begin_spell_cast(order, cast_end):
+					break
+				continue
+			if not _begin_spell_cast(order, at):
+				break
+			changed = true
+	if changed:
+		_sync_banner(Time.get_unix_time_from_system())
+		circle_buff_changed.emit()
+		save()
+
+
+func _finish_spell_cast(order: Dictionary) -> void:
+	order["cast_start"] = 0.0
+	order["cast_end"] = 0.0
+	order["spent"] = []
+	if bool(order.get("repeat", false)):
+		return
+	var left := maxi(0, int(order.get("count", 1)) - 1)
+	order["count"] = left
+	if left <= 0:
+		order["armed"] = false
+
+
+func _begin_spell_cast(order: Dictionary, at: float) -> bool:
+	var fills: Array = order.get("fills", [])
+	if not spell_fills_ready(fills) or not spell_bag_has_fills(fills):
+		return false
+	var ids: Array[String] = []
+	for item_id in fills:
+		ids.append(str(item_id))
+	var spent: Array[String] = []
+	for item_id in ids:
+		if remove_item(item_id, 1) != 1:
+			for back in spent:
+				add_item(back, 1)
+			return false
+		spent.append(item_id)
+	var kind := SpellCatalog.spell_for_item(ids[0])
+	var seconds := SpellCatalog.seconds_for_items(ids)
+	order["spell_id"] = kind
+	order["seconds"] = seconds
+	order["cast_start"] = at
+	order["cast_end"] = at + float(seconds)
+	order["spent"] = spent
+	spell_buffs.append({"id": kind, "start": at, "end": at + float(seconds)})
+	return true
+
+
+func _serialize_spell_orders() -> Array:
+	_ensure_spell_orders()
+	var saved: Array = []
+	for order in spell_orders:
+		saved.append({
+			"fills": (order.get("fills", []) as Array).duplicate(),
+			"count": int(order.get("count", 1)),
+			"repeat": bool(order.get("repeat", false)),
+			"armed": bool(order.get("armed", false)),
+			"spell_id": str(order.get("spell_id", "")),
+			"seconds": int(order.get("seconds", 0)),
+			"cast_start": float(order.get("cast_start", 0.0)),
+			"cast_end": float(order.get("cast_end", 0.0)),
+			"spent": (order.get("spent", []) as Array).duplicate(),
+		})
+	return saved
+
+
+func _load_spell_orders(data: Dictionary) -> void:
+	spell_orders.clear()
+	var raw: Variant = data.get("spell_orders", [])
+	if raw is Array:
+		for entry in raw:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var order: Dictionary = _blank_spell_order()
+			var fills_raw: Variant = entry.get("fills", [])
+			var fills: Array = ["", "", "", "", ""]
+			if fills_raw is Array:
+				for i in mini(SpellCatalog.SLOT_COUNT, fills_raw.size()):
+					fills[i] = str(fills_raw[i])
+			order["fills"] = fills
+			order["count"] = maxi(0, int(entry.get("count", 1)))
+			order["repeat"] = bool(entry.get("repeat", false))
+			order["armed"] = bool(entry.get("armed", false))
+			order["spell_id"] = str(entry.get("spell_id", ""))
+			order["seconds"] = int(entry.get("seconds", 0))
+			order["cast_start"] = float(entry.get("cast_start", 0.0))
+			order["cast_end"] = float(entry.get("cast_end", 0.0))
+			var spent_raw: Variant = entry.get("spent", [])
+			var spent: Array = []
+			if spent_raw is Array:
+				for item_id in spent_raw:
+					spent.append(str(item_id))
+			order["spent"] = spent
+			spell_orders.append(order)
+	_ensure_spell_orders()
 
 
 ## 2 while the incense spell is running, unless game speed already doubles time.
@@ -6226,6 +6508,7 @@ func save() -> void:
 		"circle_rolled": circle_rolled,
 		"circle_buffs": _serialize_circle_buffs(),
 		"spell_buffs": _serialize_spell_buffs(),
+		"spell_orders": _serialize_spell_orders(),
 		"forage_sim_cursor": forage_sim_cursor,
 		"forage_sim_cursors": forage_sim_cursors.duplicate(),
 		"mine_sim_cursor": mine_sim_cursor,
@@ -6393,6 +6676,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	circle_anchor = float(data.get("circle_anchor", 0.0))
 	_load_circle_buffs(data, now)
 	_load_spell_buffs(data)
+	_load_spell_orders(data)
 	forage_sim_cursor = float(data.get("forage_sim_cursor", idle_sim_at))
 	forage_sim_cursors.clear()
 	var forage_cursors_raw: Variant = data.get("forage_sim_cursors", {})
@@ -6759,6 +7043,7 @@ func _reset_game_data() -> void:
 	circle_forced_buff = ""
 	_circle_windows.clear()
 	spell_buffs.clear()
+	spell_orders.clear()
 	Engine.time_scale = 1.0
 	if _buff_box != null:
 		_buff_box.visible = false
