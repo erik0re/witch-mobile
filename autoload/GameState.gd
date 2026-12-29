@@ -6052,6 +6052,9 @@ func _skip_circle_charges_before(away_from: float) -> void:
 ## Jobs that already finished would otherwise miss a cast that started later.
 func _spell_catchup_needs_rerun() -> bool:
 	var order := get_spell_order()
+	## Timed catch-up already places casts with the jobs, so it does not rerun.
+	if bool(order.get("armed", false)):
+		return false
 	if not bool(order.get("armed", false)) and _spell_recorded.is_empty() and _catchup_spell_pass == 0:
 		return false
 	var made: Array[Dictionary] = _spell_recorded if _spell_record_only else _casts_since_seed()

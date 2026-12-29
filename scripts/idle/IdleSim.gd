@@ -55,6 +55,15 @@ static func reset_catchup_slice() -> void:
 	_shop_open = false
 	_shop_sale_at.clear()
 	_paused = false
+	_timed_now = -1.0
+	_timed_ready = false
+	_timed_sale_at.clear()
+	_timed_shop_open = false
+
+
+static func _spell_order_armed(gs: Node) -> bool:
+	var order: Dictionary = gs.get_spell_order()
+	return bool(order.get("armed", false))
 ## Shop sale times drawn for the catch-up in progress. Kept across slices so a
 ## paused shop does not roll the same tables again.
 static var _shop_open := false
@@ -75,8 +84,51 @@ static var _paused := false
 ## `report` (or null) collects { gold, sold, items: { item_id: count } }.
 ## `deadline_usec` > 0 stops after that Time.get_ticks_usec() and returns false
 ## so the caller can continue on a later frame. 0 runs to `now`.
+## Spell catch-up walks every job in time order. No-spell catch-up keeps the
+## older job-by-job order, so those results stay the same.
+static var _timed_now := -1.0
+static var _timed_ready := false
+static var _timed_shop_to := 0.0
+static var _timed_sale_at: Array[float] = []
+static var _timed_shop_cur := 0.0
+static var _timed_restock := false
+static var _timed_sold_any := false
+static var _timed_stay := -1
+static var _timed_farm_walk := 0.0
+static var _timed_farm_harvest := 0.0
+static var _timed_farm_hands := 1
+static var _timed_shop_restock_sec := 0.0
+static var _timed_ranch_cycle := 0.0
+static var _timed_ranch_walk := 0.0
+static var _timed_work_speed := 1.0
+static var _timed_forage_walk: Dictionary = {}
+static var _timed_mine_walk: Dictionary = {}
+static var _timed_mine_harvest: Dictionary = {}
+static var _timed_forage_stop: Dictionary = {}
+static var _timed_mine_stop: Dictionary = {}
+static var _timed_farm_stop := false
+static var _timed_work_stop := false
+static var _timed_ranch_stop := false
+static var _timed_shop_open := false
+static var _timed_restock_wait := false
+static var _timed_spell_waiting := false
+static var _timed_farm_waiting := false
+static var _timed_shop_waiting := false
+static var _timed_work_waiting := false
+static var _timed_ranch_on := false
+static var _timed_warm := false
+## Next ready time for jobs whose scan is more than a cursor read.
+static var _timed_farm_at := INF
+static var _timed_shop_at := INF
+static var _timed_work_at := INF
+static var _timed_ranch_at := INF
+static var _timed_spell_at := INF
+
+
 static func advance(gs: Node, now: float, report: Variant, deadline_usec: int = 0) -> bool:
 	ensure_rng()
+	if _spell_order_armed(gs):
+		return _advance_timed(gs, now, report, deadline_usec)
 	if _job_now != now:
 		_job_step = 0
 		_job_now = now
@@ -694,6 +746,615 @@ static func _ranch_ready(gs: Node) -> int:
 		if tend < 0 and phase == RanchCatalog.PHASE_TEND:
 			tend = i
 	return tend
+
+
+## Jobs and spell casts share one clock. The next thing that happens is the
+## one with the earliest time. Equal times keep the old job order.
+static func _advance_timed(gs: Node, now: float, report: Variant, deadline_usec: int) -> bool:
+	var oldest := now - OFFLINE_CAP_SECONDS
+	if not _timed_ready or _timed_now != now:
+		_timed_init(gs, oldest, now, deadline_usec)
+		if _paused:
+			return false
+	elif _timed_warm:
+		if not WorkshopRecipes.continue_warm(gs.get_renown_level(), deadline_usec):
+			_paused = true
+			return false
+		_timed_warm = false
+		_timed_start_ranch(gs, oldest, now)
+		gs.advance_spell_orders(oldest)
+		_timed_refresh_all(gs, now)
+	for _guard in 2000000:
+		if _late(deadline_usec):
+			_paused = true
+			return false
+		var event := _timed_next(gs, now)
+		if event.is_empty():
+			_timed_finish(gs, now)
+			return true
+		var at := float(event["time"])
+		if _timed_spell_waiting or _timed_spell_at <= at:
+			gs.advance_spell_orders(at)
+		var kind := str(event["kind"])
+		if kind == "spell":
+			_timed_refresh_spell(gs, now)
+			continue
+		if kind == "forage":
+			_timed_forage(gs, str(event["uid"]), at, now, report)
+			_timed_wake_waiting(gs, now, at)
+		elif kind == "mine":
+			_timed_mine(gs, str(event["uid"]), at, now, report)
+			_timed_wake_waiting(gs, now, at)
+		elif kind == "farm":
+			_timed_farm(gs, at, now, report)
+			_timed_farm_at = _timed_farm_time(gs, now) if not _timed_farm_stop else INF
+			_timed_farm_waiting = _timed_farm_needs_seed(gs, now)
+			_timed_wake_waiting(gs, now, at)
+		elif kind == "shop":
+			_timed_shop(gs, at, now, report)
+			_timed_shop_at = _timed_shop_time(gs, now)
+			_timed_shop_waiting = _timed_shop_needs_item(gs)
+			_timed_wake_waiting(gs, now, at)
+		elif kind == "workshop":
+			_timed_workshop(gs, at, now, report)
+			_timed_work_at = _timed_workshop_time(gs, now) if not _timed_work_stop else INF
+			_timed_work_waiting = _timed_work_at >= now or _timed_work_at > gs.workshop_sim_cursor
+		elif kind == "ranch":
+			_timed_ranch(gs, at, now, report)
+			_timed_ranch_at = _timed_ranch_time(gs, now) if not _timed_ranch_stop else INF
+		_timed_refresh_spell(gs, now)
+	_paused = true
+	return false
+
+
+static func _timed_init(gs: Node, oldest: float, now: float, deadline_usec: int) -> void:
+	_timed_now = now
+	_timed_ready = true
+	_paused = false
+	_timed_stay = -1
+	_timed_sold_any = false
+	_timed_forage_walk.clear()
+	_timed_mine_walk.clear()
+	_timed_mine_harvest.clear()
+	_timed_forage_stop.clear()
+	_timed_mine_stop.clear()
+	_timed_farm_stop = false
+	_timed_work_stop = false
+	_timed_ranch_stop = false
+	_timed_shop_open = false
+	_timed_restock_wait = false
+	_timed_ranch_on = false
+	_timed_warm = false
+	if gs.is_job_live(JOB_FORAGING) or not gs.is_foraging_active():
+		gs.sync_forage_sim_cursors(now)
+	else:
+		for entry in gs.get_foraging_pets():
+			var uid := str(entry.get("uid", ""))
+			var from := maxf(float(gs.forage_sim_cursor_for(uid)), oldest)
+			gs.set_forage_sim_cursor(uid, from)
+			_timed_forage_walk[uid] = FORAGE_WALK_SECONDS_PER_ITEM / PetLevels.walk_speed_mult(uid)
+	if gs.is_job_live(JOB_MINING) or not gs.is_mining_active():
+		gs.sync_mine_sim_cursors(now)
+	else:
+		for entry in gs.get_mining_pets():
+			var uid := str(entry.get("uid", ""))
+			var from := maxf(float(gs.mine_sim_cursor_for(uid)), oldest)
+			gs.set_mine_sim_cursor(uid, from)
+			_timed_mine_harvest[uid] = PetLevels.mining_time_mult(uid)
+			_timed_mine_walk[uid] = FORAGE_WALK_SECONDS_PER_ITEM / PetLevels.walk_speed_mult(uid)
+	if gs.is_job_live(JOB_FARM) or not gs.is_farm_active():
+		gs.farm_sim_cursor = now
+	else:
+		gs.farm_sim_cursor = maxf(gs.farm_sim_cursor, oldest)
+		var farmers: Array = gs.get_farm_pets()
+		var hands := maxi(1, farmers.size())
+		var uid := str(gs.get_farm_pet().get("uid", ""))
+		var harvest_mult := 0.0
+		var walk_speed := 0.0
+		for farmer in farmers:
+			var farmer_uid := str(farmer.get("uid", ""))
+			harvest_mult += PetLevels.harvest_time_mult(farmer_uid)
+			walk_speed += PetLevels.walk_speed_mult(farmer_uid)
+		_timed_farm_hands = hands
+		_timed_farm_harvest = harvest_mult / float(hands) if not farmers.is_empty() else PetLevels.harvest_time_mult(uid)
+		walk_speed = walk_speed / float(hands) if not farmers.is_empty() else PetLevels.walk_speed_mult(uid)
+		_timed_farm_walk = (FARM_WALK_SECONDS / walk_speed) / float(hands)
+	## Sales still roll when the shop screen is open. Restocking waits until it closes.
+	_timed_restock = gs.is_shop_active() and not gs.is_job_live(JOB_SHOP)
+	gs.shop_sim_cursor = maxf(gs.shop_sim_cursor, oldest)
+	_timed_shop_cur = gs.shop_sim_cursor
+	_timed_shop_to = now
+	_timed_open_shop(gs, gs.shop_sim_cursor, now)
+	_timed_shop_open = true
+	_timed_shop_restock_sec = SHOP_RESTOCK_SECONDS / PetLevels.walk_speed_mult(str(gs.get_shop_pet().get("uid", "")))
+	if gs.is_job_live(JOB_CRAFTING) or not gs.is_workshop_active():
+		gs.workshop_sim_cursor = now
+	else:
+		gs.workshop_sim_cursor = maxf(gs.workshop_sim_cursor, oldest)
+		var speed := 0.0
+		var crafters: Array = gs.get_workshop_pets()
+		for crafter in crafters:
+			speed += PetLevels.walk_speed_mult(str(crafter.get("uid", "")))
+		_timed_work_speed = 1.0 if crafters.is_empty() else (speed / float(crafters.size())) * float(crafters.size())
+		if not WorkshopRecipes.continue_warm(gs.get_renown_level(), deadline_usec):
+			_paused = true
+			_timed_warm = true
+			return
+	_timed_start_ranch(gs, oldest, now)
+	gs.advance_spell_orders(oldest)
+	_timed_refresh_all(gs, now)
+
+
+static func _timed_start_ranch(gs: Node, oldest: float, now: float) -> void:
+	if not gs.is_apiary_active():
+		gs.apiary_sim_cursor = now
+		gs.pause_apiary_waits(now)
+		_timed_ranch_on = false
+	elif gs.is_job_live(JOB_BEEKEEPING):
+		gs.apiary_sim_cursor = now
+		_timed_ranch_on = false
+	else:
+		gs.resume_apiary_waits(now)
+		gs.apiary_sim_cursor = maxf(gs.apiary_sim_cursor, oldest)
+		var ranch_uid := str(gs.get_apiary_pet().get("uid", ""))
+		_timed_ranch_cycle = RanchCatalog.TEND_SECONDS * PetLevels.beekeeping_time_mult(ranch_uid) / float(gs.challenge_mult("ranch"))
+		_timed_ranch_walk = APIARY_WALK_SECONDS / PetLevels.walk_speed_mult(ranch_uid)
+		_timed_ranch_on = true
+
+
+static func _timed_open_shop(gs: Node, from: float, to: float) -> void:
+	var interval := ItemShopCatalog.SALE_INTERVAL_SECONDS
+	var owned: int = gs.get_shop_table_count()
+	for i in owned:
+		var table: Dictionary = gs.get_shop_table(i)
+		if table.is_empty():
+			continue
+		var placed_at := float(table.get("placed_at", to))
+		if placed_at < from:
+			var skipped := int((from - placed_at) / interval)
+			table["rolls"] = maxi(int(table.get("rolls", 0)), skipped)
+			gs.shop_tables[i] = table
+	_timed_sale_at.clear()
+	for i in owned:
+		_timed_sale_at.append(_next_sale_at(gs, gs.get_shop_table(i)))
+
+
+static func _timed_refresh_all(gs: Node, now: float) -> void:
+	_timed_farm_at = INF
+	if not _timed_farm_stop and gs.is_farm_active() and not gs.is_job_live(JOB_FARM):
+		_timed_farm_at = _timed_farm_time(gs, now)
+	_timed_farm_waiting = _timed_farm_needs_seed(gs, now)
+	_timed_shop_at = _timed_shop_time(gs, now) if _timed_shop_open else INF
+	_timed_shop_waiting = _timed_shop_needs_item(gs)
+	_timed_work_at = INF
+	if not _timed_work_stop and gs.is_workshop_active() and not gs.is_job_live(JOB_CRAFTING):
+		_timed_work_at = _timed_workshop_time(gs, now)
+	_timed_work_waiting = _timed_work_at >= now or _timed_work_at > gs.workshop_sim_cursor
+	_timed_ranch_at = INF
+	if _timed_ranch_on and not _timed_ranch_stop:
+		_timed_ranch_at = _timed_ranch_time(gs, now)
+	_timed_refresh_spell(gs, now)
+
+
+static func _timed_farm_needs_seed(gs: Node, now: float) -> bool:
+	if _timed_farm_stop or not gs.is_farm_active() or gs.is_job_live(JOB_FARM):
+		return false
+	if _timed_farm_at < now and _timed_farm_at <= gs.farm_sim_cursor:
+		return false
+	for i in gs.get_farm_plot_count():
+		if FarmCatalog.stage_of(gs.get_farm_plot(i), gs.farm_sim_cursor, float(gs.challenge_mult("farm"))) != FarmCatalog.Stage.EMPTY:
+			continue
+		if not str(gs.get_farm_assignment(i)).is_empty():
+			return true
+	return false
+
+
+static func _timed_shop_needs_item(gs: Node) -> bool:
+	if not _timed_shop_open or not _timed_restock or _timed_restock_wait:
+		return false
+	if _stockable_table(gs) >= 0:
+		return false
+	for i in gs.get_shop_table_count():
+		if gs.get_shop_table(i).is_empty() and not str(gs.get_shop_assignment(i)).is_empty():
+			return true
+	return false
+
+
+static func _timed_refresh_spell(gs: Node, now: float) -> void:
+	_timed_spell_at = INF
+	_timed_spell_waiting = false
+	var order: Dictionary = gs.get_spell_order()
+	var cast_end := float(order.get("cast_end", 0.0))
+	if bool(order.get("armed", false)) and cast_end > 0.0 and cast_end < now:
+		_timed_spell_at = cast_end
+	elif bool(order.get("armed", false)) and cast_end <= 0.0:
+		_timed_spell_waiting = true
+
+
+## A gathered item can let a waiting farm, shop, or workshop act now.
+## Jobs already scheduled keep their time.
+static func _timed_note_workshop_item(gs: Node, item_id: String, before: int) -> void:
+	## add_item marks a full workshop scan. Catch-up already noted the count
+	## change, so the next refresh can stay on the dirty slots.
+	gs._workshop_full_scan = false
+	gs._workshop_note_item(item_id, before, gs.count_item(item_id))
+
+
+static func _timed_wake_waiting(gs: Node, now: float, at: float) -> void:
+	if _timed_farm_waiting and not _timed_farm_stop and gs.is_farm_active() and not gs.is_job_live(JOB_FARM):
+		_timed_farm_at = _timed_farm_time(gs, now)
+		_timed_farm_waiting = _timed_farm_needs_seed(gs, now)
+	if _timed_shop_waiting and _timed_shop_open:
+		_timed_shop_at = _timed_shop_time(gs, now)
+		_timed_shop_waiting = _timed_shop_needs_item(gs)
+	if _timed_work_waiting and not _timed_work_stop and gs.is_workshop_active() and not gs.is_job_live(JOB_CRAFTING):
+		if gs._workshop_dirty.is_empty() and not gs._workshop_full_scan:
+			return
+		_timed_work_at = _timed_workshop_time(gs, now)
+		_timed_work_waiting = _timed_work_at >= now or _timed_work_at > gs.workshop_sim_cursor
+
+
+static func _timed_next(gs: Node, now: float) -> Dictionary:
+	var best := INF
+	var rank := 99
+	var kind := ""
+	var uid := ""
+	if gs.is_foraging_active() and not gs.is_job_live(JOB_FORAGING):
+		for entry in gs.get_foraging_pets():
+			var pet := str(entry.get("uid", ""))
+			var at := float(gs.forage_sim_cursor_for(pet))
+			if not bool(_timed_forage_stop.get(pet, false)) and at < now and (at < best or (is_equal_approx(at, best) and rank > 0)):
+				best = at
+				rank = 0
+				kind = "forage"
+				uid = pet
+	if gs.is_mining_active() and not gs.is_job_live(JOB_MINING):
+		for entry in gs.get_mining_pets():
+			var pet := str(entry.get("uid", ""))
+			var at := float(gs.mine_sim_cursor_for(pet))
+			if not bool(_timed_mine_stop.get(pet, false)) and at < now and (at < best or (is_equal_approx(at, best) and rank > 1)):
+				best = at
+				rank = 1
+				kind = "mine"
+				uid = pet
+	if _timed_farm_at < now and (_timed_farm_at < best or (is_equal_approx(_timed_farm_at, best) and rank > 2)):
+		best = _timed_farm_at
+		rank = 2
+		kind = "farm"
+	if _timed_shop_at <= now and (_timed_shop_at < best or (is_equal_approx(_timed_shop_at, best) and rank > 3)):
+		best = _timed_shop_at
+		rank = 3
+		kind = "shop"
+	if _timed_work_at < now and (_timed_work_at < best or (is_equal_approx(_timed_work_at, best) and rank > 4)):
+		best = _timed_work_at
+		rank = 4
+		kind = "workshop"
+	if _timed_ranch_at < now and (_timed_ranch_at < best or (is_equal_approx(_timed_ranch_at, best) and rank > 5)):
+		best = _timed_ranch_at
+		rank = 5
+		kind = "ranch"
+	if _timed_spell_at < INF and _timed_spell_at <= best:
+		best = _timed_spell_at
+		kind = "spell"
+		uid = ""
+	if kind.is_empty():
+		return {}
+	return {"time": best, "kind": kind, "uid": uid}
+
+
+static func _timed_forage(gs: Node, uid: String, t: float, now: float, report: Variant) -> void:
+	var find := ForageCatalog.pick(_rng, gs.forage_level)
+	var forage_id := str(find["item_id"])
+	var harvest_mult := PetLevels.gather_time_mult(uid, forage_id)
+	var pace := _circle_pace(gs, CircleBuffs.FORAGE, t)
+	var walk := float(_timed_forage_walk.get(uid, FORAGE_WALK_SECONDS_PER_ITEM))
+	var harvest_sec := PlantCatalog.harvest_seconds(forage_id) * harvest_mult / pace / float(gs.challenge_mult("forage"))
+	var walk_sec := walk / pace
+	var per := harvest_sec + walk_sec
+	if t + per > now:
+		_timed_forage_stop[uid] = true
+		return
+	var done := t + per
+	gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, done)
+	gs.award_pet_skill_xp(uid, PetLevels.gather_skill_for(forage_id), harvest_sec, done)
+	var forage_before: int = gs.count_item(forage_id)
+	_credit(gs, report, forage_id, gs.forage_harvest_count(forage_id), "forage")
+	_timed_note_workshop_item(gs, forage_id, forage_before)
+	var seed_id := str(find.get("seed_item_id", ""))
+	if not seed_id.is_empty() and _rng.randf() < float(find.get("seed_chance", 0.0)):
+		var seed_before: int = gs.count_item(seed_id)
+		_credit(gs, report, seed_id, 1, "forage")
+		_timed_note_workshop_item(gs, seed_id, seed_before)
+	gs.set_forage_sim_cursor(uid, done)
+	gs.advance_spell_orders(done)
+
+
+static func _timed_mine(gs: Node, uid: String, t: float, now: float, report: Variant) -> void:
+	var find := MineCatalog.pick(_rng, gs.mine_level)
+	var pace := _circle_pace(gs, CircleBuffs.MINE, t)
+	var harvest_mult := float(_timed_mine_harvest.get(uid, 1.0))
+	var walk := float(_timed_mine_walk.get(uid, FORAGE_WALK_SECONDS_PER_ITEM))
+	var harvest_sec := PlantCatalog.harvest_seconds(str(find["item_id"])) * harvest_mult / pace / float(gs.challenge_mult("mine"))
+	var walk_sec := walk / pace
+	var per := harvest_sec + walk_sec
+	if t + per > now:
+		_timed_mine_stop[uid] = true
+		return
+	var done := t + per
+	gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, walk_sec, done)
+	gs.award_pet_skill_xp(uid, PetLevels.SKILL_MINING, harvest_sec, done)
+	var ore_id := str(find["item_id"])
+	var ore_before: int = gs.count_item(ore_id)
+	_credit(gs, report, ore_id, 1, "mine")
+	_timed_note_workshop_item(gs, ore_id, ore_before)
+	gs.set_mine_sim_cursor(uid, done)
+	gs.advance_spell_orders(done)
+
+
+static func _timed_farm_time(gs: Node, now: float) -> float:
+	var t: float = gs.farm_sim_cursor
+	if t >= now:
+		return INF
+	if _find_plot(gs, FarmCatalog.Stage.READY, t) >= 0 or _find_plot(gs, FarmCatalog.Stage.DRY, t) >= 0 or _assigned_empty_plot(gs, t) >= 0:
+		return t
+	var next := _next_ripe_time(gs)
+	if next >= now:
+		return INF
+	return maxf(t, next)
+
+
+static func _timed_farm(gs: Node, t: float, now: float, report: Variant) -> void:
+	if t > gs.farm_sim_cursor:
+		gs.farm_sim_cursor = t
+		t = gs.farm_sim_cursor
+	var hands := float(_timed_farm_hands)
+	var walk := _timed_farm_walk
+	var farmers: Array = gs.get_farm_pets()
+	var ready := _find_plot(gs, FarmCatalog.Stage.READY, t)
+	if ready >= 0:
+		var seed_id := str(gs.get_farm_plot(ready).get("seed", ""))
+		var harvest := PlantCatalog.harvest_seconds(FarmCatalog.crop_for(seed_id)) * _timed_farm_harvest / hands / float(gs.challenge_mult("farm"))
+		var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+		var done := t + (walk + harvest) / pace
+		if done > now:
+			_timed_farm_stop = true
+			return
+		for farmer in farmers:
+			var farmer_uid := str(farmer.get("uid", ""))
+			gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_MOVE, walk / pace, done)
+			gs.award_pet_skill_xp(farmer_uid, PetLevels.SKILL_HARVEST, harvest / pace, done)
+		gs.set_farm_plot(ready, {})
+		var crop_id := FarmCatalog.crop_for(seed_id)
+		var crop_before: int = gs.count_item(crop_id)
+		_credit(gs, report, crop_id, gs.farm_harvest_count(), "farm")
+		_timed_note_workshop_item(gs, crop_id, crop_before)
+		if _rng.randf() < FarmCatalog.seed_chance(seed_id):
+			var seed_before: int = gs.count_item(seed_id)
+			_credit(gs, report, seed_id)
+			_timed_note_workshop_item(gs, seed_id, seed_before)
+		gs.farm_sim_cursor = done
+		gs.advance_spell_orders(done)
+		return
+	var dry := _find_plot(gs, FarmCatalog.Stage.DRY, t)
+	if dry >= 0:
+		var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+		var done := t + (walk + FARM_STEP_SECONDS / hands) / pace
+		if done > now:
+			_timed_farm_stop = true
+			return
+		for farmer in farmers:
+			gs.award_pet_skill_xp(str(farmer.get("uid", "")), PetLevels.SKILL_MOVE, walk / pace, done)
+		var plot: Dictionary = gs.get_farm_plot(dry).duplicate()
+		plot["watered_at"] = done
+		gs.set_farm_plot(dry, plot)
+		gs.farm_sim_cursor = done
+		gs.advance_spell_orders(done)
+		return
+	var plant_at := _assigned_empty_plot(gs, t)
+	if plant_at >= 0:
+		var pace := _circle_pace(gs, CircleBuffs.FARM, t)
+		var done := t + (walk + FARM_STEP_SECONDS * 2.0 / hands) / pace
+		if done > now:
+			_timed_farm_stop = true
+			return
+		for farmer in farmers:
+			gs.award_pet_skill_xp(str(farmer.get("uid", "")), PetLevels.SKILL_MOVE, walk / pace, done)
+		var seed_id := str(gs.get_farm_assignment(plant_at))
+		if gs.remove_item(seed_id, 1) == 1:
+			gs.set_farm_plot(plant_at, {"seed": seed_id, "watered_at": done})
+		gs.farm_sim_cursor = done
+		gs.advance_spell_orders(done)
+		return
+	gs.farm_sim_cursor = t
+
+
+static func _timed_shop_time(gs: Node, now: float) -> float:
+	if _timed_restock and not _timed_restock_wait and _stockable_table(gs) >= 0 and _timed_shop_cur < now:
+		return _timed_shop_cur
+	var best := INF
+	for sale in _timed_sale_at:
+		if sale < best:
+			best = sale
+	if best > now:
+		return INF
+	return maxf(_timed_shop_cur, best)
+
+
+static func _timed_shop(gs: Node, t: float, now: float, report: Variant) -> void:
+	if _timed_restock and not _timed_restock_wait and _stockable_table(gs) >= 0:
+		var empty := _stockable_table(gs)
+		if _timed_shop_cur + _timed_shop_restock_sec > now:
+			## Leave the cursor where it is so the next window can finish the restock.
+			_timed_restock_wait = true
+			return
+		var item_id := str(gs.get_shop_assignment(empty))
+		if gs.remove_item(item_id, 1) != 1:
+			_timed_restock = false
+			return
+		_timed_shop_cur += _timed_shop_restock_sec
+		gs.award_pet_skill_xp(str(gs.get_shop_pet().get("uid", "")), PetLevels.SKILL_MOVE, _timed_shop_restock_sec, _timed_shop_cur)
+		gs.set_shop_table(empty, {"item_id": item_id, "placed_at": _timed_shop_cur, "rolls": 0})
+		_timed_sale_at[empty] = _next_sale_at(gs, gs.get_shop_table(empty))
+		gs.shop_sim_cursor = _timed_shop_cur
+		gs.advance_spell_orders(_timed_shop_cur)
+		return
+	var best := -1
+	var best_t := INF
+	for i in _timed_sale_at.size():
+		if _timed_sale_at[i] < best_t:
+			best_t = _timed_sale_at[i]
+			best = i
+	if best < 0 or best_t > now:
+		return
+	_timed_shop_cur = maxf(_timed_shop_cur, best_t)
+	_timed_sale_at[best] = INF
+	var sold_id := str(gs.get_shop_table(best).get("item_id", ""))
+	var price: int = gs.shop_sale_price(best, sold_id)
+	if _circle_pace(gs, CircleBuffs.SHOP, _timed_shop_cur) > 1.0:
+		price *= 2
+	gs.shop_tables[best] = {}
+	if gs.boon_doubled(BoonCatalog.GOD_SHOP):
+		price *= 2
+	gs.gold += price
+	gs.credit_shop_sale_gold(price)
+	gs.grant_shop_sale_renown(best, sold_id, false, _timed_shop_cur)
+	_timed_sold_any = true
+	if report != null:
+		report["gold"] = int(report["gold"]) + price
+		report["sold"] = int(report["sold"]) + 1
+	gs.notify_shop_item_sold(best, sold_id, price)
+	gs.shop_sim_cursor = _timed_shop_cur
+	gs.advance_spell_orders(_timed_shop_cur)
+
+
+static func _timed_workshop_time(gs: Node, now: float) -> float:
+	var t: float = gs.workshop_sim_cursor
+	if t >= now:
+		return INF
+	gs.refresh_workshop_tasks(t)
+	if not _next_workshop_task(gs, t).is_empty():
+		return t
+	var next: float = minf(gs.next_drying_ready_time(), gs.next_tincture_ready_time())
+	next = minf(next, gs.next_candle_ready_time())
+	next = minf(next, gs.next_recipe_ready_time())
+	if next >= now:
+		return INF
+	return maxf(t, next)
+
+
+static func _timed_workshop(gs: Node, t: float, now: float, report: Variant) -> void:
+	if t > gs.workshop_sim_cursor:
+		gs.workshop_sim_cursor = t
+		t = gs.workshop_sim_cursor
+	gs.refresh_workshop_tasks(t)
+	var task := _next_workshop_task(gs, t)
+	if task.is_empty():
+		gs.workshop_sim_cursor = t
+		return
+	var pace := _circle_pace(gs, CircleBuffs.WORKSHOP, t)
+	var task_seconds := _workshop_task_seconds(gs, task, _timed_work_speed) / pace
+	var done := t + task_seconds
+	if done > now:
+		_timed_work_stop = true
+		return
+	var walk_speed := maxf(_timed_work_speed, 0.001)
+	var tend_seconds := task_seconds * minf(walk_speed, 1.0)
+	var walk_seconds := maxf(0.0, task_seconds - tend_seconds)
+	for crafter in gs.get_workshop_pets():
+		var crafter_uid := str(crafter.get("uid", ""))
+		gs.award_pet_skill_xp(crafter_uid, PetLevels.SKILL_WORKSHOP, tend_seconds, done)
+		gs.award_pet_skill_xp(crafter_uid, PetLevels.SKILL_MOVE, walk_seconds, done)
+	var produced := _workshop_task_product(gs, task)
+	var before: int = 0 if produced.is_empty() else int(gs.count_item(produced))
+	if not _perform_workshop_task(gs, task, t, done):
+		_timed_work_stop = true
+		return
+	gs.complete_workshop_task(task)
+	gs.workshop_sim_cursor = done
+	if not produced.is_empty():
+		_note_item(report, produced, gs.count_item(produced) - before)
+	gs.advance_spell_orders(done)
+
+
+static func _timed_ranch_time(gs: Node, now: float) -> float:
+	var t: float = gs.apiary_sim_cursor
+	if t >= now:
+		return INF
+	gs.resolve_apiary_waits(t, _rng)
+	if _ranch_ready(gs) >= 0:
+		return t
+	var next: float = gs.next_apiary_wait_time()
+	if next >= now:
+		return INF
+	return maxf(t, next)
+
+
+static func _timed_ranch(gs: Node, t: float, now: float, report: Variant) -> void:
+	if t > gs.apiary_sim_cursor:
+		gs.apiary_sim_cursor = t
+		t = gs.apiary_sim_cursor
+		_timed_stay = -1
+	gs.resolve_apiary_waits(t, _rng)
+	var index := _ranch_ready(gs)
+	if index < 0:
+		gs.apiary_sim_cursor = t
+		_timed_stay = -1
+		return
+	var uid := str(gs.get_apiary_pet().get("uid", ""))
+	var harvest_ready := str(gs.get_ranch_animal(index).get("phase", "")) == RanchCatalog.PHASE_HARVEST
+	var pace := _circle_pace(gs, CircleBuffs.APIARY, t)
+	var step := _timed_ranch_cycle / pace
+	if harvest_ready or index != _timed_stay:
+		step += _timed_ranch_walk / pace
+	var done := t + step
+	if done > now:
+		_timed_ranch_stop = true
+		return
+	if harvest_ready or index != _timed_stay:
+		gs.award_pet_skill_xp(uid, PetLevels.SKILL_MOVE, _timed_ranch_walk / pace, done)
+	gs.award_pet_skill_xp(uid, PetLevels.SKILL_RANCH, _timed_ranch_cycle / pace, done)
+	if harvest_ready:
+		var product := str(gs.get_ranch_animal(index).get("product", ""))
+		var before: int = int(gs.count_item(product))
+		if not gs.finish_apiary_harvest(index):
+			_timed_ranch_stop = true
+			return
+		_note_item(report, product, gs.count_item(product) - before)
+		_timed_stay = index
+	else:
+		gs.finish_apiary_tend(index, done)
+		_timed_stay = -1
+	gs.apiary_sim_cursor = done
+	gs.advance_spell_orders(done)
+
+
+static func _timed_finish(gs: Node, now: float) -> void:
+	if not _timed_farm_stop and gs.is_farm_active() and not gs.is_job_live(JOB_FARM):
+		gs.farm_sim_cursor = now
+	if not _timed_work_stop and gs.is_workshop_active() and not gs.is_job_live(JOB_CRAFTING):
+		gs.workshop_sim_cursor = now
+	if _timed_ranch_on and not _timed_ranch_stop:
+		gs.apiary_sim_cursor = now
+	var interval := ItemShopCatalog.SALE_INTERVAL_SECONDS
+	for i in gs.get_shop_table_count():
+		var unsold: Dictionary = gs.get_shop_table(i)
+		if unsold.is_empty():
+			continue
+		var marks := int((now - float(unsold.get("placed_at", now))) / interval)
+		unsold["rolls"] = maxi(int(unsold.get("rolls", 0)), marks)
+		gs.shop_tables[i] = unsold
+	if _timed_sold_any:
+		gs.save()
+	var can_restock: bool = gs.is_shop_active() and not gs.is_job_live(JOB_SHOP) and _stockable_table(gs) >= 0
+	if can_restock:
+		gs.shop_sim_cursor = _timed_shop_cur
+	else:
+		gs.shop_sim_cursor = now
+	gs.advance_spell_orders(now)
+	_timed_ready = false
+	_timed_now = -1.0
+	_timed_sale_at.clear()
+	_timed_shop_open = false
 
 
 static func _note_item(report: Variant, item_id: String, amount: int = 1) -> void:
