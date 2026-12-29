@@ -373,6 +373,7 @@ func _on_menu_button_pressed(id: StringName) -> void:
 		return
 	if hotbar.add_button(id) == null:
 		return
+	_refresh_locks()
 	_stop_pulse(id)
 	if hotbar.is_full():
 		stop_choosing()
@@ -413,8 +414,7 @@ func open() -> void:
 	_show()
 
 
-## Locked home-menu icons go black and white and say when they unlock.
-## The hotbar keeps its own dimmed look.
+## Locked home-menu and hotbar icons go black and white and say when they unlock.
 func _refresh_locks() -> void:
 	var level := GameState.get_renown_level()
 	for id in _buttons:
@@ -422,7 +422,7 @@ func _refresh_locks() -> void:
 		if button == null:
 			continue
 		var need := RenownUnlocks.place_level(id)
-		_apply_menu_lock(button, id, need > level, need)
+		apply_button_lock(button, id, need > level, need, MENU_ICON_PX)
 	if hotbar == null:
 		return
 	for id in [HomeButtonCatalog.FARM, HomeButtonCatalog.WORKSHOP, HomeButtonCatalog.APIARY, HomeButtonCatalog.FASHION, HomeButtonCatalog.MINING, HomeButtonCatalog.BOONS]:
@@ -430,10 +430,13 @@ func _refresh_locks() -> void:
 		if bar_button == null:
 			continue
 		var need := RenownUnlocks.place_level(id)
-		bar_button.self_modulate = Color(0.45, 0.45, 0.45) if need > level else Color.WHITE
+		apply_button_lock(bar_button, id, need > level, need, Hotbar.ICON_PX)
 
 
-func _apply_menu_lock(button: TextureButton, id: StringName, locked: bool, need: int) -> void:
+## Shared by the home menu and the hotbar. `icon_px` scales the locked text.
+static func apply_button_lock(button: TextureButton, id: StringName, locked: bool, need: int, icon_px: int) -> void:
+	if button == null:
+		return
 	button.self_modulate = Color.WHITE
 	var label := button.get_node_or_null("Label") as Label
 	if locked:
@@ -446,31 +449,32 @@ func _apply_menu_lock(button: TextureButton, id: StringName, locked: bool, need:
 				continue
 			item.use_parent_material = true
 		if label != null:
-			_place_lock_label(button, label, need)
-	else:
+			_place_lock_label(button, label, need, icon_px)
+		button.set_meta("lock_styled", true)
+	elif button.has_meta("lock_styled") or icon_px == MENU_ICON_PX:
 		button.material = null
 		for child in button.get_children():
 			var item := child as CanvasItem
 			if item != null:
 				item.use_parent_material = false
 		if label != null:
-			_place_name_label(button, label, id)
+			_place_name_label(button, label, id, icon_px)
+		if button.has_meta("lock_styled"):
+			button.remove_meta("lock_styled")
 
 
-func _place_lock_label(button: TextureButton, label: Label, need: int) -> void:
-	var base := button.get_node_or_null("Base") as Control
-	if base == null:
-		return
+static func _place_lock_label(_button: TextureButton, label: Label, need: int, icon_px: int) -> void:
+	var scale := float(icon_px) / float(MENU_ICON_PX)
 	label.text = "Unlocks at\nrenown\n%d" % need
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.clip_text = false
-	label.add_theme_font_size_override("font_size", LOCK_FONT_PX)
-	label.add_theme_constant_override("line_spacing", LOCK_LINE_SPACING)
-	label.size = Vector2(LOCK_LABEL_W, LOCK_LABEL_H)
-	label.position = ((Vector2(MENU_ICON_PX, MENU_ICON_PX) - label.size) * 0.5).round()
+	label.add_theme_font_size_override("font_size", maxi(LOCK_FONT_PX, int(round(float(LOCK_FONT_PX) * scale))))
+	label.add_theme_constant_override("line_spacing", int(round(float(LOCK_LINE_SPACING) * scale)))
+	label.size = Vector2(roundf(LOCK_LABEL_W * scale), roundf(LOCK_LABEL_H * scale))
+	label.position = ((Vector2(icon_px, icon_px) - label.size) * 0.5).round()
 
 
-func _place_name_label(button: TextureButton, label: Label, id: StringName) -> void:
+static func _place_name_label(button: TextureButton, label: Label, id: StringName, icon_px: int) -> void:
 	var base := button.get_node_or_null("Base") as Control
 	if base == null:
 		return
@@ -482,7 +486,7 @@ func _place_name_label(button: TextureButton, label: Label, id: StringName) -> v
 	label.size = base.size - Vector2(Hotbar.LABEL_INSET_PX, Hotbar.LABEL_INSET_PX) * 2.0
 	var start_px := maxi(
 		Hotbar.LABEL_MIN_FONT_PX,
-		int(round(float(MENU_ICON_PX) * float(Hotbar.LABEL_FONT_PX) / float(Hotbar.ICON_PX)))
+		int(round(float(icon_px) * float(Hotbar.LABEL_FONT_PX) / float(Hotbar.ICON_PX)))
 	)
 	label.add_theme_font_size_override("font_size", Hotbar._fit_label_font(label, start_px))
 
