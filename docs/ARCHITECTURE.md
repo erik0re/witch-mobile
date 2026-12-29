@@ -561,8 +561,8 @@ textures and styleboxes).
   shortens tend, wait, and collect together. Waits pause while no rancher is
   assigned. Edit Mode and Upgrades are small rectangles just above the hotbar.
   Edit Mode is where animals move: the yellow
-  dots come up as soon as edit mode starts, tapping an animal shakes it, and
-  tapping another animal's dot trades their places. While an animal is shaking,
+  dots come up on every ranch cell as soon as edit mode starts, tapping an animal shakes it, and
+  tapping another cell moves it there. An occupied cell swaps the two animals. While an animal is shaking,
   a red Sell button sits beside Edit Mode. The first tap arms it and the second
   sells that animal for 500 gold, and a ready product goes back in the bag.
   Older saves get their flower-plot seeds back in the bag.

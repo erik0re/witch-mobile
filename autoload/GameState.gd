@@ -3478,6 +3478,7 @@ func _ensure_ranch() -> void:
 			apiary_hives[i] = _blank_animal(RanchCatalog.KIND_HIVE)
 		elif str(apiary_hives[i].get("kind", "")) not in RanchCatalog.KINDS:
 			apiary_hives[i]["kind"] = RanchCatalog.KIND_HIVE
+	_repair_ranch_cells()
 
 
 func get_ranch_animal_count() -> int:
@@ -3503,10 +3504,66 @@ func try_buy_ranch_animal(kind: String) -> bool:
 	if not try_spend_gold(RanchCatalog.animal_price(kind)):
 		return false
 	apiary_hives.append(_blank_animal(kind))
+	_repair_ranch_cells()
 	refresh_challenges()
 	save()
 	apiary_upgrades_changed.emit()
 	return true
+
+
+## Grid cell of ranch animal `index`, or -1.
+func get_ranch_animal_cell(index: int) -> int:
+	_repair_ranch_cells()
+	if index < 0 or index >= ranch_animal_cells.size():
+		return -1
+	return ranch_animal_cells[index]
+
+
+## Animal standing on `cell`, or -1 when that cell is empty.
+func ranch_animal_at_cell(cell: int) -> int:
+	_repair_ranch_cells()
+	return ranch_animal_cells.find(cell)
+
+
+## Moves an animal onto `cell`. An animal already there takes the old cell.
+func move_ranch_animal(index: int, cell: int) -> void:
+	_ensure_ranch()
+	_repair_ranch_cells()
+	if index < 0 or index >= apiary_hives.size():
+		return
+	if cell < 0 or cell >= RanchCatalog.MAX_ANIMALS:
+		return
+	var old_cell := ranch_animal_cells[index]
+	if old_cell == cell:
+		return
+	var other := ranch_animal_cells.find(cell)
+	ranch_animal_cells[index] = cell
+	if other >= 0:
+		ranch_animal_cells[other] = old_cell
+	save()
+	apiary_upgrades_changed.emit()
+
+
+func _repair_ranch_cells() -> void:
+	var kept: Array[int] = []
+	var used := {}
+	for i in apiary_hives.size():
+		var cell := ranch_animal_cells[i] if i < ranch_animal_cells.size() else -1
+		if cell < 0 or cell >= RanchCatalog.MAX_ANIMALS or used.has(cell):
+			cell = -1
+		else:
+			used[cell] = true
+		kept.append(cell)
+	for i in kept.size():
+		if kept[i] >= 0:
+			continue
+		for cell in RanchCatalog.MAX_ANIMALS:
+			if used.has(cell):
+				continue
+			kept[i] = cell
+			used[cell] = true
+			break
+	ranch_animal_cells = kept
 
 
 ## Trades two animals' places on the ranch grid.
@@ -3531,6 +3588,9 @@ func try_sell_ranch_animal(index: int) -> bool:
 	if str(animal.get("phase", "")) == RanchCatalog.PHASE_HARVEST and not product.is_empty():
 		add_item(product, ranch_harvest_count())
 	apiary_hives.remove_at(index)
+	if index < ranch_animal_cells.size():
+		ranch_animal_cells.remove_at(index)
+	_repair_ranch_cells()
 	add_gold(RanchCatalog.ANIMAL_SELL_PRICE)
 	save()
 	apiary_upgrades_changed.emit()
@@ -3700,6 +3760,11 @@ func _load_ranch(data: Dictionary) -> void:
 		apiary_hives.append(_blank_animal(RanchCatalog.KIND_HIVE))
 	## A save that already has ranch data keeps the animals the player still owns.
 	_ranch_seeded = data.has("apiary_hives") or data.has("apiary_hive_count") or not apiary_hives.is_empty()
+	ranch_animal_cells.clear()
+	var ranch_cells_raw: Variant = data.get("ranch_animal_cells", [])
+	if ranch_cells_raw is Array:
+		for cell in ranch_cells_raw:
+			ranch_animal_cells.append(int(cell))
 	_ensure_ranch()
 	var plots: Variant = data.get("apiary_plots", [])
 	if plots is Array:
@@ -6866,6 +6931,7 @@ func save_payload() -> Dictionary:
 		"workshop_sim_cursor": workshop_sim_cursor,
 		"apiary_active": apiary_active,
 		"apiary_hives": apiary_hives.duplicate(true),
+		"ranch_animal_cells": ranch_animal_cells.duplicate(),
 		"apiary_sim_cursor": apiary_sim_cursor,
 		"away_report": away_report.duplicate(true),
 		"pending_level_ups": pending_level_ups.duplicate(true),
@@ -7410,6 +7476,7 @@ func _reset_game_data() -> void:
 	workshop_sim_cursor = 0.0
 	apiary_active = false
 	apiary_hives.clear()
+	ranch_animal_cells.clear()
 	_ranch_seeded = false
 	apiary_sim_cursor = 0.0
 	away_report = {}

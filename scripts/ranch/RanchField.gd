@@ -119,7 +119,8 @@ func layout_pens() -> void:
 	var grid := _grid_rect()
 	var step := _pen_px() + PEN_GAP
 	for i in _pens.size():
-		var cell := Vector2(i % FarmCatalog.COLS, floori(float(i) / FarmCatalog.COLS))
+		var cell_index := GameState.get_ranch_animal_cell(i)
+		var cell := Vector2(cell_index % FarmCatalog.COLS, floori(float(cell_index) / FarmCatalog.COLS))
 		var pen := _pens[i]
 		pen.size = Vector2(_pen_px(), _pen_px())
 		pen.position = grid.position + cell * step
@@ -346,10 +347,10 @@ func cancel_move() -> void:
 ## hides the dot on itself so the shake is visible.
 func _show_edit_dots() -> void:
 	_place_dots()
-	var owned := GameState.get_ranch_animal_count()
+	var moving_cell := GameState.get_ranch_animal_cell(_move_index) if is_moving() else -1
 	for i in _dots.size():
 		var dot := _dots[i]
-		dot.visible = i < owned and i != _move_index
+		dot.visible = i != moving_cell
 		dot.modulate = Color.WHITE
 		if dot.visible:
 			move_child(dot, get_child_count() - 1)
@@ -385,33 +386,48 @@ func _build_dots() -> void:
 
 func _place_dots() -> void:
 	for i in _dots.size():
-		if i >= _pens.size():
-			continue
 		var dot := _dots[i]
-		var center := _pens[i].get_rect().get_center()
+		var center := _cell_rect(i).get_center()
 		dot.position = (center - dot.size * 0.5).round()
 
 
-func _on_dot_pressed(index: int) -> void:
+func _cell_rect(cell: int) -> Rect2:
+	var grid := _grid_rect()
+	var step := _pen_px() + PEN_GAP
+	var at := Vector2(cell % FarmCatalog.COLS, floori(float(cell) / FarmCatalog.COLS))
+	return Rect2(grid.position + at * step, Vector2(_pen_px(), _pen_px()))
+
+
+func _cell_at(local_point: Vector2) -> int:
+	for cell in RanchCatalog.MAX_ANIMALS:
+		if _cell_rect(cell).has_point(local_point):
+			return cell
+	return -1
+
+
+func _on_dot_pressed(cell: int) -> void:
 	if not _edit_mode:
 		return
 	if not is_moving():
-		begin_move(index)
+		var animal := GameState.ranch_animal_at_cell(cell)
+		if animal >= 0:
+			begin_move(animal)
 		return
-	if index == _move_index:
+	if cell == GameState.get_ranch_animal_cell(_move_index):
 		cancel_move()
 		return
-	_swap_moving_animal(index)
+	_move_animal_to_cell(cell)
 
 
-func _swap_moving_animal(index: int) -> void:
-	if index < 0 or index >= GameState.get_ranch_animal_count() or index == _move_index:
+func _move_animal_to_cell(cell: int) -> void:
+	if cell < 0 or cell >= RanchCatalog.MAX_ANIMALS or _move_index < 0:
 		return
-	if _task_pen == _move_index or _task_pen == index:
+	var other := GameState.ranch_animal_at_cell(cell)
+	if _task_pen == _move_index or _task_pen == other:
 		_task = Task.NONE
 		_task_pen = -1
 		_phase = Phase.IDLE
-	GameState.swap_ranch_animals(_move_index, index)
+	GameState.move_ranch_animal(_move_index, cell)
 	cancel_move()
 	layout_pens()
 
@@ -444,7 +460,11 @@ func _gui_input(event: InputEvent) -> void:
 	if _edit_mode:
 		accept_event()
 		if is_moving():
-			cancel_move()
+			var dest := _cell_at(button.position)
+			if dest >= 0:
+				_move_animal_to_cell(dest)
+			else:
+				cancel_move()
 			return
 		if _pet != null and _pet.contains_screen_point(get_global_transform_with_canvas() * button.position):
 			pet_tapped.emit(_pet)
