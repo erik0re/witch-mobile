@@ -73,6 +73,11 @@ var _restart_button: Button
 var _restart_armed := false
 var _restart_arm_id := 0
 var _back_button: TextureButton
+var _logs_button: Button
+var _logs_page: Control
+var _logs_list: VBoxContainer
+var _logs_scroll: DragScrollContainer
+var _logs_open := false
 
 
 func _ready() -> void:
@@ -95,6 +100,8 @@ func _ready() -> void:
 	_build_emotes_tab()
 	_setup_settings_tab()
 	_build_back_buttons()
+	_build_logs_button()
+	_build_logs_page()
 
 
 ## Back arrows at the top left of the Character page (in a row with the name
@@ -302,7 +309,33 @@ func open_character() -> void:
 
 ## Just the Settings page.
 func open_settings() -> void:
+	_close_logs_page()
 	_open_single_page(SETTINGS_PAGE)
+
+
+func logs_open() -> bool:
+	return _logs_open
+
+
+func open_logs() -> void:
+	if not is_open():
+		open_settings()
+	_logs_open = true
+	if _tab_container != null:
+		_tab_container.visible = false
+	if _logs_page != null:
+		_logs_page.visible = true
+	_refresh_logs_page()
+	if _logs_scroll != null:
+		_logs_scroll.scroll_vertical = 0
+
+
+func _close_logs_page() -> void:
+	_logs_open = false
+	if _logs_page != null:
+		_logs_page.visible = false
+	if _tab_container != null:
+		_tab_container.visible = true
 
 
 func _open_single_page(page_name: String) -> void:
@@ -326,6 +359,7 @@ func close_menu() -> void:
 	var was_decorate := _decorate_mode
 	_decorate_mode = false
 	_bag_grid.clear_required_tag()
+	_close_logs_page()
 	_root.visible = false
 	if was_open:
 		_play_grimoire_sfx()
@@ -381,6 +415,109 @@ func _wrap_settings_in_scroll() -> void:
 	page.move_child(scroll, settings_box.get_index())
 	settings_box.reparent(scroll, false)
 	settings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## Logs sits at the top of Settings, under the back arrow.
+func _build_logs_button() -> void:
+	var settings_box := _everything_free_check.get_parent() if _everything_free_check != null else null
+	if settings_box == null or _logs_button != null:
+		return
+	_logs_button = _make_settings_button("Logs")
+	_logs_button.name = "LogsButton"
+	_logs_button.pressed.connect(_on_logs_pressed)
+	settings_box.add_child(_logs_button)
+	var back := settings_box.get_node_or_null("BackButton")
+	settings_box.move_child(_logs_button, 1 if back != null else 0)
+	_style_settings_tab()
+
+
+func _on_logs_pressed() -> void:
+	if _settings_dragged():
+		return
+	open_logs()
+
+
+func _build_logs_page() -> void:
+	if _panel == null or _logs_page != null:
+		return
+	var host := _tab_container.get_parent() as Control
+	if host == null:
+		return
+	_logs_page = MarginContainer.new()
+	_logs_page.name = "LogsPage"
+	_logs_page.visible = false
+	_logs_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_logs_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_logs_page.add_theme_constant_override("margin_left", 14)
+	_logs_page.add_theme_constant_override("margin_right", 14)
+	_logs_page.add_theme_constant_override("margin_top", 8)
+	_logs_page.add_theme_constant_override("margin_bottom", 14)
+	host.add_child(_logs_page)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_logs_page.add_child(box)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	box.add_child(header)
+	var back := make_back_arrow()
+	back.pressed.connect(_on_logs_back)
+	header.add_child(back)
+	var title := Label.new()
+	title.text = "Logs"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", ProfileMenuTheme.palette().title)
+	header.add_child(title)
+	var balance := Control.new()
+	balance.custom_minimum_size.x = back.custom_minimum_size.x
+	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(balance)
+
+	_logs_scroll = DragScrollContainer.new()
+	_logs_scroll.name = "LogsScroll"
+	_logs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_logs_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_logs_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	box.add_child(_logs_scroll)
+
+	_logs_list = VBoxContainer.new()
+	_logs_list.name = "LogsList"
+	_logs_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_logs_list.add_theme_constant_override("separation", 6)
+	_logs_scroll.add_child(_logs_list)
+
+
+func _on_logs_back() -> void:
+	_close_logs_page()
+	_refresh_settings_tab()
+
+
+func _refresh_logs_page() -> void:
+	if _logs_list == null:
+		return
+	for child in _logs_list.get_children():
+		child.queue_free()
+	var palette := ProfileMenuTheme.palette()
+	if GameState.game_logs.is_empty():
+		var empty := Label.new()
+		empty.name = "LogsEmpty"
+		empty.text = "No logs yet."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.add_theme_font_size_override("font_size", 16)
+		empty.add_theme_color_override("font_color", palette.muted)
+		_logs_list.add_child(empty)
+		return
+	for i in range(GameState.game_logs.size() - 1, -1, -1):
+		var line := Label.new()
+		line.text = GameState.game_logs[i]
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_size_override("font_size", 16)
+		line.add_theme_color_override("font_color", palette.text)
+		_logs_list.add_child(line)
 
 
 func _build_restart_button() -> void:

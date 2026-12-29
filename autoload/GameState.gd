@@ -82,6 +82,9 @@ var cottage_camera_zoom_index: int = 1
 var everything_free: bool = false
 ## Settings: FPS counter in the top HUD.
 var show_fps: bool = true
+## Newest spell-cast lines last. The Logs panel shows them newest first.
+var game_logs: Array[String] = []
+const GAME_LOG_LIMIT := 100
 
 # Bag and placed decor
 var bag_slots: Array[Dictionary] = []
@@ -654,6 +657,37 @@ func set_show_fps(enabled: bool) -> void:
 		return
 	show_fps = enabled
 	save()
+
+
+## One short line, kept with the save. Oldest lines drop past 100.
+func add_game_log(line: String) -> void:
+	var text := line.strip_edges()
+	if text.is_empty():
+		return
+	game_logs.append(text)
+	while game_logs.size() > GAME_LOG_LIMIT:
+		game_logs.remove_at(0)
+	save()
+
+
+## "3:42 PM Spell of plants cast", using the time the cast happened.
+func log_spell_cast(spell_id: String, at: float) -> void:
+	var title := SpellCatalog.title_of(spell_id)
+	if title.is_empty():
+		return
+	add_game_log("%s %s cast" % [_log_clock(at), title])
+
+
+func _log_clock(at: float) -> String:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	var clock := Time.get_datetime_dict_from_unix_time(int(at) + bias * 60)
+	var hour := int(clock.get("hour", 0))
+	var minute := int(clock.get("minute", 0))
+	var suffix := "AM" if hour < 12 else "PM"
+	var hour12 := hour % 12
+	if hour12 == 0:
+		hour12 = 12
+	return "%d:%02d %s" % [hour12, minute, suffix]
 
 
 func set_player_name(new_name: String) -> void:
@@ -5774,6 +5808,7 @@ func cast_spell(spell_id: String, seconds: int, at: float = -1.0) -> void:
 	var now := Time.get_unix_time_from_system() if at < 0.0 else at
 	spell_buffs.append({"id": spell_id, "start": now, "end": now + float(seconds)})
 	_invalidate_pace_windows()
+	log_spell_cast(spell_id, now)
 	_sync_banner(Time.get_unix_time_from_system())
 	circle_buff_changed.emit()
 	save()
@@ -6138,6 +6173,9 @@ func _begin_spell_cast(order: Dictionary, at: float) -> bool:
 	else:
 		spell_buffs.append(window)
 		_invalidate_pace_windows()
+	## A catch-up rerun restores the save, so a line written on an earlier pass
+	## is discarded with it. The pass that finishes writes the casts that stayed.
+	log_spell_cast(kind, at)
 	return true
 
 
@@ -6478,6 +6516,18 @@ func _serialize_spell_buffs() -> Array:
 	return saved
 
 
+func _load_game_logs(data: Dictionary) -> void:
+	game_logs.clear()
+	var raw: Variant = data.get("game_logs", [])
+	if raw is Array:
+		for entry in raw:
+			var line := str(entry).strip_edges()
+			if not line.is_empty():
+				game_logs.append(line)
+	while game_logs.size() > GAME_LOG_LIMIT:
+		game_logs.remove_at(0)
+
+
 func _load_spell_buffs(data: Dictionary) -> void:
 	spell_buffs.clear()
 	var raw: Variant = data.get("spell_buffs", [])
@@ -6767,6 +6817,7 @@ func save_payload() -> Dictionary:
 		"spell_seeker_last_factor": spell_seeker_last_factor,
 		"everything_free": everything_free,
 		"show_fps": show_fps,
+		"game_logs": game_logs.duplicate(),
 	}
 
 
@@ -6787,6 +6838,7 @@ func _apply_save_data(data: Dictionary) -> void:
 	_renown_level_cached = -1
 	everything_free = bool(data.get("everything_free", false))
 	show_fps = bool(data.get("show_fps", true))
+	_load_game_logs(data)
 	_load_owned_pets(data)
 	completed_level_ids.assign(data.get("completed_level_ids", []))
 	wolf_chase_endless_best_distance = int(data.get("wolf_chase_endless_best_distance", 0))
@@ -7305,6 +7357,7 @@ func _reset_game_data() -> void:
 	spell_seeker_last_factor = 0
 	everything_free = false
 	show_fps = true
+	game_logs.clear()
 
 
 func _slot_path(slot_id: String) -> String:

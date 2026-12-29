@@ -488,6 +488,9 @@ func _on_home_button_activated(id: StringName) -> void:
 
 
 func _on_profile_back_requested() -> void:
+	if _profile_menu.logs_open():
+		_profile_menu.open_settings()
+		return
 	_profile_menu.close_menu()
 	if _profile_from_menu and _home_menu != null:
 		_home_menu.open()
