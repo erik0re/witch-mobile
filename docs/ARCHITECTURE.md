@@ -711,9 +711,9 @@ textures and styleboxes).
   in its own card, with the discovered recipe count. A station with nothing
   made yet hides its name and count behind question marks.
 - **`scripts/ui/HomeButtonCatalog.gd`** — home menu button ids and names, and which
-  can go on the hotbar. The 3-column menu reads top to bottom: Home, Inventory,
-  My Pets; Guide, Challenges, Adventure; Adopt, Foraging, Farm; Workshop, Ranch,
-  Fashion; Mining, Shop, Boons; Character, Settings, Edit Hotbar.
+  can go on the hotbar. The 4-column menu reads top to bottom: Home, Inventory,
+  My Pets, Guide; Challenges, Adventure, Adopt, Foraging; Farm, Workshop, Ranch,
+  Fashion; Mining, Shop, Boons, Character; Settings, Edit Hotbar.
 - **`scripts/ui/BoonsPanel.gd`** — home-menu Boons page, locked until renown 50.
   Same size as the home menu. A tab appears for a god only after that god's
   statue stone can be harvested: Persephone, Selene, Isis, Diana, Hecate,

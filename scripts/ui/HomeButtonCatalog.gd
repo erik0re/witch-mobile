@@ -22,7 +22,7 @@ const MINING := &"mining"
 const GUIDE := &"guide"
 const BOONS := &"boons"
 
-## Grid order, left to right, three buttons a row.
+## Grid order, left to right, four buttons a row.
 const BUTTONS: Array[Dictionary] = [
 	## Travels back to Forest One.
 	{"id": GO_HOME, "label": "Home"},
@@ -45,7 +45,7 @@ const BUTTONS: Array[Dictionary] = [
 	## Opens the witch's name/appearance.
 	{"id": CHARACTER, "label": "Character"},
 	{"id": SETTINGS, "label": "Settings"},
-	## Bottom row of the 3-column home menu.
+	## Bottom row of the 4-column home menu.
 	{"id": EDIT_HOTBAR, "label": "Edit Hotbar"},
 ]
 

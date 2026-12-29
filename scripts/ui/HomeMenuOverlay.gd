@@ -26,14 +26,14 @@ const MENU_DIM := Color(0.0, 0.0, 0.0, 0.275)
 ## Popups that used a lighter tint. Half of the old 0.45.
 const POPUP_DIM := Color(0.0, 0.0, 0.0, 0.225)
 const OPEN_LAYER := 35
-const GRID_COLUMNS := 3
-## Home-menu buttons match the hotbar so the names fit on the button face.
+const GRID_COLUMNS := 4
+## Home-menu buttons are a little smaller than the hotbar so four fit in a row.
 ## Grid order comes from `HomeButtonCatalog.BUTTONS`.
-const MENU_ICON_PX := 64
+const MENU_ICON_PX := 52
 ## Spacing between the menu buttons, in hotbar art pixels (× pixel_scale). Rows
 ## leave room for a locked button's renown caption.
-const GRID_H_SPACING_ART_PX := 4
-const GRID_V_SPACING_ART_PX := 7
+const GRID_H_SPACING_ART_PX := 3
+const GRID_V_SPACING_ART_PX := 6
 ## Pulse: modulate up to this brightness and back, each half taking PULSE_HALF_SEC.
 const PULSE_BRIGHT := Color(1.8, 1.8, 1.8, 1.0)
 const PULSE_HALF_SEC := 0.7
